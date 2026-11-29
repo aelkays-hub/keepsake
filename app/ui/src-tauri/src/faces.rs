@@ -388,6 +388,89 @@ pub fn faces_people(state: State<'_, AppState>) -> CmdResult<Vec<PersonDto>> {
         .collect()
 }
 
+/// Photos dropped on a person in the sidebar's face tree: they are that
+/// person's and nobody else's (`people::tag_person`). Up to 50 photos are
+/// done before this returns; more on a thread that reports with
+/// `edit://progress`.
+#[tauri::command(async)]
+pub fn faces_tag_person(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    selection: crate::api::Selection,
+    name: String,
+) -> CmdResult<crate::api::EditResult> {
+    if name.trim().is_empty() {
+        return Err("a person needs a name".into());
+    }
+    let ids = crate::edit::resolve(&state, &selection)?;
+    let open = state.open()?;
+    let total = ids.len() as u64;
+    if ids.len() <= 50 {
+        let mut cat = open.writer()?;
+        let out = people::tag_person(
+            &open.lib,
+            &mut cat,
+            &ids,
+            &name,
+            keepsake_core::jobs::now_ms(),
+        )
+        .map_err(err)?;
+        if let Some((id, e)) = out.failed.into_iter().next() {
+            return Err(format!("{id}: {e}"));
+        }
+        return Ok(crate::api::EditResult {
+            changed: total,
+            background: false,
+        });
+    }
+    std::thread::Builder::new()
+        .name("faces-tag-person".into())
+        .spawn(move || {
+            let Ok(mut cat) = open.lib.open_catalog() else {
+                return;
+            };
+            let mut errors: Vec<String> = Vec::new();
+            let mut done = 0u64;
+            for chunk in ids.chunks(200) {
+                match people::tag_person(
+                    &open.lib,
+                    &mut cat,
+                    chunk,
+                    &name,
+                    keepsake_core::jobs::now_ms(),
+                ) {
+                    Ok(out) => {
+                        for (id, e) in out.failed {
+                            if errors.len() < 20 {
+                                errors.push(format!("{id}: {e}"));
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        if errors.len() < 20 {
+                            errors.push(e.to_string());
+                        }
+                    }
+                }
+                done += chunk.len() as u64;
+                let _ = app.emit(
+                    "edit://progress",
+                    crate::api::EditProgress {
+                        done,
+                        total,
+                        finished: done == total,
+                        errors: errors.clone(),
+                    },
+                );
+            }
+        })
+        .map_err(err)?;
+    Ok(crate::api::EditResult {
+        changed: total,
+        background: true,
+    })
+}
+
 /// Name a face: it is that person's (a new name adds a person).
 #[tauri::command(async)]
 pub fn faces_name(state: State<'_, AppState>, face: i64, name: String) -> CmdResult<PersonDto> {

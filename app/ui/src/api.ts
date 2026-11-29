@@ -240,6 +240,9 @@ export const api = {
     invoke<SelectionSummary>("selection_summary", { selection }),
   editKeywords: (selection: Selection, add: string[], remove: string[]) =>
     invoke<EditResult>("edit_keywords", { selection, add, remove }),
+  /** Each keyword replaces the items' others of its kind (`Aircraft|Airline|…`). */
+  replaceKeywords: (selection: Selection, keywords: string[]) =>
+    invoke<EditResult>("edit_replace_keywords", { selection, keywords }),
   keywords: () => invoke<string[]>("keywords"),
 
   renderStatus: () => invoke<RenderSummary>("render_status"),
@@ -480,6 +483,9 @@ export const api = {
     invoke<PhotoFacesDto>("faces_of_photo", { id, search }),
   facesPeople: () => invoke<PersonDto[]>("faces_people"),
   facesName: (face: number, name: string) => invoke<PersonDto>("faces_name", { face, name }),
+  /** The photos are this person's and nobody else's (a drop on the face tree). */
+  facesTagPerson: (selection: Selection, name: string) =>
+    invoke<EditResult>("faces_tag_person", { selection, name }),
   /** Search every photo not searched yet; returns how many were queued. */
   facesFind: () => invoke<number>("faces_find"),
   /** `matchPct`: a new cut-off (stricter or looser), kept for next time. */

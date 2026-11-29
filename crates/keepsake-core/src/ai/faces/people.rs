@@ -94,6 +94,84 @@ pub fn name_face(
     Ok(person)
 }
 
+/// What [`tag_person`] did.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct TagPersonOutcome {
+    /// Photos given the name.
+    pub photos: u64,
+    /// Of those, the ones with a single face, now confirmed as the person.
+    pub faces_named: u64,
+    /// Faces of other people on these photos that lost their name.
+    pub faces_unnamed: u64,
+    /// Photos the name could not be given to, with why.
+    pub failed: Vec<(AssetId, String)>,
+}
+
+/// Photos dropped on a name in the sidebar's face tree: each is that
+/// person's and nobody else's. A photo with a single face has that face
+/// confirmed as the person (any "not this person" for it forgotten); faces
+/// confirmed as someone else on these photos lose their name. Then every
+/// photo gets the keyword `People|<name>` in place of its other
+/// `People|…` keywords. On a photo with no face, or several, the keyword
+/// is all there is: it is taken off again if that photo's faces change
+/// later and none of them is the person.
+pub fn tag_person(
+    lib: &Library,
+    cat: &mut Catalog,
+    photos: &[AssetId],
+    name: &str,
+    now_ms: i64,
+) -> Result<TagPersonOutcome, AiError> {
+    let name = name.trim();
+    let keyword = crate::catalog::TagPath::new([crate::metadata::PEOPLE_TAG, name])?;
+    let mut photos = photos.to_vec();
+    photos.sort();
+    photos.dedup();
+    let (named, unnamed) = cat.write(|tx| {
+        let person = tx.faces().add_person(name, now_ms)?;
+        let (mut named, mut unnamed) = (0u64, 0u64);
+        for photo in &photos {
+            let faces: Vec<FaceRow> = tx
+                .faces()
+                .for_asset(*photo)?
+                .into_iter()
+                .filter(|f| f.state != FaceState::Hidden)
+                .collect();
+            if let [only] = faces.as_slice() {
+                if !(only.person == Some(person) && only.state == FaceState::Confirmed) {
+                    tx.faces().unreject(only.id, person)?;
+                    tx.faces()
+                        .set_person(only.id, Some((person, FaceState::Confirmed)))?;
+                    named += 1;
+                }
+                continue;
+            }
+            for f in &faces {
+                if f.state == FaceState::Confirmed && f.person.is_some_and(|p| p != person) {
+                    tx.faces().set_person(f.id, None)?;
+                    unnamed += 1;
+                }
+            }
+        }
+        Ok::<_, CatalogError>((named, unnamed))
+    })?;
+    sync(lib, cat, &photos)?;
+    let failed = MetadataService::new(lib, cat)
+        .edit_many(
+            &photos,
+            &crate::metadata::Change::ReplaceKind(vec![keyword]),
+        )
+        .into_iter()
+        .map(|(id, e)| (id, e.to_string()))
+        .collect::<Vec<_>>();
+    Ok(TagPersonOutcome {
+        photos: (photos.len() - failed.len()) as u64,
+        faces_named: named,
+        faces_unnamed: unnamed,
+        failed,
+    })
+}
+
 fn embedding(f: &FaceRow) -> Option<Embedding> {
     Embedding::from_quantized(&f.face.embedding, f.face.emb_scale).ok()
 }

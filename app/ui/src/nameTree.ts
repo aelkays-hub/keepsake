@@ -45,7 +45,14 @@ export interface NameNode {
   query: Partial<Query>;
   /** Its children are not loaded yet: what to load. */
   load?: DateLoad;
+  /** Photos dropped on it get its name (only named airlines, types,
+   * registrations and people take a drop). */
+  drop?: TreeDrop;
 }
+
+/** What dropping photos on a line does: aircraft keywords that replace
+ * the photos' others of their kind, or a person they become. */
+export type TreeDrop = { kind: "aircraft"; tags: string[] } | { kind: "face"; name: string };
 
 /** A to Z ignoring case; `null` (the unnamed) last. */
 function byName(a: string | null, b: string | null): number {
@@ -99,6 +106,7 @@ export function aircraftTreeNodes(
       query,
       load:
         regOpen && !dates.has(r.key) ? { key: r.key, query, level: { level: "years" } } : undefined,
+      drop: r.named ? { kind: "aircraft", tags: r.tags } : undefined,
     });
     if (!regOpen) continue;
     for (const y of newestFirst(dates.get(r.key) ?? [], (b) =>
@@ -197,6 +205,7 @@ export function faceTreeNodes(tree: NameTreeNode[], open: ReadonlySet<string>): 
       expanded: n.years.length > 0 ? isOpen : undefined,
       title: label,
       query: faceQuery(n.name),
+      drop: n.name === null ? undefined : { kind: "face", name: n.name },
     });
     if (!isOpen) continue;
     for (const y of newestFirst(n.years, (y) => y.year)) {

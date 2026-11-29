@@ -185,3 +185,94 @@ fn an_item_that_fails_is_reported_and_the_others_are_edited() {
         assert_eq!(sidecar_of(&cat, &media, *id).rating, Some(three));
     }
 }
+
+/// Photos dropped on a line of the aircraft tree: the line's keywords
+/// replace those of their kind; the other keywords stay.
+#[test]
+fn dropped_on_an_aircraft_line_the_named_kinds_are_replaced() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (lib, mut cat, media, ids) = library(tmp.path(), 2);
+    let (a, b, c) = (ids[0], ids[1], ids[2]);
+    {
+        let mut svc = MetadataService::new(&lib, &mut cat);
+        svc.set_user_tags(
+            a,
+            &[
+                tag("Aircraft|Airline|KLM"),
+                tag("Aircraft|Type|Boeing 747"),
+                tag("Aircraft|Registration|PH-BFA"),
+                tag("Aircraft|From|AMS"),
+                tag("Trips|Lake"),
+            ],
+        )
+        .unwrap();
+        svc.set_user_tags(b, &[tag("Aircraft|Airline|Air France")])
+            .unwrap();
+        svc.set_user_tags(c, &[tag("Aircraft|Airline|KLM")])
+            .unwrap();
+    }
+    let sorted = |cat: &Catalog, id| {
+        let mut k = keywords(cat, id);
+        k.sort();
+        k
+    };
+
+    // On a registration line: airline, type and registration.
+    let line = Change::ReplaceKind(vec![
+        tag("Aircraft|Airline|Air Canada"),
+        tag("Aircraft|Type|Boeing 787-9"),
+        tag("Aircraft|Registration|C-FVLU"),
+    ]);
+    assert!(MetadataService::new(&lib, &mut cat)
+        .edit_many(&[a, b], &line)
+        .is_empty());
+    let want = [
+        "Aircraft|Airline|Air Canada",
+        "Aircraft|Registration|C-FVLU",
+        "Aircraft|Type|Boeing 787-9",
+    ];
+    assert_eq!(
+        sorted(&cat, a),
+        [
+            "Aircraft|Airline|Air Canada",
+            "Aircraft|From|AMS",
+            "Aircraft|Registration|C-FVLU",
+            "Aircraft|Type|Boeing 787-9",
+            "Trips|Lake"
+        ],
+        "From and Trips stay"
+    );
+    assert_eq!(sorted(&cat, b), want);
+    let x = sidecar_of(&cat, &media, b);
+    let mut side: Vec<String> = x.user_tags.iter().map(TagPath::to_lightroom).collect();
+    side.sort();
+    assert_eq!(side, want);
+
+    // On an airline line: only the airline; the type and registration stay.
+    assert!(MetadataService::new(&lib, &mut cat)
+        .edit_many(
+            &[a],
+            &Change::ReplaceKind(vec![tag("Aircraft|Airline|KLM")])
+        )
+        .is_empty());
+    assert!(sorted(&cat, a).contains(&"Aircraft|Airline|KLM".to_owned()));
+    assert!(sorted(&cat, a).contains(&"Aircraft|Registration|C-FVLU".to_owned()));
+    assert!(!sorted(&cat, a).contains(&"Aircraft|Airline|Air Canada".to_owned()));
+    // Already so: not written again. Case is the catalog's (KLM = klm).
+    let stamp = cat.read(|tx| tx.assets().require(c)).unwrap().metadata_ms;
+    assert!(MetadataService::new(&lib, &mut cat)
+        .edit_many(
+            &[c],
+            &Change::ReplaceKind(vec![tag("Aircraft|Airline|KLM")])
+        )
+        .is_empty());
+    assert_eq!(
+        cat.read(|tx| tx.assets().require(c)).unwrap().metadata_ms,
+        stamp
+    );
+
+    // A keyword with no kind is refused.
+    let failed = MetadataService::new(&lib, &mut cat)
+        .edit_many(&[c], &Change::ReplaceKind(vec![tag("Aircraft")]));
+    assert_eq!(failed.len(), 1);
+}

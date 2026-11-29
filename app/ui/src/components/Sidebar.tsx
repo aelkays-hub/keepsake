@@ -405,6 +405,8 @@ export function Sidebar() {
                       data-cal={e.cal?.key}
                       data-folder={e.fold?.path ?? undefined}
                       data-name={e.name?.key}
+                      data-drop={e.name?.drop ? JSON.stringify(e.name.drop) : undefined}
+                      data-drop-title={e.name?.drop ? e.name.title : undefined}
                       tabIndex={i === focus ? 0 : -1}
                       aria-current={isActive(e) ? "page" : undefined}
                       aria-expanded={c?.expanded}
