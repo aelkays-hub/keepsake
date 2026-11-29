@@ -1,3 +1,14 @@
+# Keepsake 0.13.5
+
+Version 0.13.5 fixes a rare hang in the background work. It has everything in 0.13.4. No catalog change: 0.13.4 and 0.13.5 open the same library.
+
+## Fixed in 0.13.5
+
+**Background work no longer gets stuck**
+- When a photo's drive was not connected and Read aircraft (or Tag with AI) asked for its thumbnail, the background work could keep waiting for a thumbnail that nothing was going to make. `keepsake renders run` then never finished.
+- It now stops waiting once no thumbnail is being made. The photo's job stays queued and is done when its drive is back.
+- Original photos and videos are never changed.
+
 # Keepsake 0.13.4
 
 Version 0.13.4 lets you tag photos by dragging them onto the sidebar's aircraft and face trees. It has everything in 0.13.3. No catalog change: 0.13.3 and 0.13.4 open the same library.
