@@ -335,7 +335,7 @@ fn shaped(word: &str) -> Option<String> {
         return None;
     }
     if !w.contains('-') {
-        return plain_digits_again(w);
+        return plain_digits_again(w).or_else(|| us_digits_again(w));
     }
     let (prefix, rest) = w.split_once('-')?;
     [
@@ -369,6 +369,29 @@ fn plain_digits_again(w: &str) -> Option<String> {
         &w[digits.end..]
     );
     (fixed != w && PLAIN.iter().any(|p| fits(p, &fixed))).then_some(fixed)
+}
+
+/// A United States mark with a letter read for one of its digits, read as
+/// that digit: `N3I9FE` → `N319FE` (FedEx, A7_04866.ARW). Only what comes
+/// before the word's last digit is changed: a US mark is digits there, and
+/// its closing letters are never I or O, so no real letter is turned into
+/// a digit.
+fn us_digits_again(w: &str) -> Option<String> {
+    let rest = w.strip_prefix('N')?;
+    if !rest.is_ascii() {
+        return None;
+    }
+    let last = rest.rfind(|c: char| c.is_ascii_digit())?;
+    let head: String = rest[..=last]
+        .chars()
+        .map(|c| match c {
+            'I' | 'L' => '1',
+            'O' => '0',
+            c => c,
+        })
+        .collect();
+    let fixed = format!("N{head}{}", &rest[last + 1..]);
+    (fixed != w && us_mark(&fixed)).then_some(fixed)
 }
 
 /// Digits that look like letters, read as letters: `0O` → `OO`.
@@ -983,6 +1006,18 @@ mod tests {
             ("JAO2WJ", Some("JA02WJ")),
             ("JAOIAN", Some("JA01AN")),
             ("HL74O2", Some("HL7402")),
+            // I read for a one, or O for a zero, among a US mark's digits
+            // (FedEx's N319FE, A7_04866.ARW); its closing letters stay.
+            ("N3I9FE", Some("N319FE")),
+            ("N3l9FE", Some("N319FE")),
+            ("N1O5UA", Some("N105UA")),
+            ("N8I2", Some("N812")),
+            ("N319FE", Some("N319FE")),
+            // Not marks: a leading zero, or no digit to read by.
+            ("NO19FE", None),
+            ("NIFE", None),
+            ("NOISE", None),
+            ("NATION", None),
             // Not marks.
             ("JAO2N", None),
             ("JAPAN", None),
@@ -1023,6 +1058,23 @@ mod tests {
         let m = interpret(&lines, &a);
         assert_eq!(m.registrations, ["B-20C6"]);
         assert_eq!(m.types, ["Boeing 787-9", "Boeing 787 Dreamliner"]);
+    }
+
+    #[test]
+    fn a_us_mark_with_a_letter_read_for_a_digit_is_read() {
+        // The lines read from A7_04866.ARW (FedEx's N319FE): the mark's 1
+        // read as a capital I.
+        let a = Airlines::builtin();
+        let lines = [
+            line("FedEx", 0.999, 2000.0, 257.6),
+            line("9888", 0.677, 4400.0, 94.9),
+            line("The World On Fime", 0.991, 1300.0, 49.3),
+            line("N3I9FE", 0.992, 3600.0, 38.4),
+            line("319", 0.984, 1600.0, 36.8),
+        ];
+        let m = interpret(&lines, &a);
+        assert_eq!(m.registrations, ["N319FE"]);
+        assert_eq!(m.airlines, ["FedEx"]);
     }
 
     #[test]

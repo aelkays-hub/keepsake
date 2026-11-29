@@ -81,6 +81,15 @@
 
 
 
+## Read aircraft: a US registration with a letter read for a digit (2026-11-29)
+
+- **Asked:** A7_04866, A7_04867 and A7_04868.ARW (2020-04-02, FedEx) have very clear registrations, yet none was read. Thought to be like Porter's flag, with the US flag before the mark.
+- **Found:** not the flag. The mark is read plainly, but as `N3I9FE` (99 %), a capital I for the 1 of FedEx's N319FE. A US mark is digits and then at most two letters, never I or O, so it was dropped. Two of the three (A7_04867, A7_04868) had also been read from their thumbnails (`full_size` 0), likely while the network drive was away; at full size A7_04868 reads N319FE as it is.
+- **Built:** `marks::us_digits_again`, the US counterpart of the Japanese and Korean fix (`JAO2WJ` → `JA02WJ`): in a word `N…` that fails as it is, I and L before its last digit are read as 1 and O as 0, kept only when it is then a US mark. The closing letters are never changed (they are never I or O), and a leading zero is still not a mark.
+- **Checked on the photos (a throwaway probe on copies in the scratchpad):** before, A7_04866 and A7_04867 read no registration; after, all three read N319FE beside FedEx.
+- **Tests, run here (Windows):** keepsake-core lib `ai::aircraft` (US cases added to `registrations_are_recognised_by_their_shape`; 1 new: `a_us_mark_with_a_letter_read_for_a_digit_is_read`, from the lines read from A7_04866, no media); `aircraft_tests`; fmt, clippy.
+- **Not run:** in the installed app; CI; macOS. Photos read before need Read aircraft again.
+
 ## Version 0.13.1 (2026-11-28)
 
 - Version 0.13.1 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC’s example) and its release notes: Chinese registrations with a letter between digits read (B-20C6, PR #87). No catalog change.
