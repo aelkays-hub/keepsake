@@ -104,6 +104,10 @@
 - **Not done:** sidecar writes on a NAS were not timed. Asked and allowed, but skipped once it was clear this library never writes sidecars there. The sidebar's count of files not yet fingerprinted (555 ms, every 15 s and after each edit) is also left.
 - **Not run:** in the installed app; CI; macOS.
 
+## Version 0.13.2 (2026-11-29)
+
+- Version 0.13.2 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC’s example) and its release notes: a US registration with a letter read for a digit (FedEx's N319FE, PR #90). Also on main since 0.13.1: the aviation website page (PR #89), not part of the app. No catalog change.
+
 ## Read aircraft: a US registration with a letter read for a digit (2026-11-29)
 
 - **Asked:** A7_04866, A7_04867 and A7_04868.ARW (2020-04-02, FedEx) have very clear registrations, yet none was read. Thought to be like Porter's flag, with the US flag before the mark.

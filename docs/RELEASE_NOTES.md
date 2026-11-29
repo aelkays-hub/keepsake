@@ -1,3 +1,14 @@
+# Keepsake 0.13.2
+
+Version 0.13.2 fixes reading some US registrations. It has everything in 0.13.1. No catalog change: 0.13.1 and 0.13.2 open the same library.
+
+## Fixed in 0.13.2
+
+**Read aircraft**
+- A US registration is now read when a 1 in it is read as the letter I, or a 0 as the letter O, such as FedEx's **N319FE** read as N3I9FE. Before, it was dropped.
+- Other registrations read as before.
+- **Photos read before:** right-click their day or folder → **Read aircraft again** to get the registration. Photos on a network drive are read best with the drive connected: without it, Keepsake reads only the small thumbnail.
+
 # Keepsake 0.13.1
 
 Version 0.13.1 fixes reading some Chinese registrations. It has everything in 0.13.0. No catalog change: 0.13.0 and 0.13.1 open the same library.
