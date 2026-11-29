@@ -1,3 +1,22 @@
+# Keepsake 0.13.4
+
+Version 0.13.4 lets you tag photos by dragging them onto the sidebar's aircraft and face trees. It has everything in 0.13.3. No catalog change: 0.13.3 and 0.13.4 open the same library.
+
+## New in 0.13.4
+
+**Drag photos onto the aircraft tree**
+- Select one or more photos, press on one of them and drag it onto an airline, type or registration under **By aircraft**. A label shows what will happen, such as "Tag 3 photos: Air Canada › Boeing 787-9", and the line is outlined.
+- The photos get that line's airline, type and registration in place of their old ones. On an airline or type line, only what the line names changes: the photos keep their other aircraft details. Their other keywords, such as the route, stay.
+
+**Drag photos onto a name in the face tree**
+- Drag photos onto a person under **By face** to make them that person's photos.
+- A photo with one face has that face named as the person. On a photo with several faces, faces named as someone else lose their name. The other people's names come off the photos' keywords.
+- On a photo with no face, or several, only the keyword says who it is: it comes off again if that photo's faces are changed later and none of them is the person.
+
+**Good to know**
+- Press **Esc**, or let go anywhere else, to cancel. A click on a selected photo still selects just that one, and a drag that starts on a photo that is not selected still draws a selection rectangle.
+- Only the catalog and the sidecars change. Original photos and videos are never changed.
+
 # Keepsake 0.13.3
 
 Version 0.13.3 makes adding and removing keywords fast in a large library. It has everything in 0.13.2.
