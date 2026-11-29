@@ -14,7 +14,7 @@ use crate::catalog::{
 };
 use crate::library::{write_bytes_atomic, Library, LibraryError, VolumeRecord};
 use crate::relpath::RelPath;
-use crate::xmp::{sidecar, AssetXmp, FileRef, RecipeRef, SequenceRef, XmpPacket};
+use crate::xmp::{sidecar, AssetXmp, FileRef, RecipeRef, SequenceRef, XmpError, XmpPacket};
 
 /// Applies user edits to a library.
 pub struct MetadataService<'a> {
@@ -142,6 +142,62 @@ pub(crate) fn project(
     })
 }
 
+/// One sidecar to write: where, and what the catalog says it holds.
+struct SidecarJob {
+    asset_id: AssetId,
+    volume_id: crate::catalog::VolumeId,
+    location: SidecarLocation,
+    rel: RelPath,
+    path: PathBuf,
+    xmp: AssetXmp,
+}
+
+impl SidecarJob {
+    /// Merge into the sidecar on disk (keeping what other programs wrote)
+    /// and write it atomically. File work only: safe on any thread.
+    fn write(&self) -> Result<(Blake3Hash, i64), XmpError> {
+        let mut packet = match sidecar::read(&self.path)? {
+            Some(existing) => existing.packet,
+            None => XmpPacket::new(),
+        };
+        self.xmp.write(&mut packet);
+        sidecar::write_atomic(&self.path, &packet)
+    }
+
+    fn record(&self, blake3: Blake3Hash, mtime_ms: i64) -> SidecarRecord {
+        SidecarRecord {
+            asset_id: self.asset_id,
+            volume_id: self.volume_id,
+            location: self.location,
+            rel_path: self.rel.clone(),
+            blake3,
+            mtime_ms,
+        }
+    }
+}
+
+/// The sidecars of an asset (one per volume holding an original).
+fn sidecar_jobs(
+    tx: &WriteTx<'_>,
+    lib: &Library,
+    asset: &Asset,
+) -> Result<Vec<SidecarJob>, LibraryError> {
+    let mut jobs = Vec::new();
+    for original in tx.files().originals(asset.id)? {
+        let vol = tx.volumes().require(original.volume_id)?;
+        let (location, rel, path) = sidecar_target(lib, &vol, &original.rel_path)?;
+        jobs.push(SidecarJob {
+            asset_id: asset.id,
+            volume_id: vol.id,
+            location,
+            rel,
+            path,
+            xmp: project(tx, asset, &vol)?,
+        });
+    }
+    Ok(jobs)
+}
+
 /// Rewrite every sidecar of an asset (one per volume holding an original).
 pub(crate) fn sync_sidecars(
     tx: &WriteTx<'_>,
@@ -149,25 +205,193 @@ pub(crate) fn sync_sidecars(
     id: AssetId,
 ) -> Result<(), LibraryError> {
     let asset = tx.assets().require(id)?;
-    for original in tx.files().originals(id)? {
-        let vol = tx.volumes().require(original.volume_id)?;
-        let (location, rel, path) = sidecar_target(lib, &vol, &original.rel_path)?;
-        let mut packet = match sidecar::read(&path)? {
-            Some(existing) => existing.packet,
-            None => XmpPacket::new(),
-        };
-        project(tx, &asset, &vol)?.write(&mut packet);
-        let (blake3, mtime_ms) = sidecar::write_atomic(&path, &packet)?;
-        tx.sidecars().upsert(&SidecarRecord {
-            asset_id: id,
-            volume_id: vol.id,
-            location,
-            rel_path: rel,
-            blake3,
-            mtime_ms,
-        })?;
+    for job in sidecar_jobs(tx, lib, &asset)? {
+        let (blake3, mtime_ms) = job.write()?;
+        tx.sidecars().upsert(&job.record(blake3, mtime_ms))?;
     }
     Ok(())
+}
+
+/// Make `change` to one asset inside a batch and return its sidecars to
+/// write; none when the change leaves it as it was.
+fn plan(
+    tx: &WriteTx<'_>,
+    lib: &Library,
+    id: AssetId,
+    change: &Change,
+) -> Result<Vec<SidecarJob>, LibraryError> {
+    let before = tx.assets().require(id)?;
+    let mut a = before.clone();
+    let rows = change.apply(tx, &mut a)?;
+    if !rows && a == before {
+        return Ok(Vec::new());
+    }
+    a.metadata_ms = now_ms().max(a.metadata_ms + 1);
+    tx.assets().update(&a)?;
+    sidecar_jobs(tx, lib, &a)
+}
+
+/// Sidecars written at once by [`MetadataService::edit_many`]. Each one on
+/// a network drive is several round trips; four at a time read a NAS three
+/// times faster than one, and more gained nothing.
+const SIDECAR_WORKERS: usize = 4;
+
+/// Items edited in one catalog write by [`MetadataService::edit_many`]. The
+/// write is held while their sidecars are written, so it stays short.
+const EDIT_BATCH: usize = 16;
+
+/// What writing one sidecar gave: its hash and modification time.
+type Written = Result<(Blake3Hash, i64), XmpError>;
+
+/// Write `jobs` on up to [`SIDECAR_WORKERS`] threads; results in order.
+fn write_all(jobs: &[SidecarJob]) -> Vec<Written> {
+    if jobs.len() <= 1 {
+        return jobs.iter().map(SidecarJob::write).collect();
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let workers = SIDECAR_WORKERS.min(jobs.len());
+    let mut done: Vec<(usize, Written)> = std::thread::scope(|s| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                s.spawn(|| {
+                    let mut out = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(job) = jobs.get(i) else {
+                            return out;
+                        };
+                        out.push((i, job.write()));
+                    }
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            // A worker that panicked: its jobs are missing and fail below.
+            .flat_map(|h| h.join().unwrap_or_default())
+            .collect()
+    });
+    done.sort_by_key(|(i, _)| *i);
+    let mut it = done.into_iter().peekable();
+    (0..jobs.len())
+        .map(|i| match it.next_if(|(j, _)| *j == i) {
+            Some((_, r)) => r,
+            None => Err(XmpError::Parse("sidecar writer stopped".into())),
+        })
+        .collect()
+}
+
+/// An edit that can be made to many items at once ([`MetadataService::edit_many`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Change {
+    Rating(Rating),
+    /// `None` or blank clears it.
+    Label(Option<String>),
+    /// `None` or blank clears it.
+    Comment(Option<String>),
+    /// Keywords added and taken off (an item keeps its others).
+    Keywords {
+        add: Vec<TagPath>,
+        remove: Vec<TagPath>,
+    },
+    /// Move the capture time by this many seconds (items need one).
+    ShiftCapture(i64),
+    /// Set the time zone, minutes from UTC (items need a capture time).
+    CaptureOffset(i16),
+}
+
+impl Change {
+    /// Make the change to `a` (and its rows). Returns whether anything
+    /// besides the asset row itself changed.
+    fn apply(&self, tx: &WriteTx<'_>, a: &mut Asset) -> Result<bool, LibraryError> {
+        let id = a.id;
+        let needs_time = || LibraryError::Invalid(format!("asset {id} has no capture time"));
+        match self {
+            Change::Rating(r) => a.rating = *r,
+            Change::Label(l) => {
+                a.label = l
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|l| !l.is_empty())
+                    .map(str::to_owned);
+            }
+            Change::Comment(c) => {
+                a.comment = c
+                    .as_deref()
+                    .filter(|c| !c.trim().is_empty())
+                    .map(str::to_owned);
+            }
+            Change::Keywords { add, remove } => {
+                let before = user_tags_of(tx, id)?;
+                let mut after: Vec<TagPath> = before
+                    .iter()
+                    .filter(|t| !remove.contains(t))
+                    .cloned()
+                    .collect();
+                for t in add {
+                    if !after.contains(t) {
+                        after.push(t.clone());
+                    }
+                }
+                if after == before {
+                    return Ok(false);
+                }
+                put_user_tags(tx, id, &after)?;
+                return Ok(true);
+            }
+            Change::ShiftCapture(delta_s) => {
+                let c = a.capture.as_mut().ok_or_else(needs_time)?;
+                c.utc_ms += delta_s * 1000;
+                a.capture_shift_s += delta_s;
+            }
+            Change::CaptureOffset(offset_min) => {
+                if !(-720..=840).contains(offset_min) {
+                    return Err(LibraryError::Invalid(format!(
+                        "UTC{offset_min:+} minutes is not a time zone"
+                    )));
+                }
+                let c = a.capture.as_mut().ok_or_else(needs_time)?;
+                let wall = c.utc_ms + i64::from(c.utc_offset_min.unwrap_or(0)) * 60_000;
+                c.utc_ms = wall - i64::from(*offset_min) * 60_000;
+                c.utc_offset_min = Some(*offset_min);
+                a.capture_source = Some(crate::catalog::CaptureSource::Sidecar);
+                a.capture_confidence = Some(crate::catalog::Confidence::High);
+            }
+        }
+        Ok(false)
+    }
+}
+
+/// The asset's user keywords (not AI tags).
+fn user_tags_of(tx: &WriteTx<'_>, id: AssetId) -> Result<Vec<TagPath>, LibraryError> {
+    Ok(tx
+        .tags()
+        .for_asset(id)?
+        .into_iter()
+        .filter(|t| t.source == TagSource::User)
+        .map(|t| t.path)
+        .collect())
+}
+
+/// Replace the asset's keywords. A keyword removed also loses its record of
+/// which AI gave it; tags left unused are removed.
+fn put_user_tags(tx: &WriteTx<'_>, id: AssetId, paths: &[TagPath]) -> Result<(), LibraryError> {
+    let removed: Vec<TagPath> = user_tags_of(tx, id)?
+        .into_iter()
+        .filter(|t| !paths.contains(t))
+        .collect();
+    let tags: Vec<AssetTag> = paths.iter().cloned().map(AssetTag::user).collect();
+    tx.tags().set_for_asset(id, TagSource::User, &tags)?;
+    tx.ai().prune_tag_sources(id, paths)?;
+    // Only the keywords taken off can have become unused.
+    tx.tags().prune_paths(&removed)?;
+    Ok(())
+}
+
+fn exec(tx: &WriteTx<'_>, sql: &str) -> Result<(), LibraryError> {
+    tx.conn()
+        .execute_batch(sql)
+        .map_err(|e| LibraryError::Catalog(e.into()))
 }
 
 /// What a multi-selection has in common, for the inspector.
@@ -242,21 +466,11 @@ impl<'a> MetadataService<'a> {
     }
 
     pub fn set_rating(&mut self, id: AssetId, rating: Rating) -> Result<Asset, LibraryError> {
-        self.edit(id, |_, a| {
-            a.rating = rating;
-            Ok(())
-        })
+        self.change(id, &Change::Rating(rating))
     }
 
     pub fn set_label(&mut self, id: AssetId, label: Option<&str>) -> Result<Asset, LibraryError> {
-        let label = label
-            .map(str::trim)
-            .filter(|l| !l.is_empty())
-            .map(str::to_owned);
-        self.edit(id, |_, a| {
-            a.label = label;
-            Ok(())
-        })
+        self.change(id, &Change::Label(label.map(str::to_owned)))
     }
 
     pub fn set_comment(
@@ -264,14 +478,9 @@ impl<'a> MetadataService<'a> {
         id: AssetId,
         comment: Option<&str>,
     ) -> Result<Asset, LibraryError> {
-        let comment = comment.filter(|c| !c.trim().is_empty()).map(str::to_owned);
-        self.edit(id, |_, a| {
-            a.comment = comment;
-            Ok(())
-        })
+        self.change(id, &Change::Comment(comment.map(str::to_owned)))
     }
 
-    /// Replace the asset's user tags.
     /// The asset's user keywords (not AI tags).
     pub fn user_tags(&self, id: AssetId) -> Result<Vec<TagPath>, LibraryError> {
         Ok(self
@@ -286,22 +495,65 @@ impl<'a> MetadataService<'a> {
     /// Replace the asset's keywords. A keyword removed also loses its
     /// record of which AI gave it.
     pub fn set_user_tags(&mut self, id: AssetId, tags: &[TagPath]) -> Result<Asset, LibraryError> {
-        let paths = tags;
-        let tags: Vec<AssetTag> = tags.iter().cloned().map(AssetTag::user).collect();
-        self.edit(id, |tx, _| {
-            let removed: Vec<TagPath> = tx
-                .tags()
-                .for_asset(id)?
-                .into_iter()
-                .filter(|t| t.source == TagSource::User && !paths.contains(&t.path))
-                .map(|t| t.path)
-                .collect();
-            tx.tags().set_for_asset(id, TagSource::User, &tags)?;
-            tx.ai().prune_tag_sources(id, paths)?;
-            // Only the keywords taken off can have become unused.
-            tx.tags().prune_paths(&removed)?;
-            Ok(())
-        })
+        self.edit(id, |tx, _| put_user_tags(tx, id, tags))
+    }
+
+    /// Make one [`Change`] to one asset.
+    pub fn change(&mut self, id: AssetId, change: &Change) -> Result<Asset, LibraryError> {
+        self.edit(id, |tx, a| change.apply(tx, a).map(|_| ()))
+    }
+
+    /// Make `change` to every asset of `ids`; returns those it failed for,
+    /// with why. An item the change leaves as it was is not written.
+    ///
+    /// [`EDIT_BATCH`] items share one catalog write and their sidecars are
+    /// written [`SIDECAR_WORKERS`] at a time; the write commits only once
+    /// every one of them is written, as with a single edit. If a sidecar
+    /// fails, that write is rolled back and its items are edited one at a
+    /// time, so each failure is reported for its own item.
+    pub fn edit_many(&mut self, ids: &[AssetId], change: &Change) -> Vec<(AssetId, LibraryError)> {
+        ids.chunks(EDIT_BATCH)
+            .flat_map(|chunk| self.edit_batch(chunk, change))
+            .collect()
+    }
+
+    fn edit_batch(&mut self, ids: &[AssetId], change: &Change) -> Vec<(AssetId, LibraryError)> {
+        let lib = self.lib;
+        let together = self
+            .cat
+            .write(|tx| -> Result<Vec<(AssetId, LibraryError)>, LibraryError> {
+                let mut failed = Vec::new();
+                let mut jobs = Vec::new();
+                for &id in ids {
+                    // Each item in a savepoint: one that fails leaves no trace.
+                    exec(tx, "SAVEPOINT item")?;
+                    match plan(tx, lib, id, change) {
+                        Ok(mine) => {
+                            exec(tx, "RELEASE item")?;
+                            jobs.extend(mine);
+                        }
+                        Err(e) => {
+                            exec(tx, "ROLLBACK TO item; RELEASE item")?;
+                            failed.push((id, e));
+                        }
+                    }
+                }
+                let written = write_all(&jobs);
+                for (job, r) in jobs.iter().zip(written) {
+                    let (blake3, mtime_ms) = r?;
+                    tx.sidecars().upsert(&job.record(blake3, mtime_ms))?;
+                }
+                Ok(failed)
+            });
+        match together {
+            Ok(failed) => failed,
+            Err(e) => {
+                tracing::warn!(error = %e, items = ids.len(), "batch edit rolled back; editing one at a time");
+                ids.iter()
+                    .filter_map(|&id| self.change(id, change).err().map(|e| (id, e)))
+                    .collect()
+            }
+        }
     }
 
     /// A photo's faces changed (ADR-040): its `People|<name>` keywords
@@ -459,15 +711,7 @@ impl<'a> MetadataService<'a> {
     /// Shift the capture time by `delta_s` seconds (cumulative). Errors when the
     /// asset has no capture time.
     pub fn shift_capture_time(&mut self, id: AssetId, delta_s: i64) -> Result<Asset, LibraryError> {
-        self.edit(id, |_, a| {
-            let c = a
-                .capture
-                .as_mut()
-                .ok_or_else(|| LibraryError::Invalid(format!("asset {id} has no capture time")))?;
-            c.utc_ms += delta_s * 1000;
-            a.capture_shift_s += delta_s;
-            Ok(())
-        })
+        self.change(id, &Change::ShiftCapture(delta_s))
     }
 
     /// Set the time zone the photo was taken in (`offset_min` from UTC,
@@ -479,23 +723,7 @@ impl<'a> MetadataService<'a> {
         id: AssetId,
         offset_min: i16,
     ) -> Result<Asset, LibraryError> {
-        if !(-720..=840).contains(&offset_min) {
-            return Err(LibraryError::Invalid(format!(
-                "UTC{offset_min:+} minutes is not a time zone"
-            )));
-        }
-        self.edit(id, |_, a| {
-            let c = a
-                .capture
-                .as_mut()
-                .ok_or_else(|| LibraryError::Invalid(format!("asset {id} has no capture time")))?;
-            let wall = c.utc_ms + i64::from(c.utc_offset_min.unwrap_or(0)) * 60_000;
-            c.utc_ms = wall - i64::from(offset_min) * 60_000;
-            c.utc_offset_min = Some(offset_min);
-            a.capture_source = Some(crate::catalog::CaptureSource::Sidecar);
-            a.capture_confidence = Some(crate::catalog::Confidence::High);
-            Ok(())
-        })
+        self.change(id, &Change::CaptureOffset(offset_min))
     }
 
     /// Create or update an event and put `assets` in it.

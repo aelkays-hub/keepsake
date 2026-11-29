@@ -6,8 +6,7 @@
 use std::sync::Arc;
 
 use keepsake_core::catalog::{AssetId, Rating, Shared, TagPath};
-use keepsake_core::library::LibraryError;
-use keepsake_core::metadata::MetadataService;
+use keepsake_core::metadata::{Change, MetadataService};
 use tauri::{AppHandle, Emitter, State};
 
 use crate::api::{
@@ -37,19 +36,20 @@ pub(crate) fn resolve(state: &AppState, sel: &Selection) -> CmdResult<Vec<AssetI
     Ok(out)
 }
 
-type EditFn = dyn Fn(&mut MetadataService<'_>, AssetId) -> Result<(), LibraryError> + Send + Sync;
+/// Items per progress report in the background (and per `edit_many` call).
+const REPORT_EVERY: usize = 200;
 
 fn apply(
     app: &AppHandle,
     open: Arc<Open>,
     ids: Vec<AssetId>,
-    f: Arc<EditFn>,
+    change: Change,
 ) -> CmdResult<EditResult> {
     if ids.len() <= INLINE {
         let mut cat = open.writer()?;
-        let mut svc = MetadataService::new(&open.lib, &mut cat);
-        for id in &ids {
-            f(&mut svc, *id).map_err(err)?;
+        let failed = MetadataService::new(&open.lib, &mut cat).edit_many(&ids, &change);
+        if let Some((_, e)) = failed.into_iter().next() {
+            return Err(err(e));
         }
         return Ok(EditResult {
             changed: ids.len() as u64,
@@ -66,24 +66,23 @@ fn apply(
                 return;
             };
             let mut svc = MetadataService::new(&open.lib, &mut cat);
-            for (i, id) in ids.iter().enumerate() {
-                if let Err(e) = f(&mut svc, *id) {
+            let mut done = 0u64;
+            for chunk in ids.chunks(REPORT_EVERY) {
+                for (id, e) in svc.edit_many(chunk, &change) {
                     if errors.len() < 20 {
                         errors.push(format!("{id}: {e}"));
                     }
                 }
-                let done = i as u64 + 1;
-                if done.is_multiple_of(200) || done == total {
-                    let _ = app.emit(
-                        "edit://progress",
-                        EditProgress {
-                            done,
-                            total,
-                            finished: done == total,
-                            errors: errors.clone(),
-                        },
-                    );
-                }
+                done += chunk.len() as u64;
+                let _ = app.emit(
+                    "edit://progress",
+                    EditProgress {
+                        done,
+                        total,
+                        finished: done == total,
+                        errors: errors.clone(),
+                    },
+                );
             }
         })
         .map_err(err)?;
@@ -102,12 +101,7 @@ pub fn edit_rating(
 ) -> CmdResult<EditResult> {
     let r = Rating::new(rating.min(5)).map_err(err)?;
     let ids = resolve(&state, &selection)?;
-    apply(
-        &app,
-        state.open()?,
-        ids,
-        Arc::new(move |svc, id| svc.set_rating(id, r).map(|_| ())),
-    )
+    apply(&app, state.open()?, ids, Change::Rating(r))
 }
 
 #[tauri::command(async)]
@@ -119,12 +113,7 @@ pub fn edit_label(
 ) -> CmdResult<EditResult> {
     let ids = resolve(&state, &selection)?;
     let label = label.filter(|l| !l.is_empty());
-    apply(
-        &app,
-        state.open()?,
-        ids,
-        Arc::new(move |svc, id| svc.set_label(id, label.as_deref()).map(|_| ())),
-    )
+    apply(&app, state.open()?, ids, Change::Label(label))
 }
 
 /// Set (or clear, with `None`) the comment of every selected item.
@@ -136,12 +125,7 @@ pub fn edit_comment(
     comment: Option<String>,
 ) -> CmdResult<EditResult> {
     let ids = resolve(&state, &selection)?;
-    apply(
-        &app,
-        state.open()?,
-        ids,
-        Arc::new(move |svc, id| svc.set_comment(id, comment.as_deref()).map(|_| ())),
-    )
+    apply(&app, state.open()?, ids, Change::Comment(comment))
 }
 
 /// What the selection has in common: rating, label, comment and keywords.
@@ -204,24 +188,7 @@ pub fn edit_keywords(
     let add = parse(&add)?;
     let remove = parse(&remove)?;
     let ids = resolve(&state, &selection)?;
-    apply(
-        &app,
-        state.open()?,
-        ids,
-        Arc::new(move |svc, id| {
-            let mut tags: Vec<TagPath> = svc
-                .user_tags(id)?
-                .into_iter()
-                .filter(|t| !remove.contains(t))
-                .collect();
-            for t in &add {
-                if !tags.contains(t) {
-                    tags.push(t.clone());
-                }
-            }
-            svc.set_user_tags(id, &tags).map(|_| ())
-        }),
-    )
+    apply(&app, state.open()?, ids, Change::Keywords { add, remove })
 }
 
 /// Every keyword in the library (for suggestions).
@@ -320,12 +287,7 @@ pub fn time_zone_apply(
         .filter(|r| r.capture_ms.is_some())
         .map(|r| r.id)
         .collect();
-    apply(
-        &app,
-        open,
-        dated,
-        Arc::new(move |svc, id| svc.set_capture_offset(id, offset_min).map(|_| ())),
-    )
+    apply(&app, open, dated, Change::CaptureOffset(offset_min))
 }
 
 /// Shift the capture time of the selection by `offset_s` seconds. Only the
@@ -353,10 +315,5 @@ pub fn time_shift_apply(
         .filter(|r| r.capture_ms.is_some())
         .map(|r| r.id)
         .collect();
-    apply(
-        &app,
-        open,
-        dated,
-        Arc::new(move |svc, id| svc.shift_capture_time(id, offset_s).map(|_| ())),
-    )
+    apply(&app, open, dated, Change::ShiftCapture(offset_s))
 }
