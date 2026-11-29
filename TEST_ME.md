@@ -19,8 +19,8 @@ The same on **Windows** and **macOS**. Use your real library. On first start it 
 2. Remove the `Test|Speed` chip.
    - **Expected:** it goes just as quickly. `Test|Speed` and `Test` are gone from the toolbar's tag list and from the keyword suggestions.
 3. Select about 40 photos (drag a rectangle, or Select mode) and add `Test|Speed` in the inspector.
-   - **Expected:** on a local drive this takes under a second. On the network drive it takes longer (sidecars are written there four at a time), but well under the 10–20 seconds it could take before. The inspector then shows **Test|Speed** on all of them.
-4. Open the sidecar of one of them (`<photo name>.ARW.xmp` beside the photo, or under the library's `sidecars` folder for a read-only drive) in a text editor.
+   - **Expected:** under a second, the network-drive photos too. Their folders were added read-only, so Keepsake keeps their sidecars in the library's `sidecars` folder on this computer. The inspector then shows **Test|Speed** on all of them.
+4. Open the sidecar of one of them in a text editor: under the library's `sidecars` folder for a read-only drive (all of yours), or `<photo name>.ARW.xmp` beside the photo for a writable one.
    - **Expected:** `Test|Speed` is in it. The photo itself has the same size and modified date as before.
 5. With the same photos still selected, remove `Test|Speed`.
    - **Expected:** it goes from all of them, and from their sidecars.
