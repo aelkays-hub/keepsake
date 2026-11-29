@@ -18,6 +18,9 @@ jobs:
   ci:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    # A normal run takes about 50 minutes; a hung test fails here instead
+    # of running for GitHub's default 6 hours.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -232,6 +235,8 @@ jobs:
   rust-macos:
     name: macos-15 (Rust)
     runs-on: macos-15
+    # A normal run takes about 20 minutes.
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
