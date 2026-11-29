@@ -50,7 +50,7 @@ Copies are written to a hidden temporary name, verified by BLAKE3 and only then 
 
 | Code | What it writes | Tests |
 |---|---|---|
-| `crates/keepsake-core/src/metadata.rs` `sync_sidecars` · `crates/keepsake-core/src/xmp/sidecar.rs` `write_atomic` | `<original>.xmp` (rating, label, comment, keywords, capture time and shift, …), written to a temporary and renamed. For read-only or offline volumes it goes to the library's mirror (`sidecars/<volume>/…`) instead | `xmp_tests.rs::atomic_write_and_read_back` `rebuild_tests.rs::originals_are_never_modified` `cli_tests.rs::shift_time_writes_xmp_and_catalog_only` `tools.spec.ts::time shift writes the XMP sidecars and leaves the originals alone` |
+| `crates/keepsake-core/src/metadata.rs` `write` (`SidecarJob::write`, called by `sync_sidecars` and, four at a time, by `edit_many`) · `crates/keepsake-core/src/xmp/sidecar.rs` `write_atomic` | `<original>.xmp` (rating, label, comment, keywords, capture time and shift, …), written to a temporary and renamed. For read-only or offline volumes it goes to the library's mirror (`sidecars/<volume>/…`) instead | `xmp_tests.rs::atomic_write_and_read_back` `rebuild_tests.rs::originals_are_never_modified` `batch_edit_tests.rs::many_items_are_edited_in_batches_and_reach_their_sidecars` `cli_tests.rs::shift_time_writes_xmp_and_catalog_only` `tools.spec.ts::time shift writes the XMP sidecars and leaves the originals alone` |
 
 ### The library folder
 
