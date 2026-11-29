@@ -19,11 +19,13 @@ The same on **Windows** and **macOS**. Use your real library. On first start it 
 2. Remove the `Test|Speed` chip.
    - **Expected:** it goes just as quickly. `Test|Speed` and `Test` are gone from the toolbar's tag list and from the keyword suggestions.
 3. Select about 40 photos (drag a rectangle, or Select mode) and add `Test|Speed` in the inspector.
-   - **Expected:** on a local drive this takes a second or two. On the network drive it takes longer, at roughly a quarter to half a second per photo, because each sidecar is written there. The inspector then shows **Test|Speed** on all of them.
+   - **Expected:** on a local drive this takes under a second. On the network drive it takes longer (sidecars are written there four at a time), but well under the 10–20 seconds it could take before. The inspector then shows **Test|Speed** on all of them.
 4. Open the sidecar of one of them (`<photo name>.ARW.xmp` beside the photo, or under the library's `sidecars` folder for a read-only drive) in a text editor.
    - **Expected:** `Test|Speed` is in it. The photo itself has the same size and modified date as before.
 5. With the same photos still selected, remove `Test|Speed`.
    - **Expected:** it goes from all of them, and from their sidecars.
+5a. Add `Test|Some` to three of those photos only, then select all of them again and remove `Test|Some` (its chip reads "3 of …").
+   - **Expected:** it is quick. Only those three photos' sidecars change: their modified time moves, and the others' stays the same.
 6. Select more than 50 photos (for example, a whole day) and add, then remove, a keyword.
    - **Expected:** it runs in the background with progress in the status bar, and you can keep browsing while it does.
 
