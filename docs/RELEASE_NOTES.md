@@ -1,3 +1,17 @@
+# Keepsake 0.13.3
+
+Version 0.13.3 makes adding and removing keywords fast in a large library. It has everything in 0.13.2.
+
+**Catalog change:** 0.13.3 moves the library to catalog version 24 the first time it opens it. This only adds an index and takes a moment. After that, 0.13.2 and older cannot open the library. Back up `catalog.db` first if you may go back.
+
+## Fixed in 0.13.3
+
+**Keywords**
+- **Adding or removing a keyword no longer slows Keepsake down.** After each keyword change, the tag list in the toolbar was recounted. In a library with thousands of tags (Read aircraft adds one per airline, type and registration), that took about two minutes each time, with the app sluggish meanwhile. It now takes about half a second.
+- **Changes to many items at once are quicker.** The inspector's rating, label, comment and keyword changes, and time shifts and time zones, now save up to 16 items together, writing their sidecars four at a time. For 200 items this is about 2 seconds instead of 6.
+- **Items that would not change are left alone.** For example, removing a keyword that only 3 of 40 selected items have now writes those 3 items, not all 40.
+- Sidecars are still written in full, and each change is saved only once its sidecar is written. Original photos and videos are never changed.
+
 # Keepsake 0.13.2
 
 Version 0.13.2 fixes reading some US registrations. It has everything in 0.13.1. No catalog change: 0.13.1 and 0.13.2 open the same library.

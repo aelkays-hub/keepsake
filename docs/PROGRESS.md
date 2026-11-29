@@ -81,6 +81,10 @@
 
 
 
+## Version 0.13.3 (2026-11-29)
+
+- Version 0.13.3 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC’s example) and its release notes: fast keyword edits (PR #92). **Catalog change:** schema v24 (an index on `tags(parent_id)`); 0.13.2 and older cannot open a library after 0.13.3 has opened it.
+
 ## Faster keyword edits (2026-11-29)
 
 - **Asked:** adding and removing keywords is slow, for one item and for many.
@@ -102,7 +106,7 @@
   - On the catalog copy with a local disk, 200 items went from 3.0 s to 1.7 s (about 15 ms to 8.5 ms per item). That is what this library gets, since all its sidecars are on the local disk. A writable volume on a NAS would gain more; that was not measured.
   - Tests: new `batch_edit_tests` (24 items across batches reach their sidecars; untouched items are not rewritten; an unknown item fails alone; a sidecar that cannot be written fails only its item, which keeps its old rating). Also run: `add_folder_tests`, `ai_tests`, `aircraft_tests`, `face_store_tests`, `rebuild_tests`, `selection_summary_tests`, `source_safety_tests`, `tag_edit_tests`, `catalog_tests`, keepsake-cli `shift`; fmt; clippy `-D warnings` on keepsake-core and keepsake-app.
 - **Not done:** sidecar writes on a NAS were not timed. Asked and allowed, but skipped once it was clear this library never writes sidecars there. The sidebar's count of files not yet fingerprinted (555 ms, every 15 s and after each edit) is also left.
-- **Not run:** in the installed app; CI; macOS.
+- **CI:** green on Windows and macOS (PR #92). **Not run:** in the installed app.
 
 ## Version 0.13.2 (2026-11-29)
 
