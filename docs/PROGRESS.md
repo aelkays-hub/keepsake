@@ -81,6 +81,14 @@
 
 
 
+## A render run no longer hangs when a thumbnail is queued late (2026-11-29)
+
+- **Asked:** Windows CI on main (run 46305299979, 0.13.4) hung for 100 minutes in `aircraft_tests::a_photo_whose_file_is_away_is_read_from_its_thumbnail_or_waits` until cancelled; find the cause, fix it in core, and stop a hang from running for 6 hours.
+- **Cause:** the fingerprint worker gives way while a thumbnail job is ready (`stills_waiting`), but unlike the AI, face and aircraft workers it did not check that a thumbnail worker was still running (`Shared::stills_live`). With `until_empty`, the thumbnail worker stops at once on an empty queue. When the aircraft worker then found no thumbnail for b and queued one (`wait_for_thumb`), that job stayed ready with nobody to make it. If the fingerprint worker had not yet made its first check, it then waited 5 s at a time for ever, and `run()` never joined it. It only happened when the fingerprint thread started late (a busy runner), which is why the same code passed an hour earlier.
+- **Built:** `RenderService::fingerprint_wait` (a thumbnail is ready **and** a thumbnail worker is still running), used by the fingerprint worker. CI: `timeout-minutes: 90` on the Windows job (normally about 50 minutes) and `60` on the macOS job (about 20).
+- **Tests, run here (Windows):** reproduced by delaying the fingerprint worker's start by 2 s (local only, not committed): the test hung until killed after 60 s; with the fix it passed in 2.4 s with the same delay. New unit test `render::service::tests::the_fingerprint_worker_waits_for_thumbnails_only_while_a_thumbnail_worker_runs`; `aircraft_tests` `a_photo_whose_file_is_away…`. fmt, clippy `-D warnings` (keepsake-core) clean.
+- **CI:** not run yet.
+
 ## Version 0.13.4 (2026-11-29)
 
 - Version 0.13.4 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC’s example) and its release notes: drop photos on the aircraft or face tree to tag them (ADR-059, PR #94). No catalog change.
