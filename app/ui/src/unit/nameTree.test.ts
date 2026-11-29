@@ -11,6 +11,7 @@ import {
 } from "../nameTree";
 import type { AircraftReportGroup } from "../bindings/AircraftReportGroup";
 import type { NameTreeNode } from "../bindings/NameTreeNode";
+import { dragText } from "../treeDrop";
 
 const g = (
   name: string | null,
@@ -157,6 +158,52 @@ describe("trees by name", () => {
       to: "2024-02-29",
     });
     expect(faceDateQuery("Sara", null)).toEqual({ tags: ["People|Sara"], undated: true });
+  });
+
+  it("named airlines, types, registrations and people take a drop; the unnamed and dates do not", () => {
+    const open = new Set(["KLM", "KLMBoeing 747", "KLMBoeing 747PH-BFA", ""]);
+    const dates = new Map([
+      ["KLMBoeing 747PH-BFA", [{ key: "2019", count: 8, coverId: null, cover: null }]],
+    ]);
+    const drops = aircraftTreeNodes(fleet, open, dates).map((n) => [n.label, n.drop]);
+    expect(drops).toEqual([
+      ["air Canada", { kind: "aircraft", tags: ["Aircraft|Airline|air Canada"] }],
+      ["KLM", { kind: "aircraft", tags: ["Aircraft|Airline|KLM"] }],
+      [
+        "Boeing 747",
+        { kind: "aircraft", tags: ["Aircraft|Airline|KLM", "Aircraft|Type|Boeing 747"] },
+      ],
+      [
+        "PH-BFA",
+        {
+          kind: "aircraft",
+          tags: [
+            "Aircraft|Airline|KLM",
+            "Aircraft|Type|Boeing 747",
+            "Aircraft|Registration|PH-BFA",
+          ],
+        },
+      ],
+      ["2019", undefined],
+      [
+        "Boeing 777",
+        { kind: "aircraft", tags: ["Aircraft|Airline|KLM", "Aircraft|Type|Boeing 777"] },
+      ],
+      ["No airline named", undefined],
+      ["No type named", undefined],
+    ]);
+    const faces = faceTreeNodes(people, new Set(["Sara"])).map((n) => [n.label, n.drop]);
+    expect(faces.filter(([, d]) => d !== undefined)).toEqual([
+      ["Sara", { kind: "face", name: "Sara" }],
+      ["tom", { kind: "face", name: "tom" }],
+    ]);
+    expect(faces.find(([l]) => l === "2019")?.[1]).toBeUndefined();
+  });
+
+  it("says what a drag carries", () => {
+    expect(dragText(1, null)).toBe("1 photo");
+    expect(dragText(1200, null)).toBe(`${(1200).toLocaleString()} photos`);
+    expect(dragText(3, "KLM › Boeing 747")).toBe("Tag 3 photos: KLM › Boeing 747");
   });
 
   it("compares queries whatever their order", () => {

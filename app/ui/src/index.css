@@ -445,6 +445,24 @@ textarea {
   pointer-events: none;
   z-index: 2;
 }
+/* Photos carried to a line of the sidebar's aircraft or face tree. */
+.drag-carry {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--accent-fill);
+  color: var(--accent-text);
+  font-size: 12px;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
+}
+.sidebar button.drop-over {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
 .select-box {
   display: inline-flex;
   gap: 4px;

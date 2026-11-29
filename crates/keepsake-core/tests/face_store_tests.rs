@@ -920,3 +920,73 @@ fn small_faces_are_not_matched_and_the_cut_off_can_be_stricter() {
     // rescore_all scores everyone's again.
     assert_eq!(people::rescore_all(&mut w.cat, 0.75).unwrap(), 1);
 }
+
+/// Photos dropped on a name in the face tree: theirs and nobody else's.
+#[test]
+fn photos_dropped_on_a_name_are_that_persons_only() {
+    let mut w = World::new(&["one.jpg", "two.jpg", "none.jpg", "bob.jpg"]);
+    let before = hashes(&w.media);
+    // one: a single face, confirmed as Bob. two: two faces, Bob and an
+    // unnamed one. none: no face. bob: Bob alone, not dropped.
+    let one = photo_with(&mut w, "one.jpg", Some(Y2020), &[face_with(0.1, emb(128))]);
+    let two = photo_with(
+        &mut w,
+        "two.jpg",
+        Some(Y2020),
+        &[face_with(0.1, emb(120)), face_with(0.6, emb(64))],
+    );
+    let none = photo_with(&mut w, "none.jpg", Some(Y2020), &[]);
+    let bob_only = photo_with(&mut w, "bob.jpg", Some(Y2020), &[face_with(0.1, emb(126))]);
+    for (p, n) in [(one, 0), (two, 0), (bob_only, 0)] {
+        let f = face_of(&w, p, n);
+        people::name_face(&w.lib, &mut w.cat, f, "Bob", 1).unwrap();
+    }
+    MetadataService::new(&w.lib, &mut w.cat)
+        .set_user_tags(
+            none,
+            &[
+                TagPath::parse_lightroom("People|Bob").unwrap(),
+                TagPath::parse_lightroom("Holiday").unwrap(),
+            ],
+        )
+        .unwrap();
+
+    let out = people::tag_person(&w.lib, &mut w.cat, &[one, two, none], "Sara", 2).unwrap();
+    assert_eq!(out.photos, 3);
+    assert!(out.failed.is_empty());
+    assert_eq!(out.faces_named, 1, "the single face");
+    assert_eq!(out.faces_unnamed, 1, "Bob's face on two");
+
+    for p in [one, two] {
+        assert_eq!(keywords_of(&mut w, p), ["People|Sara"]);
+    }
+    assert_eq!(keywords_of(&mut w, none), ["Holiday", "People|Sara"]);
+    assert_eq!(keywords_of(&mut w, bob_only), ["People|Bob"], "not dropped");
+    // one's face is Sara's, confirmed; two's faces have no name now.
+    let state = |w: &World, p: AssetId, n: usize| {
+        let f = face_of(w, p, n);
+        let row = w.cat.read(|tx| tx.faces().get(f)).unwrap().unwrap();
+        let who = row
+            .person
+            .and_then(|id| w.cat.read(|tx| tx.faces().person(id)).unwrap())
+            .map(|p| p.name);
+        (who, row.state)
+    };
+    assert_eq!(
+        state(&w, one, 0),
+        (Some("Sara".into()), FaceState::Confirmed)
+    );
+    assert_eq!(state(&w, two, 0), (None, FaceState::Unknown));
+    // The keyword holds when the photo's faces are synced again.
+    MetadataService::new(&w.lib, &mut w.cat)
+        .sync_faces(one)
+        .unwrap();
+    assert_eq!(keywords_of(&mut w, one), ["People|Sara"]);
+    // The originals are untouched (only sidecars were written).
+    let originals = |h: Vec<(String, String)>| {
+        h.into_iter()
+            .filter(|(p, _)| !p.ends_with(".xmp"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(originals(hashes(&w.media)), originals(before));
+}

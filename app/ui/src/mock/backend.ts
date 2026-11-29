@@ -114,6 +114,8 @@ export interface MockState {
     accountPolls: number;
   };
   calls: { cmd: string; args: unknown }[];
+  /** The items at positions `from..to` of the last view opened (tests). */
+  shown: (from: number, to: number) => number[];
   rating: Map<number, number>;
   label: Map<number, string | null>;
   comment: Map<number, string | null>;
@@ -639,6 +641,7 @@ export function installMock(): void {
       accountPolls: 0,
     },
     calls: [],
+    shown: () => [],
     rating: new Map(),
     label: new Map(),
     comment: new Map(),
@@ -782,6 +785,7 @@ export function installMock(): void {
   const all = Array.from({ length: n }, (_, i) => item(i, n));
   const views = new Map<number, number[]>();
   let nextView = 0;
+  st.shown = (from, to) => (views.get(nextView) ?? []).slice(from, to);
 
   const rating = (it: Item) =>
     st.rating.get(it.i) ?? ((it.i * 7) % 10 > 6 ? ((it.i * 7) % 10) - 4 : 0);
@@ -1145,6 +1149,20 @@ export function installMock(): void {
             st.keywords.set(i, cur);
           }
           return { changed: 1, background: false };
+        case "edit_replace_keywords":
+        case "faces_tag_person": {
+          const set =
+            cmd === "faces_tag_person" ? [`People|${String(a.name)}`] : (a.keywords as string[]);
+          const kind = (k: string) => k.split("|").slice(0, -1).join("|").toLowerCase();
+          const ids = resolve(a.selection as Selection);
+          for (const i of ids) {
+            const cur = (st.keywords.get(i) ?? []).filter(
+              (k) => !set.some((s) => k.split("|").length > 1 && kind(k) === kind(s)),
+            );
+            st.keywords.set(i, [...cur, ...set]);
+          }
+          return { changed: ids.length, background: false };
+        }
         case "keywords":
           return [...new Set([...st.keywords.values()].flat())].sort();
         case "render_status":

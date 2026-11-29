@@ -294,6 +294,11 @@ pub enum Change {
         add: Vec<TagPath>,
         remove: Vec<TagPath>,
     },
+    /// Set each of these keywords in place of the item's others of the same
+    /// kind: the keywords with the same parent (`Aircraft|Airline|KLM`
+    /// replaces any other `Aircraft|Airline|…`). Others are kept. Each must
+    /// have a parent.
+    ReplaceKind(Vec<TagPath>),
     /// Move the capture time by this many seconds (items need one).
     ShiftCapture(i64),
     /// Set the time zone, minutes from UTC (items need a capture time).
@@ -339,6 +344,25 @@ impl Change {
                 put_user_tags(tx, id, &after)?;
                 return Ok(true);
             }
+            Change::ReplaceKind(set) => {
+                if let Some(bare) = set.iter().find(|t| t.segments().len() < 2) {
+                    return Err(LibraryError::Invalid(format!(
+                        "keyword {bare} has no kind to replace"
+                    )));
+                }
+                let before = user_tags_of(tx, id)?;
+                let mut after: Vec<TagPath> = before
+                    .iter()
+                    .filter(|t| !set.iter().any(|s| same_kind(t, s)))
+                    .cloned()
+                    .collect();
+                after.extend(set.iter().cloned());
+                if same_set(&after, &before) {
+                    return Ok(false);
+                }
+                put_user_tags(tx, id, &after)?;
+                return Ok(true);
+            }
             Change::ShiftCapture(delta_s) => {
                 let c = a.capture.as_mut().ok_or_else(needs_time)?;
                 c.utc_ms += delta_s * 1000;
@@ -360,6 +384,23 @@ impl Change {
         }
         Ok(false)
     }
+}
+
+/// Whether `a` and `b` are of the same kind: the same parent (names
+/// compared as the catalog compares them, ignoring case).
+fn same_kind(a: &TagPath, b: &TagPath) -> bool {
+    let (a, b) = (a.segments(), b.segments());
+    a.len() == b.len()
+        && a.len() >= 2
+        && a[..a.len() - 1]
+            .iter()
+            .zip(&b[..b.len() - 1])
+            .all(|(x, y)| crate::catalog::name_key(x) == crate::catalog::name_key(y))
+}
+
+/// The same keywords, in any order.
+fn same_set(a: &[TagPath], b: &[TagPath]) -> bool {
+    a.len() == b.len() && a.iter().all(|t| b.contains(t))
 }
 
 /// The asset's user keywords (not AI tags).

@@ -20,6 +20,7 @@ import { isMenuClick, isMenuKey, useItemMenu } from "./useItemMenu";
 import { markReady } from "../diagnostics";
 import { describeRow, useRovingFocus } from "../a11y";
 import { stepThumbSize, tilePx, useThumbSize, wantsLarge } from "../thumbSize";
+import { dragText, dropOn, dropTargetAt } from "../treeDrop";
 
 const GAP = 8;
 /** How far the mouse moves before a press becomes a drag. */
@@ -36,6 +37,13 @@ interface Box {
 
 interface Drag {
   stop: () => void;
+}
+
+/** Items being dragged to the sidebar: where the label is and what it says. */
+interface Carry {
+  x: number;
+  y: number;
+  text: string;
 }
 
 function Tile({
@@ -329,6 +337,13 @@ export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
     }
     if (t === parent.current && e.nativeEvent.offsetX >= t.clientWidth) return; // scroll bar
     const additive = e.ctrlKey || e.metaKey || s.selecting;
+    // A press on a selected tile and a drag carries the selection to a
+    // line of the sidebar's aircraft or face tree; a click still selects
+    // just that tile.
+    if (i !== null && !additive && !e.shiftKey && !t.closest(".check") && sel.has(s.sel, i)) {
+      startCarry(e, i);
+      return;
+    }
     if (i !== null) {
       if (e.shiftKey) dispatch({ t: "sel", sel: sel.extend(s.sel, i) });
       else if (additive || t.closest(".check")) dispatch({ t: "sel", sel: sel.toggle(s.sel, i) });
@@ -338,6 +353,58 @@ export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
     // Select mode, else in place of the selection.
     const base = additive || e.shiftKey ? s.sel : sel.emptySel;
     startDrag(e, i, base);
+  };
+  const [carry, setCarry] = useState<Carry | null>(null);
+  const startCarry = (e: React.MouseEvent, i: number) => {
+    const payload = selectionPayload(view?.view ?? null, s.sel);
+    const count = sel.size(s.sel);
+    let moved = false;
+    let over: HTMLElement | null = null;
+    const mark = (el: HTMLElement | null) => {
+      if (el === over) return;
+      over?.classList.remove("drop-over");
+      el?.classList.add("drop-over");
+      over = el;
+    };
+    const move = (ev: MouseEvent) => {
+      if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < DRAG_PX) return;
+      moved = true;
+      const target = dropTargetAt(ev.clientX, ev.clientY);
+      mark(target?.el ?? null);
+      setCarry({ x: ev.clientX, y: ev.clientY, text: dragText(count, target?.title ?? null) });
+    };
+    const stop = () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      window.removeEventListener("keydown", key, true);
+      mark(null);
+      setCarry(null);
+      drag.current = null;
+    };
+    const up = (ev: MouseEvent) => {
+      const target = moved ? dropTargetAt(ev.clientX, ev.clientY) : null;
+      stop();
+      if (!moved) {
+        dispatch({ t: "sel", sel: sel.only(i) });
+        return;
+      }
+      if (target)
+        dropOn(target.drop, payload)
+          .then(() => dispatch({ t: "edited" }))
+          .catch(console.error);
+    };
+    // Esc drops nothing.
+    const key = (ev: KeyboardEvent) => {
+      if (ev.key !== "Escape") return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      stop();
+    };
+    drag.current?.stop();
+    drag.current = { stop };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+    window.addEventListener("keydown", key, true);
   };
   const startDrag = (e: React.MouseEvent, start: number | null, base: sel.Sel) => {
     const c = content.current;
@@ -482,6 +549,16 @@ export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
           )}
         </div>
       </div>
+      {carry && (
+        <div
+          className="drag-carry"
+          data-testid="drag-carry"
+          role="status"
+          style={{ left: carry.x + 14, top: carry.y + 10 }}
+        >
+          {carry.text}
+        </div>
+      )}
       {itemMenu.element}
     </>
   );

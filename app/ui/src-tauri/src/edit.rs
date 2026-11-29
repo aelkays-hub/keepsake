@@ -191,6 +191,29 @@ pub fn edit_keywords(
     apply(&app, state.open()?, ids, Change::Keywords { add, remove })
 }
 
+/// Photos dropped on a line of the sidebar's aircraft tree: each keyword
+/// (`Aircraft|Airline|KLM`) replaces the photos' others of its kind; their
+/// other keywords stay.
+#[tauri::command(async)]
+pub fn edit_replace_keywords(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    selection: Selection,
+    keywords: Vec<String>,
+) -> CmdResult<EditResult> {
+    let set: Vec<TagPath> = keywords
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(|s| TagPath::parse_lightroom(s).map_err(err))
+        .collect::<CmdResult<_>>()?;
+    if set.is_empty() {
+        return Err("no keyword to set".into());
+    }
+    let ids = resolve(&state, &selection)?;
+    apply(&app, state.open()?, ids, Change::ReplaceKind(set))
+}
+
 /// Every keyword in the library (for suggestions).
 #[tauri::command(async)]
 pub fn keywords(state: State<'_, AppState>) -> CmdResult<Vec<String>> {
