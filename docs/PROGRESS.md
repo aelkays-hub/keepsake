@@ -81,6 +81,23 @@
 
 
 
+## Faster keyword edits (2026-11-29)
+
+- **Asked:** adding and removing keywords is slow, for one item and for many.
+- **Found (timed on a copy of the real catalog: 129,263 items, 2,656 tags, 367,245 tag assignments; sidecars sent to a scratch folder, nothing written to the library or the network drive):**
+  - After every edit the toolbar reloads its tag list (`facets` → `Tags::counts`). That query matched every tag's path against every other's with `LIKE` and then joined all assignments: **123 s** (119 s on a second run), so one CPU core was busy for two minutes after each edit, and edits made in that time started more of them. This was the main cause.
+  - Each item's edit read its tags twice through a recursive query over the whole tag tree (`Tags::for_asset`, 7 ms each), and removed unused tags by checking all 2,656 of them (`prune_unused`, 8 ms; `tags.parent_id` had no index, so each check scanned the table). The edit took about 30 ms per item: 36 ms add and 53 ms remove for one item, 6.0 s add and 6.6 s remove for 200.
+  - Sidecars on the network drive add their own time: just reading one there takes 93 ms (median of 20, up to 400 ms). The edit also writes, flushes and renames the sidecar, all inside the catalog write.
+- **Built:**
+  - Schema v24 (`0024_tags_parent.sql`): an index on `tags(parent_id)`. As with every schema change, a library opened by this build cannot then be opened by an older one.
+  - `Tags::counts` counts in one pass over `asset_tags` in asset order, with each tag's parents known (`TagTree`). The results are the same: a test checks it against a plain count, and the old code gave the same list.
+  - `Tags::for_asset` walks up from the item's own tags.
+  - `MetadataService::set_user_tags` removes only the keywords it took off, and then their parents while unused (`Tags::prune_paths`). Before, it checked the whole table. Other unused tags are left for `prune_unused` (rebuild, AI tags).
+- **After (same copy):** tag list 123 s → **0.53 s**. One item's tags 7 ms → 0.4 ms. Edits: 25 ms add and 12 ms remove for one item, 2.3 s add and 2.0 s remove for 200 (about 11 ms per item, mostly the sidecar's flush to disk and rename).
+- **Tests, run here (Windows):** new `tag_edit_tests`: keyword edits reach the sidecar, only unused tags are removed (an AI's copy keeps it), originals unchanged, and the tag list at 3,000 tags and 33,000 assignments matches a plain count. Against the old code this last test failed (16 s). Also run: `catalog_tests`, `selection_summary_tests`, `ai_tests`, `face_store_tests`, `aircraft_tests`, `rebuild_tests`, `flickr_tests`, `browse_tests`, the lib `migrations` tests; fmt; clippy `-D warnings` on keepsake-core. No UI or Tauri change.
+- **Not done:** for photos on the network drive, the sidecar's read, write, flush and rename (about 8 round trips) are still done one item after another inside the catalog write. Up to 50 items are edited while the inspector waits. Doing them side by side would break the rule in `metadata.rs` that the sidecar is written before the catalog commits, so the owner should decide on it. The sidebar's count of files not yet fingerprinted (555 ms, every 15 s and after each edit) is also left.
+- **Not run:** in the installed app; CI; macOS.
+
 ## Read aircraft: a US registration with a letter read for a digit (2026-11-29)
 
 - **Asked:** A7_04866, A7_04867 and A7_04868.ARW (2020-04-02, FedEx) have very clear registrations, yet none was read. Thought to be like Porter's flag, with the US flag before the mark.
