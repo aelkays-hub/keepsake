@@ -129,10 +129,15 @@ const MIGRATIONS: &[Migration] = &[
         sql: include_str!("migrations/0023_aircraft_fins.sql"),
         rebuilds_tables: false,
     },
+    Migration {
+        version: 24,
+        sql: include_str!("migrations/0024_tags_parent.sql"),
+        rebuilds_tables: false,
+    },
 ];
 
 /// The schema version this build creates and understands.
-pub const LATEST_VERSION: i64 = 23;
+pub const LATEST_VERSION: i64 = 24;
 
 pub(crate) fn apply(conn: &mut Connection) -> Result<(), CatalogError> {
     let current: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;

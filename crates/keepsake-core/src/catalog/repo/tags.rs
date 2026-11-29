@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use rusqlite::{params, OptionalExtension};
 
 use super::define_repo;
@@ -20,12 +22,19 @@ pub(crate) const PATHS_CTE: &str = "WITH RECURSIVE tag_paths(id, path) AS (
 impl<M> Tags<'_, M> {
     /// Tags on an asset, sorted by source then path.
     pub fn for_asset(&self, asset: AssetId) -> Result<Vec<AssetTag>, CatalogError> {
-        let mut st = self.conn.prepare(&format!(
-            "{PATHS_CTE}
-             SELECT tp.path, at.source, at.confidence
-               FROM asset_tags at JOIN tag_paths tp ON tp.id = at.tag_id
-              WHERE at.asset_id = ?1"
-        ))?;
+        // Up from the asset's own tags to the root, not down the whole tree
+        // (which took longer the more tags the library had).
+        let mut st = self.conn.prepare_cached(
+            "WITH RECURSIVE up(source, confidence, parent, path) AS (
+               SELECT at.source, at.confidence, t.parent_id, t.name
+                 FROM asset_tags at JOIN tags t ON t.id = at.tag_id
+                WHERE at.asset_id = ?1
+               UNION ALL
+               SELECT up.source, up.confidence, p.parent_id, p.name || '|' || up.path
+                 FROM up JOIN tags p ON p.id = up.parent
+             )
+             SELECT path, source, confidence FROM up WHERE parent IS NULL",
+        )?;
         let raw: Vec<(String, TagSource, Option<f64>)> = st
             .query_map([asset], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
             .collect::<Result<_, _>>()?;
@@ -92,22 +101,43 @@ impl<M> Tags<'_, M> {
 
     /// Every tag on at least one asset (keywords and AI tags), with how
     /// many assets carry it or a tag below it, most used first.
+    ///
+    /// Counted in one pass over `asset_tags` (in asset order) with each
+    /// tag's ancestors known: matching every tag's path against every
+    /// other's took two minutes at 2,600 tags and 370,000 assignments.
     pub fn counts(&self) -> Result<Vec<(TagPath, u64)>, CatalogError> {
-        let mut st = self.conn.prepare(&format!(
-            "{PATHS_CTE}
-             SELECT p.path, count(DISTINCT at.asset_id)
-               FROM tag_paths p
-               JOIN tag_paths d ON d.path = p.path OR d.path LIKE p.path || '|%'
-               JOIN asset_tags at ON at.tag_id = d.id
-              GROUP BY p.path
-              ORDER BY count(DISTINCT at.asset_id) DESC, p.path
-              LIMIT 1000"
-        ))?;
-        let raw: Vec<(String, i64)> = st
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect::<Result<_, _>>()?;
-        raw.into_iter()
-            .map(|(p, n)| Ok((TagPath::parse_lightroom(&p)?, u64::try_from(n).unwrap_or(0))))
+        let tree = TagTree::load(self.conn)?;
+        let mut count: HashMap<i64, u64> = HashMap::new();
+        let mut st = self
+            .conn
+            .prepare("SELECT asset_id, tag_id FROM asset_tags ORDER BY asset_id")?;
+        let mut rows = st.query([])?;
+        let mut current: Option<Vec<u8>> = None;
+        let mut seen: Vec<i64> = Vec::new();
+        let mut flush = |seen: &mut Vec<i64>| {
+            seen.sort_unstable();
+            seen.dedup();
+            for id in seen.drain(..) {
+                *count.entry(id).or_insert(0) += 1;
+            }
+        };
+        while let Some(r) = rows.next()? {
+            let asset = r.get_ref(0)?.as_blob().map_err(rusqlite::Error::from)?;
+            if current.as_deref() != Some(asset) {
+                flush(&mut seen);
+                current = Some(asset.to_vec());
+            }
+            tree.with_ancestors(r.get(1)?, |id| seen.push(id));
+        }
+        flush(&mut seen);
+        let mut out: Vec<(String, u64)> = count
+            .into_iter()
+            .filter_map(|(id, n)| tree.path(id).map(|p| (p, n)))
+            .collect();
+        out.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        out.truncate(1000);
+        out.into_iter()
+            .map(|(p, n)| Ok((TagPath::parse_lightroom(&p)?, n)))
             .collect()
     }
 
@@ -226,6 +256,38 @@ impl Tags<'_, Rw> {
             total += n as u64;
         }
     }
+
+    /// Delete each of `paths`, and then each tag above it, while no asset
+    /// uses it and it has no children: what [`Self::prune_unused`] would
+    /// remove after these paths were taken off, without visiting every tag.
+    /// Returns how many were removed.
+    pub fn prune_paths(&self, paths: &[TagPath]) -> Result<u64, CatalogError> {
+        let mut total = 0u64;
+        for path in paths {
+            let mut at = find_path(self.conn, path)?;
+            while let Some(id) = at {
+                let unused: bool = self
+                    .conn
+                    .prepare_cached(
+                        "SELECT NOT EXISTS (SELECT 1 FROM asset_tags WHERE tag_id = ?1)
+                            AND NOT EXISTS (SELECT 1 FROM tags WHERE parent_id = ?1)",
+                    )?
+                    .query_row([id], |r| r.get(0))?;
+                if !unused {
+                    break;
+                }
+                let parent: Option<i64> = self
+                    .conn
+                    .prepare_cached("DELETE FROM tags WHERE id = ?1 RETURNING parent_id")?
+                    .query_row([id], |r| r.get(0))
+                    .optional()?
+                    .flatten();
+                total += 1;
+                at = parent;
+            }
+        }
+        Ok(total)
+    }
 }
 
 fn find_path(conn: &rusqlite::Connection, path: &TagPath) -> Result<Option<i64>, CatalogError> {
@@ -245,4 +307,53 @@ fn find_path(conn: &rusqlite::Connection, path: &TagPath) -> Result<Option<i64>,
         }
     }
     Ok(parent)
+}
+
+/// Every tag's parent and name, held in memory to walk up the tree.
+struct TagTree {
+    tags: HashMap<i64, (Option<i64>, String)>,
+}
+
+impl TagTree {
+    fn load(conn: &rusqlite::Connection) -> Result<Self, CatalogError> {
+        let mut st = conn.prepare("SELECT id, parent_id, name FROM tags")?;
+        let tags = st
+            .query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?
+            .collect::<Result<_, _>>()?;
+        Ok(Self { tags })
+    }
+
+    /// Call `f` with `id` and each tag above it. A broken chain (a parent
+    /// that is gone, or a loop) stops the walk.
+    fn with_ancestors(&self, id: i64, mut f: impl FnMut(i64)) {
+        let mut at = Some(id);
+        let mut steps = 0;
+        while let Some(id) = at {
+            let Some((parent, _)) = self.tags.get(&id) else {
+                return;
+            };
+            f(id);
+            steps += 1;
+            if steps > self.tags.len() {
+                return;
+            }
+            at = *parent;
+        }
+    }
+
+    /// `A|B|C` for a tag, or `None` if its chain is broken.
+    fn path(&self, id: i64) -> Option<String> {
+        let mut names = Vec::new();
+        let mut at = Some(id);
+        while let Some(id) = at {
+            let (parent, name) = self.tags.get(&id)?;
+            names.push(name.as_str());
+            if names.len() > self.tags.len() {
+                return None;
+            }
+            at = *parent;
+        }
+        names.reverse();
+        Some(names.join("|"))
+    }
 }
