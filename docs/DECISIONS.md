@@ -2121,3 +2121,23 @@ Other options weighed:
 
 **Dependencies.** None new.
 
+
+## ADR-059 — Drop photos on a line of the aircraft or face tree to tag them
+
+**Status**: Accepted (2026-11-29, product owner: "for aircrafts I want the ability to drag and drop a single or multiple pictures on a tag and then it should tag the dropped pictures with that tag and remove the other tags specifically registration, airline and type", and "for faces I want to drag a set of pictures, 1 or more, on to a name and the picture should tag the pictures with that name and drop the others"; then, on how: "Keep them" for the deeper aircraft tags and "Name the face" for faces).
+
+**Context.** The sidebar's trees by aircraft and by face (ADR-053) show which photos carry which airline, type, registration or person. Correcting a photo meant editing its keywords in the inspector, one kind at a time, or naming its face in the viewer.
+
+**Dragging.** A press on a **selected** tile and a drag carries the selection (one tile or many). A label follows the pointer ("3 photos", or "Tag 3 photos: Air Canada › Boeing 787-9" over a line that takes them), and the line under it is outlined. Releasing on such a line tags the photos; releasing anywhere else, or **Esc**, does nothing. A press on an unselected tile, or with Ctrl, Shift or in Select mode, still selects (and a drag from it draws the selection rectangle); a click on a selected tile without moving still selects just that tile. The drag is drawn with mouse events, not the browser's drag and drop, which the app's file drop takes over on Windows.
+
+**Aircraft lines.** Named airlines, types and registrations take a drop; "No … named" lines, years and months do not. Each keyword the line names (`Aircraft|Airline|Air Canada`, then `Aircraft|Type|…`, `Aircraft|Registration|…` down to the line) **replaces the photos' other keywords of that kind**. Kinds the line does not name are kept: a drop on an airline changes only the airline; a drop on a registration sets all three. Other keywords (`Aircraft|From|…`, holidays, people) stay. Core: `metadata::Change::ReplaceKind` (the keywords with the same parent, names compared as the catalog does, ignoring case), through `MetadataService::edit_many` (16 items per catalog write, sidecars four at a time); Tauri `edit_replace_keywords`.
+
+**Face lines.** A named person takes a drop (Unnamed faces, years and months do not). The photos become **that person's and nobody else's**: a photo with **one** face (not counting "not a face") has it confirmed as the person, any "not this person" for it forgotten; on a photo with several faces, those confirmed as **someone else lose their name** (they become unnamed faces; they are not marked "not this person"). Then each photo gets `People|<name>` in place of its other `People|…` keywords. On a photo with no face or several, the keyword is all that says it: names follow confirmed faces (ADR-040), so it is taken off again if that photo's faces change later and none is the person. A new name adds a person. Core: `people::tag_person`; Tauri `faces_tag_person` (up to 50 photos before it returns, more on a thread with `edit://progress`).
+
+**Both.** The catalog and the sidecars change, never the originals. The tree, the grid and the inspector refresh after a drop; the selection stays.
+
+**Not done.** Dropping from the details view or the viewer; dropping on a year or month line; naming one of several faces by dropping (a photo with several faces gets the keyword only).
+
+**Dependencies.** None. No catalog change.
+
+**Tests.** Integration: `batch_edit_tests::dropped_on_an_aircraft_line_the_named_kinds_are_replaced` (a registration line sets all three and keeps From and Trips, in the catalog and the sidecar; an airline line changes only the airline; already so: not written; a keyword with no kind refused); `face_store_tests::photos_dropped_on_a_name_are_that_persons_only` (one face confirmed, another person's face unnamed on a two-face photo, a photo with no face given the keyword, a photo not dropped untouched, the keyword kept after the faces sync again, originals unchanged). Vitest (`nameTree.test.ts`): which lines take a drop and what each sets; the drag label. Mocked Playwright (`drop-to-tag.spec.ts`): three photos dragged on an aircraft line and on a person, the label and outline while dragging, the keywords after, the selection kept; a "No type named" line takes nothing; Esc and a plain click drop nothing.

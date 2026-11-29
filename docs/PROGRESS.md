@@ -81,6 +81,16 @@
 
 
 
+## Drop photos on the aircraft or face tree to tag them (ADR-059) (2026-11-29)
+
+- **Asked:** drag one or more photos onto a line of the aircraft tree to give them that airline, type and registration in place of their others; drag them onto a name in the face tree to make them that person's and drop the other names. Chosen: on an airline or type line, the deeper tags are kept; on a name, a photo's single face is confirmed as that person.
+- **Built:**
+  - Core: `metadata::Change::ReplaceKind` (each keyword replaces the item's others with the same parent; names compared ignoring case; a keyword with no parent is refused; items already so are not written). `people::tag_person` (one face: confirmed as the person, "not this person" forgotten; several faces: other people's confirmed faces unnamed; then `People|<name>` in place of other `People|…` keywords via `edit_many`).
+  - Tauri: `edit_replace_keywords` (through `edit::apply`), `faces_tag_person` (inline up to 50, then a thread with `edit://progress`).
+  - UI: a press on a selected tile and a drag carries the selection (`GridView` `startCarry`, mouse events, not HTML drag and drop); the label `drag-carry`; lines with `data-drop` (`nameTree.ts` `TreeDrop`: named airlines, types, registrations and people), outlined while over them (`drop-over`); `treeDrop.ts`. Esc cancels; a click without moving still selects one tile. Mock: `edit_replace_keywords`, `faces_tag_person`, and `shown` for tests.
+- **Tests, run here (Windows):** core `batch_edit_tests` (new: `dropped_on_an_aircraft_line_the_named_kinds_are_replaced`), `face_store_tests` (new: `photos_dropped_on_a_name_are_that_persons_only`), `safety_audit_tests`, `tag_edit_tests`, `selection_summary_tests`, `ai_tests`, `report_tests`; Vitest all 142 (new cases in `nameTree.test.ts`); Playwright mocked all 195 (new `drop-to-tag.spec.ts`). fmt, clippy `-D warnings` (keepsake-core, keepsake-app), tsc, ESLint, Prettier clean. Checked in the browser preview (mock): the label and outline while dragging, the keywords after.
+- **Not run:** in the installed app; CI; macOS.
+
 ## Version 0.13.3 (2026-11-29)
 
 - Version 0.13.3 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC’s example) and its release notes: fast keyword edits (PR #92). **Catalog change:** schema v24 (an index on `tags(parent_id)`); 0.13.2 and older cannot open a library after 0.13.3 has opened it.
