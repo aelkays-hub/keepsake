@@ -289,9 +289,17 @@ impl<'a> MetadataService<'a> {
         let paths = tags;
         let tags: Vec<AssetTag> = tags.iter().cloned().map(AssetTag::user).collect();
         self.edit(id, |tx, _| {
+            let removed: Vec<TagPath> = tx
+                .tags()
+                .for_asset(id)?
+                .into_iter()
+                .filter(|t| t.source == TagSource::User && !paths.contains(&t.path))
+                .map(|t| t.path)
+                .collect();
             tx.tags().set_for_asset(id, TagSource::User, &tags)?;
             tx.ai().prune_tag_sources(id, paths)?;
-            tx.tags().prune_unused()?;
+            // Only the keywords taken off can have become unused.
+            tx.tags().prune_paths(&removed)?;
             Ok(())
         })
     }
