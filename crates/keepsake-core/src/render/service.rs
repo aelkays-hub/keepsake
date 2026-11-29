@@ -589,6 +589,15 @@ impl RenderService {
         shared.stills_live.load(Ordering::SeqCst) > 0 && Self::stills_active(cat)
     }
 
+    /// The fingerprint worker gives way to thumbnails: one is ready and a
+    /// thumbnail worker is still there to make it. Without the second part
+    /// it waited for ever when a thumbnail was queued after the thumbnail
+    /// workers had stopped at an empty queue (the aircraft or AI worker
+    /// asking for one it needs).
+    fn fingerprint_wait(cat: &Catalog, shared: &Shared) -> bool {
+        shared.stills_live.load(Ordering::SeqCst) > 0 && Self::stills_waiting(cat)
+    }
+
     fn sleep(cancel: &AtomicBool, d: Duration) {
         let end = Instant::now() + d;
         while Instant::now() < end && !cancel.load(Ordering::SeqCst) {
@@ -667,7 +676,7 @@ impl RenderService {
             // that leaves thumbnails waiting for the disk. They wait while
             // a thumbnail job is ready instead.
             let wait = match kind {
-                JOB_FINGERPRINT => Self::stills_waiting(&cat),
+                JOB_FINGERPRINT => Self::fingerprint_wait(&cat, shared),
                 JOB_AI => Self::stills_wait(&cat, shared),
                 _ => false,
             };
@@ -1715,4 +1724,36 @@ pub fn paths_of(
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::Asset;
+
+    fn shared(stills_live: usize) -> Shared {
+        Shared {
+            done: AtomicU64::new(0),
+            failed: AtomicU64::new(0),
+            since_evict: AtomicU64::new(0),
+            paused: Mutex::new(None),
+            evicting: Mutex::new(()),
+            full: AtomicBool::new(false),
+            stills_live: AtomicUsize::new(stills_live),
+        }
+    }
+
+    /// A thumbnail queued after the thumbnail workers stopped (the
+    /// aircraft worker asking for one it needs) left the fingerprint
+    /// worker waiting for ever, and the service never finished.
+    #[test]
+    fn the_fingerprint_worker_waits_for_thumbnails_only_while_a_thumbnail_worker_runs() {
+        let mut cat = Catalog::open_in_memory().unwrap();
+        let a = Asset::new(AssetId::new_random(), MediaKind::Photo, 1_000);
+        cat.write(|tx| tx.assets().insert(&a)).unwrap();
+        super::super::enqueue(&mut cat, &[a.id], Priority::Recent, true).unwrap();
+        assert!(RenderService::stills_waiting(&cat), "a thumbnail is ready");
+        assert!(RenderService::fingerprint_wait(&cat, &shared(1)));
+        assert!(!RenderService::fingerprint_wait(&cat, &shared(0)));
+    }
 }
