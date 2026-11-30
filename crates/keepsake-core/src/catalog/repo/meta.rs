@@ -31,4 +31,11 @@ impl Meta<'_, Rw> {
         )?;
         Ok(())
     }
+
+    /// Forget `key` (nothing happens when it is not kept).
+    pub fn remove(&self, key: &str) -> Result<(), CatalogError> {
+        self.conn
+            .execute("DELETE FROM library_meta WHERE key = ?1", [key])?;
+        Ok(())
+    }
 }

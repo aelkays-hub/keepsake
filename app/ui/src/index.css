@@ -1166,6 +1166,27 @@ textarea {
   gap: 8px;
   margin-top: 12px;
 }
+/* Read registration with AI: the photographer's hint (ADR-060). */
+.cloud-hint {
+  width: min(560px, calc(100vw - 32px));
+}
+.cloud-hint label {
+  display: block;
+  margin: 10px 0 4px;
+}
+.cloud-hint textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  min-height: 84px;
+}
+.cloud-hint-count {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+.ar-cloud-hint {
+  white-space: pre-wrap;
+}
 .ts-ref {
   display: flex;
   gap: 14px;

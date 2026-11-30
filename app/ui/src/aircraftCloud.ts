@@ -71,6 +71,38 @@ export function cloudLine(c: AircraftCloudReadDto): string {
   return `${who} could not read a registration`;
 }
 
+/** The longest hint sent (characters), as the core cuts it. */
+export const MAX_HINT = 1000;
+/** Where the last hint sent is kept, to start the next one from. */
+const HINT_KEY = "keepsake.aircraftAiHint";
+
+/** The last hint sent ("" if none, or storage is not available). */
+export function lastHint(): string {
+  try {
+    return localStorage.getItem(HINT_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** Keep `hint` to start the next one from (blank: forget it). */
+export function keepHint(hint: string): void {
+  try {
+    if (hint.trim()) localStorage.setItem(HINT_KEY, hint);
+    else localStorage.removeItem(HINT_KEY);
+  } catch {
+    // Not kept: the next box starts empty.
+  }
+}
+
+/** "120 of 1,000 characters"; at the limit, says it is cut there. */
+export function hintCount(hint: string): string {
+  const n = [...hint].length;
+  return n >= MAX_HINT
+    ? `${MAX_HINT.toLocaleString("en")} characters: the most sent`
+    : `${n.toLocaleString("en")} of ${MAX_HINT.toLocaleString("en")} characters`;
+}
+
 /** What was sent: "a 2400 × 1100 crop of the aircraft". */
 export function sentLine(c: AircraftCloudReadDto): string {
   const [w, h] = c.sent;

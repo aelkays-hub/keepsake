@@ -296,12 +296,15 @@ pub fn aircraft_read_stop(state: State<'_, AppState>, ids: Vec<String>) -> CmdRe
 /// Read registration with AI (ADR-060): send one photo's full-size
 /// picture to `provider` (in the background) to read its registration.
 /// What it reads waits in the review window. Needs no on-device model.
+/// `hint`: the photographer's free-form note sent with the question (none
+/// or blank: no hint; cut to `cloud_read::MAX_HINT` characters).
 #[tauri::command(async)]
 pub fn aircraft_cloud_read(
     app: AppHandle,
     state: State<'_, AppState>,
     id: String,
     provider_id: String,
+    hint: Option<String>,
 ) -> CmdResult<CloudStarted> {
     let asset: AssetId = convert::id(&id, "asset")?;
     let p = Provider::parse(&provider_id).ok_or_else(|| format!("unknown AI {provider_id}"))?;
@@ -320,7 +323,8 @@ pub fn aircraft_cloud_read(
         if a.media_kind != keepsake_core::catalog::MediaKind::Photo {
             return Err("Photos only: this is a video.".into());
         }
-        cloud_read::enqueue(&mut cat, p, asset).map_err(err)?;
+        cloud_read::enqueue(&mut cat, p, asset, hint.as_deref().unwrap_or_default())
+            .map_err(err)?;
     }
     crate::render::start_service(&app)?;
     let cat = open.cat()?;
@@ -347,6 +351,7 @@ fn cloud_dto(c: cloud_read::CloudRead) -> AircraftCloudReadDto {
         cropped: c.cropped,
         sent: c.sent.to_vec(),
         made_ms: c.made_ms,
+        hint: c.hint,
     }
 }
 

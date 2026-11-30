@@ -69,6 +69,9 @@ export interface UiState {
   editAdvice: { photo: string; title: string } | null;
   /** Read aircraft's review window (ADR-041): what is read. */
   aircraftReview: AircraftJob | null;
+  /** Read registration with AI (ADR-060): the photo and AI the
+   * photographer's hint is being typed for, before anything is sent. */
+  cloudHint: CloudHintAsk | null;
   /** Add route's window (ADR-044): the photos picked. */
   route: RouteJob | null;
   /** Fill in route keywords' window: the photos picked. */
@@ -88,8 +91,9 @@ export interface RouteJob {
  * it) or dates. */
 export type AircraftJob = (
   | { selection: Selection; count: number }
-  /** Read registration with AI (ADR-060): one photo, one AI. */
-  | { cloud: { photo: string; provider: string } }
+  /** Read registration with AI (ADR-060): one photo, one AI, with the
+   * photographer's hint (blank: none). */
+  | { cloud: { photo: string; provider: string; hint?: string } }
   | { volume: string; folder: string }
   | { from: string; to: string }
 ) & {
@@ -99,6 +103,16 @@ export type AircraftJob = (
    * review (ADR-052: for their fins). */
   again?: boolean;
 };
+
+/** Read registration with AI (ADR-060): what the hint dialog asks for. */
+export interface CloudHintAsk {
+  photo: string;
+  /** The AI's id (`claude`) and its name for people (`Claude`). */
+  provider: string;
+  providerName: string;
+  /** The photo's name, or "this photo". */
+  title: string;
+}
 
 /** Find duplicates or Tag photos for a folder and the folders in it, or
  * for a year, month or day. */
@@ -159,6 +173,7 @@ export type Msg =
     }
   | { t: "editAdvice"; photo: { photo: string; title: string } | null }
   | { t: "aircraftReview"; job: AircraftJob | null }
+  | { t: "cloudHint"; ask: CloudHintAsk | null }
   | { t: "route"; job: RouteJob | null }
   | { t: "routeFill"; job: RouteJob | null }
   | { t: "flickr"; job: RouteJob | null };
@@ -181,6 +196,7 @@ export const initial: UiState = {
   nameFind: null,
   editAdvice: null,
   aircraftReview: null,
+  cloudHint: null,
   route: null,
   routeFill: null,
   flickr: null,
@@ -245,6 +261,8 @@ export function reduce(s: UiState, m: Msg): UiState {
       return { ...s, editAdvice: m.photo };
     case "aircraftReview":
       return { ...s, aircraftReview: m.job };
+    case "cloudHint":
+      return { ...s, cloudHint: m.ask };
     case "route":
       return { ...s, route: m.job };
     case "routeFill":

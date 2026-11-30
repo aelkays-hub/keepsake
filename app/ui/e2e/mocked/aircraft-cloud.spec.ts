@@ -16,6 +16,17 @@ async function open(page: Page, query = "") {
   await expect(page.getByTestId("count")).toHaveText("1,000 items");
 }
 
+/** The hint dialog that opens before anything is sent: send with no hint
+ * (or `hint`, typed over what it starts with). */
+async function send(page: Page, hint = "") {
+  const dialog = page.getByTestId("cloud-hint");
+  await expect(dialog).toBeVisible();
+  expect(await calls(page, "aircraft_cloud_read")).toHaveLength(0);
+  await dialog.getByTestId("cloud-hint-text").fill(hint);
+  await dialog.getByTestId("cloud-hint-send").click();
+  await expect(dialog).toHaveCount(0);
+}
+
 /** The index of the first tile whose name says it is a video (C….MP4)
  * or a photo (DSC…). */
 async function firstTile(page: Page, video: boolean): Promise<number> {
@@ -44,9 +55,14 @@ test("one photo: an entry per AI with a key; its answer and reasoning wait for r
 
   await claude.click();
   await expect(menu).toHaveCount(0);
-  const asked = (await calls(page, "aircraft_cloud_read")) as { providerId: string }[];
+  await send(page);
+  const asked = (await calls(page, "aircraft_cloud_read")) as {
+    providerId: string;
+    hint: string | null;
+  }[];
   expect(asked).toHaveLength(1);
   expect(asked[0].providerId).toBe("claude");
+  expect(asked[0].hint).toBeNull();
   // Nothing else is asked: no on-device read.
   expect(await calls(page, "aircraft_read")).toHaveLength(0);
 
@@ -57,6 +73,8 @@ test("one photo: an entry per AI with a key; its answer and reasoning wait for r
   await expect(photo.getByTestId("ar-cloud-line")).toHaveText("Claude read JA02WJ (medium, 80%)");
   await expect(photo.getByTestId("ar-cloud-why")).toContainText("rear fuselage above the wing");
   await expect(photo.getByTestId("ar-cloud")).toContainText("crop of the aircraft");
+  // No hint was given: none is shown.
+  await expect(photo.getByTestId("ar-cloud-hint")).toHaveCount(0);
   // Offered, not added: it waits for Accept.
   await expect(photo.getByTestId("ar-mark").first()).toBeChecked();
   await expect(photo).toContainText("JA02WJ (Claude, 80%)");
@@ -65,6 +83,87 @@ test("one photo: an entry per AI with a key; its answer and reasoning wait for r
   await expect.poll(async () => (await calls(page, "aircraft_accept")).length).toBe(1);
   const accepted = (await calls(page, "aircraft_accept"))[0] as { keywords: string[] };
   expect(accepted.keywords).toContain("Aircraft|Registration|JA02WJ");
+});
+
+test("the photographer's hint goes with the question, shows with the answer and starts the next one", async ({
+  page,
+}) => {
+  await open(page, "&claude=1");
+  const tiles = page.getByTestId("tile");
+  const first = await firstTile(page, false);
+  const menu = page.getByTestId("item-menu");
+  const dialog = page.getByTestId("cloud-hint");
+  const text = dialog.getByTestId("cloud-hint-text");
+
+  // Cancel sends nothing.
+  await tiles.nth(first).click({ button: "right" });
+  await menu.getByTestId("tile-menu-cloud-read-claude").click();
+  await expect(dialog.getByRole("heading")).toHaveText("Read registration with Claude");
+  await expect(text).toBeFocused();
+  await expect(text).toHaveValue("");
+  await expect(dialog.getByTestId("cloud-hint-count")).toContainText("0 of 1,000 characters");
+  await dialog.getByTestId("cloud-hint-cancel").click();
+  await expect(dialog).toHaveCount(0);
+  expect(await calls(page, "aircraft_cloud_read")).toHaveLength(0);
+  await expect(page.getByTestId("aircraft-review")).toHaveCount(0);
+
+  // Typed over several lines; Enter sends.
+  await tiles.nth(first).click({ button: "right" });
+  await menu.getByTestId("tile-menu-cloud-read-claude").click();
+  await text.pressSequentially("This is a WestJet 737.");
+  // Focus sent behind the box (as the closing menu and the grid do, at
+  // times after the box took it) comes back to the hint.
+  await tiles.nth(first).evaluate((el) => (el as HTMLElement).focus());
+  await expect(text).toBeFocused();
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("The registration is on the nose gear door.");
+  await expect(dialog.getByTestId("cloud-hint-count")).toContainText("65 of 1,000 characters");
+  await text.press("Enter");
+  await expect(dialog).toHaveCount(0);
+  const hint = "This is a WestJet 737.\nThe registration is on the nose gear door.";
+  const asked = (await calls(page, "aircraft_cloud_read")) as { hint: string | null }[];
+  expect(asked.map((a) => a.hint)).toEqual([hint]);
+
+  // The review window shows which hint was used, beside the reasoning.
+  const photo = page.getByTestId("aircraft-review").getByTestId("ar-photo");
+  await expect(photo.getByTestId("ar-cloud-why")).toBeVisible();
+  await expect(photo.getByTestId("ar-cloud-hint")).toHaveText(`Your hint: ${hint}`);
+  await page.keyboard.press("Escape");
+
+  // The next read starts from it; Clear empties it, and no hint is sent.
+  await tiles.nth(first).click({ button: "right" });
+  await menu.getByTestId("tile-menu-cloud-read-claude").click();
+  await expect(text).toHaveValue(hint);
+  await dialog.getByTestId("cloud-hint-clear").click();
+  await expect(text).toHaveValue("");
+  await dialog.getByTestId("cloud-hint-send").click();
+  const again = (await calls(page, "aircraft_cloud_read")) as { hint: string | null }[];
+  expect(again.map((a) => a.hint)).toEqual([hint, null]);
+  await expect(
+    page.getByTestId("aircraft-review").getByTestId("ar-photo").getByTestId("ar-cloud-hint"),
+  ).toHaveCount(0);
+});
+
+test("in the viewer, Escape closes the hint box, not the viewer", async ({ page }) => {
+  await open(page, "&claude=1");
+  await page
+    .getByTestId("tile")
+    .nth(await firstTile(page, false))
+    .dblclick();
+  const viewer = page.getByTestId("viewer");
+  await viewer.getByTestId("viewer-cloud-read").click();
+  await page
+    .getByTestId("viewer-cloud-read-menu")
+    .getByTestId("tile-menu-cloud-read-claude")
+    .click();
+  const dialog = page.getByTestId("cloud-hint");
+  await expect(dialog).toBeVisible();
+  // Escape closes it wherever focus is, even with nothing focused.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(viewer).toBeVisible();
+  expect(await calls(page, "aircraft_cloud_read")).toHaveLength(0);
 });
 
 test("greyed out, saying why: several items, a video, or no key", async ({ page }) => {
@@ -112,6 +211,7 @@ test("the details view's menu has it, greyed out for a video or several rows", a
   await photo.click({ button: "right" });
   await expect(entry).toBeEnabled();
   await entry.click();
+  await send(page);
   await expect(page.getByTestId("aircraft-review").getByTestId("ar-cloud-line")).toHaveText(
     "Claude read JA02WJ (medium, 80%)",
   );
@@ -143,6 +243,7 @@ test("the viewer's menu has it for its photo", async ({ page }) => {
   const entry = viewer.getByTestId("item-menu").getByTestId("tile-menu-cloud-read-claude");
   await expect(entry).toBeEnabled();
   await entry.click();
+  await send(page);
   await expect(page.getByTestId("aircraft-review").getByTestId("ar-cloud-line")).toHaveText(
     "Claude read JA02WJ (medium, 80%)",
   );
@@ -183,6 +284,10 @@ test("the viewer's Read registration button picks an AI for its photo", async ({
 
   await button.click();
   await menu.getByTestId("tile-menu-cloud-read-gemini").click();
+  await expect(page.getByTestId("cloud-hint").getByRole("heading")).toHaveText(
+    "Read registration with Gemini",
+  );
+  await send(page);
   await expect(page.getByTestId("aircraft-review").getByTestId("ar-cloud-line")).toHaveText(
     "Gemini read JA02WJ (medium, 80%)",
   );

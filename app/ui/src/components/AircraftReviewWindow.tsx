@@ -51,7 +51,8 @@ const REREAD_ASK = 20;
 /** Start reading `job`; the photos it covers. */
 async function start(job: AircraftJob): Promise<string[]> {
   if ("selection" in job) return (await api.aircraftRead(job.selection)).ids;
-  if ("cloud" in job) return (await api.aircraftCloudRead(job.cloud.photo, job.cloud.provider)).ids;
+  if ("cloud" in job)
+    return (await api.aircraftCloudRead(job.cloud.photo, job.cloud.provider, job.cloud.hint)).ids;
   const what = job.again ? "aircraft-again" : "aircraft";
   if ("volume" in job) {
     await api.aiAnalyzeFolder(job.volume, job.folder, what);
@@ -153,6 +154,12 @@ function Photo({
               <p className="ar-cloud-why" data-testid="ar-cloud-why">
                 <span className="muted">Why: </span>
                 {item.cloud.reasoning}
+              </p>
+            )}
+            {item.cloud.hint && (
+              <p className="ar-cloud-hint" data-testid="ar-cloud-hint">
+                <span className="muted">Your hint: </span>
+                {item.cloud.hint}
               </p>
             )}
             <p className="muted">{sentLine(item.cloud)}</p>

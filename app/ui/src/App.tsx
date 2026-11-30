@@ -7,6 +7,7 @@ import { AboutScreen } from "./components/AboutScreen";
 import { HelpScreen } from "./components/HelpScreen";
 import { AiJobWindow } from "./components/AiJobWindow";
 import { AircraftReviewWindow } from "./components/AircraftReviewWindow";
+import { CloudHintDialog } from "./components/CloudHintDialog";
 import { RouteFillWindow } from "./components/RouteFillWindow";
 import { FlickrWindow } from "./components/FlickrWindow";
 import { RouteWindow } from "./components/RouteWindow";
@@ -195,6 +196,7 @@ function Shell() {
       <NameFindWindow />
       <EditAdviceWindow />
       <AircraftReviewWindow />
+      {s.cloudHint && <CloudHintDialog />}
       <RouteWindow />
       <RouteFillWindow />
       <FlickrWindow />
