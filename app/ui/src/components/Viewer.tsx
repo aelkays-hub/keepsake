@@ -35,6 +35,7 @@ import { OpenInMenu } from "./OpenInMenu";
 import { ItemMenu } from "./ItemMenu";
 import { isMenuClick, isMenuKey } from "./useItemMenu";
 import { useCloudRead } from "./useCloudRead";
+import { photosOnly } from "../menuReasons";
 import { setViewerInfo, useViewerInfo } from "../viewerInfo";
 import { ViewerInfo } from "./ViewerInfo";
 
@@ -794,8 +795,9 @@ export function Viewer() {
             Read aircraft
           </button>
         )}
-        {row && row.kind !== "video" && (
+        {row && (
           <button
+            disabled={photosOnly(row.kind) !== null}
             onClick={(e) => {
               cloudRead.refresh();
               const b = e.currentTarget.getBoundingClientRect();
@@ -803,7 +805,10 @@ export function Viewer() {
             }}
             aria-haspopup="menu"
             aria-expanded={cloudMenu !== null}
-            title="Send a full-size copy of this photo (cropped to the aircraft) to Claude, ChatGPT or Gemini to read the registration; what it reads, and why, waits for your review"
+            title={
+              photosOnly(row.kind) ??
+              "Send a full-size copy of this photo (cropped to the aircraft) to Claude, ChatGPT or Gemini to read the registration; what it reads, and why, waits for your review"
+            }
             data-testid="viewer-cloud-read"
           >
             Read registration

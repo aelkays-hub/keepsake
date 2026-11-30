@@ -190,7 +190,7 @@ test("the viewer's Read registration button picks an AI for its photo", async ({
   expect(asked.map((a) => a.providerId)).toEqual(["gemini"]);
 });
 
-test("the viewer has no Read registration button for a video; with no key it says where to add one", async ({
+test("the viewer's Read registration button is greyed out for a video; with no key it says where to add one", async ({
   page,
 }) => {
   await open(page);
@@ -198,7 +198,9 @@ test("the viewer has no Read registration button for a video; with no key it say
   await tiles.nth(await firstTile(page, true)).dblclick();
   const viewer = page.getByTestId("viewer");
   await expect(viewer).toBeVisible();
-  await expect(viewer.getByTestId("viewer-cloud-read")).toHaveCount(0);
+  const greyed = viewer.getByTestId("viewer-cloud-read");
+  await expect(greyed).toBeDisabled();
+  await expect(greyed).toHaveAttribute("title", "Photos only: this is a video");
   await page.keyboard.press("Escape");
   await expect(viewer).toHaveCount(0);
 
