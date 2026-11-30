@@ -51,6 +51,7 @@
 | — | Read aircraft: a registration offered from the airline's fin read (ADR-052), by the photo's date, unticked when its type disagrees; part 3 of 3 | 🟡 Built and tested on Windows; CI not run yet |
 | — | Read aircraft again for a folder or dates: photos read before are read again for their fins, keeping their review; their fins learned as read (ADR-052) | 🟡 Built and tested on Windows; CI not run yet |
 | — | Read aircraft: a big aircraft in a large photo is also read cut out, so small registrations on it are found | 🟡 Built and tested on Windows; CI not run yet |
+| — | Read aircraft: a fin with no airline read uses the photo's airline keyword, then the fin table (ADR-052 addition) | 🟡 Built and tested on Windows; CI not run yet |
 | 2 | Device watcher — card/camera detection on Windows and macOS | ✅ Done in prompt 8 (MTP cameras: v1) |
 | 2 | Sony card layout parser and asset grouper | ✅ Done in prompt 5 |
 | 3 | Probe: ExifTool integration and Sony XML sidecar reader | ✅ Done in prompt 5 |
@@ -80,6 +81,14 @@
 
 
 
+
+## Read aircraft: a fin with no airline read (ADR-052 addition) (2026-11-29)
+
+- **Asked:** Read aircraft offered nothing for photos with the fin very visible (A7_08170.ARW, A7_08043.ARW), whose airline the owner had tagged before reading.
+- **Found (in the catalog, read only):** both reads had the fin (116, 114) at 99% and the type painted, but no airline read; the fin table had Air Canada 116 = C-GNAM and 114 = C-GMZY; both photos had the keyword `Aircraft|Airline|Air Canada`. The fin was only looked up with an airline read on the photo.
+- **Built:** `fins::offer` takes the airline from the read, else the photo's `Aircraft|Airline|…` keywords, else every airline in the table (`Ai::fins_any_airline`; one registration or none; unticked unless the type agrees); `FromFin::airline_by`, `AircraftFromFinDto::airline_by`; the window's mark says where the airline came from. No re-read needed: the offer is made when the window opens.
+- **Tests, run here (Windows):** core `aircraft_tests` (52, 1 new), `fins` unit tests, `keepsake-app` (bindings); Vitest all 142; Playwright mocked `aircraft.spec.ts` (31). fmt, clippy `-D warnings`, tsc, ESLint, Prettier clean.
+- **CI:** not run yet.
 
 ## Version 0.13.5 (2026-11-29)
 

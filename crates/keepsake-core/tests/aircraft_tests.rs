@@ -1085,6 +1085,136 @@ fn the_fin_table_is_filled_from_photos_already_tagged() {
 }
 
 #[test]
+fn a_fin_read_with_no_airline_uses_the_photos_airline_keyword_then_every_airline() {
+    // A7_08170.ARW and A7_08043.ARW (2021): Air Canada's A220 fin read at
+    // 99%, its type painted by the door, the airline's title not read; the
+    // user had tagged the airline before reading.
+    use keepsake_core::ai::aircraft::fins::{self, AirlineBy};
+    let names = ["a.jpg", "b.jpg", "c.jpg"];
+    let mut w = World::new(&names);
+    let [a, b, c] = names.map(|n| w.asset(n));
+    let db = rusqlite::Connection::open(w.lib.catalog_path()).unwrap();
+    for id in [a, b, c] {
+        db.execute(
+            "UPDATE assets SET capture_ts_ms = ?2 WHERE id = ?1",
+            rusqlite::params![id, PHOTO_S * 1000],
+        )
+        .unwrap();
+    }
+    drop(db);
+    let json = r#"{"registrations":[],"airlines":[],"types":[["Airbus A220-300",0.998]],"fins":[["116",0.997]]}"#;
+    for id in [a, b, c] {
+        w.cat
+            .write(|tx| tx.ai().put_aircraft_read(id, json, None, true, 10))
+            .unwrap();
+    }
+    // a carries the airline as a keyword of the user's.
+    let airline = TagPath::new(["Aircraft", "Airline", "Air Canada"]).unwrap();
+    MetadataService::new(&w.lib, &mut w.cat)
+        .set_user_tags(a, std::slice::from_ref(&airline))
+        .unwrap();
+    let offer = |w: &World, id: AssetId| {
+        let it = scan::review_items(&w.cat, &[id]).unwrap().remove(0);
+        scan::offer_full(&w.cat, &it, &Confidence::default())
+            .unwrap()
+            .0
+    };
+    let air = keepsake_core::ai::aircraft::marks::Airlines::builtin();
+    // An empty table: nothing.
+    assert_eq!(offer(&w, a).from_fin, None);
+    assert_eq!(offer(&w, b).from_fin, None);
+    fins::import(
+        &mut w.cat,
+        &fins::parse_csv(
+            "Air Canada,116,C-GNAM,2019\nPorter Airlines,401,C-GKQA\n",
+            &air,
+        )
+        .rows,
+    )
+    .unwrap();
+    let reg = TagPath::parse_lightroom("Aircraft|Registration|C-GNAM").unwrap();
+
+    // a: the airline from its keyword, as sure as one read: ticked.
+    let o = offer(&w, a);
+    let f = o.from_fin.clone().unwrap();
+    assert_eq!(
+        (
+            f.registration.as_str(),
+            f.airline.as_str(),
+            f.fin.as_str(),
+            f.airline_by
+        ),
+        ("C-GNAM", "Air Canada", "116", AirlineBy::Keyword)
+    );
+    assert!(
+        o.keywords.contains(&reg) && !o.unticked.contains(&reg),
+        "{o:?}"
+    );
+
+    // b: no airline at all: the only airline whose fin 116 the table knows.
+    // Its type not known yet: offered, not ticked.
+    let o = offer(&w, b);
+    let f = o.from_fin.clone().unwrap();
+    assert_eq!(
+        (f.airline.as_str(), f.airline_by),
+        ("Air Canada", AirlineBy::Table)
+    );
+    assert!(
+        o.keywords.contains(&reg) && o.unticked.contains(&reg),
+        "{o:?}"
+    );
+    // The lookup says an A220-300, as painted: ticked, its airline offered.
+    let found = lookup::Found {
+        registration: "C-GNAM".into(),
+        known: true,
+        aircraft_type: Some("Airbus A220-300".into()),
+        airline: Some("Air Canada".into()),
+        version: lookup::LOOKUP_VERSION,
+        ..lookup::Found::default()
+    };
+    let put = |w: &mut World, f: &lookup::Found, at: i64| {
+        let json = serde_json::to_string(f).unwrap();
+        w.cat
+            .write(|tx| tx.ai().put_aircraft_lookup("C-GNAM", &json, at))
+            .unwrap();
+    };
+    put(&mut w, &found, 1);
+    let o = offer(&w, b);
+    assert!(
+        o.keywords.contains(&reg) && !o.unticked.contains(&reg),
+        "{o:?}"
+    );
+    assert!(o.keywords.contains(&airline), "{o:?}");
+    // A 777 by the lookup: not what the photo shows, unticked.
+    put(
+        &mut w,
+        &lookup::Found {
+            aircraft_type: Some("Boeing 777-300ER".into()),
+            ..found.clone()
+        },
+        2,
+    );
+    let o = offer(&w, b);
+    assert!(
+        o.keywords.contains(&reg) && o.unticked.contains(&reg),
+        "{o:?}"
+    );
+
+    // Another airline's fin 116 is another aircraft: with no airline, which
+    // is not known, so nothing; with the keyword, still Air Canada's.
+    fins::import(
+        &mut w.cat,
+        &fins::parse_csv("Porter Airlines,116,C-GLQB\n", &air).rows,
+    )
+    .unwrap();
+    assert_eq!(offer(&w, c).from_fin, None);
+    assert_eq!(
+        offer(&w, a).from_fin.map(|f| f.registration),
+        Some("C-GNAM".to_owned())
+    );
+}
+
+#[test]
 fn a_photo_with_its_airline_and_fin_read_is_offered_the_registration() {
     use keepsake_core::ai::aircraft::fins;
     let names = ["a.jpg", "b.jpg", "c.jpg"];

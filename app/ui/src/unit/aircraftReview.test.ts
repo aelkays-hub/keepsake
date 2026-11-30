@@ -189,9 +189,23 @@ describe("Read aircraft review", () => {
     // Not read: the airline's fin stood for it (ADR-052).
     const fin = item({
       offered: ["Aircraft|Registration|C-GJYI"],
-      fromFin: { registration: "C-GJYI", airline: "Air Canada", fin: "147", pct: 97 },
+      fromFin: {
+        registration: "C-GJYI",
+        airline: "Air Canada",
+        fin: "147",
+        pct: 97,
+        airlineBy: "read",
+      },
     });
     expect(sourceOf(fin, "Aircraft|Registration|C-GJYI")).toBe("(from Air Canada fin 147, 97%)");
+    // Not read, the airline from the photo's keyword or the fin table alone.
+    const by = (airlineBy: string) => item({ ...fin, fromFin: { ...fin.fromFin!, airlineBy } });
+    expect(sourceOf(by("keyword"), "Aircraft|Registration|C-GJYI")).toBe(
+      "(from Air Canada fin 147, 97%; airline from its keywords)",
+    );
+    expect(sourceOf(by("table"), "Aircraft|Registration|C-GJYI")).toBe(
+      "(fin 147, 97%: Air Canada's in your fin table; airline not read)",
+    );
   });
 
   it("ticks alike neighbours, says what the registry knows", () => {

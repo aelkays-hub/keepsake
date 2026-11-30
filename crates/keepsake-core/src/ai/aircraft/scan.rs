@@ -773,8 +773,9 @@ pub fn offer_full(
             *r = real;
         }
     }
-    // No registration read, but the airline and its fin: the one the fin
-    // table gives for the photo's time (ADR-052), looked up like one read.
+    // No registration read, but a fin (with the airline read, the photo's
+    // airline keyword, or alone): the one the fin table gives for the
+    // photo's time (ADR-052), looked up like one read.
     let from_fin = super::fins::offer(cat, &it, conf)?;
     if let Some(f) = &from_fin {
         it.candidates
@@ -797,8 +798,21 @@ pub fn offer_full(
                         .iter()
                         .any(|h| same_type(h, t) || same_type(t, h))
             });
+        // Its airline neither read nor a keyword: the fin alone, so ticked
+        // only when its type is what the photo shows.
+        let same = found
+            .iter()
+            .find(|x| x.registration == f.registration)
+            .and_then(|x| x.aircraft_type.as_deref())
+            .is_some_and(|t| {
+                hints
+                    .types
+                    .iter()
+                    .any(|h| same_type(h, t) || same_type(t, h))
+            });
         let k = TagPath::new([TAG_PARENT, "Registration", f.registration.as_str()])?;
-        if (!f.sure || other_type) && !o.unticked.contains(&k) {
+        let alone = f.airline_by == super::fins::AirlineBy::Table;
+        if (!f.sure || other_type || (alone && !same)) && !o.unticked.contains(&k) {
             o.unticked.push(k);
         }
     }
