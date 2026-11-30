@@ -100,3 +100,63 @@ test("greyed out, saying why: several items, a video, or no key", async ({ page 
   await expect(none).toHaveAttribute("title", /Settings → Tag with AI/);
   expect(await calls(page, "aircraft_cloud_read")).toHaveLength(0);
 });
+
+test("the details view's menu has it, greyed out for a video or several rows", async ({ page }) => {
+  await open(page, "&claude=1");
+  await page.keyboard.press("Control+3");
+  const rows = page.getByTestId("drow");
+  const menu = page.getByTestId("item-menu");
+  const entry = menu.getByTestId("tile-menu-cloud-read-claude");
+  const photo = rows.filter({ hasNotText: ".MP4" }).first();
+  await photo.click();
+  await photo.click({ button: "right" });
+  await expect(entry).toBeEnabled();
+  await entry.click();
+  await expect(page.getByTestId("aircraft-review").getByTestId("ar-cloud-line")).toHaveText(
+    "Claude read JA02WJ (medium, 80%)",
+  );
+  expect(await calls(page, "aircraft_cloud_read")).toHaveLength(1);
+  await page.keyboard.press("Escape");
+
+  await rows.filter({ hasText: ".MP4" }).first().click({ button: "right" });
+  await expect(entry).toBeDisabled();
+  await expect(entry).toHaveAttribute("title", "Photos only: this is a video");
+  await page.keyboard.press("Escape");
+
+  await photo.click();
+  await rows
+    .filter({ hasNotText: ".MP4" })
+    .nth(1)
+    .click({ modifiers: ["Shift"] });
+  await photo.click({ button: "right" });
+  await expect(entry).toBeDisabled();
+  await expect(entry).toHaveAttribute("title", "One photo only");
+});
+
+test("the viewer's menu has it for its photo", async ({ page }) => {
+  await open(page, "&claude=1");
+  const tiles = page.getByTestId("tile");
+  await tiles.nth(await firstTile(page, false)).dblclick();
+  const viewer = page.getByTestId("viewer");
+  await expect(viewer).toBeVisible();
+  await viewer.locator(".viewer-main").click({ button: "right" });
+  const entry = viewer.getByTestId("item-menu").getByTestId("tile-menu-cloud-read-claude");
+  await expect(entry).toBeEnabled();
+  await entry.click();
+  await expect(page.getByTestId("aircraft-review").getByTestId("ar-cloud-line")).toHaveText(
+    "Claude read JA02WJ (medium, 80%)",
+  );
+  expect(await calls(page, "aircraft_cloud_read")).toHaveLength(1);
+});
+
+test("the viewer's menu is greyed out on a video", async ({ page }) => {
+  await open(page, "&claude=1");
+  const tiles = page.getByTestId("tile");
+  await tiles.nth(await firstTile(page, true)).dblclick();
+  const viewer = page.getByTestId("viewer");
+  await expect(viewer).toBeVisible();
+  await viewer.locator(".viewer-main").click({ button: "right" });
+  const entry = viewer.getByTestId("item-menu").getByTestId("tile-menu-cloud-read-claude");
+  await expect(entry).toBeDisabled();
+  await expect(entry).toHaveAttribute("title", "Photos only: this is a video");
+});

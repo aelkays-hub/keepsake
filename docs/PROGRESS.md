@@ -82,6 +82,13 @@
 
 
 
+## Read registration with AI in the details view and the viewer (ADR-060 addition) (2026-11-29)
+
+- **Asked:** add Read registration with AI to the viewer's and the details view's right-click menus too.
+- **Built:** `components/useCloudRead.ts` (which AIs have a key, asked again as a menu opens, and the menu items), used by the grid, the details view (`useItemMenu` actions, greyed out for several rows or a video) and the viewer (`ItemMenu` actions for its item). Only this entry was added to those two menus.
+- **Tests, run here (Windows):** Vitest all 150; Playwright mocked `aircraft-cloud.spec.ts` (5, 3 new), `show-in-folder`, `viewer`, `keyboard`, `open-in`, `a11y`, `menu-reasons`, `edit-advice`, `name-find` (51 passed). tsc, ESLint, Prettier clean.
+- **CI:** not run yet.
+
 ## Greyed-out menu entries say why (ADR-060 addition) (2026-11-29)
 
 - **Asked:** add the disabled-menu tooltips to the other entries too (queued since 0.13.0: Name and find, greyed out on a video, looked broken).

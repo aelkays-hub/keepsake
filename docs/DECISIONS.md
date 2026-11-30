@@ -2169,9 +2169,11 @@ Other options weighed:
 
 **Addition: every greyed-out entry says why** (2026-11-29, product owner: "add the disabled-menu tooltips to the other entries too"). A greyed-out entry of the grid's item menu shows the reason as its tooltip in place of what it does (`menuReasons.ts`): **Photos only: this is a video** on Add route, Fill in route keywords, Upload to Flickr, Name and find, Edit suggestions and Read registration with AI; Add route on a photo without its setting says where to turn it on (a video's reason comes first, since the setting would not help). Asked for after Name and find, greyed out on a video, looked broken. Tests: Vitest `menuReasons.test.ts`; mocked Playwright `menu-reasons.spec.ts` (every photo-only entry on a video, and on a photo).
 
+**Addition: in the details view and the viewer too** (2026-11-29, product owner: "add it to the viewer and details view menus too"). The details view's and the viewer's right-click menus (also the Menu key and Shift+F10) have the same Read registration entries, greyed out for the same reasons: in the details view, several rows selected or a video; in the viewer, its item when it is a video. One hook, `useCloudRead`, serves all three menus (the keys asked again as each opens). Those two menus had no other actions; only this one was added to them. Tests: mocked Playwright `aircraft-cloud.spec.ts` (the details view: a photo, a video, two rows; the viewer: a photo, a video).
+
 **Not done.**
 - A selection: one photo at a time (a hard photo is the use).
-- The viewer's toolbar and the details view's menu (the grid's item menu only).
+- A button in the viewer's toolbar (its right-click menu has it).
 - A second crop when there are several aircraft.
 - macOS: built and tested in CI only.
 

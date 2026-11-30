@@ -34,6 +34,7 @@ import { ContextMenu } from "./ContextMenu";
 import { OpenInMenu } from "./OpenInMenu";
 import { ItemMenu } from "./ItemMenu";
 import { isMenuClick, isMenuKey } from "./useItemMenu";
+import { useCloudRead } from "./useCloudRead";
 import { setViewerInfo, useViewerInfo } from "../viewerInfo";
 import { ViewerInfo } from "./ViewerInfo";
 
@@ -576,6 +577,7 @@ export function Viewer() {
 
   /** The item menu (right-click, Menu key, Shift+F10), where it opens. */
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const cloudRead = useCloudRead();
   const main = useRef<HTMLDivElement>(null);
   const stageKey = useRef<KeyFn>(() => false);
   const info = useViewerInfo();
@@ -678,6 +680,7 @@ export function Viewer() {
       return;
     if (isMenuKey(e)) {
       const b = main.current?.getBoundingClientRect();
+      cloudRead.refresh();
       if (row) setMenuAt({ x: b ? b.left + b.width / 2 : 0, y: b ? b.top + b.height / 2 : 0 });
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "o") {
       openElsewhere();
@@ -849,6 +852,7 @@ export function Viewer() {
           onContextMenu={(e) => {
             e.preventDefault();
             if (!row || !isMenuClick(e)) return;
+            cloudRead.refresh();
             const b = main.current?.getBoundingClientRect();
             setMenuAt(
               e.clientX === 0 && e.clientY === 0 && b
@@ -1004,6 +1008,7 @@ export function Viewer() {
           id={row.id}
           name={row.name ?? "Item"}
           onNote={setNote}
+          actions={{ after: cloudRead.items(1, row) }}
           onClose={() => {
             setMenuAt(null);
             root.current?.focus();

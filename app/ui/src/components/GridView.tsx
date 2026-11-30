@@ -7,7 +7,7 @@
 // Name and find and Edit suggestions.
 
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { api, events, fileUrl, type Row } from "../api";
 import { selectionPayload, useListKeys } from "../edits";
@@ -22,7 +22,7 @@ import { markReady } from "../diagnostics";
 import { describeRow, useRovingFocus } from "../a11y";
 import { stepThumbSize, tilePx, useThumbSize, wantsLarge } from "../thumbSize";
 import { dragText, dropOn, dropTargetAt } from "../treeDrop";
-import { cloudReadEntries, type CloudChoice } from "../aircraftCloud";
+import { useCloudRead } from "./useCloudRead";
 import { photosOnly, routeReason } from "../menuReasons";
 
 const GAP = 8;
@@ -130,7 +130,8 @@ export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
   const { s, dispatch, view } = useUi();
   const rows = useRows(view, s.revision);
   const routeOn = useRouteOn();
-  const [cloudChoices, refreshCloud] = useCloudChoices();
+  const cloudRead = useCloudRead();
+  const refreshCloud = cloudRead.refresh;
   const size = useThumbSize();
   const TILE = tilePx(size);
   const large = wantsLarge(size, window.devicePixelRatio || 1);
@@ -216,23 +217,7 @@ export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
                 },
               }),
           },
-          ...cloudReadEntries(n, rows.get(i)?.kind, cloudChoices).map((e) => ({
-            label: e.label,
-            title: e.title,
-            disabled: e.disabled,
-            testId: e.testId,
-            run: () => {
-              const r = rows.get(i);
-              if (r && e.provider)
-                dispatch({
-                  t: "aircraftReview",
-                  job: {
-                    cloud: { photo: r.id, provider: e.provider },
-                    title: r.name ?? "this photo",
-                  },
-                });
-            },
-          })),
+          ...cloudRead.items(n, rows.get(i)),
           {
             label: "Add route…",
             title:
@@ -597,29 +582,6 @@ export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
 
 /** Add route can be used: its setting is on and an OpenSky client is saved
  * (ADR-044). Asked again when Settings change it. */
-/** The AIs of Tag with AI and whether each has a key (asked again each
- * time the menu opens, so a key saved in Settings shows at once). */
-function useCloudChoices(): [CloudChoice[], () => void] {
-  const [choices, setChoices] = useState<CloudChoice[]>([]);
-  const ask = useCallback(() => {
-    api
-      .aiCloudInfo()
-      .then((info) =>
-        setChoices(
-          info.providers.map((p) => ({
-            id: p.id,
-            name: p.name,
-            hasKey: p.hasKey,
-            model: p.models.find((m) => m.id === p.model)?.name,
-          })),
-        ),
-      )
-      .catch(() => setChoices([]));
-  }, []);
-  useEffect(ask, [ask]);
-  return [choices, ask];
-}
-
 function useRouteOn(): boolean {
   const [on, setOn] = useState(false);
   useEffect(() => {
