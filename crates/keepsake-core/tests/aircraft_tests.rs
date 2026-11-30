@@ -3863,3 +3863,69 @@ fn flightradar24_is_asked_about_a_mark_one_letter_off_when_adsbdb_knows_none() {
     .unwrap();
     assert_eq!(client.asked.lock().unwrap().len(), n);
 }
+
+#[test]
+fn a_read_with_only_a_fin_is_set_aside_only_when_the_fin_gives_nothing() {
+    use keepsake_core::ai::aircraft::fins;
+    let names = ["a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg"];
+    let mut w = World::new(&names);
+    let [a, b, c, d, e] = names.map(|n| w.asset(n));
+    let parsed = fins::parse_csv(
+        "Air Canada,401,C-FPWD\n",
+        &keepsake_core::ai::aircraft::marks::Airlines::builtin(),
+    );
+    fins::import(&mut w.cat, &parsed.rows).unwrap();
+    let fin = |f: &str| {
+        format!(r#"{{"registrations":[],"airlines":[],"types":[],"fins":[["{f}",0.99]]}}"#)
+    };
+    let empty = r#"{"registrations":[],"airlines":[],"types":[]}"#;
+    w.cat
+        .write(|tx| {
+            // a: its fin gives a registration; b: its fin gives none.
+            tx.ai().put_aircraft_read(a, &fin("401"), None, true, 10)?;
+            tx.ai().put_aircraft_read(b, &fin("999"), None, true, 10)?;
+            // c: dismissed as it was read, before a fin counted.
+            tx.ai().put_aircraft_read(c, &fin("401"), None, true, 10)?;
+            tx.ai().set_aircraft_review(c, "dismissed", 10)?;
+            // d: dismissed by the user.
+            tx.ai().put_aircraft_read(d, &fin("401"), None, true, 10)?;
+            tx.ai().set_aircraft_review(d, "dismissed", 15)?;
+            // e: found nothing, set aside; read again for its fins, keeping
+            // its review, it has one.
+            tx.ai().put_aircraft_read(e, empty, None, true, 10)?;
+            tx.ai().dismiss_empty_aircraft_reads(&[e], 10)?;
+            tx.ai().keep_aircraft_reviews(&[e], true)?;
+            tx.ai().put_aircraft_read(e, &fin("401"), None, true, 20)?;
+            // A fin is not nothing: kept waiting as it is read.
+            assert_eq!(tx.ai().dismiss_empty_aircraft_reads(&[a, b], 10)?, 0);
+            Ok::<_, keepsake_core::catalog::CatalogError>(())
+        })
+        .unwrap();
+    assert_eq!(
+        scan::dismiss_empty(&mut w.cat, &[a, b, c, d, e]).unwrap(),
+        1,
+        "only the fin the table does not know"
+    );
+    let review = |w: &World, id: AssetId| {
+        w.cat
+            .read(|tx| tx.ai().aircraft_read(id))
+            .unwrap()
+            .unwrap()
+            .review
+    };
+    assert_eq!(review(&w, a), "waiting");
+    assert_eq!(review(&w, b), "dismissed");
+    assert_eq!(review(&w, c), "waiting", "set aside by mistake");
+    assert_eq!(review(&w, d), "dismissed", "the user's own");
+    assert_eq!(review(&w, e), "waiting");
+    // And the window offers the fin's registration.
+    let it = scan::review_items(&w.cat, &[c]).unwrap().remove(0);
+    let offer = scan::offer_for(&w.cat, &it, &Confidence::default()).unwrap();
+    assert_eq!(offer.from_fin.unwrap().registration, "C-FPWD");
+    // Asked again, nothing changes.
+    assert_eq!(
+        scan::dismiss_empty(&mut w.cat, &[a, b, c, d, e]).unwrap(),
+        0
+    );
+    assert_eq!(review(&w, c), "waiting");
+}
