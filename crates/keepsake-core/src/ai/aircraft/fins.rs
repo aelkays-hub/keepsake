@@ -323,6 +323,32 @@ pub struct FromFin {
     /// One answer for the photo's time: offered ticked (unless its type
     /// disagrees with what the photo shows).
     pub sure: bool,
+    /// Where the airline came from.
+    pub airline_by: AirlineBy,
+}
+
+/// Where the airline of a fin came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AirlineBy {
+    /// Read on the photo.
+    Read,
+    /// The photo's own `Aircraft|Airline|…` keyword (typed, or accepted
+    /// before): nothing was read, but the user said so.
+    Keyword,
+    /// Neither: the only airline in the table whose fin of that number
+    /// gives a registration. Offered ticked only when its type is what the
+    /// photo shows.
+    Table,
+}
+
+impl AirlineBy {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Keyword => "keyword",
+            Self::Table => "table",
+        }
+    }
 }
 
 /// How far `at` is from a row's time (0: inside; an open end reaches
@@ -369,7 +395,11 @@ pub fn pick(rows: &[FinRow], at: Option<i64>) -> Option<(String, bool)> {
 /// The registration to offer from a read's fin (`item`, its shot's reads
 /// joined), at `conf`: only when no registration was read at `conf`; the
 /// surest fin read at least as surely as a registration must be, with an
-/// airline read at `conf`, that the table knows.
+/// airline read at `conf`, that the table knows. With **no airline read**
+/// (its title out of the picture), the photo's own `Aircraft|Airline|…`
+/// keywords stand for it; with none, the fin is looked for at every
+/// airline: offered when the table gives one registration for it (none
+/// when two airlines' fins of that number stand for different aircraft).
 pub fn offer(
     cat: &Catalog,
     item: &super::scan::ReviewItem,
@@ -385,31 +415,97 @@ pub fn offer(
         .filter(|(_, s)| *s >= conf.registration)
         .collect();
     fins.sort_by(|a, b| b.1.total_cmp(&a.1));
-    let airlines: Vec<&String> = c
+    let mut airlines: Vec<String> = c
         .airlines
         .iter()
         .filter(|(_, s)| *s >= conf.airline)
-        .map(|(a, _)| a)
+        .map(|(a, _)| a.clone())
         .collect();
-    if fins.is_empty() || airlines.is_empty() {
+    if fins.is_empty() {
         return Ok(None);
     }
+    let mut by = AirlineBy::Read;
+    if airlines.is_empty() {
+        airlines = tagged_airlines(cat, item.asset)?;
+        by = AirlineBy::Keyword;
+    }
     let at = cat.read(|tx| tx.ai().taken_ms(item.asset))?;
+    if airlines.is_empty() {
+        for (fin, score) in fins {
+            if let Some(f) = any_airline(cat, fin, *score, at)? {
+                return Ok(Some(f));
+            }
+        }
+        return Ok(None);
+    }
     for (fin, score) in fins {
         for airline in &airlines {
             let rows = cat.read(|tx| tx.ai().fins_for(airline, fin))?;
             if let Some((registration, sure)) = pick(&rows, at) {
                 return Ok(Some(FromFin {
                     registration,
-                    airline: (*airline).clone(),
+                    airline: airline.clone(),
                     fin: fin.clone(),
                     score: *score,
                     sure,
+                    airline_by: by,
                 }));
             }
         }
     }
     Ok(None)
+}
+
+/// The one registration `fin` stands for at the photo's time `at` across
+/// the table's airlines, if only one: each airline's rows picked as for a
+/// read airline ([`pick`]); two airlines giving different registrations,
+/// or one giving none (a conflict), is no answer.
+fn any_airline(
+    cat: &Catalog,
+    fin: &str,
+    score: f32,
+    at: Option<i64>,
+) -> Result<Option<FromFin>, AiError> {
+    let rows = cat.read(|tx| tx.ai().fins_any_airline(fin))?;
+    let mut airlines: Vec<&str> = rows.iter().map(|r| r.airline.as_str()).collect();
+    airlines.dedup();
+    let mut found: Option<(String, String, bool)> = None;
+    for airline in airlines {
+        let theirs: Vec<FinRow> = rows
+            .iter()
+            .filter(|r| r.airline == airline)
+            .cloned()
+            .collect();
+        let Some((registration, sure)) = pick(&theirs, at) else {
+            return Ok(None);
+        };
+        match &found {
+            Some((r, _, _)) if *r != registration => return Ok(None),
+            Some(_) => {}
+            None => found = Some((registration, airline.to_owned(), sure)),
+        }
+    }
+    Ok(found.map(|(registration, airline, sure)| FromFin {
+        registration,
+        airline,
+        fin: fin.to_owned(),
+        score,
+        sure,
+        airline_by: AirlineBy::Table,
+    }))
+}
+
+/// The airlines of `asset`'s `Aircraft|Airline|…` keywords.
+fn tagged_airlines(cat: &Catalog, asset: AssetId) -> Result<Vec<String>, AiError> {
+    let tags = cat.read(|tx| tx.tags().for_asset(asset))?;
+    let mut out: Vec<String> = tags
+        .iter()
+        .map(|t| t.path.segments())
+        .filter(|s| s.len() == 3 && s[0] == super::scan::TAG_PARENT && s[1] == "Airline")
+        .map(|s| s[2].clone())
+        .collect();
+    out.dedup();
+    Ok(out)
 }
 
 /// Write [`to_csv`] to `path`, the file the user chose (UTF-8 with a

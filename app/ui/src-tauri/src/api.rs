@@ -1580,6 +1580,9 @@ dto! {
         pub fin: String,
         /// How surely the fin was read, 0–100.
         pub pct: u8,
+        /// Where the airline came from: `read` on the photo, the photo's
+        /// `keyword`, or the fin `table` alone (neither).
+        pub airline_by: String,
     }
 
     /// What the online lookup (adsbdb.com) said about a registration.

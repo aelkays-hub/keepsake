@@ -7,4 +7,9 @@ export type AircraftFromFinDto = { registration: string, airline: string, fin: s
 /**
  * How surely the fin was read, 0–100.
  */
-pct: number, };
+pct: number, 
+/**
+ * Where the airline came from: `read` on the photo, the photo's
+ * `keyword`, or the fin `table` alone (neither).
+ */
+airlineBy: string, };

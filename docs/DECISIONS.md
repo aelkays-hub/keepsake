@@ -1953,6 +1953,20 @@ Nothing GPL. The third-party notices are regenerated (366 crates).
 
 **Tests.** Unit: `fin` (a number alone, 2 to 4 digits), fins kept but not marks, old reads without fins; CSV reading (separators, header, BOM, dates, each problem by line), export reading back, conflicts (reused fin, open end, learned and imported alike), one sure fin, one registration and one airline accepted (a keyword twice counts once). Integration: accepting photos teaches the table (an unsure fin, or no airline, teaches nothing; dates stretch; a burst's photo without a fin teaches nothing), import adds then updates, remove; the library gone over (no fin, no airline, nothing tagged: nothing; again: not counted twice). Vitest: the block's lines, fins shown in review only with an airline. Mocked Playwright: learn, import with a problem line, show, export, remove. Part 3, unit: `pick` (one registration, a reused fin, between learned times, two at once, no time). Integration: an empty table offers nothing; the table's registration offered ticked; a looked-up 777 for a photo that looks like an A220 unticked, an A220-300 ticked; a registration read offers nothing from the fin; two at once offer none. Vitest: the label. Read aircraft again, integration: a folder read before, one photo accepted (tagged), one dismissed, one waiting; read again: all read, reviews kept, the accepted one teaches its fin, the waiting one is then offered it; picked and read, a photo waits again. Mocked Playwright: the folder's and the year's Read aircraft again.
 
+
+### ADR-052 addition — A fin with no airline read: the photo's airline keyword, then the fin table (2026-11-29)
+
+**Context.** The owner: "the read aircraft does not seem to work with the fin very visible" (A7_08170.ARW and A7_08043.ARW, 2021, Air Canada A220-300s), then "I have added the airline for these fins before I read". Both reads had the fin (116, 114) at 99% and the type painted by the door, but not the airline's title (out of the picture). The fin was only looked up with an airline read on the photo, so nothing was offered, although the fin table knew both fins (Air Canada 116 = C-GNAM, 114 = C-GMZY) and both photos had the keyword `Aircraft|Airline|Air Canada`.
+
+**Decision.** `fins::offer` takes the airline, in order, from:
+1. **Read** on the photo at the window's confidence (as before).
+2. **The photo's own `Aircraft|Airline|…` keywords** (typed, or accepted before): offered as sure as one read, ticked under the usual rules.
+3. **The fin table alone**: the fin at every airline (`Ai::fins_any_airline`); offered when the airlines that have that fin give one registration for the photo's time, and none when two airlines' fins of that number are different aircraft. Offered **unticked unless the lookup's (or register's) type is what the photo shows** (painted or looked like).
+
+`FromFin::airline_by` (`read`, `keyword`, `table`) goes to the review window, whose mark says "(from Air Canada fin 116, 100%; airline from its keywords)" or "(fin 116, 100%: Air Canada's in your fin table; airline not read)". The offer is made when the window shows the read, so photos read before get it without being read again.
+
+**Tests.** Integration `aircraft_tests::a_fin_read_with_no_airline_uses_the_photos_airline_keyword_then_every_airline` (a keyword: ticked; none: unticked, then ticked when the lookup says an A220-300 and unticked when it says a 777; another airline's fin 116 makes it no answer without the keyword, not with it); Vitest `aircraftReview.test.ts` (the marks' wording).
+
 ## ADR-053 — The sidebar's trees by aircraft and by face
 
 **Status**: Accepted (2026-11-25, product owner: "Yes, build it", on the plan with a "None named" node and counts that ignore the filters; then "I want to add another tree, by face/year/month this should include untagged faces also", and "Yes, face tree"; then "I wanted the tree to show me by airline, type, registration … it can be later" and "plus what about sorting them alphabetically").
