@@ -83,33 +83,37 @@
 
 
 
+## Version 0.13.6 (2026-11-30)
+
+- Version 0.13.6 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: Read registration with AI (PR #98) and a fin with no airline read (PR #99). No schema change.
+
 ## The viewer greys out Name and find and Edit suggestions on a video (2026-11-29)
 
 - **Asked:** grey out Name and find and Edit suggestions in the viewer too (they were hidden on a video).
 - **Built:** `Viewer.tsx`: both buttons are shown for every item, greyed out on a video with the tooltip **Photos only: this is a video** (`menuReasons.photosOnly`), like Read registration. The Faces toggle (P) is greyed out the same way ("grey out the Faces toggle too"); P still does nothing on a video.
 - **Tests, run here (Windows):** Playwright mocked `aircraft-cloud.spec.ts` (all three buttons on a video), `name-find.spec.ts` (looks for an enabled button; all four buttons on a video), `edit-advice`, `viewer`, `a11y`, `people` (40 passed). tsc, ESLint, Prettier clean.
-- **CI:** not run yet.
+- **CI:** green on Windows and macOS (PR #98).
 
 ## A Read registration button in the viewer (ADR-060 addition) (2026-11-29)
 
 - **Asked:** add a Read registration button to the viewer toolbar.
 - **Built:** `Viewer.tsx`: **Read registration** beside Read aircraft, greyed out on a video with the tooltip **Photos only: this is a video** (first hidden for videos; changed on request); it opens a small menu (`ContextMenu`, `viewer-cloud-read-menu`) of `useCloudRead`'s entries for the photo.
 - **Tests, run here (Windows):** Playwright mocked `aircraft-cloud.spec.ts` (7, 2 new), `viewer`, `a11y`, `keyboard` (36 passed). tsc, ESLint, Prettier clean.
-- **CI:** not run yet.
+- **CI:** green on Windows and macOS (PR #98).
 
 ## Read registration with AI in the details view and the viewer (ADR-060 addition) (2026-11-29)
 
 - **Asked:** add Read registration with AI to the viewer's and the details view's right-click menus too.
 - **Built:** `components/useCloudRead.ts` (which AIs have a key, asked again as a menu opens, and the menu items), used by the grid, the details view (`useItemMenu` actions, greyed out for several rows or a video) and the viewer (`ItemMenu` actions for its item). Only this entry was added to those two menus.
 - **Tests, run here (Windows):** Vitest all 150; Playwright mocked `aircraft-cloud.spec.ts` (5, 3 new), `show-in-folder`, `viewer`, `keyboard`, `open-in`, `a11y`, `menu-reasons`, `edit-advice`, `name-find` (51 passed). tsc, ESLint, Prettier clean.
-- **CI:** not run yet.
+- **CI:** green on Windows and macOS (PR #98).
 
 ## Greyed-out menu entries say why (ADR-060 addition) (2026-11-29)
 
 - **Asked:** add the disabled-menu tooltips to the other entries too (queued since 0.13.0: Name and find, greyed out on a video, looked broken).
 - **Built:** `menuReasons.ts` (`photosOnly`, `routeReason`, the shared reasons); the grid's item menu uses them for Add route, Fill in route keywords, Upload to Flickr, Name and find and Edit suggestions, and Read registration with AI shares them. The tooltip of a greyed-out entry is its reason; an enabled one still says what it does.
 - **Tests, run here (Windows):** Vitest all 150 (new `menuReasons.test.ts`); Playwright mocked `menu-reasons.spec.ts` (new), `aircraft-cloud`, `aircraft`, `flickr`, `name-find`, `edit-advice` (52 passed). tsc, ESLint, Prettier clean.
-- **CI:** not run yet.
+- **CI:** green on Windows and macOS (PR #98).
 
 ## Read registration with AI (ADR-060) (2026-11-29)
 
@@ -119,7 +123,7 @@
   - Tauri: `aircraft_cloud_read` (key and photo checked, then queued); `aircraft_read_stop` also stops it; the review's status counts it; `AircraftCloudReadDto` on each review item.
   - UI: `aircraftCloud.ts` (the entries and their reasons, the window's lines); the grid's item menu (keys asked again each time it opens); the review window's AI block (answer, model, airline, type, **Why**, what was sent) and marks labelled "(Claude, 80%)"; Help → Read aircraft. Mock: `aircraft_cloud_read` and an AI answer in `aircraft_review`.
 - **Tests, run here (Windows):** core `cloud_read` unit tests, `aircraft_cloud_tests` (new), `aircraft_tests`, `suggest_tests`, the aircraft unit tests, `keepsake-app` (bindings regenerated); Vitest `aircraftCloud` (new), `aircraftReview`, `help`; Playwright mocked `aircraft-cloud.spec.ts` (new), `aircraft.spec.ts`, `edit-advice.spec.ts`. fmt, clippy `-D warnings`, tsc, ESLint, Prettier clean.
-- **CI:** not run yet. **Not run:** against a real provider (no key was used here) or in the installed app.
+- **CI:** green on Windows and macOS (PR #98). **Not run:** against a real provider (no key was used here) or in the installed app.
 
 ## Read aircraft: a fin with no airline read (ADR-052 addition) (2026-11-29)
 
@@ -127,7 +131,7 @@
 - **Found (in the catalog, read only):** both reads had the fin (116, 114) at 99% and the type painted, but no airline read; the fin table had Air Canada 116 = C-GNAM and 114 = C-GMZY; both photos had the keyword `Aircraft|Airline|Air Canada`. The fin was only looked up with an airline read on the photo.
 - **Built:** `fins::offer` takes the airline from the read, else the photo's `Aircraft|Airline|…` keywords, else every airline in the table (`Ai::fins_any_airline`; one registration or none; unticked unless the type agrees); `FromFin::airline_by`, `AircraftFromFinDto::airline_by`; the window's mark says where the airline came from. No re-read needed: the offer is made when the window opens.
 - **Tests, run here (Windows):** core `aircraft_tests` (52, 1 new), `fins` unit tests, `keepsake-app` (bindings); Vitest all 142; Playwright mocked `aircraft.spec.ts` (31). fmt, clippy `-D warnings`, tsc, ESLint, Prettier clean.
-- **CI:** not run yet.
+- **CI:** green on Windows and macOS (PR #99).
 
 ## Version 0.13.5 (2026-11-29)
 
