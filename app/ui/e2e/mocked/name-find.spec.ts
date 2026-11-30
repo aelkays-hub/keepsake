@@ -107,7 +107,7 @@ test("the viewer opens Name and find for its photo", async ({ page }) => {
   for (let i = 0; i < 12; i += 1) {
     await tiles.nth(i).dblclick();
     const btn = page.getByTestId("viewer-faces");
-    if ((await btn.count()) > 0) {
+    if (await btn.isEnabled()) {
       await btn.click();
       await expect(page.getByTestId("name-find")).toBeVisible();
       return;

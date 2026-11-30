@@ -45,7 +45,7 @@ Same on **Windows** and **macOS**. You need an API key for at least one of Claud
 9. Switch to the details view (Ctrl+3; on a Mac, Cmd+3) and right-click a photo's row, then open a photo in the viewer and right-click the picture.
    - **Expected:** both menus have the same Read registration entries. In the details view they are greyed out with **One photo only** when several rows are selected and **Photos only: this is a video** on a video row; in the viewer, greyed out with the video reason on a video. Choosing one opens the review window for that photo, as from the grid.
 10. Open a photo in the viewer and press **Read registration** in its toolbar (beside Read aircraft).
-    - **Expected:** a small menu lists the same entries (one per AI with a key). Esc closes it and the viewer stays open. Choosing one opens the review window for that photo. Open a video: the Read registration button is greyed out, and its tooltip says **Photos only: this is a video**.
+    - **Expected:** a small menu lists the same entries (one per AI with a key). Esc closes it and the viewer stays open. Choosing one opens the review window for that photo. Open a video: the Read registration, Name and find and Edit suggestions buttons are greyed out, and each tooltip says **Photos only: this is a video**.
 11. Read the same photo with **Read aircraft** (on this computer).
    - **Expected:** the AI's answer and its Why are still shown after that read.
 12. Disconnect the photo's drive (or try a photo whose drive is away) and ask an AI.

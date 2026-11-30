@@ -198,9 +198,13 @@ test("the viewer's Read registration button is greyed out for a video; with no k
   await tiles.nth(await firstTile(page, true)).dblclick();
   const viewer = page.getByTestId("viewer");
   await expect(viewer).toBeVisible();
-  const greyed = viewer.getByTestId("viewer-cloud-read");
-  await expect(greyed).toBeDisabled();
-  await expect(greyed).toHaveAttribute("title", "Photos only: this is a video");
+  // Read registration, Name and find and Edit suggestions: greyed out,
+  // saying why.
+  for (const id of ["viewer-cloud-read", "viewer-faces", "viewer-edit-advice"]) {
+    const greyed = viewer.getByTestId(id);
+    await expect(greyed, id).toBeDisabled();
+    await expect(greyed, id).toHaveAttribute("title", "Photos only: this is a video");
+  }
   await page.keyboard.press("Escape");
   await expect(viewer).toHaveCount(0);
 

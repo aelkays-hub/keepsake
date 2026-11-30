@@ -814,26 +814,34 @@ export function Viewer() {
             Read registration
           </button>
         )}
-        {row && row.kind !== "video" && (
+        {row && (
           <button
+            disabled={photosOnly(row.kind) !== null}
             onClick={() =>
               dispatch({ t: "nameFind", photo: { photo: row.id, title: row.name ?? "this photo" } })
             }
-            title="Name a person in this photo and find the other photos they are in (on this computer)"
+            title={
+              photosOnly(row.kind) ??
+              "Name a person in this photo and find the other photos they are in (on this computer)"
+            }
             data-testid="viewer-faces"
           >
             Name and find
           </button>
         )}
-        {row && row.kind !== "video" && (
+        {row && (
           <button
+            disabled={photosOnly(row.kind) !== null}
             onClick={() =>
               dispatch({
                 t: "editAdvice",
                 photo: { photo: row.id, title: row.name ?? "this photo" },
               })
             }
-            title="Measure this photo and suggest edits for Photoshop and Topaz Photo"
+            title={
+              photosOnly(row.kind) ??
+              "Measure this photo and suggest edits for Photoshop and Topaz Photo"
+            }
             data-testid="viewer-edit-advice"
           >
             Edit suggestions
