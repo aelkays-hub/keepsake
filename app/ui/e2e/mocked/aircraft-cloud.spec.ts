@@ -112,11 +112,22 @@ test("the photographer's hint goes with the question, shows with the answer and 
   await menu.getByTestId("tile-menu-cloud-read-claude").click();
   await text.pressSequentially("This is a WestJet 737.");
   // Focus sent behind the box (as the closing menu and the grid do, at
-  // times after the box took it) comes back to the hint.
-  await tiles.nth(first).evaluate((el) => (el as HTMLElement).focus());
+  // times after the box took it, more than once) comes back to the hint
+  // with the caret where it was, even where a text box focused again
+  // selects all (macOS; done here on every system).
+  await text.evaluate((t) =>
+    t.addEventListener("focus", () => (t as HTMLTextAreaElement).select()),
+  );
+  const steal = () => tiles.nth(first).evaluate((el) => (el as HTMLElement).focus());
+  await steal();
   await expect(text).toBeFocused();
+  expect(
+    await text.evaluate((t: HTMLTextAreaElement) => [t.selectionStart, t.selectionEnd]),
+  ).toEqual([22, 22]);
   await page.keyboard.press("Shift+Enter");
-  await page.keyboard.type("The registration is on the nose gear door.");
+  await page.keyboard.type("The registration ");
+  await steal();
+  await page.keyboard.type("is on the nose gear door.");
   await expect(dialog.getByTestId("cloud-hint-count")).toContainText("65 of 1,000 characters");
   await text.press("Enter");
   await expect(dialog).toHaveCount(0);

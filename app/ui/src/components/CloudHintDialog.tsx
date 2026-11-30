@@ -14,26 +14,34 @@ import { useUi } from "../state";
 export function CloudHintDialog() {
   const { s, dispatch } = useUi();
   const ask = s.cloudHint;
-  const [hint, setHint] = useState("");
+  // Starts from the last hint (the box is shown anew for each ask).
+  const [hint, setHint] = useState(() => lastHint().slice(0, MAX_HINT));
   const text = useRef<HTMLTextAreaElement>(null);
   const box = useRef<HTMLDivElement>(null);
+  /** Where the caret (or selection) was when the hint lost focus. */
+  const caret = useRef<[number, number] | null>(null);
   useFocusTrap(box);
 
-  // A new ask: start from the last hint, all selected so typing replaces it.
+  // Opened: the hint has the keyboard, all selected so typing replaces it.
+  // At once, not on a timer: a late select would take what was typed since.
   useEffect(() => {
-    if (!ask) return;
-    setHint(lastHint().slice(0, MAX_HINT));
-    window.setTimeout(() => text.current?.select(), 0);
-  }, [ask]);
+    text.current?.focus();
+    text.current?.select();
+  }, []);
 
   // A modal keeps the keyboard: the menu that opened it, the grid and the
   // viewer hand focus back to what they opened from as they close, which
-  // can land after the box took it. Focus going behind the box comes back
-  // to the hint, and Escape closes the box wherever focus is (before the
+  // can land after the box took it (more than once). Focus going behind the
+  // box comes back to the hint with the caret where it was (on macOS a
+  // text box focused again would otherwise select all, and the next key
+  // would replace it). Escape closes the box wherever focus is (before the
   // viewer sees it).
   useEffect(() => {
     const onFocus = (e: FocusEvent) => {
-      if (box.current && !box.current.contains(e.target as Node)) text.current?.focus();
+      const t = text.current;
+      if (!t || !box.current || box.current.contains(e.target as Node)) return;
+      t.focus();
+      if (caret.current) t.setSelectionRange(...caret.current);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -91,6 +99,9 @@ export function CloudHintDialog() {
             "This is a WestJet 737.\nThe registration is on the nose gear door.\nIgnore the aircraft in the background."
           }
           onChange={(e) => setHint(e.target.value)}
+          onBlur={(e) => {
+            caret.current = [e.target.selectionStart, e.target.selectionEnd];
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
