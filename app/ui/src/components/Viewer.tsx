@@ -847,11 +847,12 @@ export function Viewer() {
             Edit suggestions
           </button>
         )}
-        {row && row.kind !== "video" && (
+        {row && (
           <button
+            disabled={photosOnly(row.kind) !== null}
             onClick={() => setShowFaces((v) => !v)}
-            aria-pressed={showFaces}
-            title="Show the faces and who they are (P)"
+            aria-pressed={showFaces && photosOnly(row.kind) === null}
+            title={photosOnly(row.kind) ?? "Show the faces and who they are (P)"}
             data-testid="viewer-show-faces"
           >
             Faces

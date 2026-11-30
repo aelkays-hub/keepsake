@@ -85,8 +85,8 @@
 ## The viewer greys out Name and find and Edit suggestions on a video (2026-11-29)
 
 - **Asked:** grey out Name and find and Edit suggestions in the viewer too (they were hidden on a video).
-- **Built:** `Viewer.tsx`: both buttons are shown for every item, greyed out on a video with the tooltip **Photos only: this is a video** (`menuReasons.photosOnly`), like Read registration. The Faces toggle stays hidden on a video.
-- **Tests, run here (Windows):** Playwright mocked `aircraft-cloud.spec.ts` (all three buttons on a video), `name-find.spec.ts` (looks for an enabled button), `edit-advice`, `viewer`, `a11y`, `people` (40 passed). tsc, ESLint, Prettier clean.
+- **Built:** `Viewer.tsx`: both buttons are shown for every item, greyed out on a video with the tooltip **Photos only: this is a video** (`menuReasons.photosOnly`), like Read registration. The Faces toggle (P) is greyed out the same way ("grey out the Faces toggle too"); P still does nothing on a video.
+- **Tests, run here (Windows):** Playwright mocked `aircraft-cloud.spec.ts` (all three buttons on a video), `name-find.spec.ts` (looks for an enabled button; all four buttons on a video), `edit-advice`, `viewer`, `a11y`, `people` (40 passed). tsc, ESLint, Prettier clean.
 - **CI:** not run yet.
 
 ## A Read registration button in the viewer (ADR-060 addition) (2026-11-29)
