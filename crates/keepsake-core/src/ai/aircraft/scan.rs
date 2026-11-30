@@ -311,6 +311,15 @@ pub const BIG_PLANE: f32 = 0.6;
 /// is shrunk enough for the detector that a big aircraft in it is also
 /// read cut out ([`read_lines`]).
 pub const SHRUNK: f32 = 1.25;
+/// When nothing read on the aircraft is a registration, each one cut out
+/// is read again this many times as big ([`read_enlarged`]): at its own
+/// size the detector misses letters about 12 px high and breaks widely
+/// spaced ones into pieces (C-GIUF and AIR CANADA on an A321 a third of the
+/// picture wide, A7_06126; twice as big, both are read).
+pub const ENLARGE: u32 = 2;
+/// Only an aircraft cut out at most this long: a bigger one has letters
+/// big enough, and would take many more pieces.
+pub const ENLARGE_MAX: u32 = 3600;
 
 /// The text in `img`. With aircraft found in it (`planes`, from
 /// [`Reader::planes`]), only the text on them, so that a sign, a jet
@@ -365,8 +374,63 @@ pub fn read_lines(
             lines.push(l);
         }
     }
+    if marks::candidates(&lines, airlines).registrations.is_empty() {
+        for &region in small.iter().chain(big.iter()) {
+            if region[2].max(region[3]) <= ENLARGE_MAX {
+                lines.extend(read_enlarged(read, img, region)?);
+            }
+        }
+    }
     lines.sort_by(|a, b| b.height().total_cmp(&a.height()));
     Ok(lines)
+}
+
+/// Where pieces of `len` pixels start along a side `side` long, each
+/// overlapping the next by a quarter, the last one ending at the end.
+fn starts(side: u32, len: u32) -> Vec<u32> {
+    if side <= len {
+        return vec![0];
+    }
+    let step = (len - len / 4).max(1);
+    let mut out: Vec<u32> = (0..side - len).step_by(step as usize).collect();
+    out.push(side - len);
+    out
+}
+
+/// The text in `region` of `img` (`[x, y, w, h]`) read [`ENLARGE`] times
+/// as big, in pieces the detector sees whole (at most [`DETECT_SIDE`]
+/// once enlarged, overlapping by a quarter so that a line cut by one is
+/// whole in the next), in `img`'s coordinates.
+pub fn read_enlarged(
+    read: &mut dyn FnMut(&DynamicImage) -> Result<Vec<TextLine>, AiError>,
+    img: &DynamicImage,
+    region: [u32; 4],
+) -> Result<Vec<TextLine>, AiError> {
+    let [rx, ry, rw, rh] = region;
+    let piece = DETECT_SIDE / ENLARGE;
+    let mut out = Vec::new();
+    for py in starts(rh, piece) {
+        for px in starts(rw, piece) {
+            let (x, y) = (rx + px, ry + py);
+            let (w, h) = (piece.min(rw), piece.min(rh));
+            let part = img.crop_imm(x, y, w, h).to_rgb8();
+            let big = super::ocr::resize(&part, w * ENLARGE, h * ENLARGE)?;
+            let k = ENLARGE as f32;
+            for mut l in read(&DynamicImage::ImageRgb8(big))? {
+                for p in &mut l.quad {
+                    p[0] = p[0] / k + x as f32;
+                    p[1] = p[1] / k + y as f32;
+                }
+                out.push(l);
+            }
+        }
+    }
+    tracing::debug!(
+        ?region,
+        "aircraft: read enlarged: {:?}",
+        out.iter().map(|l| &l.text).collect::<Vec<_>>()
+    );
+    Ok(out)
 }
 
 fn shift(l: &mut TextLine, x: u32, y: u32) {
@@ -1456,6 +1520,67 @@ mod tests {
         let lines = read_lines(&mut read, &[], &airlines, &img).unwrap();
         assert_eq!(seen.borrow()[0], (4000, 3000));
         assert!(lines.iter().any(|l| l.text == "Air Canada"));
+    }
+
+    #[test]
+    fn an_aircraft_with_no_registration_read_is_read_again_enlarged() {
+        // A7_06126: an A321 2884 × 947 px cut out. At its size only AIRBUS
+        // A321-200 is read; twice as big, C-GIUF.
+        let airlines = Airlines::builtin();
+        let img = DynamicImage::new_rgb8(6024, 4024);
+        let plane = Plane {
+            x: 1450.0,
+            y: 2110.0,
+            w: 2500.0,
+            h: 820.0,
+            score: 0.9,
+        };
+        let [x, y, w, h] = plane.grown(PLANE_MARGIN, 6024, 4024);
+        let seen = std::cell::RefCell::new(Vec::new());
+        let mut read = |i: &DynamicImage| {
+            seen.borrow_mut().push((i.width(), i.height()));
+            Ok(if (i.width(), i.height()) == (w, h) {
+                vec![at("AIRBUS A321-200", 838.0, 522.0, 94.0, 14.0)]
+            } else if seen.borrow().len() == 2 {
+                // The first piece, enlarged: C-GIUF at (819, 426) in it.
+                vec![at("C-GIUF", 1638.0, 852.0, 152.0, 27.0)]
+            } else {
+                Vec::new()
+            })
+        };
+        let lines = read_lines(&mut read, &[plane], &airlines, &img).unwrap();
+        let piece = DETECT_SIDE / ENLARGE;
+        let sizes = seen.borrow().clone();
+        assert_eq!(sizes[0], (w, h));
+        // Then pieces of it, each twice as big, none bigger than the
+        // detector sees; across all of it.
+        assert!(sizes[1..]
+            .iter()
+            .all(|&s| s == (piece * ENLARGE, piece.min(h) * ENLARGE) || s.0 < piece * ENLARGE));
+        assert_eq!(
+            sizes.len() - 1,
+            starts(w, piece).len() * starts(h, piece).len()
+        );
+        let reg = lines.iter().find(|l| l.text == "C-GIUF").unwrap();
+        assert_eq!(reg.quad[0], [819.0 + x as f32, 426.0 + y as f32]);
+        assert_eq!(
+            marks::candidates(&lines, &airlines).registrations[0].0,
+            "C-GIUF"
+        );
+
+        // Pieces cover the side, overlapping, the last one at its end.
+        assert_eq!(starts(1000, 1280), [0]);
+        assert_eq!(starts(2884, 1280), [0, 960, 1604]);
+        assert_eq!(starts(1280, 1280), [0]);
+
+        // Not when a registration was read at the aircraft's size.
+        seen.borrow_mut().clear();
+        let mut found = |i: &DynamicImage| {
+            seen.borrow_mut().push((i.width(), i.height()));
+            Ok(vec![at("C-GIUF", 819.0, 426.0, 76.0, 13.0)])
+        };
+        read_lines(&mut found, &[plane], &airlines, &img).unwrap();
+        assert_eq!(*seen.borrow(), [(w, h)]);
     }
 
     #[test]
