@@ -143,10 +143,12 @@ impl World {
 }
 
 /// The provider: answers with `answer`, and keeps what it was sent (the
-/// picture's size, whether it was cropped, which provider).
+/// picture's size, whether it was cropped, which provider) and the hints it
+/// was given.
 struct StandIn {
     answer: Answer,
     sent: Mutex<Vec<(Provider, u32, u32, bool)>>,
+    hints: Mutex<Vec<String>>,
 }
 
 impl StandIn {
@@ -162,12 +164,20 @@ impl StandIn {
                 model: String::new(),
             },
             sent: Mutex::new(Vec::new()),
+            hints: Mutex::new(Vec::new()),
         })
     }
 }
 
 impl RegistrationReader for StandIn {
-    fn read(&self, provider: Provider, jpeg: &[u8], cropped: bool) -> Result<Answer, AiError> {
+    fn read(
+        &self,
+        provider: Provider,
+        jpeg: &[u8],
+        cropped: bool,
+        hint: &str,
+    ) -> Result<Answer, AiError> {
+        self.hints.lock().unwrap().push(hint.to_owned());
         let img = image::load_from_memory(jpeg).unwrap();
         self.sent
             .lock()
@@ -198,7 +208,7 @@ fn one_photo_is_sent_at_full_size_cropped_and_what_it_reads_waits_for_review() {
     let mut w = World::new(&["a.jpg"]);
     let a = w.asset("a.jpg");
     let before = std::fs::read(w.media.join("a.jpg")).unwrap();
-    cloud_read::enqueue(&mut w.cat, Provider::Claude, a).unwrap();
+    cloud_read::enqueue(&mut w.cat, Provider::Claude, a, "").unwrap();
     let (st, _) = cloud_read::status(&w.cat, &[a]).unwrap();
     assert_eq!((st.items, st.pending), (1, 1));
 
@@ -257,7 +267,7 @@ fn one_photo_is_sent_at_full_size_cropped_and_what_it_reads_waits_for_review() {
 
     // Asked again with another AI: its answer replaces the first one's and
     // the read waits for review again.
-    cloud_read::enqueue(&mut w.cat, Provider::Gemini, a).unwrap();
+    cloud_read::enqueue(&mut w.cat, Provider::Gemini, a, "").unwrap();
     let gemini = StandIn::new("JA02WJ", "high");
     w.run(gemini.clone(), None);
     assert_eq!(
@@ -284,7 +294,7 @@ fn one_photo_is_sent_at_full_size_cropped_and_what_it_reads_waits_for_review() {
 fn an_answer_that_is_not_a_registration_is_shown_but_offers_nothing() {
     let mut w = World::new(&["a.jpg"]);
     let a = w.asset("a.jpg");
-    cloud_read::enqueue(&mut w.cat, Provider::Claude, a).unwrap();
+    cloud_read::enqueue(&mut w.cat, Provider::Claude, a, "").unwrap();
     w.run(StandIn::new("", "none"), None);
     let it = w.item(a);
     let cloud = it.candidates.cloud.clone().unwrap();
@@ -300,8 +310,8 @@ fn an_answer_that_is_not_a_registration_is_shown_but_offers_nothing() {
 fn asking_one_ai_drops_a_question_still_waiting_for_another_and_stop_stops_it() {
     let mut w = World::new(&["a.jpg"]);
     let a = w.asset("a.jpg");
-    cloud_read::enqueue(&mut w.cat, Provider::Claude, a).unwrap();
-    cloud_read::enqueue(&mut w.cat, Provider::Gemini, a).unwrap();
+    cloud_read::enqueue(&mut w.cat, Provider::Claude, a, "").unwrap();
+    cloud_read::enqueue(&mut w.cat, Provider::Gemini, a, "").unwrap();
     let claude = w.cat.read(|tx| tx.jobs().find(JOB_READ_CLAUDE, a)).unwrap();
     assert!(claude.is_none(), "Claude's question was dropped");
     let (st, _) = cloud_read::status(&w.cat, &[a]).unwrap();
@@ -312,6 +322,53 @@ fn asking_one_ai_drops_a_question_still_waiting_for_another_and_stop_stops_it() 
         .read(|tx| tx.jobs().find(JOB_READ_GEMINI, a))
         .unwrap()
         .is_none());
+}
+
+#[test]
+fn the_photographers_hint_is_sent_with_the_question_and_kept_with_the_read() {
+    let mut w = World::new(&["a.jpg", "b.jpg"]);
+    let (a, b) = (w.asset("a.jpg"), w.asset("b.jpg"));
+    let hint = "This is a WestJet 737.\r\nThe registration is on the nose gear door.  ";
+    cloud_read::enqueue(&mut w.cat, Provider::Claude, a, hint).unwrap();
+    cloud_read::enqueue(&mut w.cat, Provider::Claude, b, "").unwrap();
+    let key = cloud_read::hint_key(a);
+    let waiting = w.cat.read(|tx| tx.meta().get(&key)).unwrap();
+    assert_eq!(
+        waiting.as_deref(),
+        Some("This is a WestJet 737.\nThe registration is on the nose gear door.")
+    );
+    let ai = StandIn::new("C-FJZS", "high");
+    w.run(ai.clone(), None);
+    let mut sent = ai.hints.lock().unwrap().clone();
+    sent.sort();
+    assert_eq!(
+        sent,
+        [
+            "",
+            "This is a WestJet 737.\nThe registration is on the nose gear door."
+        ],
+        "each photo's own hint, none for the other"
+    );
+    // Kept with the read for the review window; no longer waiting.
+    let cloud = w.item(a).candidates.cloud.unwrap();
+    assert_eq!(
+        cloud.hint,
+        "This is a WestJet 737.\nThe registration is on the nose gear door."
+    );
+    assert_eq!(w.item(b).candidates.cloud.unwrap().hint, "");
+    assert!(w.cat.read(|tx| tx.meta().get(&key)).unwrap().is_none());
+
+    // Asked again without a hint: none is sent, and the read shows none.
+    cloud_read::enqueue(&mut w.cat, Provider::Gemini, a, "").unwrap();
+    let again = StandIn::new("C-FJZS", "high");
+    w.run(again.clone(), None);
+    assert_eq!(*again.hints.lock().unwrap(), [""]);
+    assert_eq!(w.item(a).candidates.cloud.unwrap().hint, "");
+
+    // Stopped before it is sent: the hint is not kept either.
+    cloud_read::enqueue(&mut w.cat, Provider::Claude, a, "nose gear door").unwrap();
+    cloud_read::stop(&mut w.cat, &[a]).unwrap();
+    assert!(w.cat.read(|tx| tx.meta().get(&key)).unwrap().is_none());
 }
 
 struct NoText;
@@ -332,7 +389,7 @@ impl Reader for NoText {
 fn reading_the_photo_on_this_computer_afterwards_keeps_what_the_ai_read() {
     let mut w = World::new(&["a.jpg"]);
     let a = w.asset("a.jpg");
-    cloud_read::enqueue(&mut w.cat, Provider::Claude, a).unwrap();
+    cloud_read::enqueue(&mut w.cat, Provider::Claude, a, "").unwrap();
     w.run(StandIn::new("JA02WJ", "high"), None);
     // The text reader reads nothing on it.
     scan::enqueue(&mut w.cat, &[a]).unwrap();
@@ -374,7 +431,7 @@ impl lookup::Lookup for Registry {
 fn what_the_ai_read_is_looked_up_like_any_registration() {
     let mut w = World::new(&["a.jpg"]);
     let a = w.asset("a.jpg");
-    cloud_read::enqueue(&mut w.cat, Provider::Claude, a).unwrap();
+    cloud_read::enqueue(&mut w.cat, Provider::Claude, a, "").unwrap();
     let registry = Arc::new(Registry {
         asked: Mutex::new(Vec::new()),
     });

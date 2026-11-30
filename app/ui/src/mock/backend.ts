@@ -148,7 +148,10 @@ export interface MockState {
    * until it is read; −1: stopped before) and review state, and the
    * sliders. */
   /** `left` reads to go (−1: stopped); `next`: when the next one is done. */
-  aircraftReads: Map<number, { left: number; review: string; next?: number; cloud?: string }>;
+  aircraftReads: Map<
+    number,
+    { left: number; review: string; next?: number; cloud?: string; hint?: string }
+  >;
   aircraftConf: {
     registrationPct: number;
     airlinePct: number;
@@ -2752,7 +2755,9 @@ export function installMock(): void {
           const id = String(a.id);
           const i = Number(id.slice(1));
           if (all[i]?.kind === "video") throw "Photos only: this is a video.";
-          st.aircraftReads.set(i, { left: 1, review: "waiting", cloud: p.id });
+          // The hint as the core keeps it: trimmed, at most 1,000 characters.
+          const hint = typeof a.hint === "string" ? [...a.hint.trim()].slice(0, 1000).join("") : "";
+          st.aircraftReads.set(i, { left: 1, review: "waiting", cloud: p.id, hint });
           return {
             provider: p.id,
             ids: [id],
@@ -2903,6 +2908,7 @@ export function installMock(): void {
                 cropped: true,
                 sent: [2400, 1100],
                 madeMs: Date.now(),
+                hint: r.hint ?? "",
               };
             }
             // ?aircraftnear=on: a burst of 21 where 3 photos read JA02NJ,

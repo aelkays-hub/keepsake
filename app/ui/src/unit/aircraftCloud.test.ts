@@ -1,11 +1,20 @@
 // Read registration with AI (ADR-060): the item menu's entries, greyed out
 // with the reason, and how the AI's answer is shown in the review window.
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AircraftCloudReadDto } from "../bindings/AircraftCloudReadDto";
 import type { AircraftReviewItemDto } from "../api";
-import { cloudLine, cloudReadEntries, sentLine, whyNot } from "../aircraftCloud";
+import {
+  cloudLine,
+  cloudReadEntries,
+  hintCount,
+  keepHint,
+  lastHint,
+  MAX_HINT,
+  sentLine,
+  whyNot,
+} from "../aircraftCloud";
 import { nothingFound, sourceOf, toReview } from "../aircraftReview";
 
 const choices = [
@@ -28,6 +37,7 @@ const read = (p: Partial<AircraftCloudReadDto> = {}): AircraftCloudReadDto => ({
   cropped: true,
   sent: [2400, 1100],
   madeMs: 0,
+  hint: "",
   ...p,
 });
 
@@ -134,5 +144,48 @@ describe("read registration with AI: the review window", () => {
     expect(nothingFound(empty)).toBe(false);
     expect(toReview({ ...empty, review: "dismissed" })).toBe(false);
     expect(toReview({ ...empty, cloud: null })).toBe(false);
+  });
+});
+
+describe("the photographer's hint", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("starts from the last hint sent, and a blank one is forgotten", () => {
+    const m = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+      removeItem: (k: string) => void m.delete(k),
+    });
+    expect(lastHint()).toBe("");
+    keepHint("This is a WestJet 737.\nNose gear door.");
+    expect(lastHint()).toBe("This is a WestJet 737.\nNose gear door.");
+    keepHint("   \n ");
+    expect(lastHint()).toBe("");
+  });
+
+  it("without storage, the box starts empty and nothing breaks", () => {
+    vi.stubGlobal("localStorage", {
+      getItem: () => {
+        throw new Error("denied");
+      },
+      setItem: () => {
+        throw new Error("denied");
+      },
+      removeItem: () => {
+        throw new Error("denied");
+      },
+    });
+    expect(lastHint()).toBe("");
+    expect(() => keepHint("hint")).not.toThrow();
+  });
+
+  it("counts characters up to the limit", () => {
+    expect(MAX_HINT).toBe(1000);
+    expect(hintCount("")).toBe("0 of 1,000 characters");
+    expect(hintCount("C-FJZS ✈")).toBe("8 of 1,000 characters");
+    expect(hintCount("x".repeat(MAX_HINT))).toBe("1,000 characters: the most sent");
   });
 });

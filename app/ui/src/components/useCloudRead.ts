@@ -46,12 +46,16 @@ export function useCloudRead(): {
       title: e.title,
       disabled: e.disabled,
       testId: e.testId,
+      // First the photographer's hint (CloudHintDialog), then the read.
       run: () => {
-        if (item && e.provider)
+        const p = choices.find((c) => c.id === e.provider);
+        if (item && p)
           dispatch({
-            t: "aircraftReview",
-            job: {
-              cloud: { photo: item.id, provider: e.provider },
+            t: "cloudHint",
+            ask: {
+              photo: item.id,
+              provider: p.id,
+              providerName: p.name,
               title: item.name ?? "this photo",
             },
           });

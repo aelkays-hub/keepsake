@@ -39,4 +39,8 @@ cropped: boolean,
 /**
  * The size sent, `[width, height]`.
  */
-sent: Array<number>, madeMs: number, };
+sent: Array<number>, madeMs: number, 
+/**
+ * The photographer's hint sent with the question (empty: none).
+ */
+hint: string, };

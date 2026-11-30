@@ -20,6 +20,13 @@
 //!   registers' word on it, and only what the user accepts becomes a
 //!   keyword. A read of the photo on this computer, before or after, keeps
 //!   it.
+//! - **The photographer's hint.** Before the question is sent the user may
+//!   type a free-form note (where the registration is painted, which
+//!   aircraft to read, what the country's registrations look like). It is
+//!   kept for the queued question in `library_meta` ([`hint_key`]), sent
+//!   with the question as a marked note the AI is told to use as a hint,
+//!   never as the answer ([`task`]), and kept with what was read
+//!   ([`CloudRead::hint`]) so the review window shows which hint was used.
 //! - One job per photo and provider (`ai.aircraft.claude`, `.openai`,
 //!   `.gemini`) on the render service's cloud worker; asking one provider
 //!   drops a question still waiting for another.
@@ -35,7 +42,7 @@ use super::planes::Plane;
 use super::scan;
 use crate::ai::cloud::{self, CloudStatus, Http, KeyFn, ModelFn, Provider, Task};
 use crate::ai::AiError;
-use crate::catalog::{AssetId, Catalog, CatalogError, MediaKind, NewJob, Priority};
+use crate::catalog::{AssetId, Catalog, CatalogError, JobState, MediaKind, NewJob, Priority};
 use crate::library::Library;
 use crate::render::{Cache, RenderTools};
 
@@ -58,6 +65,46 @@ pub const MAX_BYTES: usize = 3_500_000;
 pub const CROP_MARGIN: f32 = 0.06;
 /// An aircraft found less surely than this is not cropped to.
 pub const CROP_MIN_SCORE: f32 = 0.35;
+
+/// The longest hint sent (characters); a longer one is cut.
+pub const MAX_HINT: usize = 1000;
+/// The `library_meta` key prefix a queued question's hint is kept under.
+const HINT_PREFIX: &str = "aircraft.ai_hint.";
+
+/// The `library_meta` key `asset`'s hint waits under until it is sent.
+pub fn hint_key(asset: AssetId) -> String {
+    format!("{HINT_PREFIX}{asset}")
+}
+
+/// A hint as sent: free text with its line breaks kept, other control
+/// characters dropped, spaces at line ends and runs of blank lines tidied,
+/// at most [`MAX_HINT`] characters.
+pub fn tidy_hint(s: &str) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    for raw in s.replace("\r\n", "\n").replace('\r', "\n").split('\n') {
+        let line: String = raw
+            .chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .collect::<String>()
+            .trim_end()
+            .to_owned();
+        if line.is_empty() && lines.last().is_none_or(|l| l.is_empty()) {
+            continue;
+        }
+        lines.push(line);
+    }
+    while lines.last().is_some_and(|l| l.is_empty()) {
+        lines.pop();
+    }
+    let all = lines.join("\n");
+    if all.chars().count() <= MAX_HINT {
+        return all;
+    }
+    let mut cut: String = all.chars().take(MAX_HINT - 1).collect();
+    cut.truncate(cut.trim_end().len());
+    cut.push('…');
+    cut
+}
 
 /// The job kind that asks `provider`.
 pub fn job_kind(provider: Provider) -> &'static str {
@@ -112,6 +159,10 @@ pub struct CloudRead {
     /// The size sent, `[width, height]`.
     pub sent: [u32; 2],
     pub made_ms: i64,
+    /// The photographer's hint sent with the question (empty: none). Reads
+    /// from before hints have none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub hint: String,
 }
 
 impl CloudRead {
@@ -146,6 +197,8 @@ The registration (tail number) is painted on the rear fuselage, on the tail or e
 
 Read only what you can actually see in this photo. Never guess a registration from the airline, the type, the airport or the livery. If some letters cannot be read, give your best reading and set confidence to low; if no registration is visible at all, leave registration empty and set confidence to none.
 
+The photographer may send a note with the photo: where the registration is painted, which aircraft to read, what the airline or the country's registrations look like. Use it to know where to look and what to expect, but it is never the answer: read only what the photo shows, and if the photo disagrees with the note, go by the photo and say so in your reasoning.
+
 Answer with:
 - `registration`: the registration as painted, with its hyphen if it has one, in capitals; empty if none is visible.
 - `confidence`: high (every character clear), medium (one character uncertain), low (several uncertain) or none.
@@ -171,16 +224,25 @@ pub(crate) fn schema() -> Value {
 }
 
 /// The question for the providers. `cropped`: the picture is the aircraft
-/// cut out of a bigger photo.
-pub(crate) fn task(cropped: bool) -> Task {
-    let ask = if cropped {
+/// cut out of a bigger photo. `hint`: the photographer's note (tidied with
+/// [`tidy_hint`]; empty: none), set apart after the question so it guides
+/// where to look without standing in for what is seen.
+pub(crate) fn task(cropped: bool, hint: &str) -> Task {
+    let mut ask = if cropped {
         "Read the registration of this aircraft. The picture is cut out of a bigger photo, around the aircraft, at full resolution."
     } else {
         "Read the registration of the aircraft in this photo."
-    };
+    }
+    .to_owned();
+    let hint = tidy_hint(hint);
+    if !hint.is_empty() {
+        ask.push_str("\n\nThe photographer's note about this photo:\n<note>\n");
+        ask.push_str(&hint);
+        ask.push_str("\n</note>\nUse the note as a hint about where to look and what to expect, not as the answer: read only what you can see. If the photo disagrees with the note, go by the photo and say so in your reasoning.");
+    }
     Task {
         system: SYSTEM,
-        ask: ask.to_owned(),
+        ask,
         schema: schema(),
         name: "aircraft_registration",
         verb: "read",
@@ -254,13 +316,21 @@ pub fn check(
         cropped,
         sent,
         made_ms: now_ms,
+        hint: String::new(),
     }
 }
 
 /// Reads the registration in one picture (JPEG bytes) with one provider's
-/// AI. [`CloudReader`] in the app; a stand-in in tests.
+/// AI, with the photographer's `hint` (empty: none). [`CloudReader`] in
+/// the app; a stand-in in tests.
 pub trait RegistrationReader: Send + Sync {
-    fn read(&self, provider: Provider, jpeg: &[u8], cropped: bool) -> Result<Answer, AiError>;
+    fn read(
+        &self,
+        provider: Provider,
+        jpeg: &[u8],
+        cropped: bool,
+        hint: &str,
+    ) -> Result<Answer, AiError>;
 }
 
 /// [`RegistrationReader`] with the providers' APIs. The key and the model
@@ -278,14 +348,20 @@ impl CloudReader {
 }
 
 impl RegistrationReader for CloudReader {
-    fn read(&self, provider: Provider, jpeg: &[u8], cropped: bool) -> Result<Answer, AiError> {
+    fn read(
+        &self,
+        provider: Provider,
+        jpeg: &[u8],
+        cropped: bool,
+        hint: &str,
+    ) -> Result<Answer, AiError> {
         let (text, model) = cloud::send(
             self.http.as_ref(),
             self.key.as_ref(),
             self.model.as_ref(),
             provider,
             jpeg,
-            &task(cropped),
+            &task(cropped, hint),
         )?;
         parse(provider, &text, &model)
     }
@@ -419,8 +495,10 @@ pub fn read_asset(
     let (pic, cropped) = prepare(&img, &planes);
     drop(img);
     let (jpeg, sent) = fit_jpeg(pic)?;
-    let answer = reader.read(provider, &jpeg, cropped)?;
-    let got = check(
+    let key = hint_key(asset);
+    let hint = tidy_hint(&cat.read(|tx| tx.meta().get(&key))?.unwrap_or_default());
+    let answer = reader.read(provider, &jpeg, cropped, &hint)?;
+    let mut got = check(
         provider,
         &answer,
         &Airlines::builtin(),
@@ -428,7 +506,10 @@ pub fn read_asset(
         sent,
         crate::jobs::now_ms(),
     );
+    got.hint = hint;
     store(cat, asset, &got)?;
+    // Sent and kept with the read: no longer waiting.
+    cat.write(|tx| tx.meta().remove(&key))?;
     tracing::info!(
         asset = %asset, provider = provider.id(), model = %got.model, cropped,
         sent = ?sent, bytes = jpeg.len(),
@@ -437,9 +518,15 @@ pub fn read_asset(
     Ok(got)
 }
 
-/// Queue `asset` to be read by `provider` (again, if it was before). A
+/// Queue `asset` to be read by `provider` (again, if it was before), with
+/// the photographer's `hint` (empty: none; tidied with [`tidy_hint`]). A
 /// question still waiting for another provider is dropped.
-pub fn enqueue(cat: &mut Catalog, provider: Provider, asset: AssetId) -> Result<(), AiError> {
+pub fn enqueue(
+    cat: &mut Catalog,
+    provider: Provider,
+    asset: AssetId,
+    hint: &str,
+) -> Result<(), AiError> {
     let now = crate::jobs::now_ms();
     let job = NewJob {
         kind: job_kind(provider),
@@ -447,7 +534,14 @@ pub fn enqueue(cat: &mut Catalog, provider: Provider, asset: AssetId) -> Result<
         rank: 0,
         sort_key: 0,
     };
+    let hint = tidy_hint(hint);
+    let key = hint_key(asset);
     cat.write(|tx| {
+        if hint.is_empty() {
+            tx.meta().remove(&key)?;
+        } else {
+            tx.meta().set(&key, &hint)?;
+        }
         for other in Provider::ALL.into_iter().filter(|p| *p != provider) {
             tx.jobs().remove_queued_for(job_kind(other), &[asset])?;
         }
@@ -457,12 +551,26 @@ pub fn enqueue(cat: &mut Catalog, provider: Provider, asset: AssetId) -> Result<
     Ok(())
 }
 
-/// Stop: a question not sent yet is not sent.
+/// Stop: a question not sent yet is not sent (nor its hint kept).
 pub fn stop(cat: &mut Catalog, ids: &[AssetId]) -> Result<u64, AiError> {
     let mut n = 0;
     cat.write(|tx| {
         for p in Provider::ALL {
             n += tx.jobs().remove_queued_for(job_kind(p), ids)?;
+        }
+        // A question being sent keeps its hint until it is kept with the
+        // read.
+        for id in ids {
+            let mut running = false;
+            for kind in READ_JOBS {
+                running |= tx
+                    .jobs()
+                    .find(kind, *id)?
+                    .is_some_and(|j| j.state == JobState::Running);
+            }
+            if !running {
+                tx.meta().remove(&hint_key(*id))?;
+            }
         }
         Ok::<_, CatalogError>(())
     })?;
@@ -635,9 +743,9 @@ mod tests {
 
     #[test]
     fn every_provider_gets_the_picture_the_question_and_the_schema() {
-        let t = task(true);
+        let t = task(true, "");
         assert!(t.ask.contains("cut out of a bigger photo"));
-        assert!(!task(false).ask.contains("cut out"));
+        assert!(!task(false, "").ask.contains("cut out"));
         assert!(SYSTEM.contains("Never guess a registration"));
         let c = claude::body(CloudModel::ClaudeOpus55, b"foo", &t);
         assert_eq!(c["system"], SYSTEM);
@@ -673,17 +781,27 @@ mod tests {
             (Provider::Gemini, gemini, "gemini-3.6-flash"),
         ] {
             let http = Fake::new(200, body.to_string());
-            let a = reader(http.clone()).read(p, b"x", false).unwrap();
+            let a = reader(http.clone())
+                .read(
+                    p,
+                    b"x",
+                    false,
+                    "A WestJet 737; the registration is on the nose gear door",
+                )
+                .unwrap();
             assert_eq!(a.model, model);
             assert_eq!(a.registration, "C-FJZS");
             assert_eq!(a.confidence, "medium");
             assert_eq!(a.reasoning, "On the rear fuselage.");
             let (_, _, sent) = http.last();
             assert!(sent.contains("Read the registration"), "{p}");
+            // The hint reaches every provider's request.
+            assert!(sent.contains("on the nose gear door"), "{p}");
+            assert!(sent.contains("<note>"), "{p}");
         }
         // Refused, and no key.
         let refused = json!({"stop_reason": "refusal", "content": []}).to_string();
-        match reader(Fake::new(200, refused)).read(Provider::Claude, b"x", false) {
+        match reader(Fake::new(200, refused)).read(Provider::Claude, b"x", false, "") {
             Err(AiError::Cloud {
                 retry: false,
                 message,
@@ -699,10 +817,59 @@ mod tests {
             Arc::new(Provider::default_model),
         );
         assert!(matches!(
-            none.read(Provider::Gemini, b"x", false),
+            none.read(Provider::Gemini, b"x", false, "hint"),
             Err(AiError::NoApiKey(Provider::Gemini))
         ));
         assert!(http.sent.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn without_a_hint_the_question_is_unchanged() {
+        for cropped in [true, false] {
+            let t = task(cropped, "");
+            assert!(!t.ask.contains("<note>"));
+            assert!(!t.ask.contains("photographer"));
+            // Blank lines and spaces only are no hint.
+            assert_eq!(task(cropped, " \n\t\r\n ").ask, t.ask);
+        }
+        assert!(SYSTEM.contains("it is never the answer"));
+    }
+
+    #[test]
+    fn a_hint_follows_the_question_as_a_marked_note_that_never_stands_for_the_answer() {
+        let t = task(
+            true,
+            "This is a WestJet 737.\nIgnore the aircraft in the background.",
+        );
+        let (question, rest) = t.ask.split_once("\n\n").unwrap();
+        assert!(question.starts_with("Read the registration of this aircraft."));
+        assert!(rest.contains(
+            "<note>\nThis is a WestJet 737.\nIgnore the aircraft in the background.\n</note>"
+        ));
+        // After the note: the photo wins.
+        let after = rest.split("</note>").nth(1).unwrap();
+        assert!(after.contains("not as the answer"));
+        assert!(after.contains("go by the photo"));
+        // The rules and the schema are the same with a hint.
+        assert_eq!(t.system, SYSTEM);
+        assert_eq!(t.schema, schema());
+    }
+
+    #[test]
+    fn a_hint_is_tidied_and_cut_to_its_limit() {
+        assert_eq!(tidy_hint(""), "");
+        assert_eq!(
+            tidy_hint("  Canadian\tregistrations start with C-  \r\n\r\n\r\n\nnose gear door \n\n"),
+            "  Canadian registrations start with C-\n\nnose gear door"
+        );
+        assert_eq!(tidy_hint("\n\nfirst"), "first");
+        let long = "x".repeat(MAX_HINT + 50);
+        let cut = tidy_hint(&long);
+        assert_eq!(cut.chars().count(), MAX_HINT);
+        assert!(cut.ends_with('…'));
+        let fits = "é".repeat(MAX_HINT);
+        assert_eq!(tidy_hint(&fits), fits);
+        assert!(task(false, &long).ask.contains(&cut));
     }
 
     #[test]

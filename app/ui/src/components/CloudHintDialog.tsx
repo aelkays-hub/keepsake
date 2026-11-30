@@ -1,0 +1,102 @@
+// Read registration with AI (ADR-060): before the photo is sent, the
+// photographer may type a free-form hint for the AI ("a WestJet 737", "the
+// registration is on the nose gear door", "ignore the aircraft in the
+// background"). It starts from the last hint sent. Send (or Enter) starts
+// the read with it; Shift+Enter is a new line; Cancel (or Escape) sends
+// nothing. The AI is told to use it as a hint, never as the answer.
+
+import { useEffect, useRef, useState } from "react";
+
+import { useFocusTrap } from "../a11y";
+import { hintCount, keepHint, lastHint, MAX_HINT } from "../aircraftCloud";
+import { useUi } from "../state";
+
+export function CloudHintDialog() {
+  const { s, dispatch } = useUi();
+  const ask = s.cloudHint;
+  const [hint, setHint] = useState("");
+  const text = useRef<HTMLTextAreaElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  useFocusTrap(box);
+
+  // A new ask: start from the last hint, all selected so typing replaces it.
+  useEffect(() => {
+    if (!ask) return;
+    setHint(lastHint().slice(0, MAX_HINT));
+    window.setTimeout(() => text.current?.select(), 0);
+  }, [ask]);
+
+  if (!ask) return null;
+  const close = () => dispatch({ t: "cloudHint", ask: null });
+  const send = () => {
+    keepHint(hint);
+    dispatch({ t: "cloudHint", ask: null });
+    dispatch({
+      t: "aircraftReview",
+      job: {
+        cloud: { photo: ask.photo, provider: ask.provider, hint: hint.trim() ? hint : undefined },
+        title: ask.title,
+      },
+    });
+  };
+  return (
+    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <div
+        ref={box}
+        className="modal cloud-hint"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ch-title"
+        data-testid="cloud-hint"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") close();
+          e.stopPropagation();
+        }}
+      >
+        <h2 id="ch-title">Read registration with {ask.providerName}</h2>
+        <p className="muted">
+          A full-size copy of {ask.title} (cropped to the aircraft) goes to {ask.providerName}.
+          Anything you know can help it read the registration: the airline or type, where the
+          registration is painted, which aircraft to read. It is a hint, not the answer:{" "}
+          {ask.providerName} still reads only what it sees.
+        </p>
+        <label htmlFor="ch-hint">Your hint (optional)</label>
+        <textarea
+          id="ch-hint"
+          ref={text}
+          rows={4}
+          maxLength={MAX_HINT}
+          value={hint}
+          placeholder={
+            "This is a WestJet 737.\nThe registration is on the nose gear door.\nIgnore the aircraft in the background."
+          }
+          onChange={(e) => setHint(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              send();
+            }
+          }}
+          data-testid="cloud-hint-text"
+        />
+        <p className="muted cloud-hint-count" data-testid="cloud-hint-count">
+          {hintCount(hint)}. Enter sends; Shift+Enter starts a new line.
+        </p>
+        <footer className="modal-foot">
+          {hint && (
+            <button onClick={() => setHint("")} data-testid="cloud-hint-clear">
+              Clear
+            </button>
+          )}
+          <span className="spacer" />
+          <button onClick={close} data-testid="cloud-hint-cancel">
+            Cancel
+          </button>
+          <button className="primary" onClick={send} data-testid="cloud-hint-send">
+            Send to {ask.providerName}
+          </button>
+        </footer>
+      </div>
+    </div>
+  );
+}

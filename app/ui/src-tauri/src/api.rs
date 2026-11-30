@@ -1585,6 +1585,8 @@ dto! {
         pub sent: Vec<u32>,
         #[ts(type = "number")]
         pub made_ms: i64,
+        /// The photographer's hint sent with the question (empty: none).
+        pub hint: String,
     }
 
     /// A registration and on how many photos of a shot it was read.
