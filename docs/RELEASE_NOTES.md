@@ -1,3 +1,24 @@
+# Keepsake 0.13.6
+
+Version 0.13.6 can ask Claude, ChatGPT or Gemini to read a hard registration, and offers a registration from the fin when the airline's name is not in the picture. It has everything in 0.13.5. No schema change: 0.13.5 and 0.13.6 open the same library.
+
+## New in 0.13.6
+
+**Read registration with AI**
+- Right-click one photo (in the grid, the details view or the viewer), or use the viewer's **Read registration** button, and pick Claude, ChatGPT or Gemini (the one you set up in Settings).
+- A full-size copy, cropped to the aircraft, is sent; the thumbnail is never used. It runs in the background.
+- What the AI read, how sure it is and **why it thinks so** wait in the Read aircraft review window. Nothing is added until you accept it, and the registration is checked against the registration lists and the online lookup like one read on this computer.
+
+**Greyed-out entries say why**
+- Menu entries and viewer buttons that do not apply (for example to a video, or to more than one photo) are shown greyed out, and their tooltip says why.
+
+## Fixed in 0.13.6
+
+**A fin with no airline read**
+- When the fin (fleet number) was read but not the airline's name, Read aircraft offered nothing, even when the fin table knew it.
+- It now uses the photo's own airline keyword, and otherwise the fin table alone. The review window says where the airline came from. Photos read before get it without being read again.
+- Original photos and videos are never changed.
+
 # Keepsake 0.13.5
 
 Version 0.13.5 fixes a rare hang in the background work. It has everything in 0.13.4. No catalog change: 0.13.4 and 0.13.5 open the same library.
