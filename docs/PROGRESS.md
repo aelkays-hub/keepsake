@@ -82,6 +82,13 @@
 
 
 
+## Greyed-out menu entries say why (ADR-060 addition) (2026-11-29)
+
+- **Asked:** add the disabled-menu tooltips to the other entries too (queued since 0.13.0: Name and find, greyed out on a video, looked broken).
+- **Built:** `menuReasons.ts` (`photosOnly`, `routeReason`, the shared reasons); the grid's item menu uses them for Add route, Fill in route keywords, Upload to Flickr, Name and find and Edit suggestions, and Read registration with AI shares them. The tooltip of a greyed-out entry is its reason; an enabled one still says what it does.
+- **Tests, run here (Windows):** Vitest all 150 (new `menuReasons.test.ts`); Playwright mocked `menu-reasons.spec.ts` (new), `aircraft-cloud`, `aircraft`, `flickr`, `name-find`, `edit-advice` (52 passed). tsc, ESLint, Prettier clean.
+- **CI:** not run yet.
+
 ## Read registration with AI (ADR-060) (2026-11-29)
 
 - **Asked:** a right-click option for exactly one photo that sends a full-size copy (not the thumbnail) to Claude, ChatGPT or Gemini to read the aircraft registration, offered through the Read aircraft review and checked against the registration lists and lookup; greyed out with the reason for several items or a video; and the AI's reasoning shown with its answer. Chosen: the AI picked in the menu; cropped to the aircraft; offered for review.

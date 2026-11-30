@@ -4,6 +4,7 @@
 // tested on their own.
 
 import type { AircraftCloudReadDto } from "./bindings/AircraftCloudReadDto";
+import { ONE_PHOTO, photosOnly } from "./menuReasons";
 
 /** An AI the user can pick: `id` as in Settings, `name` for people. */
 export interface CloudChoice {
@@ -26,9 +27,7 @@ export interface CloudReadEntry {
 /** Why the entries are greyed out, if they are: the menu is open on more
  * than one item, or on a video. */
 export function whyNot(count: number, kind: string | undefined): string | null {
-  if (count > 1) return "One photo only";
-  if (kind === "video") return "Photos only: this is a video";
-  return null;
+  return count > 1 ? ONE_PHOTO : photosOnly(kind);
 }
 
 /** The item menu's Read registration entries for `count` items whose

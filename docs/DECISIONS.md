@@ -2167,11 +2167,12 @@ Other options weighed:
 
 **Dependencies.** None new (no crate, model or tool).
 
+**Addition: every greyed-out entry says why** (2026-11-29, product owner: "add the disabled-menu tooltips to the other entries too"). A greyed-out entry of the grid's item menu shows the reason as its tooltip in place of what it does (`menuReasons.ts`): **Photos only: this is a video** on Add route, Fill in route keywords, Upload to Flickr, Name and find, Edit suggestions and Read registration with AI; Add route on a photo without its setting says where to turn it on (a video's reason comes first, since the setting would not help). Asked for after Name and find, greyed out on a video, looked broken. Tests: Vitest `menuReasons.test.ts`; mocked Playwright `menu-reasons.spec.ts` (every photo-only entry on a video, and on a photo).
+
 **Not done.**
 - A selection: one photo at a time (a hard photo is the use).
 - The viewer's toolbar and the details view's menu (the grid's item menu only).
 - A second crop when there are several aircraft.
-- Tooltips on the item menu's other greyed-out entries (queued separately).
 - macOS: built and tested in CI only.
 
 **Tests.** Unit (`cloud_read`): the registration checked and the airline matched, unsure and empty answers, a flight number refused; cropping to the surest aircraft at full resolution, no crop for a near-whole or unsure box, shrinking to 3000 px; a big JPEG shrunk under the limit; every provider gets the picture, the question and the schema (Gemini without `additionalProperties`) and answers through its own API; a refusal and a missing key. Integration (`aircraft_cloud_tests`, a stand-in provider and finder, no network): the full-size picture sent cropped, the job done, the read waiting for review with the answer and reasoning, nothing added until accepted, then the keywords; asked again with another AI, its answer replaces the first; no finder, the whole photo; an answer with no registration listed, not set aside; one AI's question drops another's, Stop stops it; a later on-device read keeps the answer; the registration looked up. Vitest (`aircraftCloud.test.ts`): the entries per AI with a key, greyed out with each reason, the no-key entry; the window's lines; marks labelled with the AI; an answer with nothing found still listed. Mocked Playwright (`aircraft-cloud.spec.ts`): the entries and their tooltips for one photo, two selected, a video and no key; picking Claude opens the review with the answer and reasoning, nothing accepted until Accept.

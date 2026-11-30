@@ -23,6 +23,7 @@ import { describeRow, useRovingFocus } from "../a11y";
 import { stepThumbSize, tilePx, useThumbSize, wantsLarge } from "../thumbSize";
 import { dragText, dropOn, dropTargetAt } from "../treeDrop";
 import { cloudReadEntries, type CloudChoice } from "../aircraftCloud";
+import { photosOnly, routeReason } from "../menuReasons";
 
 const GAP = 8;
 /** How far the mouse moves before a press becomes a drag. */
@@ -178,6 +179,10 @@ export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
       const cur = !sel.has(s.sel, i) ? sel.only(i) : s.sel;
       const n = cur.ranges.length ? sel.size(cur) : 1;
       const one = n === 1 ? rows.get(i) : null;
+      // Why the photo-only entries are greyed out, said in their tooltips.
+      const kind = rows.get(i)?.kind;
+      const video = photosOnly(kind);
+      const route = routeReason(kind, routeOn);
       return {
         before: [{ label: "Open", testId: "item-menu-view", run: () => onOpen(i) }],
         after: [
@@ -230,11 +235,11 @@ export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
           })),
           {
             label: "Add route…",
-            title: routeOn
-              ? "Find the flight of the aircraft in these photos: from and to, and the flight number (asks OpenSky; needs a registration)"
-              : "Turn on Find the route online in Settings → Read aircraft, and add the OpenSky client or Flightradar24 token",
+            title:
+              route ??
+              "Find the flight of the aircraft in these photos: from and to, and the flight number (asks OpenSky; needs a registration)",
             testId: "tile-menu-route",
-            disabled: !routeOn || rows.get(i)?.kind === "video",
+            disabled: route !== null,
             run: () =>
               dispatch({
                 t: "route",
@@ -248,9 +253,10 @@ export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
           {
             label: "Fill in route keywords",
             title:
+              video ??
               "From the route keywords these photos have (flight number, From or To), add the missing ones: a flight's airports (adsbdb), the flight number from the flights Add route found, and the countries",
             testId: "tile-menu-route-fill",
-            disabled: rows.get(i)?.kind === "video",
+            disabled: video !== null,
             run: () =>
               dispatch({
                 t: "routeFill",
@@ -264,9 +270,10 @@ export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
           {
             label: "Upload to Flickr…",
             title:
+              video ??
               "Upload these photos to your Flickr account: choose who may see them and check their tags first",
             testId: "tile-menu-flickr",
-            disabled: rows.get(i)?.kind === "video",
+            disabled: video !== null,
             run: () =>
               dispatch({
                 t: "flickr",
@@ -280,9 +287,10 @@ export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
           {
             label: "Name and find…",
             title:
+              video ??
               "Name a person in this photo and find the other photos they are in (on this computer)",
             testId: "tile-menu-faces",
-            disabled: rows.get(i)?.kind === "video",
+            disabled: video !== null,
             run: () => {
               const r = rows.get(i);
               if (r)
@@ -292,9 +300,10 @@ export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
           {
             label: "Edit suggestions…",
             title:
+              video ??
               "Measure this photo and suggest edits for Photoshop and Topaz Photo (an AI can be asked too)",
             testId: "tile-menu-edit-advice",
-            disabled: rows.get(i)?.kind === "video",
+            disabled: video !== null,
             run: () => {
               const r = rows.get(i);
               if (r)
