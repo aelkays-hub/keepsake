@@ -68,6 +68,21 @@ pub const TURN_BELOW: f32 = 0.95;
 /// the recogniser can drop one when the box is tight (`C-GFCH` read `C-GCH`
 /// at 79 px, A7_07933); a mark missing a letter is no mark.
 pub const LENGTHEN: f32 = 0.1;
+/// Boxes on one line are joined ([`joined`]) when the gap between them is
+/// at most this many times their height. Widely spaced titles (Air
+/// Canada's `AIR CANADA`) come out of the detector in pieces, `AIR`, `CAN`,
+/// `AD`, none of them a name (A7_06126).
+pub const JOIN_GAP: f32 = 1.5;
+/// And when they lean alike: the sine of the angle between them at most
+/// this (about 10°).
+const JOIN_SLANT: f32 = 0.17;
+/// And when one's middle is off the other's line by at most this share of
+/// their height.
+const JOIN_OFFSET: f32 = 0.4;
+/// And when their heights differ by at most this ratio.
+const JOIN_HEIGHTS: f32 = 1.6;
+/// At most this many boxes make one line.
+const JOIN_MAX: usize = 8;
 
 const MEAN: [f32; 3] = [0.485, 0.456, 0.406];
 const STD: [f32; 3] = [0.229, 0.224, 0.225];
@@ -612,16 +627,123 @@ impl TextReader {
     }
 
     /// Every line of text in `img` read with at least [`TEXT_MIN`]
-    /// confidence, biggest letters first.
+    /// confidence, biggest letters first: each box the detector found, and
+    /// each line of boxes joined ([`joined`]).
     pub fn read(&mut self, img: &DynamicImage) -> Result<Vec<TextLine>, AiError> {
         let rgb = img.to_rgb8();
         let mut out = Vec::new();
-        for (quad, _) in self.find(&rgb)? {
+        let quads: Vec<Quad> = self.find(&rgb)?.into_iter().map(|(q, _)| q).collect();
+        for &quad in quads.iter().chain(joined(&quads).iter()) {
             out.extend(read_box(&rgb, quad, &mut |l| self.read_line(l))?);
         }
         out.sort_by(|a, b| b.height().total_cmp(&a.height()));
         Ok(out)
     }
+}
+
+/// The boxes of `quads` that lie on one line (leaning alike, about as
+/// high, one after the other with gaps of at most [`JOIN_GAP`] times their
+/// height), each run of two to [`JOIN_MAX`] as one box around them all,
+/// along the first one's text. The pieces are kept as they were: this only
+/// adds the line they make.
+pub fn joined(quads: &[Quad]) -> Vec<Quad> {
+    struct Piece {
+        c: [f32; 2],
+        u: [f32; 2],
+        len: f32,
+        high: f32,
+    }
+    let pieces: Vec<Option<Piece>> = quads
+        .iter()
+        .map(|q| {
+            let (len, high) = (dist(q[0], q[1]), dist(q[0], q[3]));
+            if len < 1.0 || high < 1.0 {
+                return None;
+            }
+            let u = [(q[1][0] - q[0][0]) / len, (q[1][1] - q[0][1]) / len];
+            let c = [
+                (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4.0,
+                (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4.0,
+            ];
+            Some(Piece { c, u, len, high })
+        })
+        .collect();
+    // Is `b` the next piece after `a` along `a`'s line?
+    let follows = |a: &Piece, b: &Piece| -> bool {
+        let ratio = a.high / b.high;
+        if !(1.0 / JOIN_HEIGHTS..=JOIN_HEIGHTS).contains(&ratio) {
+            return false;
+        }
+        let cross = a.u[0] * b.u[1] - a.u[1] * b.u[0];
+        let dot = a.u[0] * b.u[0] + a.u[1] * b.u[1];
+        if dot <= 0.0 || cross.abs() > JOIN_SLANT {
+            return false;
+        }
+        let d = [b.c[0] - a.c[0], b.c[1] - a.c[1]];
+        let along = d[0] * a.u[0] + d[1] * a.u[1];
+        let off = (d[1] * a.u[0] - d[0] * a.u[1]).abs();
+        let high = a.high.max(b.high);
+        let gap = along - a.len / 2.0 - b.len / 2.0;
+        along > 0.0 && off <= high * JOIN_OFFSET && gap <= high * JOIN_GAP
+    };
+    // Each piece's next: the nearest that follows it.
+    let n = quads.len();
+    let mut next: Vec<Option<usize>> = vec![None; n];
+    let mut has_prev = vec![false; n];
+    for (i, a) in pieces.iter().enumerate() {
+        let Some(a) = a else { continue };
+        let mut best: Option<(f32, usize)> = None;
+        for (j, b) in pieces.iter().enumerate() {
+            let Some(b) = b else { continue };
+            if i != j && follows(a, b) {
+                let d = dist(a.c, b.c);
+                if best.is_none_or(|(bd, _)| d < bd) {
+                    best = Some((d, j));
+                }
+            }
+        }
+        if let Some((_, j)) = best {
+            if !has_prev[j] {
+                next[i] = Some(j);
+                has_prev[j] = true;
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for start in 0..n {
+        if has_prev[start] || next[start].is_none() {
+            continue;
+        }
+        let mut run = vec![start];
+        let mut at = start;
+        while let Some(j) = next[at] {
+            if run.contains(&j) || run.len() >= JOIN_MAX {
+                break;
+            }
+            run.push(j);
+            at = j;
+        }
+        let Some(first) = &pieces[start] else {
+            continue;
+        };
+        // The box around every corner, along the first piece's line.
+        let (u, v) = (first.u, [-first.u[1], first.u[0]]);
+        let o = first.c;
+        let (mut a0, mut a1, mut b0, mut b1) = (f32::MAX, f32::MIN, f32::MAX, f32::MIN);
+        for &k in &run {
+            for p in &quads[k] {
+                let d = [p[0] - o[0], p[1] - o[1]];
+                let (a, b) = (d[0] * u[0] + d[1] * u[1], d[0] * v[0] + d[1] * v[1]);
+                a0 = a0.min(a);
+                a1 = a1.max(a);
+                b0 = b0.min(b);
+                b1 = b1.max(b);
+            }
+        }
+        let at = |a: f32, b: f32| [o[0] + u[0] * a + v[0] * b, o[1] + u[1] * a + v[1] * b];
+        out.push([at(a0, b0), at(a1, b0), at(a1, b1), at(a0, b1)]);
+    }
+    out
 }
 
 /// Reads one straightened line: its text and confidence (the recogniser,
@@ -854,6 +976,43 @@ mod tests {
         assert_eq!((lines.len(), n), (1, 1));
         let mut same = |_: &RgbImage| Ok(("JA02WJ".to_owned(), 0.97));
         assert_eq!(read_box(&img, q, &mut same).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn pieces_of_one_line_are_joined() {
+        // A7_06126 seen twice as big: AIR, CAN and AD of AIR CANADA, about
+        // 60 px high, and C-GIUF far behind, smaller.
+        let air = slanted([3744.0, 912.0], [1.0, 0.0], 290.0, 64.0);
+        let can = slanted([4078.0, 928.0], [1.0, 0.0], 365.0, 58.0);
+        let ad = slanted([4460.0, 938.0], [1.0, 0.0], 214.0, 57.0);
+        let reg = slanted([1638.0, 852.0], [1.0, 0.0], 152.0, 27.0);
+        let lines = joined(&[can, reg, ad, air]);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        let l = lines[0];
+        assert!((l[0][0] - 3744.0).abs() < 1e-3 && (l[1][0] - 4674.0).abs() < 1e-3);
+        assert!((l[0][1] - 912.0).abs() < 1e-3 && (l[3][1] - 995.0).abs() < 1e-3);
+
+        // At a slant (A7_06124 climbing): still one line, along it.
+        let u = [0.866, -0.5];
+        let p1 = slanted([100.0, 500.0], u, 80.0, 30.0);
+        let p2 = slanted([100.0 + 0.866 * 110.0, 500.0 - 0.5 * 110.0], u, 120.0, 30.0);
+        let lines = joined(&[p2, p1]);
+        assert_eq!(lines.len(), 1);
+        assert!((dist(lines[0][0], lines[0][1]) - 230.0).abs() < 0.5);
+        assert!((dist(lines[0][0], lines[0][3]) - 30.0).abs() < 0.5);
+
+        // Not: too far apart, one above the other, very different
+        // heights, or leaning another way.
+        let a = slanted([0.0, 0.0], [1.0, 0.0], 100.0, 30.0);
+        for b in [
+            slanted([200.0, 0.0], [1.0, 0.0], 100.0, 30.0),
+            slanted([0.0, 40.0], [1.0, 0.0], 100.0, 30.0),
+            slanted([110.0, 0.0], [1.0, 0.0], 100.0, 80.0),
+            slanted([110.0, 0.0], [0.8, 0.6], 100.0, 30.0),
+        ] {
+            assert!(joined(&[a, b]).is_empty(), "{b:?}");
+        }
+        assert!(joined(&[a]).is_empty());
     }
 
     #[test]
