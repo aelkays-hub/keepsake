@@ -1556,6 +1556,35 @@ dto! {
         pub near: Vec<AircraftNearDto>,
         /// A registration offered from the airline's fin read (ADR-052).
         pub from_fin: Option<AircraftFromFinDto>,
+        /// What an AI read when asked (Read registration with AI, ADR-060).
+        pub cloud: Option<AircraftCloudReadDto>,
+    }
+
+    /// What an AI read on a photo, and how it came to it (ADR-060).
+    pub struct AircraftCloudReadDto {
+        /// `Claude`, `ChatGPT`, `Gemini`.
+        pub provider_name: String,
+        pub model: String,
+        /// The registration offered (shaped like one); `None`: none.
+        pub registration: Option<String>,
+        /// What it wrote, before that check.
+        pub said: String,
+        /// `high`, `medium`, `low` or `none`.
+        pub sure: String,
+        /// The confidence its registration is kept with, 0–100.
+        pub pct: u8,
+        /// The airline, as on the airline list.
+        pub airline: Option<String>,
+        pub airline_said: String,
+        pub aircraft_type: String,
+        /// Its reasoning, in its words.
+        pub reasoning: String,
+        /// Cropped to the aircraft (else the whole photo was sent).
+        pub cropped: bool,
+        /// The size sent, `[width, height]`.
+        pub sent: Vec<u32>,
+        #[ts(type = "number")]
+        pub made_ms: i64,
     }
 
     /// A registration and on how many photos of a shot it was read.

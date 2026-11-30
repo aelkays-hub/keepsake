@@ -2730,6 +2730,7 @@ fn a_national_register_gives_build_year_code_type_and_airline_and_puts_misreads_
             airlines: vec![],
             types: vec![],
             fins: vec![],
+            cloud: None,
         },
         looks_like: None,
         full_size: true,

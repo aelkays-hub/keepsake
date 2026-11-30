@@ -857,6 +857,11 @@ pub struct Candidates {
     /// Reads before fins were kept have none.
     #[serde(default)]
     pub fins: Vec<(String, f32)>,
+    /// What an AI read when the user asked (Read registration with AI,
+    /// ADR-060): its registration and airline are among the marks above,
+    /// at the confidence it gave.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cloud: Option<super::cloud_read::CloudRead>,
 }
 
 fn note(list: &mut Vec<(String, f32)>, v: String, score: f32) {
@@ -906,7 +911,35 @@ pub fn candidates(lines: &[TextLine], airlines: &Airlines) -> Candidates {
     c
 }
 
+/// The confidence an airline an AI named is kept with: a livery is far
+/// easier to tell than a registration.
+pub const CLOUD_AIRLINE_SCORE: f32 = 0.9;
+
 impl Candidates {
+    /// Keep what an AI read (replacing what one read before): its
+    /// registration and airline join the marks.
+    pub fn set_cloud(&mut self, read: super::cloud_read::CloudRead) {
+        if let Some(old) = self.cloud.take() {
+            let score = old.score();
+            if let Some(r) = &old.registration {
+                self.registrations.retain(|(n, s)| !(n == r && *s == score));
+            }
+            if let Some(a) = &old.airline {
+                self.airlines
+                    .retain(|(n, s)| !(n == a && *s == CLOUD_AIRLINE_SCORE));
+            }
+        }
+        let score = read.score();
+        if let Some(r) = &read.registration {
+            note(&mut self.registrations, r.clone(), score);
+            self.registrations.sort_by(|a, b| b.1.total_cmp(&a.1));
+        }
+        if let Some(a) = &read.airline {
+            note(&mut self.airlines, a.clone(), CLOUD_AIRLINE_SCORE);
+        }
+        self.cloud = Some(read);
+    }
+
     /// The marks read at least as surely as `conf` asks, at most
     /// [`MAX_EACH`] of each.
     pub fn at(&self, conf: &Confidence) -> Marks {

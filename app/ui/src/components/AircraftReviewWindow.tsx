@@ -37,6 +37,7 @@ import {
   noneWaitingLine,
 } from "../aircraftReview";
 import * as fmt from "../format";
+import { cloudLine, sentLine } from "../aircraftCloud";
 import { useUi } from "../state";
 import type { AircraftJob } from "../uiModel";
 
@@ -50,6 +51,7 @@ const REREAD_ASK = 20;
 /** Start reading `job`; the photos it covers. */
 async function start(job: AircraftJob): Promise<string[]> {
   if ("selection" in job) return (await api.aircraftRead(job.selection)).ids;
+  if ("cloud" in job) return (await api.aircraftCloudRead(job.cloud.photo, job.cloud.provider)).ids;
   const what = job.again ? "aircraft-again" : "aircraft";
   if ("volume" in job) {
     await api.aiAnalyzeFolder(job.volume, job.folder, what);
@@ -60,7 +62,7 @@ async function start(job: AircraftJob): Promise<string[]> {
 }
 
 function stop(job: AircraftJob, ids: string[]): Promise<void> {
-  if ("selection" in job) return api.aircraftReadStop(ids);
+  if ("selection" in job || "cloud" in job) return api.aircraftReadStop(ids);
   if ("volume" in job) return api.aiFolderStop(job.volume, job.folder, "aircraft");
   return api.aiRangeStop(job.from, job.to, "aircraft");
 }
@@ -136,6 +138,25 @@ function Photo({
               );
             })}
           </ul>
+        )}
+        {item.cloud && (
+          <div className="ar-cloud" data-testid="ar-cloud">
+            <p>
+              <strong data-testid="ar-cloud-line">{cloudLine(item.cloud)}</strong>{" "}
+              <span className="muted">
+                {item.cloud.model}
+                {item.cloud.airlineSaid && `; airline: ${item.cloud.airlineSaid}`}
+                {item.cloud.aircraftType && `; type: ${item.cloud.aircraftType}`}
+              </span>
+            </p>
+            {item.cloud.reasoning && (
+              <p className="ar-cloud-why" data-testid="ar-cloud-why">
+                <span className="muted">Why: </span>
+                {item.cloud.reasoning}
+              </p>
+            )}
+            <p className="muted">{sentLine(item.cloud)}</p>
+          </div>
         )}
         {looked && (
           <p className="muted ar-lookup" data-testid="ar-lookup">

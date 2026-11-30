@@ -90,6 +90,16 @@ export function sourceOf(item: AircraftReviewItemDto, keyword: string): string {
       return `(${read ? `${read.pct}%, ` : ""}as read)`;
     }
   }
+  // Read by an AI when asked (ADR-060).
+  const ai = item.cloud;
+  if (
+    ai &&
+    ((kind === "Registration" && ai.registration === name) ||
+      (kind === "Airline" && ai.airline === name))
+  ) {
+    const read = item.registrations.find((m) => m.name === name);
+    return `(${ai.providerName}${kind === "Registration" && read ? `, ${read.pct}%` : ""})`;
+  }
   const pct = pctOf(item, keyword);
   // The build year comes from OpenSky's database on this computer (ADR-044).
   if (item.fromLookup.includes(keyword) && parts(keyword)[0] === "Built") return "(OpenSky)";
@@ -196,10 +206,10 @@ export function progressLine(r: AircraftReviewDto, stopped: boolean): string {
   return (stopped && unread ? `Stopped: ${of} read.` : `${of} photos read.`) + failed;
 }
 
-/** Waiting for review with something to accept at the window's levels:
- * the photos the window lists. */
+/** Waiting for review with something to accept at the window's levels,
+ * or with an AI's answer to see (ADR-060): the photos the window lists. */
 export function toReview(i: AircraftReviewItemDto): boolean {
-  return i.review === "waiting" && i.offered.length > 0;
+  return i.review === "waiting" && (i.offered.length > 0 || i.cloud !== null);
 }
 
 /** How many are waiting for review with something to accept. */
@@ -209,7 +219,10 @@ export function waitingCount(r: AircraftReviewDto): number {
 
 /** Read, with no registration, airline or type found at any confidence. */
 export function nothingFound(i: AircraftReviewItemDto): boolean {
-  return i.registrations.length + i.airlines.length + i.types.length + i.offered.length === 0;
+  return (
+    i.cloud === null &&
+    i.registrations.length + i.airlines.length + i.types.length + i.offered.length === 0
+  );
 }
 
 /** The window's line when it lists no photo although some were read: why. */

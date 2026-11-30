@@ -1,0 +1,717 @@
+//! Read registration with AI (ADR-060): one hard photo the user picks is
+//! sent to Claude, ChatGPT or Gemini (the keys and models of Tag with AI),
+//! which reads the aircraft's registration and says how it read it.
+//!
+//! - **The picture.** The full-size picture from the file (like Read
+//!   aircraft: the JPEG of a RAW + JPEG pair, else the RAW), never the
+//!   thumbnail: a registration is a few pixels high there. When the
+//!   aircraft finder is installed, the picture is cropped to the surest
+//!   aircraft (with a margin), so its letters keep every pixel; then it is
+//!   shrunk only as far as the providers take ([`MAX_SIDE`], [`MAX_BYTES`]).
+//!   The original is only read, never changed, and nothing is cached.
+//! - **The answer** is held to a schema: the registration as painted, how
+//!   sure the AI is, the airline and type if it can tell, and its reasoning
+//!   (where on the aircraft it read the letters, what was hard). The
+//!   registration is checked against the shape of real registrations
+//!   ([`marks::registration`]), the airline against the airline list.
+//! - **Review, never straight in.** What it read joins the photo's read in
+//!   `aircraft_reads` ([`Candidates::cloud`]) and the read waits for review
+//!   again: the review window offers it with the lookup's and the national
+//!   registers' word on it, and only what the user accepts becomes a
+//!   keyword. A read of the photo on this computer, before or after, keeps
+//!   it.
+//! - One job per photo and provider (`ai.aircraft.claude`, `.openai`,
+//!   `.gemini`) on the render service's cloud worker; asking one provider
+//!   drops a question still waiting for another.
+
+use std::sync::Arc;
+
+use image::DynamicImage;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use super::marks::{self, Airlines, Candidates};
+use super::planes::Plane;
+use super::scan;
+use crate::ai::cloud::{self, CloudStatus, Http, KeyFn, ModelFn, Provider, Task};
+use crate::ai::AiError;
+use crate::catalog::{AssetId, Catalog, CatalogError, MediaKind, NewJob, Priority};
+use crate::library::Library;
+use crate::render::{Cache, RenderTools};
+
+/// The job kind: ask Claude to read one photo's registration.
+pub const JOB_READ_CLAUDE: &str = "ai.aircraft.claude";
+/// The job kind: ask ChatGPT.
+pub const JOB_READ_OPENAI: &str = "ai.aircraft.openai";
+/// The job kind: ask Gemini.
+pub const JOB_READ_GEMINI: &str = "ai.aircraft.gemini";
+/// Every job kind that asks an AI to read a registration.
+pub const READ_JOBS: [&str; 3] = [JOB_READ_CLAUDE, JOB_READ_OPENAI, JOB_READ_GEMINI];
+
+/// The longest side sent (pixels). The providers shrink a bigger picture
+/// themselves (Claude to about 1600 px), so more only costs upload time.
+pub const MAX_SIDE: u32 = 3000;
+/// The largest JPEG sent (bytes): Claude takes 5 MB of base64, about
+/// 3.75 MB of JPEG; the others take more.
+pub const MAX_BYTES: usize = 3_500_000;
+/// Around the aircraft cropped to, this share of its size on every side.
+pub const CROP_MARGIN: f32 = 0.06;
+/// An aircraft found less surely than this is not cropped to.
+pub const CROP_MIN_SCORE: f32 = 0.35;
+
+/// The job kind that asks `provider`.
+pub fn job_kind(provider: Provider) -> &'static str {
+    match provider {
+        Provider::Claude => JOB_READ_CLAUDE,
+        Provider::OpenAi => JOB_READ_OPENAI,
+        Provider::Gemini => JOB_READ_GEMINI,
+    }
+}
+
+/// The provider a job kind asks.
+pub fn provider_of_job(kind: &str) -> Option<Provider> {
+    Provider::ALL.into_iter().find(|p| job_kind(*p) == kind)
+}
+
+/// How sure the AI said it was, as the confidence a read mark is kept
+/// with (the review window's sliders apply to it like to any read).
+pub fn score_of(sure: &str) -> f32 {
+    match sure {
+        "high" => 0.95,
+        "medium" => 0.8,
+        "low" => 0.55,
+        _ => 0.0,
+    }
+}
+
+/// What an AI read on one photo, as kept with its read.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct CloudRead {
+    /// The provider's id (`claude`).
+    pub provider: String,
+    /// The model that answered.
+    pub model: String,
+    /// The registration, as a registration is written (`C-FJZS`); `None`
+    /// when it read none, or what it read is not shaped like one.
+    pub registration: Option<String>,
+    /// What it wrote, before that check (empty: it read nothing).
+    pub said: String,
+    /// `high`, `medium`, `low` or `none`.
+    pub sure: String,
+    /// The airline, as on the airline list; `None` if it named none on it.
+    pub airline: Option<String>,
+    /// The airline as it wrote it.
+    pub airline_said: String,
+    /// The type it named, as it wrote it (shown, not offered: the type the
+    /// lookup or the paint gives is surer).
+    pub aircraft_type: String,
+    /// How it came to the answer, in its words.
+    pub reasoning: String,
+    /// Cropped to the aircraft (else the whole picture was sent).
+    pub cropped: bool,
+    /// The size sent, `[width, height]`.
+    pub sent: [u32; 2],
+    pub made_ms: i64,
+}
+
+impl CloudRead {
+    /// The confidence its registration is kept with.
+    pub fn score(&self) -> f32 {
+        score_of(&self.sure)
+    }
+}
+
+/// The answer as the AI gave it.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+pub struct Answer {
+    #[serde(default)]
+    pub registration: String,
+    #[serde(default)]
+    pub confidence: String,
+    #[serde(default)]
+    pub airline: String,
+    #[serde(default)]
+    pub aircraft_type: String,
+    #[serde(default)]
+    pub reasoning: String,
+    /// The model that answered (not part of the schema).
+    #[serde(skip)]
+    pub model: String,
+}
+
+/// What every provider is told.
+pub(crate) const SYSTEM: &str = "You read aircraft registrations in photos from a keen aircraft spotter's personal library. A photo has come to you because the library's own text reader could not read it: the registration may be small, far away, at an angle, in shadow, partly hidden or blurred.
+
+The registration (tail number) is painted on the rear fuselage, on the tail or engine nacelles, under a wing, or by the nose gear doors. It looks like C-FJZS, G-EUPT, JA02WJ, N12345, D-AIZZ, 9V-SMA, B-18918 or HB-JCA. Do not confuse it with a flight number, a fleet or fin number (often three digits by the nose or on the tail), a type name (Airbus A321neo) or the airline's name.
+
+Read only what you can actually see in this photo. Never guess a registration from the airline, the type, the airport or the livery. If some letters cannot be read, give your best reading and set confidence to low; if no registration is visible at all, leave registration empty and set confidence to none.
+
+Answer with:
+- `registration`: the registration as painted, with its hyphen if it has one, in capitals; empty if none is visible.
+- `confidence`: high (every character clear), medium (one character uncertain), low (several uncertain) or none.
+- `airline`: the airline whose livery or name you can see; empty if you cannot tell.
+- `aircraft_type`: the aircraft type if you can tell it from the photo (Boeing 787-9, Airbus A220-300); empty if not.
+- `reasoning`: two to four plain sentences: where on the aircraft you read the registration, which characters were hard and why you read them as you did, and anything else that helped (a fleet number, a word painted by the door). Say so if you are unsure.";
+
+/// The answer's JSON schema.
+pub(crate) fn schema() -> Value {
+    let text = json!({"type": "string"});
+    json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["registration", "confidence", "airline", "aircraft_type", "reasoning"],
+        "properties": {
+            "registration": text,
+            "confidence": {"type": "string", "enum": ["high", "medium", "low", "none"]},
+            "airline": text,
+            "aircraft_type": text,
+            "reasoning": text,
+        },
+    })
+}
+
+/// The question for the providers. `cropped`: the picture is the aircraft
+/// cut out of a bigger photo.
+pub(crate) fn task(cropped: bool) -> Task {
+    let ask = if cropped {
+        "Read the registration of this aircraft. The picture is cut out of a bigger photo, around the aircraft, at full resolution."
+    } else {
+        "Read the registration of the aircraft in this photo."
+    };
+    Task {
+        system: SYSTEM,
+        ask: ask.to_owned(),
+        schema: schema(),
+        name: "aircraft_registration",
+        verb: "read",
+        noun: "registration",
+    }
+}
+
+/// One line of plain text, at most `max` characters.
+fn clean(s: &str, max: usize) -> String {
+    let one = s
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if one.chars().count() <= max {
+        return one;
+    }
+    let mut cut: String = one.chars().take(max.saturating_sub(1)).collect();
+    cut.push('…');
+    cut
+}
+
+/// Read an answer's JSON text.
+pub(crate) fn parse(provider: Provider, text: &str, model: &str) -> Result<Answer, AiError> {
+    let mut a: Answer = serde_json::from_str(text.trim())
+        .map_err(|e| cloud::fail(format!("{provider}'s answer could not be read: {e}"), true))?;
+    a.model = model.to_owned();
+    Ok(a)
+}
+
+/// The answer checked: the registration against the shape of real ones,
+/// the airline against the airline list; text tidied.
+pub fn check(
+    provider: Provider,
+    answer: &Answer,
+    airlines: &Airlines,
+    cropped: bool,
+    sent: [u32; 2],
+    now_ms: i64,
+) -> CloudRead {
+    let said = clean(&answer.registration, 20).to_uppercase();
+    let sure = match answer.confidence.trim().to_lowercase().as_str() {
+        s @ ("high" | "medium" | "low") if !said.is_empty() => s.to_owned(),
+        _ => "none".to_owned(),
+    };
+    // `C FJZS`, `C–FJZS`: what stands for the hyphen.
+    let word: String = said
+        .replace(
+            ['\u{2010}', '\u{2011}', '\u{2012}', '\u{2013}', '\u{2014}'],
+            "-",
+        )
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join("");
+    let registration = (sure != "none")
+        .then(|| marks::registration(&word))
+        .flatten();
+    let airline_said = clean(&answer.airline, 80);
+    CloudRead {
+        provider: provider.id().to_owned(),
+        model: answer.model.clone(),
+        registration,
+        said,
+        sure,
+        airline: airlines.find(&airline_said).map(str::to_owned),
+        airline_said,
+        aircraft_type: clean(&answer.aircraft_type, 80),
+        reasoning: clean(&answer.reasoning, 1200),
+        cropped,
+        sent,
+        made_ms: now_ms,
+    }
+}
+
+/// Reads the registration in one picture (JPEG bytes) with one provider's
+/// AI. [`CloudReader`] in the app; a stand-in in tests.
+pub trait RegistrationReader: Send + Sync {
+    fn read(&self, provider: Provider, jpeg: &[u8], cropped: bool) -> Result<Answer, AiError>;
+}
+
+/// [`RegistrationReader`] with the providers' APIs. The key and the model
+/// are asked for each photo, so a change in Settings applies at once.
+pub struct CloudReader {
+    http: Arc<dyn Http>,
+    key: Arc<KeyFn>,
+    model: Arc<ModelFn>,
+}
+
+impl CloudReader {
+    pub fn new(http: Arc<dyn Http>, key: Arc<KeyFn>, model: Arc<ModelFn>) -> Self {
+        Self { http, key, model }
+    }
+}
+
+impl RegistrationReader for CloudReader {
+    fn read(&self, provider: Provider, jpeg: &[u8], cropped: bool) -> Result<Answer, AiError> {
+        let (text, model) = cloud::send(
+            self.http.as_ref(),
+            self.key.as_ref(),
+            self.model.as_ref(),
+            provider,
+            jpeg,
+            &task(cropped),
+        )?;
+        parse(provider, &text, &model)
+    }
+}
+
+/// Finds the aircraft in a picture, to crop to (none: the whole picture is
+/// sent).
+pub type Finder = Arc<dyn Fn(&DynamicImage) -> Result<Vec<Plane>, AiError> + Send + Sync>;
+
+/// The installed aircraft finder of Read aircraft, loaded for each photo
+/// (one photo at a time, when the user asks); with none installed, no
+/// aircraft is found and the whole picture is sent.
+pub fn installed_finder() -> Finder {
+    Arc::new(|img: &DynamicImage| {
+        let Some(model) = super::install::PLANES.find() else {
+            return Ok(Vec::new());
+        };
+        let runtime = crate::ai::model::installed_runtime()?;
+        super::planes::PlaneFinder::load(&model, &runtime, false)?.find(img)
+    })
+}
+
+/// The picture to send: cropped to the surest aircraft found (with
+/// [`CROP_MARGIN`]), then shrunk to [`MAX_SIDE`] at most. Whether it was
+/// cropped.
+pub fn prepare(img: &DynamicImage, planes: &[Plane]) -> (DynamicImage, bool) {
+    let (w, h) = (img.width(), img.height());
+    let best = planes
+        .iter()
+        .filter(|p| p.score >= CROP_MIN_SCORE)
+        .max_by(|a, b| a.score.total_cmp(&b.score));
+    let (pic, cropped) = match best {
+        Some(p) => {
+            let [x, y, cw, ch] = p.grown(CROP_MARGIN, w, h);
+            // A box of nearly the whole picture, or of a few pixels, is not
+            // worth cropping to.
+            let whole = u64::from(cw) * u64::from(ch) * 10 >= u64::from(w) * u64::from(h) * 9;
+            if cw < 32 || ch < 32 || whole {
+                (img.clone(), false)
+            } else {
+                (img.crop_imm(x, y, cw, ch), true)
+            }
+        }
+        None => (img.clone(), false),
+    };
+    (shrink(pic, MAX_SIDE), cropped)
+}
+
+fn shrink(img: DynamicImage, side: u32) -> DynamicImage {
+    if img.width().max(img.height()) <= side {
+        return img;
+    }
+    img.resize(side, side, image::imageops::FilterType::Lanczos3)
+}
+
+/// `img` as a JPEG of at most [`MAX_BYTES`], shrunk further if needed;
+/// the bytes and the size sent.
+pub fn fit_jpeg(img: DynamicImage) -> Result<(Vec<u8>, [u32; 2]), AiError> {
+    let mut img = img;
+    loop {
+        let jpeg = crate::render::still::encode_jpeg(&img)?;
+        let side = img.width().max(img.height());
+        if jpeg.len() <= MAX_BYTES || side <= 512 {
+            return Ok((jpeg, [img.width(), img.height()]));
+        }
+        img = shrink(img, side * 3 / 4);
+    }
+}
+
+fn store_err(e: serde_json::Error) -> AiError {
+    AiError::Image(format!("the read could not be kept: {e}"))
+}
+
+/// Keep `got` with the asset's read (made now if it has none) and have the
+/// read wait for review again, whatever was decided about it before: the
+/// user asked for this one.
+pub fn store(cat: &mut Catalog, asset: AssetId, got: &CloudRead) -> Result<(), AiError> {
+    let row = cat.read(|tx| tx.ai().aircraft_read(asset))?;
+    let mut c: Candidates = row
+        .as_ref()
+        .and_then(|r| serde_json::from_str(&r.candidates).ok())
+        .unwrap_or_default();
+    c.set_cloud(got.clone());
+    let json = serde_json::to_string(&c).map_err(store_err)?;
+    let looks_like = row.as_ref().and_then(|r| r.looks_like.clone());
+    let full_size = row.as_ref().is_none_or(|r| r.full_size);
+    let now = crate::jobs::now_ms();
+    cat.write(|tx| {
+        tx.ai()
+            .put_aircraft_read(asset, &json, looks_like.as_deref(), full_size, now)?;
+        tx.ai().reopen_aircraft_read(asset)
+    })?;
+    Ok(())
+}
+
+/// One job: send `asset`'s full-size picture (cropped to the aircraft when
+/// `finder` finds one) to `provider` through `reader`, and keep what it
+/// read for review.
+#[allow(clippy::too_many_arguments)]
+pub fn read_asset(
+    cat: &mut Catalog,
+    lib: &Library,
+    cache: &Cache,
+    tools: &RenderTools,
+    reader: &dyn RegistrationReader,
+    finder: Option<&Finder>,
+    provider: Provider,
+    asset: AssetId,
+) -> Result<CloudRead, AiError> {
+    let kind = cat.read(|tx| tx.assets().require(asset))?.media_kind;
+    if kind != MediaKind::Photo {
+        return Err(cloud::fail(
+            "Read registration with AI is for photos only: this is a video".into(),
+            false,
+        ));
+    }
+    let (img, full_size) = scan::picture(cat, lib, cache, tools, asset)?;
+    if !full_size {
+        return Err(cloud::fail(
+            "The full-size picture could not be read (is its drive connected?); a thumbnail is too small for a registration".into(),
+            false,
+        ));
+    }
+    let planes = match finder {
+        Some(f) => f(&img).unwrap_or_else(|e| {
+            tracing::info!(asset = %asset, "read registration with AI: the whole picture is sent: {e}");
+            Vec::new()
+        }),
+        None => Vec::new(),
+    };
+    let (pic, cropped) = prepare(&img, &planes);
+    drop(img);
+    let (jpeg, sent) = fit_jpeg(pic)?;
+    let answer = reader.read(provider, &jpeg, cropped)?;
+    let got = check(
+        provider,
+        &answer,
+        &Airlines::builtin(),
+        cropped,
+        sent,
+        crate::jobs::now_ms(),
+    );
+    store(cat, asset, &got)?;
+    tracing::info!(
+        asset = %asset, provider = provider.id(), model = %got.model, cropped,
+        sent = ?sent, bytes = jpeg.len(),
+        "read registration with AI: {:?} ({})", got.registration, got.sure
+    );
+    Ok(got)
+}
+
+/// Queue `asset` to be read by `provider` (again, if it was before). A
+/// question still waiting for another provider is dropped.
+pub fn enqueue(cat: &mut Catalog, provider: Provider, asset: AssetId) -> Result<(), AiError> {
+    let now = crate::jobs::now_ms();
+    let job = NewJob {
+        kind: job_kind(provider),
+        asset_id: asset,
+        rank: 0,
+        sort_key: 0,
+    };
+    cat.write(|tx| {
+        for other in Provider::ALL.into_iter().filter(|p| *p != provider) {
+            tx.jobs().remove_queued_for(job_kind(other), &[asset])?;
+        }
+        tx.jobs().enqueue(&[job], Priority::Recent, now, true)?;
+        Ok::<_, CatalogError>(())
+    })?;
+    Ok(())
+}
+
+/// Stop: a question not sent yet is not sent.
+pub fn stop(cat: &mut Catalog, ids: &[AssetId]) -> Result<u64, AiError> {
+    let mut n = 0;
+    cat.write(|tx| {
+        for p in Provider::ALL {
+            n += tx.jobs().remove_queued_for(job_kind(p), ids)?;
+        }
+        Ok::<_, CatalogError>(())
+    })?;
+    Ok(n)
+}
+
+/// How `ids` are getting on with any provider, and the latest problem.
+pub fn status(cat: &Catalog, ids: &[AssetId]) -> Result<(CloudStatus, Option<String>), AiError> {
+    let mut all = CloudStatus {
+        items: ids.len() as u64,
+        ..CloudStatus::default()
+    };
+    let mut problem = None;
+    for p in Provider::ALL {
+        let (st, pr) = cloud::job_status(cat, job_kind(p), ids)?;
+        all.done += st.done;
+        all.pending += st.pending;
+        all.failed += st.failed;
+        problem = problem.or(pr);
+    }
+    Ok((all, problem))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ai::cloud::tests::Fake;
+    use crate::ai::cloud::{claude, gemini, openai, CloudModel};
+    use image::{Rgb, RgbImage};
+
+    fn answer(reg: &str, sure: &str) -> Answer {
+        Answer {
+            registration: reg.into(),
+            confidence: sure.into(),
+            airline: "Air Canada".into(),
+            aircraft_type: "Boeing 777-300ER".into(),
+            reasoning: "Read on the rear fuselage;\nthe Z is half in shadow.".into(),
+            model: "m".into(),
+        }
+    }
+
+    #[test]
+    fn the_registration_is_checked_and_the_airline_matched_to_the_list() {
+        let air = Airlines::builtin();
+        let r = check(
+            Provider::Claude,
+            &answer(" c–fjzs ", "high"),
+            &air,
+            true,
+            [10, 20],
+            5,
+        );
+        assert_eq!(r.registration.as_deref(), Some("C-FJZS"));
+        assert_eq!(r.said, "C–FJZS");
+        assert_eq!(r.sure, "high");
+        assert!((r.score() - 0.95).abs() < 1e-6);
+        assert_eq!(r.airline.as_deref(), Some("Air Canada"));
+        assert_eq!(
+            r.reasoning,
+            "Read on the rear fuselage; the Z is half in shadow."
+        );
+        assert_eq!((r.cropped, r.sent, r.made_ms), (true, [10, 20], 5));
+        // Spaced, unsure.
+        let r = check(
+            Provider::Gemini,
+            &answer("JA02 WJ", "low"),
+            &air,
+            false,
+            [1, 1],
+            0,
+        );
+        assert_eq!(r.registration.as_deref(), Some("JA02WJ"));
+        assert_eq!(r.sure, "low");
+        // Not shaped like a registration: kept as said, nothing offered.
+        let r = check(
+            Provider::OpenAi,
+            &answer("AC 871", "high"),
+            &air,
+            false,
+            [1, 1],
+            0,
+        );
+        assert_eq!(r.registration, None);
+        assert_eq!(r.said, "AC 871");
+        // Nothing read: none, whatever it said of its confidence.
+        let r = check(
+            Provider::OpenAi,
+            &answer("", "high"),
+            &air,
+            false,
+            [1, 1],
+            0,
+        );
+        assert_eq!((r.registration, r.sure.as_str()), (None, "none"));
+        // Said none: nothing offered even when it wrote something.
+        let r = check(
+            Provider::OpenAi,
+            &answer("C-FJZS", "none"),
+            &air,
+            false,
+            [1, 1],
+            0,
+        );
+        assert_eq!(r.registration, None);
+        // An airline not on the list is kept as said only.
+        let mut a = answer("C-FJZS", "medium");
+        a.airline = "Not An Airline Anywhere".into();
+        let r = check(Provider::Claude, &a, &air, false, [1, 1], 0);
+        assert_eq!(r.airline, None);
+        assert_eq!(r.airline_said, "Not An Airline Anywhere");
+    }
+
+    fn pic(w: u32, h: u32) -> DynamicImage {
+        DynamicImage::ImageRgb8(RgbImage::from_fn(w, h, |x, y| {
+            Rgb([(x % 251) as u8, (y % 241) as u8, ((x * y) % 239) as u8])
+        }))
+    }
+
+    fn plane(x: f32, y: f32, w: f32, h: f32, score: f32) -> Plane {
+        Plane { x, y, w, h, score }
+    }
+
+    #[test]
+    fn the_picture_is_cropped_to_the_surest_aircraft_and_kept_at_full_resolution() {
+        let img = pic(6000, 4000);
+        let planes = [
+            plane(100.0, 100.0, 400.0, 200.0, 0.5),
+            plane(3000.0, 2000.0, 1000.0, 500.0, 0.9),
+            plane(0.0, 0.0, 50.0, 50.0, 0.2),
+        ];
+        let (out, cropped) = prepare(&img, &planes);
+        assert!(cropped);
+        // 1000 × 500 grown by 6% each side: full resolution, not shrunk.
+        assert_eq!((out.width(), out.height()), (1120, 560));
+        // No aircraft found: the whole picture, shrunk to the longest side.
+        let (out, cropped) = prepare(&img, &[]);
+        assert!(!cropped);
+        assert_eq!((out.width(), out.height()), (MAX_SIDE, 2000));
+        // Too unsure, or nearly the whole picture: not cropped.
+        let (_, cropped) = prepare(&img, &[plane(10.0, 10.0, 900.0, 900.0, 0.1)]);
+        assert!(!cropped);
+        let (_, cropped) = prepare(&img, &[plane(0.0, 0.0, 5900.0, 3900.0, 0.9)]);
+        assert!(!cropped);
+        // A big aircraft is shrunk after the crop.
+        let (out, cropped) = prepare(&img, &[plane(0.0, 0.0, 4000.0, 1500.0, 0.9)]);
+        assert!(cropped);
+        assert_eq!(out.width().max(out.height()), MAX_SIDE);
+    }
+
+    #[test]
+    fn a_big_jpeg_is_shrunk_until_the_providers_take_it() {
+        let (jpeg, sent) = fit_jpeg(pic(3000, 2000)).unwrap();
+        assert!(jpeg.len() <= MAX_BYTES, "{}", jpeg.len());
+        assert!(sent[0] <= 3000);
+        let (_, sent) = fit_jpeg(pic(200, 100)).unwrap();
+        assert_eq!(sent, [200, 100]);
+    }
+
+    fn reader(http: Arc<Fake>) -> CloudReader {
+        CloudReader::new(
+            http,
+            Arc::new(|p: Provider| Some(format!("{}-test-key-000000", p.id()))),
+            Arc::new(Provider::default_model),
+        )
+    }
+
+    const ANSWER: &str = r#"{"registration": "C-FJZS", "confidence": "medium",
+        "airline": "Air Canada", "aircraft_type": "Boeing 777-300ER",
+        "reasoning": "On the rear fuselage."}"#;
+
+    #[test]
+    fn every_provider_gets_the_picture_the_question_and_the_schema() {
+        let t = task(true);
+        assert!(t.ask.contains("cut out of a bigger photo"));
+        assert!(!task(false).ask.contains("cut out"));
+        assert!(SYSTEM.contains("Never guess a registration"));
+        let c = claude::body(CloudModel::ClaudeOpus55, b"foo", &t);
+        assert_eq!(c["system"], SYSTEM);
+        assert_eq!(c["messages"][0]["content"][0]["source"]["data"], "Zm9v");
+        let cs = &c["output_config"]["format"]["schema"];
+        assert_eq!(cs["required"][4], "reasoning");
+        let o = openai::body(CloudModel::Gpt61Sol, b"foo", &t);
+        assert_eq!(o["text"]["format"]["name"], "aircraft_registration");
+        assert_eq!(o["text"]["format"]["schema"]["additionalProperties"], false);
+        let g = gemini::body(b"foo", &t);
+        let gs = &g["generationConfig"]["responseJsonSchema"];
+        assert!(gs.get("additionalProperties").is_none());
+        assert_eq!(gs["properties"]["confidence"]["enum"][3], "none");
+    }
+
+    #[test]
+    fn each_provider_answers_through_its_own_api() {
+        let claude = json!({
+            "model": "claude-opus-5-5", "stop_reason": "end_turn",
+            "content": [{"type": "text", "text": ANSWER}],
+        });
+        let openai = json!({
+            "model": "gpt-6.1-sol", "status": "completed",
+            "output": [{"type": "message", "content": [{"type": "output_text", "text": ANSWER}]}],
+        });
+        let gemini = json!({
+            "modelVersion": "gemini-3.6-flash",
+            "candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": ANSWER}]}}],
+        });
+        for (p, body, model) in [
+            (Provider::Claude, claude, "claude-opus-5-5"),
+            (Provider::OpenAi, openai, "gpt-6.1-sol"),
+            (Provider::Gemini, gemini, "gemini-3.6-flash"),
+        ] {
+            let http = Fake::new(200, body.to_string());
+            let a = reader(http.clone()).read(p, b"x", false).unwrap();
+            assert_eq!(a.model, model);
+            assert_eq!(a.registration, "C-FJZS");
+            assert_eq!(a.confidence, "medium");
+            assert_eq!(a.reasoning, "On the rear fuselage.");
+            let (_, _, sent) = http.last();
+            assert!(sent.contains("Read the registration"), "{p}");
+        }
+        // Refused, and no key.
+        let refused = json!({"stop_reason": "refusal", "content": []}).to_string();
+        match reader(Fake::new(200, refused)).read(Provider::Claude, b"x", false) {
+            Err(AiError::Cloud {
+                retry: false,
+                message,
+            }) => {
+                assert_eq!(message, "Claude declined to read this photo");
+            }
+            other => panic!("{other:?}"),
+        }
+        let http = Fake::new(200, String::new());
+        let none = CloudReader::new(
+            http.clone(),
+            Arc::new(|_| None),
+            Arc::new(Provider::default_model),
+        );
+        assert!(matches!(
+            none.read(Provider::Gemini, b"x", false),
+            Err(AiError::NoApiKey(Provider::Gemini))
+        ));
+        assert!(http.sent.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn job_kinds_name_their_provider() {
+        for p in Provider::ALL {
+            assert_eq!(provider_of_job(job_kind(p)), Some(p));
+            assert!(READ_JOBS.contains(&job_kind(p)));
+        }
+        assert_eq!(provider_of_job("ai.claude"), None);
+        assert_eq!(score_of("none"), 0.0);
+    }
+}

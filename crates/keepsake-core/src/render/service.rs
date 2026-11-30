@@ -272,6 +272,11 @@ pub struct RenderService {
     /// Edit suggestions (ADR-042): with it, the cloud worker also asks the
     /// AIs for edit suggestions (`ai.suggest.*`).
     adviser: Option<Arc<dyn Adviser>>,
+    /// Read registration with AI (ADR-060): with it, the cloud worker also
+    /// asks the AIs to read a photo's registration (`ai.aircraft.*`).
+    registrations: Option<Arc<dyn crate::ai::aircraft::cloud_read::RegistrationReader>>,
+    /// Finds the aircraft to crop to before a photo is sent (ADR-060).
+    crop_finder: Option<crate::ai::aircraft::cloud_read::Finder>,
     /// Loads the face worker's models (ADR-040); the installed models when
     /// not set.
     faces: Option<FinderLoader>,
@@ -330,6 +335,8 @@ impl RenderService {
             on_battery: Arc::new(|| false),
             cloud: None,
             adviser: None,
+            registrations: None,
+            crop_finder: None,
             faces: None,
             aircraft: None,
             lookup: None,
@@ -416,6 +423,18 @@ impl RenderService {
         self
     }
 
+    /// Read registrations with AI with this reader (ADR-060), cropping to
+    /// the aircraft `finder` finds (none: the whole picture is sent).
+    pub fn with_registration_reader(
+        mut self,
+        reader: Arc<dyn crate::ai::aircraft::cloud_read::RegistrationReader>,
+        finder: Option<crate::ai::aircraft::cloud_read::Finder>,
+    ) -> Self {
+        self.registrations = Some(reader);
+        self.crop_finder = finder;
+        self
+    }
+
     /// Ask for edit suggestions with this adviser (ADR-042).
     pub fn with_adviser(mut self, adviser: Arc<dyn Adviser>) -> Self {
         self.adviser = Some(adviser);
@@ -499,7 +518,12 @@ impl RenderService {
                         .then_some(crate::flickr::JOB_FLICKR_UPLOAD),
                 )
                 // One worker sends the photos of every provider.
-                .chain((self.cloud.is_some() || self.adviser.is_some()).then_some(JOB_AI_CLAUDE));
+                .chain(
+                    (self.cloud.is_some()
+                        || self.adviser.is_some()
+                        || self.registrations.is_some())
+                    .then_some(JOB_AI_CLAUDE),
+                );
             for kind in plan {
                 let tx = tx.clone();
                 let shared = &shared;
@@ -633,9 +657,14 @@ impl RenderService {
         if kind == crate::flickr::JOB_FLICKR_UPLOAD {
             return self.flickr_worker(&mut cat, cancel, tx, shared);
         }
-        // The cloud worker sends the photos of every provider: tagging and
-        // edit suggestions.
-        let cloud_kinds: Vec<&str> = CLOUD_JOBS.iter().chain(&SUGGEST_JOBS).copied().collect();
+        // The cloud worker sends the photos of every provider: tagging, edit
+        // suggestions and registrations.
+        let cloud_kinds: Vec<&str> = CLOUD_JOBS
+            .iter()
+            .chain(&SUGGEST_JOBS)
+            .chain(&crate::ai::aircraft::cloud_read::READ_JOBS)
+            .copied()
+            .collect();
         let mut ai_state = None;
         if kind == JOB_AI {
             let dropped = cat.write(|t| {
@@ -1529,6 +1558,47 @@ impl RenderService {
         }
     }
 
+    /// Read registration with AI (ADR-060): send the photo, keep what was
+    /// read for review, and look the registration up (online, and in the
+    /// national registers when the review window shows it).
+    fn read_registration(
+        &self,
+        cat: &mut Catalog,
+        job: &Job,
+    ) -> Result<(Vec<String>, Option<String>), RenderError> {
+        use crate::ai::aircraft::cloud_read;
+        let Some(provider) = cloud_read::provider_of_job(&job.kind) else {
+            return Err(RenderError::Unsupported(format!("job kind {}", job.kind)));
+        };
+        let Some(reader) = self.registrations.as_deref() else {
+            return Err(RenderError::Waiting(format!("{provider} is not set up")));
+        };
+        let got = match cloud_read::read_asset(
+            cat,
+            &self.lib,
+            &self.cache,
+            &self.tools,
+            reader,
+            self.crop_finder.as_ref(),
+            provider,
+            job.asset_id,
+        ) {
+            Ok(got) => got,
+            Err(e) => return Err(Self::ai_error(cat, job, e)?),
+        };
+        if let (Some(reg), Some(lookup)) = (&got.registration, self.lookup.as_deref()) {
+            let out = aircraft_scan::Outcome {
+                candidates: crate::ai::aircraft::marks::Candidates {
+                    registrations: vec![(reg.clone(), got.score())],
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            self.look_up(cat, &AtomicBool::new(false), lookup, &out);
+        }
+        Ok((got.registration.into_iter().collect(), None))
+    }
+
     /// An AI job found no thumbnail: have it made (as urgently) and wait.
     /// When making it has already failed for good (a raw file without a
     /// built-in preview), the AI job fails for good too. Queueing the
@@ -1700,6 +1770,9 @@ impl RenderService {
                     Ok(got) => Ok((got.suggestions.into_iter().map(|s| s.title).collect(), None)),
                     Err(e) => Err(Self::ai_error(cat, job, e)?),
                 }
+            }
+            k if crate::ai::aircraft::cloud_read::READ_JOBS.contains(&k) => {
+                self.read_registration(cat, job)
             }
             other => Err(RenderError::Unsupported(format!("job kind {other}"))),
         }

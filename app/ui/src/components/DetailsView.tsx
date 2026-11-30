@@ -14,6 +14,7 @@ import { useRows } from "../useRows";
 import { labelColor } from "../labels";
 import { Stars } from "./Stars";
 import { isMenuClick, isMenuKey, useItemMenu } from "./useItemMenu";
+import { useCloudRead } from "./useCloudRead";
 import { useRovingFocus } from "../a11y";
 
 const ROW = 30;
@@ -53,11 +54,21 @@ export function DetailsView({ onOpen }: { onOpen: (i: number) => void }) {
   const pageRows = Math.max(1, Math.floor((parent.current?.clientHeight ?? 600) / ROW) - 1);
   const listKeys = useListKeys(rows.count, 1, pageRows, onOpen);
   const rowEl = (i: number) => parent.current?.querySelector<HTMLElement>(`[data-index="${i}"]`);
-  const itemMenu = useItemMenu(rows.get, (i) =>
-    (rowEl(i) ?? parent.current)?.focus({ preventScroll: true }),
+  const cloudRead = useCloudRead();
+  const itemMenu = useItemMenu(
+    rows.get,
+    (i) => (rowEl(i) ?? parent.current)?.focus({ preventScroll: true }),
+    // Read registration with AI is for the right-clicked photo alone, and
+    // greyed out when it is in a selection of several.
+    (i) => {
+      const cur = !sel.has(s.sel, i) ? sel.only(i) : s.sel;
+      const n = cur.ranges.length ? sel.size(cur) : 1;
+      return { after: cloudRead.items(n, rows.get(i)) };
+    },
   );
   const onKey = (e: React.KeyboardEvent) => {
     if (isMenuKey(e)) {
+      cloudRead.refresh();
       if (s.sel.focus !== null) itemMenu.openOn(s.sel.focus, rowEl(s.sel.focus) ?? null);
       e.preventDefault();
       return;
@@ -135,6 +146,7 @@ export function DetailsView({ onOpen }: { onOpen: (i: number) => void }) {
                   onContextMenu={(e) => {
                     e.preventDefault();
                     if (!isMenuClick(e)) return;
+                    cloudRead.refresh();
                     if (e.clientX === 0 && e.clientY === 0) itemMenu.openOn(i, e.currentTarget);
                     else itemMenu.open(i, e.clientX, e.clientY);
                   }}

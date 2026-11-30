@@ -5,11 +5,13 @@ use crate::catalog::error::CatalogError;
 use crate::catalog::{AiAnalysis, AssetId, DuplicateChoice, MediaKind, Rw, SequenceId, TagPath};
 
 /// SQL: an aircraft read that found nothing at all (its `candidates`
-/// lists no registration, airline or type, and it looks like no type).
+/// lists no registration, airline or type, it looks like no type, and no
+/// AI was asked to read it: ADR-060).
 pub(crate) const EMPTY_READ: &str = "looks_like IS NULL
     AND ifnull(json_array_length(candidates, '$.registrations'), 0) = 0
     AND ifnull(json_array_length(candidates, '$.airlines'), 0) = 0
-    AND ifnull(json_array_length(candidates, '$.types'), 0) = 0";
+    AND ifnull(json_array_length(candidates, '$.types'), 0) = 0
+    AND json_type(candidates, '$.cloud') IS NULL";
 
 define_repo!(
     /// On-device AI results and the user's decisions about them (ADR-035).
@@ -1002,6 +1004,17 @@ impl Ai<'_, Rw> {
             n += st.execute(params![id])? as u64;
         }
         Ok(n)
+    }
+
+    /// Have `asset`'s read wait for review again, whatever was decided about
+    /// it before (an AI was asked to read it: ADR-060). Its keywords stay.
+    pub fn reopen_aircraft_read(&self, asset: AssetId) -> Result<(), CatalogError> {
+        self.conn.execute(
+            "UPDATE aircraft_reads SET review = 'waiting', reviewed_ms = NULL, keep_review = 0
+              WHERE asset_id = ?1",
+            params![asset],
+        )?;
+        Ok(())
     }
 
     /// Set aside the reads of `ids` that wait for review but found nothing

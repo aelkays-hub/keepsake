@@ -194,6 +194,7 @@ pub fn run() {
             aircraft::aircraft_read,
             aircraft::aircraft_read_status,
             aircraft::aircraft_read_stop,
+            aircraft::aircraft_cloud_read,
             aircraft::aircraft_target_ids,
             aircraft::aircraft_review,
             aircraft::aircraft_set_confidence,

@@ -43,6 +43,7 @@ const item = (p: Partial<AircraftReviewItemDto> = {}): AircraftReviewItemDto => 
   shotPhotos: 1,
   near: [],
   fromFin: null,
+  cloud: null,
   ...p,
 });
 

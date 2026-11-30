@@ -34,6 +34,8 @@ import { ContextMenu } from "./ContextMenu";
 import { OpenInMenu } from "./OpenInMenu";
 import { ItemMenu } from "./ItemMenu";
 import { isMenuClick, isMenuKey } from "./useItemMenu";
+import { useCloudRead } from "./useCloudRead";
+import { photosOnly } from "../menuReasons";
 import { setViewerInfo, useViewerInfo } from "../viewerInfo";
 import { ViewerInfo } from "./ViewerInfo";
 
@@ -576,6 +578,9 @@ export function Viewer() {
 
   /** The item menu (right-click, Menu key, Shift+F10), where it opens. */
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const cloudRead = useCloudRead();
+  /** Read registration's choice of AI (the toolbar button), where it opens. */
+  const [cloudMenu, setCloudMenu] = useState<{ x: number; y: number } | null>(null);
   const main = useRef<HTMLDivElement>(null);
   const stageKey = useRef<KeyFn>(() => false);
   const info = useViewerInfo();
@@ -678,6 +683,7 @@ export function Viewer() {
       return;
     if (isMenuKey(e)) {
       const b = main.current?.getBoundingClientRect();
+      cloudRead.refresh();
       if (row) setMenuAt({ x: b ? b.left + b.width / 2 : 0, y: b ? b.top + b.height / 2 : 0 });
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "o") {
       openElsewhere();
@@ -789,36 +795,64 @@ export function Viewer() {
             Read aircraft
           </button>
         )}
-        {row && row.kind !== "video" && (
+        {row && (
           <button
+            disabled={photosOnly(row.kind) !== null}
+            onClick={(e) => {
+              cloudRead.refresh();
+              const b = e.currentTarget.getBoundingClientRect();
+              setCloudMenu({ x: b.left, y: b.bottom + 2 });
+            }}
+            aria-haspopup="menu"
+            aria-expanded={cloudMenu !== null}
+            title={
+              photosOnly(row.kind) ??
+              "Send a full-size copy of this photo (cropped to the aircraft) to Claude, ChatGPT or Gemini to read the registration; what it reads, and why, waits for your review"
+            }
+            data-testid="viewer-cloud-read"
+          >
+            Read registration
+          </button>
+        )}
+        {row && (
+          <button
+            disabled={photosOnly(row.kind) !== null}
             onClick={() =>
               dispatch({ t: "nameFind", photo: { photo: row.id, title: row.name ?? "this photo" } })
             }
-            title="Name a person in this photo and find the other photos they are in (on this computer)"
+            title={
+              photosOnly(row.kind) ??
+              "Name a person in this photo and find the other photos they are in (on this computer)"
+            }
             data-testid="viewer-faces"
           >
             Name and find
           </button>
         )}
-        {row && row.kind !== "video" && (
+        {row && (
           <button
+            disabled={photosOnly(row.kind) !== null}
             onClick={() =>
               dispatch({
                 t: "editAdvice",
                 photo: { photo: row.id, title: row.name ?? "this photo" },
               })
             }
-            title="Measure this photo and suggest edits for Photoshop and Topaz Photo"
+            title={
+              photosOnly(row.kind) ??
+              "Measure this photo and suggest edits for Photoshop and Topaz Photo"
+            }
             data-testid="viewer-edit-advice"
           >
             Edit suggestions
           </button>
         )}
-        {row && row.kind !== "video" && (
+        {row && (
           <button
+            disabled={photosOnly(row.kind) !== null}
             onClick={() => setShowFaces((v) => !v)}
-            aria-pressed={showFaces}
-            title="Show the faces and who they are (P)"
+            aria-pressed={showFaces && photosOnly(row.kind) === null}
+            title={photosOnly(row.kind) ?? "Show the faces and who they are (P)"}
             data-testid="viewer-show-faces"
           >
             Faces
@@ -849,6 +883,7 @@ export function Viewer() {
           onContextMenu={(e) => {
             e.preventDefault();
             if (!row || !isMenuClick(e)) return;
+            cloudRead.refresh();
             const b = main.current?.getBoundingClientRect();
             setMenuAt(
               e.clientX === 0 && e.clientY === 0 && b
@@ -939,6 +974,19 @@ export function Viewer() {
             ›
           </button>
         </div>
+        {cloudMenu && row && (
+          <ContextMenu
+            x={cloudMenu.x}
+            y={cloudMenu.y}
+            label="Read registration with AI"
+            testId="viewer-cloud-read-menu"
+            onClose={() => {
+              setCloudMenu(null);
+              root.current?.focus();
+            }}
+            items={cloudRead.items(1, row)}
+          />
+        )}
         {faceMenu && row && (
           <ContextMenu
             x={faceMenu.x}
@@ -1004,6 +1052,7 @@ export function Viewer() {
           id={row.id}
           name={row.name ?? "Item"}
           onNote={setNote}
+          actions={{ after: cloudRead.items(1, row) }}
           onClose={() => {
             setMenuAt(null);
             root.current?.focus();
