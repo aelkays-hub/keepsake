@@ -1,3 +1,16 @@
+# Keepsake 0.13.8
+
+Version 0.13.8 lets you give the AI a hint when you ask it to read a hard registration. It has everything in 0.13.7. No schema change: 0.13.7 and 0.13.8 open the same library.
+
+## New in 0.13.8
+
+**Your hint for Read registration with AI**
+- When you pick **Read registration with Claude** (or ChatGPT, Gemini), a small box now opens before anything is sent. Type anything that can help, for example "This is a WestJet 737", "The registration is on the nose gear door" or "Ignore the aircraft in the background". Leave it empty for no hint.
+- Several lines are allowed, up to 1,000 characters. Enter sends, Shift+Enter starts a new line, and Cancel or Escape sends nothing. The box starts with your last hint; **Clear** empties it.
+- The AI is told to use your hint to know where to look, never as the answer: it still reads only what the photo shows, and says so in its reasoning when the photo disagrees with your hint.
+- The review window shows **Your hint** under the AI's reasoning, so you can see which hint led to the answer.
+- Original photos and videos are never changed.
+
 # Keepsake 0.13.7
 
 Version 0.13.7 reads small and widely spaced letters on aircraft that do not fill the picture, and no longer dismisses a photo whose fin gives its registration. It has everything in 0.13.6. No schema change: 0.13.6 and 0.13.7 open the same library.

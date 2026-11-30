@@ -54,7 +54,7 @@
 | — | Read registration with AI: one hard photo sent full size, cropped to the aircraft, to Claude, ChatGPT or Gemini; its answer and reasoning offered for review (ADR-060) | 🟡 Built and tested on Windows; CI not run yet |
 | — | Read aircraft: a fin with no airline read uses the photo's airline keyword, then the fin table (ADR-052 addition) | 🟡 Built and tested on Windows; CI not run yet |
 | — | Read aircraft: a read with only a fin is no longer dismissed when the fin table gives its registration | 🟡 Built and tested on Windows; CI not run yet |
-| — | Read registration with AI: the photographer's free-form hint, typed before the photo is sent, guides the AI and shows in the review (ADR-060 addition) | 🟡 Built and tested on Windows; CI not run yet |
+| — | Read registration with AI: the photographer's free-form hint, typed before the photo is sent, guides the AI and shows in the review (ADR-060 addition) | ✅ Done (CI green on Windows and macOS, PR #104; shipped in 0.13.8) |
 | 2 | Device watcher — card/camera detection on Windows and macOS | ✅ Done in prompt 8 (MTP cameras: v1) |
 | 2 | Sony card layout parser and asset grouper | ✅ Done in prompt 5 |
 | 3 | Probe: ExifTool integration and Sony XML sidecar reader | ✅ Done in prompt 5 |
@@ -85,6 +85,10 @@
 
 
 
+## Version 0.13.8 (2026-11-30)
+
+- Version 0.13.8 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: the photographer's hint for Read registration with AI (PR #104). No schema change.
+
 ## Read registration with AI: the photographer's hint (ADR-060 addition) (2026-11-30)
 
 - **Asked:** let the photographer steer the AI read with hints ("this is a WestJet 737", "the registration is on the nose gear door", "ignore the aircraft in the background", "Canadian registrations start with C-"). Answers: "a free format from the photographer to be entered before the API call is made" (per photo only, nothing in Settings), and a dialog every time.
@@ -93,7 +97,8 @@
   - Tauri: `aircraft_cloud_read` takes an optional `hint`; `AircraftCloudReadDto.hint`.
   - UI: `CloudHintDialog` (one app-level dialog, state `cloudHint`) opens from every Read registration entry (grid, details, viewer menu and button): free text that starts from the last hint (local storage), a count, Clear, Cancel, Send; Enter sends, Shift+Enter is a new line. The review window shows **Your hint: …** under the reasoning.
 - **Tests, run here (Windows):** `cloud_read` unit tests (9, 3 new) and `aircraft_cloud_tests` (6, 1 new); Vitest all 153 (3 new); Playwright mocked `aircraft-cloud.spec.ts` (9, 2 new; the others now send through the dialog) and `menu-reasons` (11 passed). `keepsake-app` tests (152; the bindings regenerate unchanged). tsc, ESLint, Prettier, cargo fmt and clippy (`--workspace --all-targets -D warnings`) clean. Checked by eye in the mocked UI: the dialog, then **Your hint** in the review window.
-- **Not run:** CI; a real request to Claude, ChatGPT or Gemini with a hint (needs a key; see TEST_ME); the app window.
+- **CI:** the first run failed on macOS: two of the new e2e tests lost keyboard focus to the tile behind the box (the closing menu and the grid hand focus back, at times after the box took it). Fixed: focus going behind the box returns to the hint, and Escape closes it from a window listener; the tests now send focus away on purpose. Green on Windows and macOS (PR #104). The release PR's macOS run then showed what was typed being replaced: on macOS a text box focused again selects all its text, so the next key replaced the hint. Fixed in the release PR (#105): the caret is kept when the hint loses focus and put back when focus returns, and the box selects its text once, as it opens, not on a timer. The test makes the box select all on focus, as macOS does, and steals focus twice, once between lines and once mid-line.
+- **Not run:** a real request to Claude, ChatGPT or Gemini with a hint (needs a key; see TEST_ME); the app window.
 
 ## Version 0.13.7 (2026-11-30)
 
