@@ -88,6 +88,8 @@ export interface RouteJob {
  * it) or dates. */
 export type AircraftJob = (
   | { selection: Selection; count: number }
+  /** Read registration with AI (ADR-060): one photo, one AI. */
+  | { cloud: { photo: string; provider: string } }
   | { volume: string; folder: string }
   | { from: string; to: string }
 ) & {

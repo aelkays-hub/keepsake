@@ -16,6 +16,7 @@ import type { CalendarLevelDto } from "../bindings/CalendarLevelDto";
 import type { CardItem } from "../bindings/CardItem";
 import type { FinDto } from "../bindings/FinDto";
 import type { AircraftFromFinDto } from "../bindings/AircraftFromFinDto";
+import type { AircraftCloudReadDto } from "../bindings/AircraftCloudReadDto";
 import type { HistoryRun } from "../bindings/HistoryRun";
 import type { Details } from "../bindings/Details";
 import type { ImportRequest } from "../bindings/ImportRequest";
@@ -147,7 +148,7 @@ export interface MockState {
    * until it is read; −1: stopped before) and review state, and the
    * sliders. */
   /** `left` reads to go (−1: stopped); `next`: when the next one is done. */
-  aircraftReads: Map<number, { left: number; review: string; next?: number }>;
+  aircraftReads: Map<number, { left: number; review: string; next?: number; cloud?: string }>;
   aircraftConf: {
     registrationPct: number;
     airlinePct: number;
@@ -2743,6 +2744,21 @@ export function installMock(): void {
           };
           return cmd === "aircraft_read" ? { provider: AIRCRAFT.id, ids, status } : status;
         }
+        case "aircraft_cloud_read": {
+          const p = CLOUD.find((x) => x.id === a.providerId);
+          if (!p) throw `unknown AI ${String(a.providerId)}`;
+          if (!st.cloud.keys[p.id])
+            throw `Add your ${p.name} API key in Settings first (Settings → Tag with AI).`;
+          const id = String(a.id);
+          const i = Number(id.slice(1));
+          if (all[i]?.kind === "video") throw "Photos only: this is a video.";
+          st.aircraftReads.set(i, { left: 1, review: "waiting", cloud: p.id });
+          return {
+            provider: p.id,
+            ids: [id],
+            status: { items: 1, analysed: 0, pending: 1, failed: 0, problem: null },
+          };
+        }
         case "aircraft_target_ids": {
           const pick = all.filter((it) => {
             if (!isAircraft(it)) return false;
@@ -2861,7 +2877,34 @@ export function installMock(): void {
               shotPhotos: 1 + neighbours.filter((n) => n.alike).length,
               near: [] as { read: string; real: string; by: string }[],
               fromFin: null as AircraftFromFinDto | null,
+              cloud: null as AircraftCloudReadDto | null,
             });
+            // Read registration with AI (ADR-060): it read the registration
+            // the text reader could not, and says why.
+            if (r.cloud) {
+              const p = CLOUD.find((x) => x.id === r.cloud);
+              const last = items[items.length - 1];
+              const reg = "JA02WJ";
+              last.registrations = [{ name: reg, pct: 80 }, ...last.registrations];
+              if (conf.registrationPct <= 80)
+                last.offered = [`Aircraft|Registration|${reg}`, ...last.offered];
+              last.cloud = {
+                providerName: p?.name ?? String(r.cloud),
+                model: st.cloud.models[String(r.cloud)] ?? "",
+                registration: reg,
+                said: reg,
+                sure: "medium",
+                pct: 80,
+                airline: "Japan Airlines",
+                airlineSaid: "Japan Airlines",
+                aircraftType: "Boeing 787-9",
+                reasoning:
+                  "Read on the rear fuselage above the wing; the W is partly hidden by the engine, but its two points show.",
+                cropped: true,
+                sent: [2400, 1100],
+                madeMs: Date.now(),
+              };
+            }
             // ?aircraftnear=on: a burst of 21 where 3 photos read JA02NJ,
             // one letter off JA02WJ, which adsbdb knows (ADR-051).
             if (params.get("aircraftnear") === "on") {

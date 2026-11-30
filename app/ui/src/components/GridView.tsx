@@ -3,10 +3,11 @@
 // dragging a rectangle) and keyboard, offline badges, ratings, labels and
 // video durations. Right-click, the Menu key or Shift+F10 opens an item's
 // menu: Open, Show in Explorer / Finder, Open in…, Tag with AI and Read
-// aircraft (for the selection), Name and find and Edit suggestions.
+// aircraft (for the selection), Read registration with an AI (one photo),
+// Name and find and Edit suggestions.
 
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { api, events, fileUrl, type Row } from "../api";
 import { selectionPayload, useListKeys } from "../edits";
@@ -21,6 +22,7 @@ import { markReady } from "../diagnostics";
 import { describeRow, useRovingFocus } from "../a11y";
 import { stepThumbSize, tilePx, useThumbSize, wantsLarge } from "../thumbSize";
 import { dragText, dropOn, dropTargetAt } from "../treeDrop";
+import { cloudReadEntries, type CloudChoice } from "../aircraftCloud";
 
 const GAP = 8;
 /** How far the mouse moves before a press becomes a drag. */
@@ -127,6 +129,7 @@ export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
   const { s, dispatch, view } = useUi();
   const rows = useRows(view, s.revision);
   const routeOn = useRouteOn();
+  const [cloudChoices, refreshCloud] = useCloudChoices();
   const size = useThumbSize();
   const TILE = tilePx(size);
   const large = wantsLarge(size, window.devicePixelRatio || 1);
@@ -208,6 +211,23 @@ export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
                 },
               }),
           },
+          ...cloudReadEntries(n, rows.get(i)?.kind, cloudChoices).map((e) => ({
+            label: e.label,
+            title: e.title,
+            disabled: e.disabled,
+            testId: e.testId,
+            run: () => {
+              const r = rows.get(i);
+              if (r && e.provider)
+                dispatch({
+                  t: "aircraftReview",
+                  job: {
+                    cloud: { photo: r.id, provider: e.provider },
+                    title: r.name ?? "this photo",
+                  },
+                });
+            },
+          })),
           {
             label: "Add route…",
             title: routeOn
@@ -291,6 +311,7 @@ export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
   const onContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     if (!isMenuClick(e)) return;
+    refreshCloud();
     const hit = (e.target as HTMLElement).closest<HTMLElement>("[data-index]");
     if (!hit) return;
     const i = Number(hit.dataset.index);
@@ -300,6 +321,7 @@ export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
   };
   const onKey = (e: React.KeyboardEvent) => {
     if (isMenuKey(e)) {
+      refreshCloud();
       if (s.sel.focus !== null) itemMenu.openOn(s.sel.focus, tileEl(s.sel.focus));
       e.preventDefault();
       return;
@@ -566,6 +588,29 @@ export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
 
 /** Add route can be used: its setting is on and an OpenSky client is saved
  * (ADR-044). Asked again when Settings change it. */
+/** The AIs of Tag with AI and whether each has a key (asked again each
+ * time the menu opens, so a key saved in Settings shows at once). */
+function useCloudChoices(): [CloudChoice[], () => void] {
+  const [choices, setChoices] = useState<CloudChoice[]>([]);
+  const ask = useCallback(() => {
+    api
+      .aiCloudInfo()
+      .then((info) =>
+        setChoices(
+          info.providers.map((p) => ({
+            id: p.id,
+            name: p.name,
+            hasKey: p.hasKey,
+            model: p.models.find((m) => m.id === p.model)?.name,
+          })),
+        ),
+      )
+      .catch(() => setChoices([]));
+  }, []);
+  useEffect(ask, [ask]);
+  return [choices, ask];
+}
+
 function useRouteOn(): boolean {
   const [on, setOn] = useState(false);
   useEffect(() => {

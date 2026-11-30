@@ -105,6 +105,10 @@ pub fn start_service(app: &AppHandle) -> CmdResult<bool> {
         .with_power(power())
         .with_cloud(crate::cloud::tagger())
         .with_adviser(crate::cloud::adviser())
+        .with_registration_reader(
+            crate::cloud::registration_reader(),
+            Some(keepsake_core::ai::aircraft::cloud_read::installed_finder()),
+        )
         .with_flickr(crate::flickr::uploader())
         .with_same_shot(open.settings.ai.same_shot_s);
     let svc = if open.settings.ai.aircraft_lookup {

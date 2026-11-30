@@ -52,6 +52,17 @@ pub fn adviser() -> Arc<dyn keepsake_core::ai::suggest::Adviser> {
     ))
 }
 
+/// The reader the render service uses for Read registration with AI
+/// (ADR-060): the same keys and models as tagging.
+pub fn registration_reader() -> Arc<dyn keepsake_core::ai::aircraft::cloud_read::RegistrationReader>
+{
+    Arc::new(keepsake_core::ai::aircraft::cloud_read::CloudReader::new(
+        Arc::new(UreqHttp::new()),
+        Arc::new(|p: Provider| keepsake_platform::secrets::api_key(p.id()).ok().flatten()),
+        Arc::new(chosen),
+    ))
+}
+
 #[tauri::command(async)]
 pub fn ai_cloud_info() -> CmdResult<CloudInfo> {
     let settings = Settings::load().map_err(err)?;

@@ -8,7 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use keepsake_core::ai::aircraft::marks::Confidence;
-use keepsake_core::ai::aircraft::{built, install, scan};
+use keepsake_core::ai::aircraft::{built, cloud_read, install, scan};
+use keepsake_core::ai::cloud::Provider;
 use keepsake_core::ai::install as ai_install;
 use keepsake_core::catalog::{AssetId, TagPath};
 use keepsake_core::render::Variant;
@@ -16,10 +17,10 @@ use keepsake_core::settings::Settings;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::api::{
-    AiInstallProgress, AircraftBuiltDto, AircraftConfidenceDto, AircraftFromFinDto,
-    AircraftLookupDto, AircraftNearDto, AircraftNeighbourDto, AircraftReviewDto,
-    AircraftReviewItemDto, AircraftStatus, CloudStarted, CloudStatusDto, SamePlaneDto,
-    ScoredMarkDto, Selection, ShotMarkDto,
+    AiInstallProgress, AircraftBuiltDto, AircraftCloudReadDto, AircraftConfidenceDto,
+    AircraftFromFinDto, AircraftLookupDto, AircraftNearDto, AircraftNeighbourDto,
+    AircraftReviewDto, AircraftReviewItemDto, AircraftStatus, CloudStarted, CloudStatusDto,
+    SamePlaneDto, ScoredMarkDto, Selection, ShotMarkDto,
 };
 use crate::convert;
 use crate::state::{err, AppState, CmdResult};
@@ -288,7 +289,79 @@ pub fn aircraft_read_stop(state: State<'_, AppState>, ids: Vec<String>) -> CmdRe
     let open = state.open()?;
     let mut cat = open.writer()?;
     scan::stop(&mut cat, &ids).map_err(err)?;
+    cloud_read::stop(&mut cat, &ids).map_err(err)?;
     Ok(())
+}
+
+/// Read registration with AI (ADR-060): send one photo's full-size
+/// picture to `provider` (in the background) to read its registration.
+/// What it reads waits in the review window. Needs no on-device model.
+#[tauri::command(async)]
+pub fn aircraft_cloud_read(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    provider_id: String,
+) -> CmdResult<CloudStarted> {
+    let asset: AssetId = convert::id(&id, "asset")?;
+    let p = Provider::parse(&provider_id).ok_or_else(|| format!("unknown AI {provider_id}"))?;
+    if keepsake_platform::secrets::api_key(p.id())
+        .map_err(err)?
+        .is_none()
+    {
+        return Err(format!(
+            "Add your {p} API key in Settings first (Settings → Tag with AI)."
+        ));
+    }
+    let open = state.open()?;
+    {
+        let mut cat = open.writer()?;
+        let a = cat.read(|tx| tx.assets().require(asset)).map_err(err)?;
+        if a.media_kind != keepsake_core::catalog::MediaKind::Photo {
+            return Err("Photos only: this is a video.".into());
+        }
+        cloud_read::enqueue(&mut cat, p, asset).map_err(err)?;
+    }
+    crate::render::start_service(&app)?;
+    let cat = open.cat()?;
+    Ok(CloudStarted {
+        provider: p.id().to_owned(),
+        ids: vec![asset.to_string()],
+        status: dto(cloud_read::status(&cat, &[asset]).map_err(err)?),
+    })
+}
+
+fn cloud_dto(c: cloud_read::CloudRead) -> AircraftCloudReadDto {
+    AircraftCloudReadDto {
+        provider_name: Provider::parse(&c.provider)
+            .map_or_else(|| c.provider.clone(), |p| p.name().to_owned()),
+        model: c.model.clone(),
+        pct: (c.score() * 100.0).round().clamp(0.0, 100.0) as u8,
+        registration: c.registration,
+        said: c.said,
+        sure: c.sure,
+        airline: c.airline,
+        airline_said: c.airline_said,
+        aircraft_type: c.aircraft_type,
+        reasoning: c.reasoning,
+        cropped: c.cropped,
+        sent: c.sent.to_vec(),
+        made_ms: c.made_ms,
+    }
+}
+
+/// The on-device reads' status of `ids` with that of any AI asked to
+/// read them (ADR-060).
+fn both_status(
+    cat: &keepsake_core::catalog::Catalog,
+    ids: &[AssetId],
+) -> CmdResult<(keepsake_core::ai::cloud::CloudStatus, Option<String>)> {
+    let (mut st, problem) = scan::status(cat, ids).map_err(err)?;
+    let (cl, cloud_problem) = cloud_read::status(cat, ids).map_err(err)?;
+    st.pending += cl.pending;
+    st.failed += cl.failed;
+    st.done += cl.done;
+    Ok((st, cloud_problem.or(problem)))
 }
 
 fn confidence_dto(c: Confidence, same_shot_s: u8) -> AircraftConfidenceDto {
@@ -384,7 +457,7 @@ pub fn aircraft_review(
         scan::dismiss_empty(&mut w, &ids).map_err(err)?;
     }
     let cat = open.cat()?;
-    let (st, problem) = scan::status(&cat, &ids).map_err(err)?;
+    let (st, problem) = both_status(&cat, &ids)?;
     let mut items = Vec::new();
     for it in scan::review_items(&cat, &ids).map_err(err)? {
         let on_screen = shown.as_ref().is_none_or(|s| s.contains(&it.asset));
@@ -467,11 +540,14 @@ pub fn aircraft_review(
                 fin: f.fin.clone(),
                 pct: (f.score * 100.0).round().clamp(0.0, 100.0) as u8,
             }),
+            cloud: it.candidates.cloud.clone().map(cloud_dto),
         });
     }
     let read = items.len() as u64;
     let mut problem = problem;
-    if st.pending > 0 && problem.is_none() {
+    // The aircraft worker's problem matters to its own reads only.
+    let device_pending = scan::status(&cat, &ids).map_err(err)?.0.pending;
+    if device_pending > 0 && problem.is_none() {
         problem = get(&state.aircraft.problem)
             .flatten()
             .map(|p| format!("Not running: {p}"));
