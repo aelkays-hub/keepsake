@@ -83,6 +83,10 @@
 
 
 
+## Version 0.13.7 (2026-11-30)
+
+- Version 0.13.7 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: small and widely spaced letters read enlarged and joined (PR #101). No schema change.
+
 ## Read aircraft: small and widely spaced letters read enlarged (2026-11-30)
 
 - **Asked:** A7_06124, 06125 and 06126 (2021-06-09) show a clear AIR CANADA, fin 455 and C-GIUF, yet were read as ANA with no registration.
@@ -93,7 +97,7 @@
 - **Result on the three photos:** 06126 now reads C-GIUF and Air Canada. 06125 reads CANADA, GIUF and fin 455; 06124 reads fin 455 (its title, at 30° as it climbs, is still not read). The fin table and the burst (all three within 3 s) give C-GIUF for both.
 - **Checked on the owner's photos (read only):** 22 ARW files with earlier reads: the same 14 registrations, no new wrong ones. A photo with no registration read takes longer (2–36 s instead of 1–6 s).
 - **Tests, run here (Windows):** unit `pieces_of_one_line_are_joined`, `an_aircraft_with_no_registration_read_is_read_again_enlarged`; all `ai::aircraft` unit tests (99), `aircraft_tests` (52); clippy and fmt.
-- **Not run:** in the app window; CI. On branch `fix/aircraft-air-canada-reads` (PR #101, from `origin/main`).
+- **CI:** green on Windows and macOS (PR #101). **Not run:** in the app window.
 
 ## Version 0.13.6 (2026-11-30)
 

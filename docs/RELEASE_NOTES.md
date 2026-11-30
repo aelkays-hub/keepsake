@@ -1,3 +1,15 @@
+# Keepsake 0.13.7
+
+Version 0.13.7 reads small and widely spaced letters on aircraft that do not fill the picture. It has everything in 0.13.6. No schema change: 0.13.6 and 0.13.7 open the same library.
+
+## Fixed in 0.13.7
+
+**Small registrations and spaced-out titles**
+- On an aircraft a third of the picture wide or less, Read aircraft could miss a registration about 12 px high and read only pieces of a widely spaced title, for example Air Canada's `AIR CANADA` read as ANA, or as nothing.
+- When nothing on the aircraft reads as a registration, it is now read again twice as big. Pieces of one line of text are also read together, so the title is read whole.
+- Photos read before need **Read aircraft again** to get it. Reading a photo where no registration is found takes a few seconds longer.
+- Original photos and videos are never changed.
+
 # Keepsake 0.13.6
 
 Version 0.13.6 can ask Claude, ChatGPT or Gemini to read a hard registration, and offers a registration from the fin when the airline's name is not in the picture. It has everything in 0.13.5. No schema change: 0.13.5 and 0.13.6 open the same library.
