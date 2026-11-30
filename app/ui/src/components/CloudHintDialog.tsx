@@ -26,6 +26,29 @@ export function CloudHintDialog() {
     window.setTimeout(() => text.current?.select(), 0);
   }, [ask]);
 
+  // A modal keeps the keyboard: the menu that opened it, the grid and the
+  // viewer hand focus back to what they opened from as they close, which
+  // can land after the box took it. Focus going behind the box comes back
+  // to the hint, and Escape closes the box wherever focus is (before the
+  // viewer sees it).
+  useEffect(() => {
+    const onFocus = (e: FocusEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) text.current?.focus();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      e.preventDefault();
+      dispatch({ t: "cloudHint", ask: null });
+    };
+    document.addEventListener("focusin", onFocus);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("focusin", onFocus);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [dispatch]);
+
   if (!ask) return null;
   const close = () => dispatch({ t: "cloudHint", ask: null });
   const send = () => {
@@ -48,10 +71,7 @@ export function CloudHintDialog() {
         aria-modal="true"
         aria-labelledby="ch-title"
         data-testid="cloud-hint"
-        onKeyDown={(e) => {
-          if (e.key === "Escape") close();
-          e.stopPropagation();
-        }}
+        onKeyDown={(e) => e.stopPropagation()}
       >
         <h2 id="ch-title">Read registration with {ask.providerName}</h2>
         <p className="muted">

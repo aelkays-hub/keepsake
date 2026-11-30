@@ -111,8 +111,12 @@ test("the photographer's hint goes with the question, shows with the answer and 
   await tiles.nth(first).click({ button: "right" });
   await menu.getByTestId("tile-menu-cloud-read-claude").click();
   await text.pressSequentially("This is a WestJet 737.");
-  await text.press("Shift+Enter");
-  await text.pressSequentially("The registration is on the nose gear door.");
+  // Focus sent behind the box (as the closing menu and the grid do, at
+  // times after the box took it) comes back to the hint.
+  await tiles.nth(first).evaluate((el) => (el as HTMLElement).focus());
+  await expect(text).toBeFocused();
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("The registration is on the nose gear door.");
   await expect(dialog.getByTestId("cloud-hint-count")).toContainText("65 of 1,000 characters");
   await text.press("Enter");
   await expect(dialog).toHaveCount(0);
@@ -154,6 +158,8 @@ test("in the viewer, Escape closes the hint box, not the viewer", async ({ page 
     .click();
   const dialog = page.getByTestId("cloud-hint");
   await expect(dialog).toBeVisible();
+  // Escape closes it wherever focus is, even with nothing focused.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(viewer).toBeVisible();
