@@ -17,10 +17,13 @@
 //!   aircraft, offered as that one.
 //! - [`route`]: the flight a photo shows (OpenSky's flight history), for
 //!   Add route.
+//! - [`cloud_read`]: Read registration with AI: one hard photo sent to
+//!   Claude, ChatGPT or Gemini, its answer offered for review (ADR-060).
 //! - [`scan`]: the `ai.aircraft` job: one item's picture in, its
 //!   `Aircraft|…` keywords out. Originals are only read.
 
 pub mod built;
+pub mod cloud_read;
 pub mod complete;
 pub mod fins;
 pub mod fr24;

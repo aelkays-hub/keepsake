@@ -451,8 +451,16 @@ pub fn read_asset(
         .read(|tx| tx.ai().analysis(asset))?
         .filter(|a| a.model == crate::ai::MODEL_ID)
         .and_then(|a| Embedding::from_quantized(&a.embedding, a.emb_scale).ok());
-    let (candidates, looks_like) = examine(reader, lists, &img, stored)?;
+    let (mut candidates, looks_like) = examine(reader, lists, &img, stored)?;
     drop(img);
+    // What an AI read on it when asked (ADR-060) stays with the read.
+    let asked = cat
+        .read(|tx| tx.ai().aircraft_read(asset))?
+        .and_then(|r| serde_json::from_str::<Candidates>(&r.candidates).ok())
+        .and_then(|c| c.cloud);
+    if let Some(cloud) = asked {
+        candidates.set_cloud(cloud);
+    }
     let json = serde_json::to_string(&candidates)
         .map_err(|e| AiError::Image(format!("the read could not be kept: {e}")))?;
     let now = crate::jobs::now_ms();
@@ -1519,6 +1527,7 @@ mod tests {
                 airlines: vec![("Jet Airways".into(), 0.82)],
                 types: vec![("Boeing 777-300ER".into(), 0.66)],
                 fins: vec![],
+                cloud: None,
             },
             looks_like: Some("Boeing 777".into()),
             full_size: true,
