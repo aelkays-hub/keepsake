@@ -1130,11 +1130,51 @@ pub fn add_to(
 }
 
 /// Set aside the reads of `ids` waiting for review that found nothing at
-/// all (read before this was done at read time): the review window opens
-/// on what can be accepted. Returns how many.
+/// all (read before this was done at read time), and those with only a
+/// fin that the fin table gives no registration for: the review window
+/// opens on what can be accepted. A fin-only read dismissed as it was read
+/// (before a fin counted) waits again when its fin gives one. Returns how
+/// many were set aside.
 pub fn dismiss_empty(cat: &mut Catalog, ids: &[AssetId]) -> Result<u64, AiError> {
     let now = crate::jobs::now_ms();
-    Ok(cat.write(|tx| tx.ai().dismiss_empty_aircraft_reads(ids, now))?)
+    let mut n = cat.write(|tx| {
+        // Fin-only reads dismissed as they were read, before a fin
+        // counted, are looked at again below.
+        tx.ai().restore_fin_aircraft_reads(ids)?;
+        tx.ai().dismiss_empty_aircraft_reads(ids, now)
+    })?;
+    // A fin and no mark: dismissed only when the fin table gives no
+    // registration for it, however unsure (ADR-052).
+    let fin_only: Vec<AssetId> = cat.read(|tx| tx.ai().fin_only_aircraft_reads(ids))?;
+    if fin_only.is_empty() {
+        return Ok(n);
+    }
+    let loosest = Confidence {
+        registration: 0.0,
+        airline: 0.0,
+        aircraft_type: 0.0,
+    }
+    .clamped();
+    let mut none = Vec::new();
+    for it in review_items(cat, &fin_only)? {
+        if super::fins::offer(cat, &it, &loosest)?.is_none() {
+            none.push(it.asset);
+        }
+    }
+    if !none.is_empty() {
+        n += cat.write(|tx| {
+            let mut k = 0;
+            for id in &none {
+                k += u64::from(tx.ai().set_aircraft_review(
+                    *id,
+                    Review::Dismissed.as_str(),
+                    now,
+                )?);
+            }
+            Ok::<_, crate::catalog::CatalogError>(k)
+        })?;
+    }
+    Ok(n)
 }
 
 /// Dismiss a read: nothing becomes a keyword.

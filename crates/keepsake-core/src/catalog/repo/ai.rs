@@ -4,13 +4,23 @@ use super::define_repo;
 use crate::catalog::error::CatalogError;
 use crate::catalog::{AiAnalysis, AssetId, DuplicateChoice, MediaKind, Rw, SequenceId, TagPath};
 
-/// SQL: an aircraft read that found nothing at all (its `candidates`
-/// lists no registration, airline or type, it looks like no type, and no
-/// AI was asked to read it: ADR-060).
+/// SQL: an aircraft read with no mark (its `candidates` list no
+/// registration, airline or type, it looks like no type, and no AI was
+/// asked to read it: ADR-060). It may still hold a fin.
+const NO_MARK: &str = "looks_like IS NULL
+    AND ifnull(json_array_length(candidates, '$.registrations'), 0) = 0
+    AND ifnull(json_array_length(candidates, '$.airlines'), 0) = 0
+    AND ifnull(json_array_length(candidates, '$.types'), 0) = 0
+    AND json_type(candidates, '$.cloud') IS NULL";
+
+/// SQL: an aircraft read that found nothing at all: no mark and no fin. A
+/// fin alone is not nothing: the fin table may give its registration
+/// (ADR-052), which only `ai::aircraft::scan::dismiss_empty` can tell.
 pub(crate) const EMPTY_READ: &str = "looks_like IS NULL
     AND ifnull(json_array_length(candidates, '$.registrations'), 0) = 0
     AND ifnull(json_array_length(candidates, '$.airlines'), 0) = 0
     AND ifnull(json_array_length(candidates, '$.types'), 0) = 0
+    AND ifnull(json_array_length(candidates, '$.fins'), 0) = 0
     AND json_type(candidates, '$.cloud') IS NULL";
 
 define_repo!(
@@ -424,6 +434,23 @@ impl<M> Ai<'_, M> {
         )?;
         let rows = stmt.query_map(params![asset, window_ms], |r| Ok((r.get(0)?, r.get(1)?)))?;
         Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// The reads of `ids` that wait for review with a fin and no mark:
+    /// dismissed only when the fin table gives them no registration.
+    pub fn fin_only_aircraft_reads(&self, ids: &[AssetId]) -> Result<Vec<AssetId>, CatalogError> {
+        let mut st = self.conn.prepare_cached(&format!(
+            "SELECT asset_id FROM aircraft_reads
+              WHERE asset_id = ?1 AND review = 'waiting' AND {NO_MARK}
+                AND ifnull(json_array_length(candidates, '$.fins'), 0) > 0"
+        ))?;
+        let mut out = Vec::new();
+        for id in ids {
+            if let Some(a) = st.query_row(params![id], |r| r.get(0)).optional()? {
+                out.push(a);
+            }
+        }
+        Ok(out)
     }
 
     /// What Read aircraft found in `asset`, if it has been read with this
@@ -938,17 +965,24 @@ impl Ai<'_, Rw> {
         full_size: bool,
         made_ms: i64,
     ) -> Result<(), CatalogError> {
+        // A review is kept (read again for its fins) unless it was the
+        // dismissal of a read that found nothing: that was not the user's.
+        // Unqualified columns here are the read before.
+        let keep = format!(
+            "(aircraft_reads.made_ms = 0 OR (aircraft_reads.keep_review = 1
+               AND NOT (aircraft_reads.review = 'dismissed' AND {EMPTY_READ})))"
+        );
         self.conn.execute(
-            "INSERT INTO aircraft_reads (asset_id, candidates, looks_like, full_size, made_ms)
-             VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT(asset_id) DO UPDATE SET candidates = excluded.candidates,
-               looks_like = excluded.looks_like, full_size = excluded.full_size,
-               made_ms = excluded.made_ms,
-               review = CASE WHEN aircraft_reads.made_ms = 0 OR aircraft_reads.keep_review = 1
-                             THEN aircraft_reads.review ELSE 'waiting' END,
-               reviewed_ms = CASE WHEN aircraft_reads.made_ms = 0 OR aircraft_reads.keep_review = 1
-                                  THEN aircraft_reads.reviewed_ms END,
-               keep_review = 0",
+            &format!(
+                "INSERT INTO aircraft_reads (asset_id, candidates, looks_like, full_size, made_ms)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(asset_id) DO UPDATE SET candidates = excluded.candidates,
+                   looks_like = excluded.looks_like, full_size = excluded.full_size,
+                   made_ms = excluded.made_ms,
+                   review = CASE WHEN {keep} THEN aircraft_reads.review ELSE 'waiting' END,
+                   reviewed_ms = CASE WHEN {keep} THEN aircraft_reads.reviewed_ms END,
+                   keep_review = 0"
+            ),
             params![asset, candidates, looks_like, i64::from(full_size), made_ms],
         )?;
         Ok(())
@@ -1032,6 +1066,24 @@ impl Ai<'_, Rw> {
         ))?;
         for id in ids {
             n += st.execute(params![id, at_ms])? as u64;
+        }
+        Ok(n)
+    }
+
+    /// Reads of `ids` with a fin and no mark that were dismissed as they
+    /// were read (`reviewed_ms = made_ms`), before a fin counted (0.13.7):
+    /// they wait for review again. Those the user dismissed stay so.
+    /// Returns how many.
+    pub fn restore_fin_aircraft_reads(&self, ids: &[AssetId]) -> Result<u64, CatalogError> {
+        let mut n = 0;
+        let mut st = self.conn.prepare_cached(&format!(
+            "UPDATE aircraft_reads SET review = 'waiting', reviewed_ms = NULL
+              WHERE asset_id = ?1 AND review = 'dismissed' AND reviewed_ms = made_ms
+                AND {NO_MARK}
+                AND ifnull(json_array_length(candidates, '$.fins'), 0) > 0"
+        ))?;
+        for id in ids {
+            n += st.execute(params![id])? as u64;
         }
         Ok(n)
     }
