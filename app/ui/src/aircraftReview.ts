@@ -78,7 +78,13 @@ export function sourceOf(item: AircraftReviewItemDto, keyword: string): string {
     }
     // Not read: the airline's fin stood for it (ADR-052).
     const f = item.fromFin;
-    if (f && f.registration === name) return `(from ${f.airline} fin ${f.fin}, ${f.pct}%)`;
+    if (f && f.registration === name) {
+      if (f.airlineBy === "keyword")
+        return `(from ${f.airline} fin ${f.fin}, ${f.pct}%; airline from its keywords)`;
+      if (f.airlineBy === "table")
+        return `(fin ${f.fin}, ${f.pct}%: ${f.airline}'s in your fin table; airline not read)`;
+      return `(from ${f.airline} fin ${f.fin}, ${f.pct}%)`;
+    }
     if (item.near.some((n) => n.read === name)) {
       const read = item.registrations.find((m) => m.name === name);
       return `(${read ? `${read.pct}%, ` : ""}as read)`;

@@ -539,6 +539,7 @@ pub fn aircraft_review(
                 airline: f.airline.clone(),
                 fin: f.fin.clone(),
                 pct: (f.score * 100.0).round().clamp(0.0, 100.0) as u8,
+                airline_by: f.airline_by.as_str().to_owned(),
             }),
             cloud: it.candidates.cloud.clone().map(cloud_dto),
         });

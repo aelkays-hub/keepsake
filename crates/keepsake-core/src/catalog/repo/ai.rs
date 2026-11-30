@@ -225,6 +225,17 @@ impl<M> Ai<'_, M> {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    /// What `fin` stood for at every airline (a fin read with no airline
+    /// read beside it, ADR-052 addition).
+    pub fn fins_any_airline(&self, fin: &str) -> Result<Vec<FinRow>, CatalogError> {
+        let mut st = self.conn.prepare_cached(&format!(
+            "SELECT {FIN_COLS} FROM aircraft_fins WHERE fin = ?1
+              ORDER BY airline, registration, source"
+        ))?;
+        let rows = st.query_map(params![fin], fin_row)?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     /// When `asset` was taken, if known.
     pub fn taken_ms(&self, asset: AssetId) -> Result<Option<i64>, CatalogError> {
         Ok(self
