@@ -82,6 +82,13 @@
 
 
 
+## A Read registration button in the viewer (ADR-060 addition) (2026-11-29)
+
+- **Asked:** add a Read registration button to the viewer toolbar.
+- **Built:** `Viewer.tsx`: **Read registration** beside Read aircraft, for photos (not shown for a video, like Name and find and Edit suggestions); it opens a small menu (`ContextMenu`, `viewer-cloud-read-menu`) of `useCloudRead`'s entries for the photo.
+- **Tests, run here (Windows):** Playwright mocked `aircraft-cloud.spec.ts` (7, 2 new), `viewer`, `a11y`, `keyboard` (36 passed). tsc, ESLint, Prettier clean.
+- **CI:** not run yet.
+
 ## Read registration with AI in the details view and the viewer (ADR-060 addition) (2026-11-29)
 
 - **Asked:** add Read registration with AI to the viewer's and the details view's right-click menus too.

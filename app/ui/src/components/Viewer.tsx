@@ -578,6 +578,8 @@ export function Viewer() {
   /** The item menu (right-click, Menu key, Shift+F10), where it opens. */
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const cloudRead = useCloudRead();
+  /** Read registration's choice of AI (the toolbar button), where it opens. */
+  const [cloudMenu, setCloudMenu] = useState<{ x: number; y: number } | null>(null);
   const main = useRef<HTMLDivElement>(null);
   const stageKey = useRef<KeyFn>(() => false);
   const info = useViewerInfo();
@@ -794,6 +796,21 @@ export function Viewer() {
         )}
         {row && row.kind !== "video" && (
           <button
+            onClick={(e) => {
+              cloudRead.refresh();
+              const b = e.currentTarget.getBoundingClientRect();
+              setCloudMenu({ x: b.left, y: b.bottom + 2 });
+            }}
+            aria-haspopup="menu"
+            aria-expanded={cloudMenu !== null}
+            title="Send a full-size copy of this photo (cropped to the aircraft) to Claude, ChatGPT or Gemini to read the registration; what it reads, and why, waits for your review"
+            data-testid="viewer-cloud-read"
+          >
+            Read registration
+          </button>
+        )}
+        {row && row.kind !== "video" && (
+          <button
             onClick={() =>
               dispatch({ t: "nameFind", photo: { photo: row.id, title: row.name ?? "this photo" } })
             }
@@ -943,6 +960,19 @@ export function Viewer() {
             ›
           </button>
         </div>
+        {cloudMenu && row && (
+          <ContextMenu
+            x={cloudMenu.x}
+            y={cloudMenu.y}
+            label="Read registration with AI"
+            testId="viewer-cloud-read-menu"
+            onClose={() => {
+              setCloudMenu(null);
+              root.current?.focus();
+            }}
+            items={cloudRead.items(1, row)}
+          />
+        )}
         {faceMenu && row && (
           <ContextMenu
             x={faceMenu.x}

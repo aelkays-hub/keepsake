@@ -44,11 +44,13 @@ Same on **Windows** and **macOS**. You need an API key for at least one of Claud
    - **Expected:** the window shows Gemini's answer in place of Claude's, waiting for review again; keywords already accepted stay.
 9. Switch to the details view (Ctrl+3; on a Mac, Cmd+3) and right-click a photo's row, then open a photo in the viewer and right-click the picture.
    - **Expected:** both menus have the same Read registration entries. In the details view they are greyed out with **One photo only** when several rows are selected and **Photos only: this is a video** on a video row; in the viewer, greyed out with the video reason on a video. Choosing one opens the review window for that photo, as from the grid.
-10. Read the same photo with **Read aircraft** (on this computer).
+10. Open a photo in the viewer and press **Read registration** in its toolbar (beside Read aircraft).
+    - **Expected:** a small menu lists the same entries (one per AI with a key). Esc closes it and the viewer stays open. Choosing one opens the review window for that photo. Open a video: there is no Read registration button.
+11. Read the same photo with **Read aircraft** (on this computer).
    - **Expected:** the AI's answer and its Why are still shown after that read.
-11. Disconnect the photo's drive (or try a photo whose drive is away) and ask an AI.
+12. Disconnect the photo's drive (or try a photo whose drive is away) and ask an AI.
     - **Expected:** it is not sent; the window says the full-size picture could not be read and a thumbnail is too small for a registration.
-12. Open **Help** and search for "registration".
+13. Open **Help** and search for "registration".
     - **Expected:** the Read aircraft topic has a step about Read registration with Claude, ChatGPT or Gemini.
 
 ---

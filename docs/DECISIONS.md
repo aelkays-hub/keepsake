@@ -2171,9 +2171,10 @@ Other options weighed:
 
 **Addition: in the details view and the viewer too** (2026-11-29, product owner: "add it to the viewer and details view menus too"). The details view's and the viewer's right-click menus (also the Menu key and Shift+F10) have the same Read registration entries, greyed out for the same reasons: in the details view, several rows selected or a video; in the viewer, its item when it is a video. One hook, `useCloudRead`, serves all three menus (the keys asked again as each opens). Those two menus had no other actions; only this one was added to them. Tests: mocked Playwright `aircraft-cloud.spec.ts` (the details view: a photo, a video, two rows; the viewer: a photo, a video).
 
+**Addition: a Read registration button in the viewer's toolbar** (2026-11-29, product owner: "add a Read registration button to the viewer toolbar"). Beside Read aircraft, for a photo (like Name and find and Edit suggestions, it is not shown for a video). It opens a small menu of the same entries as the right-click menus (one per AI with a key, or the greyed-out entry saying where to add one), so the toolbar holds one button whatever the number of AIs. Escape closes that menu, not the viewer. Tests: mocked Playwright `aircraft-cloud.spec.ts` (the choice of AIs, Escape, Gemini picked; none for a video; no key).
+
 **Not done.**
 - A selection: one photo at a time (a hard photo is the use).
-- A button in the viewer's toolbar (its right-click menu has it).
 - A second crop when there are several aircraft.
 - macOS: built and tested in CI only.
 

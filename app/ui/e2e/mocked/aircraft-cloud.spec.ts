@@ -160,3 +160,51 @@ test("the viewer's menu is greyed out on a video", async ({ page }) => {
   await expect(entry).toBeDisabled();
   await expect(entry).toHaveAttribute("title", "Photos only: this is a video");
 });
+
+test("the viewer's Read registration button picks an AI for its photo", async ({ page }) => {
+  await open(page, "&claude=1&gemini=1");
+  const tiles = page.getByTestId("tile");
+  await tiles.nth(await firstTile(page, false)).dblclick();
+  const viewer = page.getByTestId("viewer");
+  const button = viewer.getByTestId("viewer-cloud-read");
+  await expect(button).toHaveText("Read registration");
+  await expect(button).toHaveAttribute("title", /full-size copy of this photo/);
+  await button.click();
+  const menu = page.getByTestId("viewer-cloud-read-menu");
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "Read registration with Claude",
+    "Read registration with Gemini",
+  ]);
+  // Escape closes the choice, not the viewer.
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(viewer).toBeVisible();
+  expect(await calls(page, "aircraft_cloud_read")).toHaveLength(0);
+
+  await button.click();
+  await menu.getByTestId("tile-menu-cloud-read-gemini").click();
+  await expect(page.getByTestId("aircraft-review").getByTestId("ar-cloud-line")).toHaveText(
+    "Gemini read JA02WJ (medium, 80%)",
+  );
+  const asked = (await calls(page, "aircraft_cloud_read")) as { providerId: string }[];
+  expect(asked.map((a) => a.providerId)).toEqual(["gemini"]);
+});
+
+test("the viewer has no Read registration button for a video; with no key it says where to add one", async ({
+  page,
+}) => {
+  await open(page);
+  const tiles = page.getByTestId("tile");
+  await tiles.nth(await firstTile(page, true)).dblclick();
+  const viewer = page.getByTestId("viewer");
+  await expect(viewer).toBeVisible();
+  await expect(viewer.getByTestId("viewer-cloud-read")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+
+  await tiles.nth(await firstTile(page, false)).dblclick();
+  await viewer.getByTestId("viewer-cloud-read").click();
+  const none = page.getByTestId("viewer-cloud-read-menu").getByTestId("tile-menu-cloud-read");
+  await expect(none).toBeDisabled();
+  await expect(none).toHaveAttribute("title", /Settings → Tag with AI/);
+});
