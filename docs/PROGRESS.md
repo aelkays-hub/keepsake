@@ -53,6 +53,7 @@
 | — | Read aircraft: a big aircraft in a large photo is also read cut out, so small registrations on it are found | 🟡 Built and tested on Windows; CI not run yet |
 | — | Read registration with AI: one hard photo sent full size, cropped to the aircraft, to Claude, ChatGPT or Gemini; its answer and reasoning offered for review (ADR-060) | 🟡 Built and tested on Windows; CI not run yet |
 | — | Read aircraft: a fin with no airline read uses the photo's airline keyword, then the fin table (ADR-052 addition) | 🟡 Built and tested on Windows; CI not run yet |
+| — | Read aircraft: a read with only a fin is no longer dismissed when the fin table gives its registration | 🟡 Built and tested on Windows; CI not run yet |
 | 2 | Device watcher — card/camera detection on Windows and macOS | ✅ Done in prompt 8 (MTP cameras: v1) |
 | 2 | Sony card layout parser and asset grouper | ✅ Done in prompt 5 |
 | 3 | Probe: ExifTool integration and Sony XML sidecar reader | ✅ Done in prompt 5 |
@@ -82,6 +83,17 @@
 
 
 
+
+## Read aircraft: a read with only a fin is not set aside (2026-11-30)
+
+- **Asked:** A7_00829.JPG: the review window offers the right registration from its fin, yet the photo shows as Dismissed.
+- **Found:** a read that found nothing is set aside as it is read and again when the review window opens (`EMPTY_READ`). That test looked at registrations, airlines, types and the look, not at fins. So a read with only a fin (its airline from the photo's keyword or the fin table, ADR-052 addition) was dismissed at once. Reading a folder again for its fins kept that earlier automatic dismissal too.
+- **Built:**
+  - `EMPTY_READ` also needs no fin, so such a read is kept waiting as it is read.
+  - `scan::dismiss_empty` (the window's first ask) sets aside a fin-only read only when the fin table gives it no registration at any confidence.
+  - Fin-only reads dismissed as they were read (`reviewed_ms = made_ms`) wait for review again the next time the window opens. Those the user dismissed stay dismissed.
+  - `put_aircraft_read`: reading again while keeping the review no longer keeps the automatic dismissal of a read that found nothing.
+- **Tests, run here (Windows):** `a_read_with_only_a_fin_is_set_aside_only_when_the_fin_gives_nothing`; `aircraft_tests` and `aircraft_cloud_tests`; `ai::aircraft` unit tests; clippy and fmt. **Not run:** CI, and in the app window.
 
 ## Read aircraft: small and widely spaced letters read enlarged (2026-11-30)
 
