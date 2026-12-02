@@ -1967,6 +1967,16 @@ Nothing GPL. The third-party notices are regenerated (366 crates).
 
 **Tests.** Integration `aircraft_tests::a_fin_read_with_no_airline_uses_the_photos_airline_keyword_then_every_airline` (a keyword: ticked; none: unticked, then ticked when the lookup says an A220-300 and unticked when it says a 777; another airline's fin 116 makes it no answer without the keyword, not with it); Vitest `aircraftReview.test.ts` (the marks' wording).
 
+### ADR-052 addition — A fin at two airlines, told apart by the photo's type (2026-12-02)
+
+**Context.** The owner: "fins that are very clear and that are in the fin table are being misread". A7401763.ARW (2026-05-31, a 737 seen from below): fin 545 read at 84%, no airline read or tagged, the photo tagged `Aircraft|Type|Boeing 737` and looking like a 737. The fin table has **Air Canada 545** (C-GMLZ, a Boeing 737 MAX 8 by the register) and **Air Canada Express 545** (C-FXJF, an Embraer E175). With no airline, the fin was looked up at every airline, and two airlines' 545s being different aircraft gave no answer, so nothing was offered. 54 fins in the owner's table are at more than one airline.
+
+**Decision.** `fins::any_airline`: when the airlines give different registrations, keep those whose **type** (the national register, else the kept lookup) is one the photo shows: painted and read at the window's confidence (the AI's named type among them), the type it looks like, or its own `Aircraft|Type|…` keywords (`same_type` either way, so "Boeing 737" fits a "Boeing 737 MAX 8"). One registration left: offered as from the fin table (`AirlineBy::Table`), ticked under the usual rule (its looked-up type is what the photo shows). None, or two of that type: no answer, as before. One airline's own conflict ("two at once") is still no answer.
+
+**Also found, not changed.** A7S09744.ARW (2018-11-18): fin 516 is painted on the open nose gear door, turned sideways, about 15 px across and seen nearly edge-on. Run on the full-size picture, the text detector finds nothing there, cut out or enlarged three times; turned upright and enlarged it reads "56". A guessed fin could match the wrong aircraft, so the reader is not pushed further; Read aircraft with AI (ADR-061) reports fins with where they are painted, and its fin goes through the fin table.
+
+**Tests.** Integration (`aircraft_tests::a_fin_at_two_airlines_is_told_apart_by_the_type_the_photo_shows`): types unknown, no answer; the 737 MAX 8's registration for a photo that looks like a 737 (ticked) and for one tagged Boeing 737; no type shown, no answer; both of that type, no answer. The earlier test (another airline's fin 116, no airline) still gives none.
+
 ## ADR-053 — The sidebar's trees by aircraft and by face
 
 **Status**: Accepted (2026-11-25, product owner: "Yes, build it", on the plan with a "None named" node and counts that ignore the filters; then "I want to add another tree, by face/year/month this should include untagged faces also", and "Yes, face tree"; then "I wanted the tree to show me by airline, type, registration … it can be later" and "plus what about sorting them alphabetically").

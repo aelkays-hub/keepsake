@@ -398,8 +398,9 @@ pub fn pick(rows: &[FinRow], at: Option<i64>) -> Option<(String, bool)> {
 /// airline read at `conf`, that the table knows. With **no airline read**
 /// (its title out of the picture), the photo's own `Aircraft|Airline|…`
 /// keywords stand for it; with none, the fin is looked for at every
-/// airline: offered when the table gives one registration for it (none
-/// when two airlines' fins of that number stand for different aircraft).
+/// airline: offered when the table gives one registration for it, or only
+/// one of the type the photo shows (none when two airlines' fins of that
+/// number stand for different aircraft the photo cannot tell apart).
 pub fn offer(
     cat: &Catalog,
     item: &super::scan::ReviewItem,
@@ -431,8 +432,9 @@ pub fn offer(
     }
     let at = cat.read(|tx| tx.ai().taken_ms(item.asset))?;
     if airlines.is_empty() {
+        let shown = shown_types(cat, item, conf)?;
         for (fin, score) in fins {
-            if let Some(f) = any_airline(cat, fin, *score, at)? {
+            if let Some(f) = any_airline(cat, fin, *score, at, &shown)? {
                 return Ok(Some(f));
             }
         }
@@ -458,18 +460,23 @@ pub fn offer(
 
 /// The one registration `fin` stands for at the photo's time `at` across
 /// the table's airlines, if only one: each airline's rows picked as for a
-/// read airline ([`pick`]); two airlines giving different registrations,
-/// or one giving none (a conflict), is no answer.
+/// read airline ([`pick`]); one giving none (a conflict) is no answer.
+/// Two airlines giving different registrations (Air Canada 545 a 737 MAX 8,
+/// Air Canada Express 545 an E175) are told apart by the types the photo
+/// shows (`shown`): the one registration whose type, by the registers or
+/// the lookup, is one of them; else no answer.
 fn any_airline(
     cat: &Catalog,
     fin: &str,
     score: f32,
     at: Option<i64>,
+    shown: &[String],
 ) -> Result<Option<FromFin>, AiError> {
     let rows = cat.read(|tx| tx.ai().fins_any_airline(fin))?;
     let mut airlines: Vec<&str> = rows.iter().map(|r| r.airline.as_str()).collect();
     airlines.dedup();
-    let mut found: Option<(String, String, bool)> = None;
+    // Each airline's answer: (registration, airline, sure).
+    let mut picks: Vec<(String, String, bool)> = Vec::new();
     for airline in airlines {
         let theirs: Vec<FinRow> = rows
             .iter()
@@ -479,12 +486,28 @@ fn any_airline(
         let Some((registration, sure)) = pick(&theirs, at) else {
             return Ok(None);
         };
-        match &found {
-            Some((r, _, _)) if *r != registration => return Ok(None),
-            Some(_) => {}
-            None => found = Some((registration, airline.to_owned(), sure)),
-        }
+        picks.push((registration, airline.to_owned(), sure));
     }
+    let one =
+        |p: &[(String, String, bool)]| p.first().filter(|f| p.iter().all(|x| x.0 == f.0)).cloned();
+    let found = match one(&picks) {
+        Some(f) => Some(f),
+        None if !shown.is_empty() => {
+            let mut fits = Vec::new();
+            for p in picks {
+                let fits_type = registration_type(cat, &p.0)?.is_some_and(|t| {
+                    shown
+                        .iter()
+                        .any(|s| super::scan::same_type(s, &t) || super::scan::same_type(&t, s))
+                });
+                if fits_type {
+                    fits.push(p);
+                }
+            }
+            one(&fits)
+        }
+        None => None,
+    };
     Ok(found.map(|(registration, airline, sure)| FromFin {
         registration,
         airline,
@@ -493,6 +516,35 @@ fn any_airline(
         sure,
         airline_by: AirlineBy::Table,
     }))
+}
+
+/// `registration`'s type as Keepsake names it: from a national register
+/// (ADR-045), else from a kept lookup.
+fn registration_type(cat: &Catalog, registration: &str) -> Result<Option<String>, AiError> {
+    if let Some(t) = super::register::get(cat, registration)?.and_then(|r| r.aircraft_type) {
+        return Ok(Some(t));
+    }
+    Ok(super::lookup::kept(cat, registration)?.and_then(|f| f.aircraft_type))
+}
+
+/// The types `item` shows: painted and read at `conf` (with the AI's), the
+/// type it looks like, and its own `Aircraft|Type|…` keywords.
+fn shown_types(
+    cat: &Catalog,
+    item: &super::scan::ReviewItem,
+    conf: &marks::Confidence,
+) -> Result<Vec<String>, AiError> {
+    let mut out = item.candidates.at(conf).types;
+    out.extend(item.looks_like.clone());
+    let tags = cat.read(|tx| tx.tags().for_asset(item.asset))?;
+    out.extend(
+        tags.iter()
+            .map(|t| t.path.segments())
+            .filter(|s| s.len() == 3 && s[0] == super::scan::TAG_PARENT && s[1] == "Type")
+            .map(|s| s[2].clone()),
+    );
+    out.dedup();
+    Ok(out)
 }
 
 /// The airlines of `asset`'s `Aircraft|Airline|…` keywords.
