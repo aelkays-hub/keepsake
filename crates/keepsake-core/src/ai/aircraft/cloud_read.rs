@@ -5,9 +5,10 @@
 //! - **The picture.** The full-size picture from the file (like Read
 //!   aircraft: the JPEG of a RAW + JPEG pair, else the RAW), never the
 //!   thumbnail: a registration is a few pixels high there. When the
-//!   aircraft finder is installed, the picture is cropped to the surest
-//!   aircraft (with a margin), so its letters keep every pixel; then it is
-//!   shrunk only as far as the providers take ([`MAX_SIDE`], [`MAX_BYTES`]).
+//!   aircraft finder is installed, the picture is cropped to the aircraft
+//!   it is of ([`subject`]: the biggest for how sure, with a margin), so its
+//!   letters keep every pixel; then it is shrunk only as far as the
+//!   providers take ([`MAX_SIDE`], [`MAX_BYTES`]).
 //!   The original is only read, never changed, and nothing is cached.
 //! - **The answer** is held to a schema: the registration as painted, how
 //!   sure the AI is, the airline and type if it can tell, and its reasoning
@@ -712,16 +713,24 @@ pub fn installed_finder() -> Finder {
     })
 }
 
-/// The picture to send: cropped to the surest aircraft found (with
-/// [`CROP_MARGIN`]), then shrunk to [`MAX_SIDE`] at most. Whether it was
-/// cropped.
-pub fn prepare(img: &DynamicImage, planes: &[Plane]) -> (DynamicImage, bool) {
-    let (w, h) = (img.width(), img.height());
-    let best = planes
+/// The aircraft the photo is of: of those found surely enough
+/// ([`CROP_MIN_SCORE`]), the one with the biggest box for how sure the
+/// finder is (area × score). Not the surest alone: a Lufthansa A350 filling
+/// half the frame but running off its edge (0.80) lost to a small Air
+/// Canada 787 behind it (0.83), and the AI was sent only the 787.
+pub fn subject(planes: &[Plane]) -> Option<&Plane> {
+    planes
         .iter()
         .filter(|p| p.score >= CROP_MIN_SCORE)
-        .max_by(|a, b| a.score.total_cmp(&b.score));
-    let (pic, cropped) = match best {
+        .max_by(|a, b| (a.w * a.h * a.score).total_cmp(&(b.w * b.h * b.score)))
+}
+
+/// The picture to send: cropped to the aircraft the photo is of
+/// ([`subject`], with [`CROP_MARGIN`]), then shrunk to [`MAX_SIDE`] at
+/// most. Whether it was cropped.
+pub fn prepare(img: &DynamicImage, planes: &[Plane]) -> (DynamicImage, bool) {
+    let (w, h) = (img.width(), img.height());
+    let (pic, cropped) = match subject(planes) {
         Some(p) => {
             let [x, y, cw, ch] = p.grown(CROP_MARGIN, w, h);
             // A box of nearly the whole picture, or of a few pixels, is not
@@ -1053,7 +1062,7 @@ mod tests {
     }
 
     #[test]
-    fn the_picture_is_cropped_to_the_surest_aircraft_and_kept_at_full_resolution() {
+    fn the_picture_is_cropped_to_its_aircraft_and_kept_at_full_resolution() {
         let img = pic(6000, 4000);
         let planes = [
             plane(100.0, 100.0, 400.0, 200.0, 0.5),
@@ -1077,6 +1086,34 @@ mod tests {
         let (out, cropped) = prepare(&img, &[plane(0.0, 0.0, 4000.0, 1500.0, 0.9)]);
         assert!(cropped);
         assert_eq!(out.width().max(out.height()), MAX_SIDE);
+    }
+
+    #[test]
+    fn the_aircraft_the_photo_is_of_wins_over_a_surer_small_one_behind_it() {
+        // A7_06425.ARW (2021-06-13), as the finder saw its 1616 × 1080
+        // preview: a Lufthansa A350's nose filling half the frame and
+        // running off its left edge, and Air Canada 787s at the terminal
+        // behind it, one found a little more surely.
+        let planes = [
+            plane(1117.0, 818.0, 495.0, 218.0, 0.827),
+            plane(2.0, 185.0, 990.0, 821.0, 0.802),
+            plane(1316.0, 883.0, 298.0, 146.0, 0.761),
+            plane(618.0, 858.0, 543.0, 182.0, 0.634),
+        ];
+        let s = subject(&planes).unwrap();
+        assert_eq!((s.x, s.y), (2.0, 185.0), "the Lufthansa, not a 787");
+        let (out, cropped) = prepare(&pic(1616, 1080), &planes);
+        assert!(cropped);
+        // 990 × 821 grown by 6% each side (clipped at the left edge).
+        assert_eq!((out.width(), out.height()), (1052, 921));
+        // Unsure boxes still do not count, however big.
+        assert!(subject(&[plane(0.0, 0.0, 1500.0, 1000.0, 0.2)]).is_none());
+        // Alike in size: the surer one.
+        let two = [
+            plane(0.0, 0.0, 500.0, 200.0, 0.6),
+            plane(600.0, 0.0, 500.0, 200.0, 0.9),
+        ];
+        assert_eq!(subject(&two).unwrap().x, 600.0);
     }
 
     #[test]
