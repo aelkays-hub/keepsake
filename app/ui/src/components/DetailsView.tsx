@@ -16,6 +16,7 @@ import { Stars } from "./Stars";
 import { isMenuClick, isMenuKey, useItemMenu } from "./useItemMenu";
 import { useCloudRead } from "./useCloudRead";
 import { useRovingFocus } from "../a11y";
+import { dayJumpItems } from "../dayJump";
 
 const ROW = 30;
 
@@ -63,7 +64,10 @@ export function DetailsView({ onOpen }: { onOpen: (i: number) => void }) {
     (i) => {
       const cur = !sel.has(s.sel, i) ? sel.only(i) : s.sel;
       const n = cur.ranges.length ? sel.size(cur) : 1;
-      return { after: cloudRead.items(n, rows.get(i)) };
+      return {
+        before: dayJumpItems(s, dispatch, rows.get(i)),
+        after: cloudRead.items(n, rows.get(i)),
+      };
     },
   );
   const onKey = (e: React.KeyboardEvent) => {

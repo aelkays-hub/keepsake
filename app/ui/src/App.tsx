@@ -32,6 +32,7 @@ import { Viewer } from "./components/Viewer";
 import * as fmt from "./format";
 import * as sel from "./selection";
 import { UiProvider, useUi } from "./state";
+import { dayJumpWay } from "./dayJump";
 
 function Heading() {
   const { s, dispatch } = useUi();
@@ -174,14 +175,22 @@ function Shell() {
             .then(([r]) => r && api.openExternal(r.id, "primary"))
             .catch(console.error);
         else if (k === "f") document.getElementById("search")?.focus();
-        else if (k in modes) dispatch({ t: "mode", mode: modes[k as keyof typeof modes] });
+        else if (k === "d" && !s.viewer && dayJumpWay(s) === "back") dispatch({ t: "backFromDay" });
+        else if (k === "d" && !s.viewer && dayJumpWay(s) === "to") {
+          // Show its day (ADR-062): the focused photo's.
+          if (view && s.sel.focus !== null)
+            api
+              .viewRows(view.view, s.sel.focus, 1)
+              .then(([r]) => r && dispatch({ t: "toDay", photo: r.id, captured: r.captured }))
+              .catch(console.error);
+        } else if (k in modes) dispatch({ t: "mode", mode: modes[k as keyof typeof modes] });
         else return;
         e.preventDefault();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [dispatch, s.inspector, s.screen, s.sel, s.viewer, view]);
+  }, [dispatch, s, view]);
   return (
     <div className={`shell${s.inspector && s.screen === "library" ? "" : " no-inspector"}`}>
       <Toolbar />

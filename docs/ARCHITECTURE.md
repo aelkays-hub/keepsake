@@ -45,6 +45,7 @@ The CLI (`keepsake-cli`, manual in `docs/CLI.md`) parses arguments, picks the li
 - **Calendar** buckets come from `Browse::calendar`. The sidebar uses `Browse::{volume,event,session}_counts`.
 - **Inspector edits** go through `MetadataService` (XMP), on a thread for large selections (`edit://progress`).
 - **Drop to tag** (ADR-059): the grid carries the selection with mouse events (`GridView` `startCarry`) to a sidebar line carrying `data-drop` (`nameTree.ts` `TreeDrop`); `treeDrop.ts` calls `edit_replace_keywords` (`Change::ReplaceKind`) or `faces_tag_person` (`people::tag_person`).
+- **Show its day** (ADR-062): the sidebar's tree is in the UI state (`UiState.tree`); `toDay` / `backFromDay` in `uiModel.ts` switch it and keep the way back (`dayJump`); `UiState.pick` is the photo `state.tsx` selects (through `view_index_of`) once its view is open. Menu entries and Ctrl+D: `dayJump.ts`.
 - **The UI** has no router or state library: a reducer (`uiModel.ts`), a context (`state.tsx`) and CSS variables for the light and dark themes.
 
 ---

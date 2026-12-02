@@ -2246,3 +2246,27 @@ Other options weighed:
 **Decision.** `cloud_read::subject`: of the aircraft found at least `CROP_MIN_SCORE` (0.35) surely, the one with the **biggest box for how sure** the finder is (area × score). On this photo that is the Lufthansa (about seven times the 787's). Two aircraft of about the same size: the surer one, as before. Everything else is unchanged: the 6% margin, no crop for a box of nearly the whole picture, the 3000 px and 3.5 MB limits. The photographer's hint ("ignore the aircraft in the background") now also helps here, since the subject is the one sent.
 
 **Tests.** Unit (`cloud_read`): this photo's four boxes as the finder found them pick the Lufthansa and crop to it (1052 × 921 of the 1616 × 1080 preview); an unsure box does not count however big; alike in size, the surer one.
+
+## ADR-062 — Show its day and Back to aircraft: from a photo in the aircraft tree to its day, and back
+
+**Status**: Accepted (2026-12-01, product owner: "in the sidebar's aircraft tree, when I click a picture I want a fast toggle that takes me to that photo's date in the date tree, and another toggle that takes me back to the aircraft tree in the position I was in"). Chosen in answers: the toggles go in the **photo's right-click menu**; the shortcut is **Ctrl+D (⌘D)**, the same key both ways.
+
+**Context.** The owner browses by aircraft (ADR-053) and wants to see what else was shot the day a photo was taken, then return to the aircraft tree where they left it. Switching trees by hand lost the line and the photo, and the date tree had to be opened by hand to the day.
+
+**How it works.**
+1. **Show its day** (grid and details right-click menu, under Open; only while the sidebar shows By aircraft): the sidebar switches to By date at the photo's **year › month › day** (opened, the day's line scrolled into view and active), the grid shows **everything shot that day** (the filters cleared; grid or details as before) and the photo is **selected and focused**. A photo with no date has the entry greyed out ("This photo has no date").
+2. **Back to aircraft** (the same menu, in its place, while the date tree is shown after a Show its day): the aircraft tree comes back with its open lines and scroll position, the same line open with the same filters, sort and view, and the photo selected again. Looking at other days or folders first does not lose it; showing another tree (By folder, By face, or By aircraft by hand) does.
+3. **Ctrl+D (⌘D)** does whichever applies: in the aircraft tree, Show its day for the focused photo; in the date tree after a jump, Back to aircraft.
+
+**Implementation.** The sidebar's tree (`TreeName`) moved from the Sidebar's own state into the UI state (`UiState.tree`, kept with `treeMemory.rememberedTree` / `keepTree` under the same key as before), so the menu and the shortcut can change it. `toDay` keeps the way back (`UiState.dayJump`: section, filters, sort, view and photo) and `backFromDay` puts it back; the tree's open lines and scroll already come back from `treeMemory` (the sidebar sets the remembered scroll before painting, `useLayoutEffect`). `UiState.pick` names the photo to select: once the view for the new query is open (not the one before it), `state.tsx` asks `view_index_of` for its place and selects it, and the grid scrolls it into view as for a keyboard move. `dayJump.ts` holds the menu entries and what Ctrl+D does (pure).
+
+**Decisions.**
+- **Everything that day.** The day is shown with no filters, the point being what else was shot; the filters come back with Back to aircraft.
+- **Only from the aircraft tree.** The owner asked for the aircraft tree; the entry is not offered from other trees, so "Back to aircraft" always means what it says.
+- **No new backend.** The photo's place in a view uses the existing `view_index_of`.
+
+**Dependencies.** None new.
+
+**Not done.** The same from the face tree or the folder tree; the viewer's menu (close the viewer first).
+
+**Tests.** Vitest (`dayJump.test.ts`): the day of a capture time; Show its day sets the date tree, the day, no filters and the photo to pick, keeping the view; Back to aircraft restores the section, filters, sort and view; nothing for an undated photo or outside the aircraft tree; the way back lost with another tree; Ctrl+D's way and the menu entries. `treeMemory.test.ts`: the shown tree remembered. Mocked Playwright (`day-jump.spec.ts`): from the menu to the day (year and month opened, the day active, the day's query without the aircraft keywords, the photo selected) and back (the same line, opened, the photo selected); Ctrl+D both ways; the aircraft tree's scroll position restored and the day's line in view.

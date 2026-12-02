@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { keepOpenLevels, keepScroll, MAX_OPEN, openLevels, scrollOf } from "../treeMemory";
+import {
+  keepOpenLevels,
+  keepScroll,
+  keepTree,
+  MAX_OPEN,
+  openLevels,
+  rememberedTree,
+  scrollOf,
+} from "../treeMemory";
 
 /** A stand-in for the browser's storage. */
 function storage(): Storage {
@@ -63,5 +71,13 @@ describe("tree memory", () => {
     expect(scrollOf("folder")).toBe(0);
     expect(() => keepScroll("folder", 10)).not.toThrow();
     expect(() => keepOpenLevels("folder", new Set(["a"]))).not.toThrow();
+  });
+
+  it("remembers which tree is shown, By date the first time", () => {
+    expect(rememberedTree()).toBe("date");
+    keepTree("aircraft");
+    expect(rememberedTree()).toBe("aircraft");
+    localStorage.setItem("keepsake.sidebarTree", "nonsense");
+    expect(rememberedTree()).toBe("date");
   });
 });

@@ -14,6 +14,7 @@ import {
 
 import { api, events, type ViewInfo } from "./api";
 import * as sel from "./selection";
+import { keepTree, rememberedTree } from "./treeMemory";
 import { effectiveQuery, initial, reduce, type Msg, type UiState } from "./uiModel";
 
 export type { CalPos, Mode, Section, UiState } from "./uiModel";
@@ -33,8 +34,10 @@ interface Ctx {
 const UiContext = createContext<Ctx | null>(null);
 
 export function UiProvider({ children }: { children: ReactNode }) {
-  const [s, dispatch] = useReducer(reduce, initial);
+  const [s, dispatch] = useReducer(reduce, initial, (i) => ({ ...i, tree: rememberedTree() }));
   const [view, setView] = useState<ViewInfo | null>(null);
+  /** The query and sort `view` was opened for. */
+  const [viewKey, setViewKey] = useState("");
   const [refreshes, setRefreshes] = useState(0);
   const query = useMemo(() => effectiveQuery(s), [s]);
   const key = JSON.stringify([query, s.sort, refreshes]);
@@ -47,6 +50,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
         .then((v) => {
           if (latest.current === key) {
             setView(v);
+            setViewKey(key);
             dispatch({ t: "sel", sel: sel.emptySel });
           }
         })
@@ -58,6 +62,22 @@ export function UiProvider({ children }: { children: ReactNode }) {
     // `key` covers query, sort and refreshes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+  // The tree comes back after a restart.
+  useEffect(() => keepTree(s.tree), [s.tree]);
+  // Show its day and back (ADR-062): the photo is selected once its view
+  // is open (not the one before it).
+  useEffect(() => {
+    const photo = s.pick;
+    if (photo === null || !view || viewKey !== key) return;
+    let live = true;
+    api
+      .viewIndexOf(view.view, photo)
+      .then((i) => live && dispatch({ t: "picked", sel: i === null ? sel.emptySel : sel.only(i) }))
+      .catch(() => live && dispatch({ t: "picked", sel: sel.emptySel }));
+    return () => {
+      live = false;
+    };
+  }, [s.pick, view, viewKey, key]);
   useEffect(() => {
     const bump = () => setRefreshes((n) => n + 1);
     const a = events.importDone(bump);
