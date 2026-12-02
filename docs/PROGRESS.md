@@ -58,7 +58,7 @@
 | — | Read aircraft with AI: every marking (registration, fin, partial registration, name, airline, type) and where it is; the registration worked out from them, from the fin table, known aircraft and an optional web search (ADR-061) | ✅ Done (CI green on Windows and macOS, PR #106; shipped in 0.13.9) |
 | — | Read aircraft with AI: the picture is cropped to the aircraft the photo is of, not a surer small one behind it (ADR-060 addition) | ✅ Done (CI green on Windows and macOS, PR #108; shipped in 0.13.9) |
 | — | Show its day: from a photo in the aircraft tree to its day in the date tree, and Back to aircraft as it was (right-click menu, Ctrl+D) (ADR-062) | ✅ Done (CI green on Windows and macOS, PR #109; shipped in 0.13.9) |
-| — | Read aircraft: a fin at two airlines is told apart by the type the photo shows (ADR-052 addition) | 🟡 Built and tested on Windows; CI not run yet |
+| — | Read aircraft: a fin at two airlines is told apart by the type the photo shows (ADR-052 addition) | ✅ Done (CI green on Windows and macOS, PR #110; shipped in 0.13.10) |
 | 2 | Device watcher — card/camera detection on Windows and macOS | ✅ Done in prompt 8 (MTP cameras: v1) |
 | 2 | Sony card layout parser and asset grouper | ✅ Done in prompt 5 |
 | 3 | Probe: ExifTool integration and Sony XML sidecar reader | ✅ Done in prompt 5 |
@@ -88,6 +88,10 @@
 
 
 
+
+## Version 0.13.10 (2026-12-02)
+
+- Version 0.13.10 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: a fin at two airlines told apart by the photo's type (PR #110). No schema change.
 
 ## Read aircraft: a fin at two airlines, told apart by the photo's type (ADR-052 addition) (2026-12-02)
 

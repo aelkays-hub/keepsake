@@ -1,3 +1,16 @@
+# Keepsake 0.13.10
+
+Version 0.13.10 finds the registration from a fin that two airlines use, by the type of aircraft in the photo. It has everything in 0.13.9. No schema change: 0.13.9 and 0.13.10 open the same library.
+
+## Fixed in 0.13.10
+
+**A fin at two airlines gave no registration**
+- When Read aircraft reads a fin but no airline (the title is out of the picture, and the photo has no airline keyword), it looks the fin up at every airline in your fin table. If two airlines use that number for different aircraft, for example Air Canada 545 (a Boeing 737 MAX 8) and Air Canada Express 545 (an Embraer E175), nothing was offered.
+- It now keeps the aircraft whose type, from the national registers or the online lookup, is what the photo shows: a type read on it or named by the AI, the type it looks like, or your own Type keyword. If one is left, its registration is offered.
+- If the photo shows no type, or both aircraft are of that type, nothing is offered, as before.
+- Photos read before get it when you open their review; no need to read them again.
+- Original photos and videos are never changed.
+
 # Keepsake 0.13.9
 
 Version 0.13.9 makes the AI read the whole aircraft, not only its registration, and work out which aircraft it is; it sends the AI the aircraft the photo is of; and it takes you from a photo in the aircraft tree to its day and back. It has everything in 0.13.8. No schema change: 0.13.8 and 0.13.9 open the same library.
