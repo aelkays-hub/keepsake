@@ -56,6 +56,7 @@
 | — | Read aircraft: a read with only a fin is no longer dismissed when the fin table gives its registration | 🟡 Built and tested on Windows; CI not run yet |
 | — | Read registration with AI: the photographer's free-form hint, typed before the photo is sent, guides the AI and shows in the review (ADR-060 addition) | ✅ Done (CI green on Windows and macOS, PR #104; shipped in 0.13.8) |
 | — | Read aircraft with AI: every marking (registration, fin, partial registration, name, airline, type) and where it is; the registration worked out from them, from the fin table, known aircraft and an optional web search (ADR-061) | 🟡 Built and tested on Windows; CI not run yet |
+| — | Show its day: from a photo in the aircraft tree to its day in the date tree, and Back to aircraft as it was (right-click menu, Ctrl+D) (ADR-062) | 🟡 Built and tested on Windows; CI not run yet |
 | 2 | Device watcher — card/camera detection on Windows and macOS | ✅ Done in prompt 8 (MTP cameras: v1) |
 | 2 | Sony card layout parser and asset grouper | ✅ Done in prompt 5 |
 | 3 | Probe: ExifTool integration and Sony XML sidecar reader | ✅ Done in prompt 5 |
@@ -85,6 +86,17 @@
 
 
 
+
+## Show its day and Back to aircraft (ADR-062) (2026-12-01)
+
+- **Asked:** from a photo in the aircraft tree, a fast toggle to that photo's date in the date tree, and another back to the aircraft tree where it was. Answers: in the **photo's right-click menu**; **Ctrl+D (⌘D)**, the same key both ways.
+- **Built (UI only):**
+  - `uiModel.ts`: the sidebar's tree is UI state (`tree`, message `tree`); `toDay` (the photo's day, no filters, the way back kept in `dayJump`) and `backFromDay` (section, filters, sort and view back); `pick` (the photo to select) and `picked`; `dayOf`.
+  - `state.tsx`: starts on the remembered tree and keeps it; selects `pick` through `view_index_of` once the view for the new query is open.
+  - `Sidebar.tsx`: follows `s.tree`; on another tree, its remembered scroll set before painting and the keyboard put on its open line; after Show its day, the day's line scrolled into view once its month is loaded.
+  - `dayJump.ts`: the menu entries (Show its day, greyed out with no date; Back to aircraft) and what Ctrl+D does; used by the `GridView` and `DetailsView` menus and `App.tsx`'s shortcut. `treeMemory.ts`: `rememberedTree` / `keepTree`.
+- **Tests, run here (Windows):** Vitest all 169 (12 new: `dayJump.test.ts` 11, `treeMemory.test.ts` 1); Playwright mocked `day-jump.spec.ts` (3 new) and the tree, drop, keyboard, calendar, menu and a11y specs that touch the sidebar. tsc, ESLint, Prettier clean.
+- **Not run:** the app window; macOS (CI).
 
 ## Read aircraft with AI: every marking, the registration worked out, a search online (ADR-061) (2026-12-01)
 
