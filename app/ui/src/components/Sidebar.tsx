@@ -6,7 +6,7 @@
 // A folder of the folder tree has a menu (right-click, the Menu key or
 // Shift+F10) to scan it again.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { api, events, type Sidebar as SidebarData } from "../api";
 import * as fmt from "../format";
@@ -18,25 +18,11 @@ import type { Screen } from "../uiModel";
 import { useCalendarTree, type CalNode } from "../useCalendarTree";
 import { useFolderTree, type FolderTreeNode } from "../useFolderTree";
 import { useNameTree } from "../useNameTree";
-import { isNameTree, sameQuery, type NameNode, type NameTreeKind } from "../nameTree";
-import { keepScroll, scrollOf } from "../treeMemory";
+import { isNameTree, sameQuery, type NameNode } from "../nameTree";
+import { keepScroll, scrollOf, type TreeName } from "../treeMemory";
 
 /** How the Library tree is shown. */
-export type TreeMode = "date" | "folder" | NameTreeKind;
-const MODE_KEY = "keepsake.sidebarTree";
-
-function remembered(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function rememberedMode(): TreeMode {
-  const m = remembered(MODE_KEY) ?? "";
-  return m === "folder" || isNameTree(m) ? m : "date";
-}
+export type TreeMode = TreeName;
 
 /** How long a remembered scroll position waits for the tree's levels to
  * load before it is given up (as far as the tree goes then). */
@@ -78,20 +64,27 @@ export function Sidebar() {
   const { s, dispatch, refreshes } = useUi();
   const [data, setData] = useState<SidebarData | null>(null);
   const [tick, setTick] = useState(0);
-  const [mode, setModeState] = useState<TreeMode>(rememberedMode);
+  const mode: TreeMode = s.tree;
   /** The remembered scroll position, until the tree is tall enough for it. */
   const restore = useRef<{ top: number; until: number } | null>(
-    useState(() => ({ top: scrollOf(rememberedMode()), until: Date.now() + RESTORE_MS }))[0],
+    useState(() => ({ top: scrollOf(s.tree), until: Date.now() + RESTORE_MS }))[0],
   );
-  const setMode = (m: TreeMode) => {
-    if (m !== mode) restore.current = { top: scrollOf(m), until: Date.now() + RESTORE_MS };
-    setModeState(m);
-    try {
-      localStorage.setItem(MODE_KEY, m);
-    } catch {
-      // Not kept: fine.
-    }
-  };
+  /** Show its day (ADR-062): bring the day's line into view once loaded. */
+  const showDay = useRef<number | null>(null);
+  /** After another tree is shown: put the keyboard on its open line. */
+  const seekLine = useRef(false);
+  const shownMode = useRef(mode);
+  // Another tree (a click on the switch, Show its day or Back to
+  // aircraft): its own scroll position, before anything is painted.
+  useLayoutEffect(() => {
+    if (shownMode.current === mode) return;
+    shownMode.current = mode;
+    restore.current = { top: scrollOf(mode), until: Date.now() + RESTORE_MS };
+    seekLine.current = true;
+    showDay.current = mode === "date" && s.dayJump ? Date.now() + RESTORE_MS : null;
+    if (showDay.current) restore.current = null;
+  }, [mode, s.dayJump]);
+  const setMode = (m: TreeMode) => dispatch({ t: "tree", tree: m });
   useEffect(() => {
     api.sidebar().then(setData).catch(console.error);
   }, [refreshes, tick, s.revision]);
@@ -233,8 +226,15 @@ export function Sidebar() {
         : e.screen
           ? s.screen === e.screen
           : s.screen === "library" && same(e.section, s.section);
-  const active = Math.max(0, flat.findIndex(isActive));
+  const activeAt = flat.findIndex(isActive);
+  const active = Math.max(0, activeAt);
   const [focus, setFocus] = useState(active);
+  // Another tree shown: the keyboard on its open line, once it is there.
+  useEffect(() => {
+    if (!seekLine.current || activeAt < 0) return;
+    seekLine.current = false;
+    setFocus(activeAt);
+  }, [activeAt, mode]);
   const nav = useRef<HTMLElement>(null);
   // Each render (levels arrive one by one): scroll back once it can.
   useEffect(() => {
@@ -246,6 +246,17 @@ export function Sidebar() {
       el.scrollTop = Math.min(want.top, Math.max(0, most));
       restore.current = null;
     }
+  });
+  // Show its day: the day's line in view once its month is loaded.
+  useEffect(() => {
+    const el = nav.current;
+    const until = showDay.current;
+    if (!el || until === null) return;
+    const day = el.querySelector<HTMLElement>('button[data-cal][aria-current="page"]');
+    if (day && day.dataset.cal === dayKey(s.cal)) {
+      day.scrollIntoView?.({ block: "center" });
+      showDay.current = null;
+    } else if (Date.now() > until) showDay.current = null;
   });
   /** The open folder menu: where, and for which entry. */
   const [menu, setMenu] = useState<{ x: number; y: number; entry: Entry; at: number } | null>(null);
@@ -612,4 +623,12 @@ export function Sidebar() {
 function folderTitle(volumes: SidebarData["volumes"], volume: string, path: string): string {
   const label = volumes.find((v) => v.id === volume)?.label ?? "";
   return [label, ...path.split("/")].filter(Boolean).join(" › ");
+}
+
+/** The calendar tree's key of a day (`2025-06-15`), or null. */
+function dayKey(c: { year: number | null; month: number | null; day: number | null }) {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return c.year !== null && c.month !== null && c.day !== null
+    ? `${c.year}-${two(c.month)}-${two(c.day)}`
+    : null;
 }

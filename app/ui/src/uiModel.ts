@@ -3,6 +3,7 @@
 
 import { emptyQuery, type AiTask, type Query, type Selection, type SortSpec } from "./api";
 import * as sel from "./selection";
+import type { TreeName } from "./treeMemory";
 
 export type Section =
   | { kind: "all" }
@@ -23,6 +24,18 @@ export type Section =
 
 export type Mode = "calendar" | "grid" | "details";
 
+/** Show its day (ADR-062): where the aircraft tree was when a photo's day
+ * was shown, to go back to. The tree's open lines and scroll are kept by
+ * `treeMemory`; the rest is here. */
+export interface DayJump {
+  section: Section;
+  filters: Query;
+  sort: SortSpec;
+  mode: Mode;
+  /** The photo it was shown from (selected again on the way back). */
+  photo: string;
+}
+
 /** The library, or one of the full-window screens. */
 export type Screen =
   "library" | "folders" | "backup" | "report" | "settings" | "help" | "duplicates" | "about";
@@ -37,6 +50,8 @@ export interface CalPos {
 }
 
 export interface UiState {
+  /** The sidebar's tree: By date, By folder, By aircraft or By face. */
+  tree: TreeName;
   section: Section;
   mode: Mode;
   filters: Query;
@@ -78,6 +93,11 @@ export interface UiState {
   routeFill: RouteJob | null;
   /** Upload to Flickr's window (ADR-046): the photos picked. */
   flickr: RouteJob | null;
+  /** Show its day (ADR-062): the way back to the aircraft tree, while
+   * the date tree shows the day. */
+  dayJump: DayJump | null;
+  /** A photo to select when the next view opens (its id). */
+  pick: string | null;
 }
 
 /** What Add route is asked for: the photos picked. */
@@ -145,6 +165,14 @@ export interface DateRange {
 }
 
 export type Msg =
+  | { t: "tree"; tree: TreeName }
+  /** Show its day: from the aircraft tree to the photo's day in the date
+   * tree, the photo selected. `captured`: its `YYYY-MM-DDTHH:MM:SS`. */
+  | { t: "toDay"; photo: string; captured: string | null }
+  /** Back to aircraft: the aircraft tree as it was. */
+  | { t: "backFromDay" }
+  /** The photo asked for is found (or not) in the new view. */
+  | { t: "picked"; sel: sel.Sel }
   | { t: "section"; section: Section }
   /** Show a section with no other filters (a report row). */
   | { t: "open"; section: Section }
@@ -180,6 +208,7 @@ export type Msg =
   | { t: "flickr"; job: RouteJob | null };
 
 export const initial: UiState = {
+  tree: "date",
   section: { kind: "all" },
   mode: "grid",
   filters: emptyQuery,
@@ -201,10 +230,68 @@ export const initial: UiState = {
   route: null,
   routeFill: null,
   flickr: null,
+  dayJump: null,
+  pick: null,
 };
+
+/** The year, month and day of a capture time, or null. */
+export function dayOf(captured: string | null): CalPos | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(captured ?? "");
+  if (!m) return null;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  return { year, month, day };
+}
 
 export function reduce(s: UiState, m: Msg): UiState {
   switch (m.t) {
+    case "tree":
+      // Away from the date tree, the way back is gone.
+      return { ...s, tree: m.tree, dayJump: m.tree === "date" ? s.dayJump : null };
+    case "toDay": {
+      const day = dayOf(m.captured);
+      if (!day || s.tree !== "aircraft") return s;
+      return {
+        ...s,
+        tree: "date",
+        section: { kind: "calendar" },
+        cal: day,
+        // Everything shot that day: no filters.
+        filters: emptyQuery,
+        mode: s.mode === "details" ? "details" : "grid",
+        sel: sel.emptySel,
+        screen: "library",
+        viewer: false,
+        pick: m.photo,
+        dayJump: {
+          section: s.section,
+          filters: s.filters,
+          sort: s.sort,
+          mode: s.mode,
+          photo: m.photo,
+        },
+      };
+    }
+    case "backFromDay": {
+      const b = s.dayJump;
+      if (!b) return s;
+      return {
+        ...s,
+        tree: "aircraft",
+        section: b.section,
+        filters: b.filters,
+        sort: b.sort,
+        mode: b.mode,
+        cal: { year: null, month: null, day: null },
+        sel: sel.emptySel,
+        screen: "library",
+        viewer: false,
+        pick: b.photo,
+        dayJump: null,
+      };
+    }
+    case "picked":
+      return { ...s, pick: null, sel: m.sel };
     case "section": {
       const cal = { year: null, month: null, day: null };
       const mode: Mode =

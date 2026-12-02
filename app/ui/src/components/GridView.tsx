@@ -24,6 +24,7 @@ import { stepThumbSize, tilePx, useThumbSize, wantsLarge } from "../thumbSize";
 import { dragText, dropOn, dropTargetAt } from "../treeDrop";
 import { useCloudRead } from "./useCloudRead";
 import { photosOnly, routeReason } from "../menuReasons";
+import { dayJumpItems } from "../dayJump";
 
 const GAP = 8;
 /** How far the mouse moves before a press becomes a drag. */
@@ -185,7 +186,10 @@ export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
       const video = photosOnly(kind);
       const route = routeReason(kind, routeOn);
       return {
-        before: [{ label: "Open", testId: "item-menu-view", run: () => onOpen(i) }],
+        before: [
+          { label: "Open", testId: "item-menu-view", run: () => onOpen(i) },
+          ...dayJumpItems(s, dispatch, rows.get(i)),
+        ],
         after: [
           {
             label: "Tag with AI…",
