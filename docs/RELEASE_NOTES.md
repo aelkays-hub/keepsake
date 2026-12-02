@@ -1,6 +1,6 @@
 # Keepsake 0.13.9
 
-Version 0.13.9 makes the AI read the whole aircraft, not only its registration, and work out which aircraft it is. It has everything in 0.13.8. No schema change: 0.13.8 and 0.13.9 open the same library.
+Version 0.13.9 makes the AI read the whole aircraft, not only its registration, and work out which aircraft it is; and it sends the AI the aircraft the photo is of. It has everything in 0.13.8. No schema change: 0.13.8 and 0.13.9 open the same library.
 
 ## New in 0.13.9
 
@@ -14,6 +14,13 @@ Version 0.13.9 makes the AI read the whole aircraft, not only its registration, 
 - **Search online** (in the box that opens before sending; on unless you turn it off): when nothing is read surely, the AI also searches the web with the markings it read and the photo's month. The photo itself is never sent in the search. This costs a little more for that photo.
 - A registration worked out, matched or found online is offered **unticked** unless it is the only answer and its lookup gives the airline and type the photo shows. The review window says where each one came from.
 - Original photos and videos are never changed.
+
+## Fixed in 0.13.9
+
+**The AI was sent the wrong aircraft**
+- Before sending, the photo is cut down to one aircraft. It took the aircraft the finder was surest of, which could be a small one in the background: a Lufthansa A350 filling half the frame but running off its edge lost to an Air Canada 787 behind it, and all three AIs answered Air Canada.
+- It now takes the aircraft the photo is of: the biggest for how sure the finder is. Two aircraft of about the same size: the surer one, as before.
+- Photos read before keep their answer until you read them again.
 
 # Keepsake 0.13.8
 
