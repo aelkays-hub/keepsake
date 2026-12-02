@@ -1556,8 +1556,39 @@ dto! {
         pub near: Vec<AircraftNearDto>,
         /// A registration offered from the airline's fin read (ADR-052).
         pub from_fin: Option<AircraftFromFinDto>,
-        /// What an AI read when asked (Read registration with AI, ADR-060).
+        /// What an AI read when asked (Read aircraft with AI, ADR-060).
         pub cloud: Option<AircraftCloudReadDto>,
+        /// Registrations worked out from what an AI read (ADR-061), offered
+        /// among the keywords.
+        pub worked_out: Vec<AircraftWorkedOutDto>,
+    }
+
+    /// A registration worked out from what an AI read (ADR-061).
+    pub struct AircraftWorkedOutDto {
+        pub registration: String,
+        /// `ai` (the AI worked it out), `partial` (the partial registration
+        /// read fits it), `name` (photos tagged with the aircraft's name
+        /// have it) or `online` (the AI's web search).
+        pub by: String,
+        /// What it came from: the AI's words, the partial registration, the
+        /// name, or the page found.
+        pub detail: String,
+        /// The only registration that way gave.
+        pub alone: bool,
+    }
+
+    /// What an AI's web search found from a photo's markings (ADR-061).
+    pub struct AircraftOnlineDto {
+        /// The registration found (shaped like one); `None`: none.
+        pub registration: Option<String>,
+        pub said: String,
+        /// The page it found it on.
+        pub source: String,
+        pub why: String,
+        /// What was searched for (the markings, no photo).
+        pub asked: String,
+        /// Why the search failed (empty: it did not).
+        pub problem: String,
     }
 
     /// What an AI read on a photo, and how it came to it (ADR-060).
@@ -1587,6 +1618,24 @@ dto! {
         pub made_ms: i64,
         /// The photographer's hint sent with the question (empty: none).
         pub hint: String,
+        /// Where it read the registration (empty: not said).
+        pub registration_where: String,
+        /// The fin it read (a number), and as it wrote it.
+        pub fin: Option<String>,
+        pub fin_said: String,
+        pub fin_where: String,
+        /// How sure it was of the fin, 0–100.
+        pub fin_pct: u8,
+        /// Part of a registration painted on its own (`ZS`).
+        pub partial: Option<String>,
+        pub partial_where: String,
+        /// The aircraft's own name painted on it.
+        pub name: String,
+        /// The registration it worked out rather than read, and how.
+        pub worked_out: Option<String>,
+        pub worked_out_why: String,
+        /// What its web search found, when one was made.
+        pub online: Option<AircraftOnlineDto>,
     }
 
     /// A registration and on how many photos of a shot it was read.

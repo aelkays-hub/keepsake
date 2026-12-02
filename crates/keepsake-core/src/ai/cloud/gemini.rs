@@ -70,22 +70,30 @@ fn without_additional(v: &mut Value) {
 pub(crate) fn body(jpeg: &[u8], task: &Task) -> Value {
     let mut s = task.schema.clone();
     without_additional(&mut s);
-    json!({
+    let mut parts = Vec::new();
+    if !jpeg.is_empty() {
+        parts.push(json!({"inlineData": {"mimeType": "image/jpeg", "data": base64(jpeg)}}));
+    }
+    parts.push(json!({"text": task.ask}));
+    let mut body = json!({
         "systemInstruction": {"parts": [{"text": task.system}]},
-        "contents": [{
-            "role": "user",
-            "parts": [
-                {"inlineData": {"mimeType": "image/jpeg", "data": base64(jpeg)}},
-                {"text": task.ask},
-            ],
-        }],
+        "contents": [{"role": "user", "parts": parts}],
         "generationConfig": {
             "responseMimeType": "application/json",
             "responseJsonSchema": s,
             "thinkingConfig": {"thinkingLevel": "LOW"},
             "maxOutputTokens": 16000,
         },
-    })
+    });
+    if task.web_search {
+        // Grounded in Google Search; free text, as for the other providers.
+        if let Some(g) = body["generationConfig"].as_object_mut() {
+            g.remove("responseMimeType");
+            g.remove("responseJsonSchema");
+        }
+        body["tools"] = json!([{"google_search": {}}]);
+    }
+    body
 }
 
 /// Read the API's answer to the tagging question.

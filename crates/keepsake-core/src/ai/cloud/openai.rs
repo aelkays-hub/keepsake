@@ -45,20 +45,19 @@ pub fn request(model: CloudModel, jpeg: &[u8], names: &[String]) -> Value {
 
 /// The request body for one photo and `task`.
 pub(crate) fn body(model: CloudModel, jpeg: &[u8], task: &Task) -> Value {
-    json!({
+    let mut content = Vec::new();
+    if !jpeg.is_empty() {
+        content.push(json!({
+            "type": "input_image",
+            "image_url": format!("data:image/jpeg;base64,{}", base64(jpeg)),
+            "detail": "auto",
+        }));
+    }
+    content.push(json!({"type": "input_text", "text": task.ask}));
+    let mut body = json!({
         "model": model.id(),
         "instructions": task.system,
-        "input": [{
-            "role": "user",
-            "content": [
-                {
-                    "type": "input_image",
-                    "image_url": format!("data:image/jpeg;base64,{}", base64(jpeg)),
-                    "detail": "auto",
-                },
-                {"type": "input_text", "text": task.ask},
-            ],
-        }],
+        "input": [{"role": "user", "content": content}],
         "text": {"format": {
             "type": "json_schema",
             "name": task.name,
@@ -68,7 +67,15 @@ pub(crate) fn body(model: CloudModel, jpeg: &[u8], task: &Task) -> Value {
         "reasoning": {"effort": "low"},
         "max_output_tokens": 16000,
         "store": false,
-    })
+    });
+    if task.web_search {
+        // Free text, as for the other providers.
+        if let Some(o) = body.as_object_mut() {
+            o.remove("text");
+        }
+        body["tools"] = json!([{"type": "web_search"}]);
+    }
+    body
 }
 
 /// Read the API's answer to the tagging question.
@@ -116,6 +123,17 @@ pub(crate) fn answer(status: u16, body: &str, task: &Task) -> Result<(String, St
         .collect();
     if parts.iter().any(|c| c["type"] == "refusal") {
         return Err(declined());
+    }
+    if task.web_search {
+        let text: String = parts
+            .iter()
+            .filter(|c| c["type"] == "output_text")
+            .filter_map(|c| c["text"].as_str())
+            .collect();
+        if text.trim().is_empty() {
+            return Err(fail(format!("ChatGPT's answer had no {}", task.noun), true));
+        }
+        return Ok((text, v["model"].as_str().unwrap_or("").to_owned()));
     }
     let text = parts
         .iter()

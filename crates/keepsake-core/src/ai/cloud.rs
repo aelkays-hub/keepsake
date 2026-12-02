@@ -385,6 +385,10 @@ pub(crate) struct Task {
     pub verb: &'static str,
     /// "{provider}'s answer had no {noun}".
     pub noun: &'static str,
+    /// Search the web (no picture sent; the answer is free text, not held
+    /// to the schema: a search's answer comes with citations, which the
+    /// providers do not combine with a schema).
+    pub web_search: bool,
 }
 
 /// The tagging question for `provider`.
@@ -410,6 +414,7 @@ pub(crate) fn tag_task(provider: Provider, names: &[String]) -> Task {
         name: "photo_tags",
         verb: "tag",
         noun: "tags",
+        web_search: false,
     }
 }
 

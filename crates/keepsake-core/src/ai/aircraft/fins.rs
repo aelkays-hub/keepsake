@@ -496,7 +496,7 @@ fn any_airline(
 }
 
 /// The airlines of `asset`'s `Aircraft|Airline|…` keywords.
-fn tagged_airlines(cat: &Catalog, asset: AssetId) -> Result<Vec<String>, AiError> {
+pub(crate) fn tagged_airlines(cat: &Catalog, asset: AssetId) -> Result<Vec<String>, AiError> {
     let tags = cat.read(|tx| tx.tags().for_asset(asset))?;
     let mut out: Vec<String> = tags
         .iter()

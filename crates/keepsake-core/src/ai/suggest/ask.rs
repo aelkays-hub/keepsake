@@ -79,6 +79,7 @@ pub(crate) fn task(m: &Measures) -> Task {
         name: "edit_suggestions",
         verb: "look at",
         noun: "suggestions",
+        web_search: false,
     }
 }
 

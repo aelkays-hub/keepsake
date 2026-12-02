@@ -281,6 +281,25 @@ impl<M> Ai<'_, M> {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    /// The registrations registered now to `airline` (the airline the
+    /// owner is) whose letters and digits end with `ending` (`ZS`: `C-FJZS`),
+    /// at most `limit`.
+    pub fn register_ending(
+        &self,
+        airline: &str,
+        ending: &str,
+        limit: i64,
+    ) -> Result<Vec<String>, CatalogError> {
+        let mut st = self.conn.prepare_cached(
+            "SELECT registration FROM aircraft_register
+             WHERE airline = ?1 AND current = 1
+               AND REPLACE(registration, '-', '') LIKE '%' || ?2
+             ORDER BY registration LIMIT ?3",
+        )?;
+        let rows = st.query_map(params![airline, ending, limit], |r| r.get(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     /// The registrations of `source` that are registered now.
     pub fn register_current(&self, source: &str) -> Result<Vec<String>, CatalogError> {
         let mut st = self.conn.prepare_cached(

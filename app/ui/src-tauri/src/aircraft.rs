@@ -19,8 +19,9 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::api::{
     AiInstallProgress, AircraftBuiltDto, AircraftCloudReadDto, AircraftConfidenceDto,
     AircraftFromFinDto, AircraftLookupDto, AircraftNearDto, AircraftNeighbourDto,
-    AircraftReviewDto, AircraftReviewItemDto, AircraftStatus, CloudStarted, CloudStatusDto,
-    SamePlaneDto, ScoredMarkDto, Selection, ShotMarkDto,
+    AircraftOnlineDto, AircraftReviewDto, AircraftReviewItemDto, AircraftStatus,
+    AircraftWorkedOutDto, CloudStarted, CloudStatusDto, SamePlaneDto, ScoredMarkDto, Selection,
+    ShotMarkDto,
 };
 use crate::convert;
 use crate::state::{err, AppState, CmdResult};
@@ -293,11 +294,13 @@ pub fn aircraft_read_stop(state: State<'_, AppState>, ids: Vec<String>) -> CmdRe
     Ok(())
 }
 
-/// Read registration with AI (ADR-060): send one photo's full-size
-/// picture to `provider` (in the background) to read its registration.
-/// What it reads waits in the review window. Needs no on-device model.
-/// `hint`: the photographer's free-form note sent with the question (none
-/// or blank: no hint; cut to `cloud_read::MAX_HINT` characters).
+/// Read aircraft with AI (ADR-060, ADR-061): send one photo's full-size
+/// picture to `provider` (in the background) to read its markings and
+/// find out its registration. What it reads waits in the review window.
+/// Needs no on-device model. `hint`: the photographer's free-form note
+/// sent with the question (none or blank: no hint; cut to
+/// `cloud_read::MAX_HINT` characters). `search`: when nothing is read
+/// surely, search the web with the markings read (none: no).
 #[tauri::command(async)]
 pub fn aircraft_cloud_read(
     app: AppHandle,
@@ -305,6 +308,7 @@ pub fn aircraft_cloud_read(
     id: String,
     provider_id: String,
     hint: Option<String>,
+    search: Option<bool>,
 ) -> CmdResult<CloudStarted> {
     let asset: AssetId = convert::id(&id, "asset")?;
     let p = Provider::parse(&provider_id).ok_or_else(|| format!("unknown AI {provider_id}"))?;
@@ -323,8 +327,14 @@ pub fn aircraft_cloud_read(
         if a.media_kind != keepsake_core::catalog::MediaKind::Photo {
             return Err("Photos only: this is a video.".into());
         }
-        cloud_read::enqueue(&mut cat, p, asset, hint.as_deref().unwrap_or_default())
-            .map_err(err)?;
+        cloud_read::enqueue(
+            &mut cat,
+            p,
+            asset,
+            hint.as_deref().unwrap_or_default(),
+            search.unwrap_or(false),
+        )
+        .map_err(err)?;
     }
     crate::render::start_service(&app)?;
     let cat = open.cat()?;
@@ -352,6 +362,26 @@ fn cloud_dto(c: cloud_read::CloudRead) -> AircraftCloudReadDto {
         sent: c.sent.to_vec(),
         made_ms: c.made_ms,
         hint: c.hint,
+        registration_where: c.registration_where,
+        fin: c.fin,
+        fin_said: c.fin_said,
+        fin_where: c.fin_where,
+        fin_pct: (cloud_read::score_of(&c.fin_sure) * 100.0)
+            .round()
+            .clamp(0.0, 100.0) as u8,
+        partial: c.partial,
+        partial_where: c.partial_where,
+        name: c.name,
+        worked_out: c.worked_out,
+        worked_out_why: c.worked_out_why,
+        online: c.online.map(|o| AircraftOnlineDto {
+            registration: o.registration,
+            said: o.said,
+            source: o.source,
+            why: o.why,
+            asked: o.asked,
+            problem: o.problem,
+        }),
     }
 }
 
@@ -546,6 +576,16 @@ pub fn aircraft_review(
                 pct: (f.score * 100.0).round().clamp(0.0, 100.0) as u8,
                 airline_by: f.airline_by.as_str().to_owned(),
             }),
+            worked_out: offer
+                .worked_out
+                .iter()
+                .map(|w| AircraftWorkedOutDto {
+                    registration: w.registration.clone(),
+                    by: w.by.as_str().to_owned(),
+                    detail: w.detail.clone(),
+                    alone: w.alone,
+                })
+                .collect(),
             cloud: it.candidates.cloud.clone().map(cloud_dto),
         });
     }

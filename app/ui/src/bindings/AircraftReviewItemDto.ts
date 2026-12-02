@@ -4,6 +4,7 @@ import type { AircraftFromFinDto } from "./AircraftFromFinDto";
 import type { AircraftLookupDto } from "./AircraftLookupDto";
 import type { AircraftNearDto } from "./AircraftNearDto";
 import type { AircraftNeighbourDto } from "./AircraftNeighbourDto";
+import type { AircraftWorkedOutDto } from "./AircraftWorkedOutDto";
 import type { ScoredMarkDto } from "./ScoredMarkDto";
 import type { ShotMarkDto } from "./ShotMarkDto";
 
@@ -77,6 +78,11 @@ near: Array<AircraftNearDto>,
  */
 fromFin: AircraftFromFinDto | null, 
 /**
- * What an AI read when asked (Read registration with AI, ADR-060).
+ * What an AI read when asked (Read aircraft with AI, ADR-060).
  */
-cloud: AircraftCloudReadDto | null, };
+cloud: AircraftCloudReadDto | null, 
+/**
+ * Registrations worked out from what an AI read (ADR-061), offered
+ * among the keywords.
+ */
+workedOut: Array<AircraftWorkedOutDto>, };
