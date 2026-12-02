@@ -1,3 +1,20 @@
+# Keepsake 0.13.9
+
+Version 0.13.9 makes the AI read the whole aircraft, not only its registration, and work out which aircraft it is. It has everything in 0.13.8. No schema change: 0.13.8 and 0.13.9 open the same library.
+
+## New in 0.13.9
+
+**Read aircraft with AI: every marking, and the registration worked out**
+- **Read registration with Claude** (and ChatGPT, Gemini) is now **Read aircraft with Claude**. In the viewer the button is **Read with AI**.
+- The AI now reports every marking it can see, and where: the registration (sides, tail, under the wings, gear doors), the fin at the top of the tail or on the nose gear door, the last letters of the registration painted on their own, the aircraft's name, the airline and the type.
+- When no registration can be read, it works out which aircraft it is from the rest. That answer is labelled "worked out, not read".
+- The fin goes through your fin table, so its registration is offered as for a fin read on this computer. The type it names is offered too.
+- Letters on the nose gear door are matched to aircraft Keepsake knows for that airline: your fin table, the Canadian and US registers, and your tagged photos.
+- The aircraft's name is offered as a new keyword, **Aircraft|Name|…**, and matched to your other photos with that name.
+- **Search online** (in the box that opens before sending; on unless you turn it off): when nothing is read surely, the AI also searches the web with the markings it read and the photo's month. The photo itself is never sent in the search. This costs a little more for that photo.
+- A registration worked out, matched or found online is offered **unticked** unless it is the only answer and its lookup gives the airline and type the photo shows. The review window says where each one came from.
+- Original photos and videos are never changed.
+
 # Keepsake 0.13.8
 
 Version 0.13.8 lets you give the AI a hint when you ask it to read a hard registration. It has everything in 0.13.7. No schema change: 0.13.7 and 0.13.8 open the same library.
