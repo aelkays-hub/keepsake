@@ -58,6 +58,7 @@
 | — | Read aircraft with AI: every marking (registration, fin, partial registration, name, airline, type) and where it is; the registration worked out from them, from the fin table, known aircraft and an optional web search (ADR-061) | ✅ Done (CI green on Windows and macOS, PR #106; shipped in 0.13.9) |
 | — | Read aircraft with AI: the picture is cropped to the aircraft the photo is of, not a surer small one behind it (ADR-060 addition) | ✅ Done (CI green on Windows and macOS, PR #108; shipped in 0.13.9) |
 | — | Show its day: from a photo in the aircraft tree to its day in the date tree, and Back to aircraft as it was (right-click menu, Ctrl+D) (ADR-062) | ✅ Done (CI green on Windows and macOS, PR #109; shipped in 0.13.9) |
+| — | Read aircraft: a fin at two airlines is told apart by the type the photo shows (ADR-052 addition) | 🟡 Built and tested on Windows; CI not run yet |
 | 2 | Device watcher — card/camera detection on Windows and macOS | ✅ Done in prompt 8 (MTP cameras: v1) |
 | 2 | Sony card layout parser and asset grouper | ✅ Done in prompt 5 |
 | 3 | Probe: ExifTool integration and Sony XML sidecar reader | ✅ Done in prompt 5 |
@@ -87,6 +88,14 @@
 
 
 
+
+## Read aircraft: a fin at two airlines, told apart by the photo's type (ADR-052 addition) (2026-12-02)
+
+- **Asked:** "fins that are very clear and that are in the fin table are being misread": A7S09744.ARW (fin 516) and A7401763.ARW (a tail fin read that "was working and now it does not").
+- **Found:** nothing recent broke it; in the November backups neither photo had a fin read at all (fin reading came later). A7401763 reads 545 at 84%, but no airline is read or tagged and the fin table has 545 at Air Canada (C-GMLZ, a 737 MAX 8) and at Air Canada Express (C-FXJF, an E175), so the fin alone gave no answer. 54 of the table's fins are at more than one airline. A7S09744's 516 is on the open nose gear door, turned sideways, about 15 px across and nearly edge-on: run on the full-size picture, the detector finds nothing there, enlarged three times and turned upright it reads "56" (not changed: a guessed fin can match the wrong aircraft; Read aircraft with AI reports fins).
+- **Built:** `fins::any_airline` keeps, of the airlines' registrations, those whose type (register, else lookup) is one the photo shows (`shown_types`: read and the AI's, its look, its `Aircraft|Type|…` keywords); one left is offered.
+- **Tests, run here (Windows):** `aircraft_tests` (55, 1 new), `aircraft_cloud_tests` (9), the aircraft unit tests (107); cargo fmt and clippy (`--workspace --all-targets -D warnings`) clean.
+- **Not run:** the app window (see TEST_ME).
 
 ## Version 0.13.9 (2026-12-01)
 

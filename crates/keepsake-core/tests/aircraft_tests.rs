@@ -1215,6 +1215,86 @@ fn a_fin_read_with_no_airline_uses_the_photos_airline_keyword_then_every_airline
 }
 
 #[test]
+fn a_fin_at_two_airlines_is_told_apart_by_the_type_the_photo_shows() {
+    // A7401763.ARW (2026-05-31): fin 545 read at 84% under a 737, no
+    // airline read or tagged, the photo tagged Boeing 737 and looking like
+    // one. The fin table has Air Canada 545 (C-GMLZ, a 737 MAX 8) and Air
+    // Canada Express 545 (C-FXJF, an E175).
+    use keepsake_core::ai::aircraft::fins::{self, AirlineBy};
+    let names = ["a.jpg", "b.jpg", "c.jpg"];
+    let mut w = World::new(&names);
+    let [a, b, c] = names.map(|n| w.asset(n));
+    let read = |w: &mut World, id: AssetId, looks: Option<&str>| {
+        let json = r#"{"registrations":[],"airlines":[],"types":[],"fins":[["545",0.838]]}"#;
+        w.cat
+            .write(|tx| tx.ai().put_aircraft_read(id, json, looks, true, 10))
+            .unwrap();
+    };
+    read(&mut w, a, Some("Boeing 737"));
+    read(&mut w, b, None);
+    read(&mut w, c, None);
+    // b: no look, but the user's Type keyword.
+    let tag = TagPath::new(["Aircraft", "Type", "Boeing 737"]).unwrap();
+    MetadataService::new(&w.lib, &mut w.cat)
+        .set_user_tags(b, std::slice::from_ref(&tag))
+        .unwrap();
+    let air = keepsake_core::ai::aircraft::marks::Airlines::builtin();
+    fins::import(
+        &mut w.cat,
+        &fins::parse_csv(
+            "Air Canada,545,C-GMLZ\nAir Canada Express,545,C-FXJF\n",
+            &air,
+        )
+        .rows,
+    )
+    .unwrap();
+    let offer = |w: &World, id: AssetId| {
+        let it = scan::review_items(&w.cat, &[id]).unwrap().remove(0);
+        scan::offer_full(&w.cat, &it, &Confidence::default())
+            .unwrap()
+            .0
+    };
+    // Neither type known yet: two aircraft, no answer.
+    assert_eq!(offer(&w, a).from_fin, None);
+    let put = |w: &mut World, reg: &str, t: &str| {
+        let f = lookup::Found {
+            registration: reg.into(),
+            known: true,
+            aircraft_type: Some(t.into()),
+            version: lookup::LOOKUP_VERSION,
+            ..lookup::Found::default()
+        };
+        let json = serde_json::to_string(&f).unwrap();
+        w.cat
+            .write(|tx| tx.ai().put_aircraft_lookup(reg, &json, 1))
+            .unwrap();
+    };
+    put(&mut w, "C-GMLZ", "Boeing 737 MAX 8");
+    put(&mut w, "C-FXJF", "Embraer E175");
+    // a looks like a 737, b is tagged one: C-GMLZ, ticked for a.
+    let reg = TagPath::parse_lightroom("Aircraft|Registration|C-GMLZ").unwrap();
+    let o = offer(&w, a);
+    let f = o.from_fin.clone().unwrap();
+    assert_eq!(
+        (f.registration.as_str(), f.airline.as_str(), f.airline_by),
+        ("C-GMLZ", "Air Canada", AirlineBy::Table)
+    );
+    assert!(
+        o.keywords.contains(&reg) && !o.unticked.contains(&reg),
+        "{o:?}"
+    );
+    assert_eq!(
+        offer(&w, b).from_fin.map(|f| f.registration),
+        Some("C-GMLZ".to_owned())
+    );
+    // c shows no type: still no answer.
+    assert_eq!(offer(&w, c).from_fin, None);
+    // Both of the type the photo shows: no answer either.
+    put(&mut w, "C-FXJF", "Boeing 737 MAX 8");
+    assert_eq!(offer(&w, a).from_fin, None);
+}
+
+#[test]
 fn a_photo_with_its_airline_and_fin_read_is_offered_the_registration() {
     use keepsake_core::ai::aircraft::fins;
     let names = ["a.jpg", "b.jpg", "c.jpg"];
