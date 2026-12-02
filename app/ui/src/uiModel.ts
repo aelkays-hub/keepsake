@@ -69,7 +69,7 @@ export interface UiState {
   editAdvice: { photo: string; title: string } | null;
   /** Read aircraft's review window (ADR-041): what is read. */
   aircraftReview: AircraftJob | null;
-  /** Read registration with AI (ADR-060): the photo and AI the
+  /** Read aircraft with AI (ADR-060): the photo and AI the
    * photographer's hint is being typed for, before anything is sent. */
   cloudHint: CloudHintAsk | null;
   /** Add route's window (ADR-044): the photos picked. */
@@ -91,9 +91,10 @@ export interface RouteJob {
  * it) or dates. */
 export type AircraftJob = (
   | { selection: Selection; count: number }
-  /** Read registration with AI (ADR-060): one photo, one AI, with the
-   * photographer's hint (blank: none). */
-  | { cloud: { photo: string; provider: string; hint?: string } }
+  /** Read aircraft with AI (ADR-060): one photo, one AI, with the
+   * photographer's hint (blank: none); `search`: search the web with the
+   * markings read when no registration is read surely (ADR-061). */
+  | { cloud: { photo: string; provider: string; hint?: string; search?: boolean } }
   | { volume: string; folder: string }
   | { from: string; to: string }
 ) & {
@@ -104,7 +105,7 @@ export type AircraftJob = (
   again?: boolean;
 };
 
-/** Read registration with AI (ADR-060): what the hint dialog asks for. */
+/** Read aircraft with AI (ADR-060): what the hint dialog asks for. */
 export interface CloudHintAsk {
   photo: string;
   /** The AI's id (`claude`) and its name for people (`Claude`). */

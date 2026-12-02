@@ -41,8 +41,20 @@ pub fn request(model: CloudModel, jpeg: &[u8], names: &[String]) -> Value {
     body(model, jpeg, &tag_task(Provider::Claude, names))
 }
 
-/// The request body for one photo and `task`.
+/// The web search tool (the basic one: every model takes it, Haiku too).
+pub const WEB_SEARCH: &str = "web_search_20250305";
+/// The most searches one question may make.
+pub const MAX_SEARCHES: u32 = 4;
+
+/// The request body for one photo and `task` (no photo: `jpeg` empty).
 pub(crate) fn body(model: CloudModel, jpeg: &[u8], task: &Task) -> Value {
+    let mut content = Vec::new();
+    if !jpeg.is_empty() {
+        content.push(json!({"type": "image", "source": {
+            "type": "base64", "media_type": "image/jpeg", "data": base64(jpeg),
+        }}));
+    }
+    content.push(json!({"type": "text", "text": task.ask}));
     let mut body = json!({
         "model": model.id(),
         "max_tokens": 16000,
@@ -51,16 +63,16 @@ pub(crate) fn body(model: CloudModel, jpeg: &[u8], task: &Task) -> Value {
             "effort": "low",
             "format": {"type": "json_schema", "schema": task.schema},
         },
-        "messages": [{
-            "role": "user",
-            "content": [
-                {"type": "image", "source": {
-                    "type": "base64", "media_type": "image/jpeg", "data": base64(jpeg),
-                }},
-                {"type": "text", "text": task.ask},
-            ],
-        }],
+        "messages": [{"role": "user", "content": content}],
     });
+    if task.web_search {
+        // A search's answer carries citations, which the API does not
+        // combine with a schema: the answer is free text.
+        body["output_config"] = json!({"effort": "low"});
+        body["tools"] = json!([{
+            "type": WEB_SEARCH, "name": "web_search", "max_uses": MAX_SEARCHES,
+        }]);
+    }
     if fallbacks(model) {
         body["fallbacks"] = json!("default");
     }
@@ -93,6 +105,21 @@ pub(crate) fn answer(status: u16, body: &str, task: &Task) -> Result<(String, St
         }
         Some("max_tokens") => return Err(fail("Claude's answer was cut short".into(), true)),
         _ => {}
+    }
+    if task.web_search {
+        // The answer is split into text blocks around its citations: all
+        // of them, in order (a paused turn gives what it had).
+        let text: String = v["content"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|b| b["type"] == "text")
+            .filter_map(|b| b["text"].as_str())
+            .collect();
+        if text.trim().is_empty() {
+            return Err(fail(format!("Claude's answer had no {}", task.noun), true));
+        }
+        return Ok((text, v["model"].as_str().unwrap_or("").to_owned()));
     }
     let text = v["content"]
         .as_array()

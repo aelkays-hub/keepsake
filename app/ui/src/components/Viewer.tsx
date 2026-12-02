@@ -579,7 +579,7 @@ export function Viewer() {
   /** The item menu (right-click, Menu key, Shift+F10), where it opens. */
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const cloudRead = useCloudRead();
-  /** Read registration's choice of AI (the toolbar button), where it opens. */
+  /** Read with AI's choice of AI (the toolbar button), where it opens. */
   const [cloudMenu, setCloudMenu] = useState<{ x: number; y: number } | null>(null);
   const main = useRef<HTMLDivElement>(null);
   const stageKey = useRef<KeyFn>(() => false);
@@ -807,11 +807,11 @@ export function Viewer() {
             aria-expanded={cloudMenu !== null}
             title={
               photosOnly(row.kind) ??
-              "Send a full-size copy of this photo (cropped to the aircraft) to Claude, ChatGPT or Gemini to read the registration; what it reads, and why, waits for your review"
+              "Send a full-size copy of this photo (cropped to the aircraft) to Claude, ChatGPT or Gemini to read its markings (registration, fin, name, airline, type) and work out which aircraft it is; what it finds, and why, waits for your review"
             }
             data-testid="viewer-cloud-read"
           >
-            Read registration
+            Read with AI
           </button>
         )}
         {row && (
@@ -978,7 +978,7 @@ export function Viewer() {
           <ContextMenu
             x={cloudMenu.x}
             y={cloudMenu.y}
-            label="Read registration with AI"
+            label="Read aircraft with AI"
             testId="viewer-cloud-read-menu"
             onClose={() => {
               setCloudMenu(null);

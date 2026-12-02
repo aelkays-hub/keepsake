@@ -121,7 +121,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     steps: [
       "Set up Settings → Read aircraft. Then right-click photos (or a folder or dates in the sidebar) → Read aircraft.",
       "Review what was read and accept it; the keywords then appear in By aircraft and in Tools → Report → Aircraft.",
-      "A registration it cannot read: right-click that one photo → Read registration with Claude, ChatGPT or Gemini (needs that AI's key in Settings → Tag with AI). A full-size copy cropped to the aircraft is sent; what the AI reads, and why, waits in the same review window for you to accept.",
+      "A registration it cannot read: right-click that one photo → Read aircraft with Claude, ChatGPT or Gemini (needs that AI's key in Settings → Tag with AI). A full-size copy cropped to the aircraft is sent; the AI reads every marking it can (registration, fin, part of the registration on a gear door, the aircraft's name, airline and type) and works out which aircraft it is. With Search online on, when it reads no registration surely it also searches the web with those markings (never the photo). What it found, and why, waits in the same review window; a registration worked out rather than read is offered unticked unless its lookup matches the photo.",
     ],
   },
   {

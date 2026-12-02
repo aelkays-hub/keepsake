@@ -334,14 +334,16 @@ export const api = {
   aircraftRead: (selection: Selection) => invoke<CloudStarted>("aircraft_read", { selection }),
   aircraftReadStatus: (ids: string[]) => invoke<CloudStatusDto>("aircraft_read_status", { ids }),
   aircraftReadStop: (ids: string[]) => invoke<void>("aircraft_read_stop", { ids }),
-  /** Read registration with AI (ADR-060): one photo's full-size picture to
-   * `providerId`, with the photographer's `hint` (blank: none); what it
-   * reads waits in the review window. */
-  aircraftCloudRead: (id: string, providerId: string, hint = "") =>
+  /** Read aircraft with AI (ADR-060, ADR-061): one photo's full-size
+   * picture to `providerId`, with the photographer's `hint` (blank: none);
+   * `search`: search the web with the markings read when no registration
+   * is read surely. What it reads waits in the review window. */
+  aircraftCloudRead: (id: string, providerId: string, hint = "", search = false) =>
     invoke<CloudStarted>("aircraft_cloud_read", {
       id,
       providerId,
       hint: hint.trim() ? hint : null,
+      search,
     }),
   /** The review window: the photos a folder (`volume`, `folder`) or dates
    * (`from`, `to`) are read for. */

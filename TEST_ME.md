@@ -1,4 +1,4 @@
-# Manual Test Steps — Read registration with AI: your hint, Read aircraft: a read with only a fin is not dismissed, Read aircraft: small and widely spaced letters, Greyed-out menu entries say why, Read registration with AI, Read aircraft: a fin with no airline read, A render run that ends on its own, Drop photos on the aircraft or face tree, Faster keyword edits, Read aircraft: a US registration with a letter read for a digit, Read aircraft: Chinese registrations with a letter between digits, The macOS DMG, The Mac app with its helpers, FFmpeg for macOS, Upgrading the Windows installer, Copyright and licence, Help and the version in Settings, The sidebar tree by face, The sidebar tree by aircraft, Read aircraft: the flag after a Canadian registration, Aircraft report: lines with no airline open, Read aircraft again for a folder, Read aircraft: a registration from the fin, Read aircraft: the fin table, Read aircraft: fin numbers read, Read aircraft: a big aircraft in a large photo, Read aircraft: a burst is one shot and a registration one letter off, Read aircraft: registrations missing a letter, Add route chooses OpenSky or Flightradar24 by date, Add route: one OpenSky question per aircraft, routes typed by hand, HTTPS through an antivirus, About and licences, Third-party notices, Upload to Flickr, Fill in route keywords, the flight report, OpenSky's limit, Add route's flight in or out not seen, National aircraft registers, Flightradar24 for new registrations, Look up aircraft on Flightradar24, Add route from Flightradar24, a code typed and a photo's time zone, Eastern clock, Ask again, Transponder codes from OpenSky's database, A photo asked about is read next, Add route, The aircraft's age, Aircraft report drill-down, Read aircraft shows what a picked photo read and Read again, Thumbnails that cannot be made are not tried again, Read aircraft reads only the text on the aircraft, Read aircraft lists only what can be accepted, Sortable report columns, Read aircraft: neighbours accepted, the list order, A month with fewer than 31 days, Aircraft report, Read aircraft: misread registrations, the same-shot slider, Tag with AI to the same shot, Read aircraft: online lookup, the same plane, its burst, Read aircraft: the review window, Read aircraft reads more of what is painted, The sidebar tree keeps its place, Edit suggestions, Read aircraft for a folder or dates, Read aircraft, Face matching tuned, Faces step 5 (People in the Inspector, faces in the viewer), Faces step 4 (names in the sidecars), Faces step 3 (Name and find), Faces step 2 (searching photos for faces), Faces step 1 (the face models), Which AI tagged it, Tag with AI to All, Tags in the search bar, Tag with AI (Claude, ChatGPT or Gemini), Helpers end with the app, On-device AI (tags and same-day duplicates), Selecting many items to edit, Faster thumbnails on a network drive, Report rows open their photos, A full cache keeps the thumbnails, Scan again one folder (right-click), Previous and next in the viewer, No "database is locked" during a backlog, Older video types in added folders, Start-up while the library opens, Library report, Background fingerprints for added folders, Adding a large folder (saved as it goes), Viewer information panel, Calendar without empty days, Faster zoom, Thumbnail sizes and the zoom slider, Automatic card import, Folder tree, All metadata, Calendar tree, Open in menu, and Add a folder in place
+# Manual Test Steps — Read aircraft with AI: every marking and a search online, Read registration with AI: your hint, Read aircraft: a read with only a fin is not dismissed, Read aircraft: small and widely spaced letters, Greyed-out menu entries say why, Read registration with AI, Read aircraft: a fin with no airline read, A render run that ends on its own, Drop photos on the aircraft or face tree, Faster keyword edits, Read aircraft: a US registration with a letter read for a digit, Read aircraft: Chinese registrations with a letter between digits, The macOS DMG, The Mac app with its helpers, FFmpeg for macOS, Upgrading the Windows installer, Copyright and licence, Help and the version in Settings, The sidebar tree by face, The sidebar tree by aircraft, Read aircraft: the flag after a Canadian registration, Aircraft report: lines with no airline open, Read aircraft again for a folder, Read aircraft: a registration from the fin, Read aircraft: the fin table, Read aircraft: fin numbers read, Read aircraft: a big aircraft in a large photo, Read aircraft: a burst is one shot and a registration one letter off, Read aircraft: registrations missing a letter, Add route chooses OpenSky or Flightradar24 by date, Add route: one OpenSky question per aircraft, routes typed by hand, HTTPS through an antivirus, About and licences, Third-party notices, Upload to Flickr, Fill in route keywords, the flight report, OpenSky's limit, Add route's flight in or out not seen, National aircraft registers, Flightradar24 for new registrations, Look up aircraft on Flightradar24, Add route from Flightradar24, a code typed and a photo's time zone, Eastern clock, Ask again, Transponder codes from OpenSky's database, A photo asked about is read next, Add route, The aircraft's age, Aircraft report drill-down, Read aircraft shows what a picked photo read and Read again, Thumbnails that cannot be made are not tried again, Read aircraft reads only the text on the aircraft, Read aircraft lists only what can be accepted, Sortable report columns, Read aircraft: neighbours accepted, the list order, A month with fewer than 31 days, Aircraft report, Read aircraft: misread registrations, the same-shot slider, Tag with AI to the same shot, Read aircraft: online lookup, the same plane, its burst, Read aircraft: the review window, Read aircraft reads more of what is painted, The sidebar tree keeps its place, Edit suggestions, Read aircraft for a folder or dates, Read aircraft, Face matching tuned, Faces step 5 (People in the Inspector, faces in the viewer), Faces step 4 (names in the sidecars), Faces step 3 (Name and find), Faces step 2 (searching photos for faces), Faces step 1 (the face models), Which AI tagged it, Tag with AI to All, Tags in the search bar, Tag with AI (Claude, ChatGPT or Gemini), Helpers end with the app, On-device AI (tags and same-day duplicates), Selecting many items to edit, Faster thumbnails on a network drive, Report rows open their photos, A full cache keeps the thumbnails, Scan again one folder (right-click), Previous and next in the viewer, No "database is locked" during a backlog, Older video types in added folders, Start-up while the library opens, Library report, Background fingerprints for added folders, Adding a large folder (saved as it goes), Viewer information panel, Calendar without empty days, Faster zoom, Thumbnail sizes and the zoom slider, Automatic card import, Folder tree, All metadata, Calendar tree, Open in menu, and Add a folder in place
 
 Test on **Windows 11** and **macOS 14+**. Paths below are Windows examples; on macOS use a folder such as `~/Pictures/2025`.
 
@@ -6,18 +6,45 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 
 ---
 
+## Read aircraft with AI: every marking, the registration worked out, and a search online
+
+Same on **Windows** and **macOS**. You need an API key for Claude, ChatGPT or Gemini in **Settings → Tag with AI**. Each Send makes one paid request, and with **Search online** a second, text-only one with a few web searches. Pick a photo where the registration is not readable but other markings are: a fin at the top of the tail (Air Canada), the last two or three letters on the nose gear door, or a name by the nose.
+
+1. Right-click the photo.
+   - **Expected:** the entries read **Read aircraft with Claude** (and ChatGPT, Gemini for the AIs with a key); with no key, one greyed-out **Read aircraft with AI**. In the viewer, the toolbar button beside Read aircraft reads **Read with AI**.
+2. Pick **Read aircraft with Claude**.
+   - **Expected:** the box says Claude reads every marking it can (registration, fin, part of the registration on a gear door, name, airline, type) and works out which aircraft it is. **Search online when no registration is read surely** is ticked the first time.
+3. Press **Send to Claude** and wait for the answer in the review window.
+   - **Expected:** under Claude's line, a list of what it read and where: for example **Fin: 116 (top of the tail), 95%**, **Part of the registration: AM (nose gear door)**, **Name: …**, and, if it could tell, **Worked out, not read: C-GNAM: …**.
+   - **Expected:** with no registration read surely, a line **Found online: … (page)**, or **Searched the web: nothing found for these markings**, or **The web search failed: …**. Open the page it names: it should tie the registration to the markings.
+   - **Expected:** a registration worked out is offered, labelled "(worked out by Claude, not read)", "(AM read on its own fits it)", "(photos named … have it)" or "(found online by Claude)". It is **unticked** unless it is the only answer and its lookup gives the airline and type the photo shows. The airline, type (from Claude, 80%) and **Name …** are offered ticked.
+4. Put the fin in the fin table (Settings → Read aircraft → Fin numbers → Import CSV, a line like `Air Canada,116,C-GNAM`) and reopen the photo's review (right-click → **Read aircraft**).
+   - **Expected:** the registration is now offered "(from Air Canada fin 116, 95%)", as for a fin read on this computer, without asking Claude again.
+5. Tag another photo with the same airline and a registration ending in the characters on the gear door (or with the same name and a registration), then reopen the first photo's review.
+   - **Expected:** that registration is offered, labelled as fitting the gear door's characters (or the name). A registration of another airline ending the same way is not offered.
+6. Accept with only **Name …** ticked.
+   - **Expected:** the photo gets the keyword `Aircraft|Name|…` (it shows in the inspector) and nothing else.
+7. Read the same photo again with **Search online** unticked.
+   - **Expected:** no **Found online** line. The next time the box opens, Search online is still unticked.
+8. Read a photo whose registration Claude reads clearly, with Search online ticked.
+   - **Expected:** the registration is read as before, with where it was read ("Registration: C-FJZS (rear fuselage)"), and no web search is made (no Found online line).
+9. Check that the photo files are unchanged (same size and modified date).
+
+---
+
+
 ## Read registration with AI: your hint
 
 Same on **Windows** and **macOS**. You need an API key for Claude, ChatGPT or Gemini in **Settings → Tag with AI**. Each Send makes one paid request. Use a photo whose registration Read aircraft could not read, for example one with the registration on the nose gear door or with a second aircraft behind.
 
-1. Right-click the photo → **Read registration with Claude** (or another AI with a key).
-   - **Expected:** nothing is sent yet. A box titled **Read registration with Claude** opens with a text field (empty the first time), "0 of 1,000 characters", and **Cancel** and **Send to Claude**.
+1. Right-click the photo → **Read aircraft with Claude** (or another AI with a key).
+   - **Expected:** nothing is sent yet. A box titled **Read aircraft with Claude** opens with a text field (empty the first time), "0 of 1,000 characters", and **Cancel** and **Send to Claude**.
 2. Press **Cancel** (or Escape).
    - **Expected:** the box closes, no review window opens and nothing is sent.
 3. Open it again and type `This is a WestJet 737.`, press **Shift+Enter**, then type `The registration is on the nose gear door.` Press **Enter**.
    - **Expected:** Shift+Enter starts a new line and Enter sends. The review window opens on the photo, and when the answer arrives it shows the AI's line, **Why: …** and under it **Your hint:** with your two lines.
    - **Expected:** the reasoning says whether the hint helped, or that the photo disagreed with it. If you give a wrong hint (for example `This is an Air Canada aircraft` on a WestJet photo), it should still read what is painted and say the photo disagrees.
-4. Close the review window, then open the viewer on the same photo and click **Read registration → Read registration with Claude**.
+4. Close the review window, then open the viewer on the same photo and click **Read with AI → Read aircraft with Claude**.
    - **Expected:** the box starts with your last hint, all selected (typing replaces it). Escape closes only the box; the viewer stays open.
 5. Open it again, press **Clear**, then **Send to Claude**.
    - **Expected:** the new answer replaces the old one, and the review window shows no **Your hint** line.
@@ -76,14 +103,14 @@ Same on **Windows** and **macOS**.
 Same on **Windows** and **macOS**. You need an API key for at least one of Claude, ChatGPT or Gemini in **Settings → Tag with AI**. Each photo sent costs about what one photo of Tag with AI costs with the model chosen there. Pick a photo whose registration Read aircraft could not read (small, far away, at an angle or half hidden). Read aircraft's models do not need to be on.
 
 1. Right-click that one photo in the grid.
-   - **Expected:** below Read aircraft there is one entry for each AI that has a key, for example **Read registration with Claude**. Hover it: the tooltip says a full-size copy cropped to the aircraft is sent to Claude (with the model from Settings) and that the result waits for your review. An AI with no key has no entry.
+   - **Expected:** below Read aircraft there is one entry for each AI that has a key, for example **Read aircraft with Claude**. Hover it: the tooltip says a full-size copy cropped to the aircraft is sent to Claude (with the model from Settings) and that the result waits for your review. An AI with no key has no entry.
 2. Select two photos, right-click one of them.
    - **Expected:** the entries are greyed out. Hover one: the tooltip says **One photo only**.
 3. Right-click a video.
    - **Expected:** greyed out, tooltip **Photos only: this is a video**.
 4. Remove every AI key in Settings → Tag with AI (or try on a computer with none), then right-click a photo.
    - **Expected:** one greyed-out **Read registration with AI**, whose tooltip says to add a key in Settings → Tag with AI. Add your key back.
-5. Right-click the hard photo → **Read registration with Claude** (or the AI you have).
+5. Right-click the hard photo → **Read aircraft with Claude** (or the AI you have).
    - **Expected:** the Read aircraft window opens on that photo with a spinner. Within about 5 to 30 seconds it shows, under the photo, a line such as **Claude read JA02WJ (medium, 80%)**, the model, the airline and type it saw, a **Why:** paragraph saying where on the aircraft it read the registration and which letters were hard, and **Sent: a … crop of the aircraft** (or **the whole photo** if the aircraft finder is not installed or found nothing).
    - The registration is in the list with **(Claude, 80%)** beside it and ticked if it is at or above the window's registration level; with the online lookup on, the lookup's type and airline are offered beside it, as for any read.
 6. Before pressing anything, open the inspector for that photo.
@@ -101,7 +128,7 @@ Same on **Windows** and **macOS**. You need an API key for at least one of Claud
 12. Disconnect the photo's drive (or try a photo whose drive is away) and ask an AI.
     - **Expected:** it is not sent; the window says the full-size picture could not be read and a thumbnail is too small for a registration.
 13. Open **Help** and search for "registration".
-    - **Expected:** the Read aircraft topic has a step about Read registration with Claude, ChatGPT or Gemini.
+    - **Expected:** the Read aircraft topic has a step about Read aircraft with Claude, ChatGPT or Gemini.
 
 ---
 

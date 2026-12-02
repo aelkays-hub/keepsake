@@ -17,6 +17,7 @@ import type { CardItem } from "../bindings/CardItem";
 import type { FinDto } from "../bindings/FinDto";
 import type { AircraftFromFinDto } from "../bindings/AircraftFromFinDto";
 import type { AircraftCloudReadDto } from "../bindings/AircraftCloudReadDto";
+import type { AircraftWorkedOutDto } from "../bindings/AircraftWorkedOutDto";
 import type { HistoryRun } from "../bindings/HistoryRun";
 import type { Details } from "../bindings/Details";
 import type { ImportRequest } from "../bindings/ImportRequest";
@@ -150,7 +151,14 @@ export interface MockState {
   /** `left` reads to go (−1: stopped); `next`: when the next one is done. */
   aircraftReads: Map<
     number,
-    { left: number; review: string; next?: number; cloud?: string; hint?: string }
+    {
+      left: number;
+      review: string;
+      next?: number;
+      cloud?: string;
+      hint?: string;
+      search?: boolean;
+    }
   >;
   aircraftConf: {
     registrationPct: number;
@@ -2757,7 +2765,13 @@ export function installMock(): void {
           if (all[i]?.kind === "video") throw "Photos only: this is a video.";
           // The hint as the core keeps it: trimmed, at most 1,000 characters.
           const hint = typeof a.hint === "string" ? [...a.hint.trim()].slice(0, 1000).join("") : "";
-          st.aircraftReads.set(i, { left: 1, review: "waiting", cloud: p.id, hint });
+          st.aircraftReads.set(i, {
+            left: 1,
+            review: "waiting",
+            cloud: p.id,
+            hint,
+            search: a.search === true,
+          });
           return {
             provider: p.id,
             ids: [id],
@@ -2883,8 +2897,9 @@ export function installMock(): void {
               near: [] as { read: string; real: string; by: string }[],
               fromFin: null as AircraftFromFinDto | null,
               cloud: null as AircraftCloudReadDto | null,
+              workedOut: [] as AircraftWorkedOutDto[],
             });
-            // Read registration with AI (ADR-060): it read the registration
+            // Read aircraft with AI (ADR-060): it read the registration
             // the text reader could not, and says why.
             if (r.cloud) {
               const p = CLOUD.find((x) => x.id === r.cloud);
@@ -2909,7 +2924,77 @@ export function installMock(): void {
                 sent: [2400, 1100],
                 madeMs: Date.now(),
                 hint: r.hint ?? "",
+                registrationWhere: "rear fuselage, above the wing",
+                fin: null,
+                finSaid: "",
+                finWhere: "",
+                finPct: 0,
+                partial: null,
+                partialWhere: "",
+                name: "",
+                workedOut: null,
+                workedOutWhy: "",
+                online: null,
               };
+              // ?aircraftmarks=on (ADR-061): no registration painted where it
+              // could be read; a fin, ZS on the nose gear door and a name, the
+              // registration worked out, and (asked to) found online.
+              if (params.get("aircraftmarks") === "on" && last.cloud) {
+                const reg = "C-GNAM";
+                Object.assign(last.cloud, {
+                  registration: null,
+                  said: "",
+                  sure: "none",
+                  pct: 0,
+                  airline: "Air Canada",
+                  airlineSaid: "Air Canada",
+                  aircraftType: "Airbus A220-300",
+                  registrationWhere: "",
+                  fin: "116",
+                  finSaid: "116",
+                  finWhere: "top of the tail",
+                  finPct: 95,
+                  partial: "AM",
+                  partialWhere: "nose gear door",
+                  name: "Spirit of Calgary",
+                  workedOut: reg,
+                  workedOutWhy: "Air Canada fin 116 is an A220-300 ending in AM.",
+                  reasoning: "No registration is visible; the fin and the gear door are clear.",
+                  online: r.search
+                    ? {
+                        registration: reg,
+                        said: reg,
+                        source: "https://example.org/air-canada-fleet",
+                        why: "The fleet list gives fin 116 as C-GNAM.",
+                        asked: "Markings read on the photo: …",
+                        problem: "",
+                      }
+                    : null,
+                });
+                last.registrations = last.registrations.filter((m) => m.name !== "JA02WJ");
+                last.workedOut = [
+                  { registration: reg, by: "ai", detail: last.cloud.workedOutWhy, alone: true },
+                  ...(r.search
+                    ? [
+                        {
+                          registration: reg,
+                          by: "online",
+                          detail: "https://example.org",
+                          alone: true,
+                        },
+                      ]
+                    : []),
+                ];
+                const k = `Aircraft|Registration|${reg}`;
+                last.offered = [
+                  k,
+                  "Aircraft|Airline|Air Canada",
+                  "Aircraft|Type|Airbus A220-300",
+                  "Aircraft|Name|Spirit of Calgary",
+                ];
+                last.unticked = [k];
+                last.fromLookup = [];
+              }
             }
             // ?aircraftnear=on: a burst of 21 where 3 photos read JA02NJ,
             // one letter off JA02WJ, which adsbdb knows (ADR-051).

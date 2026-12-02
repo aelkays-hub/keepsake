@@ -3,7 +3,7 @@
 // dragging a rectangle) and keyboard, offline badges, ratings, labels and
 // video durations. Right-click, the Menu key or Shift+F10 opens an item's
 // menu: Open, Show in Explorer / Finder, Open in…, Tag with AI and Read
-// aircraft (for the selection), Read registration with an AI (one photo),
+// aircraft (for the selection), Read aircraft with an AI (one photo),
 // Name and find and Edit suggestions.
 
 import { useVirtualizer } from "@tanstack/react-virtual";

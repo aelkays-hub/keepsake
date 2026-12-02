@@ -621,7 +621,7 @@ pub fn offered(item: &ReviewItem, conf: &Confidence) -> Result<Vec<TagPath>, AiE
 }
 
 /// Is `path` a keyword the aircraft reader can give
-/// (`Aircraft|Registration|…`, `…|Airline|…`, `…|Type|…`, `…|Built|…`, and
+/// (`Aircraft|Registration|…`, `…|Airline|…`, `…|Type|…`, `…|Name|…`, `…|Built|…`, and
 /// a route's `…|From|…`, `…|To|…`, their countries and `…|Flight|…`)?
 pub fn is_aircraft_keyword(path: &TagPath) -> bool {
     if super::route::is_route_keyword(path) {
@@ -632,7 +632,7 @@ pub fn is_aircraft_keyword(path: &TagPath) -> bool {
         && parts[0] == TAG_PARENT
         && matches!(
             parts[1].as_str(),
-            "Registration" | "Airline" | "Type" | super::built::KIND
+            "Registration" | "Airline" | "Type" | "Name" | super::built::KIND
         )
 }
 
@@ -687,6 +687,8 @@ pub struct Offer {
     pub near: Vec<Near>,
     /// A registration offered from the airline's fin (ADR-052).
     pub from_fin: Option<super::fins::FromFin>,
+    /// Registrations worked out from what an AI read (ADR-061).
+    pub worked_out: Vec<super::worked_out::WorkedOut>,
 }
 
 /// A registration read (`read`) offered as the known aircraft it was most
@@ -825,6 +827,72 @@ pub fn hints(item: &ReviewItem, conf: &Confidence) -> super::near::Hints {
     }
 }
 
+/// Registrations worked out (ADR-061) are offered ticked only when one
+/// registration is all they (and the fin) give, the way that gave it gave
+/// no other, and its looked-up airline and type are what the photo shows
+/// (read, named by the AI, or its keywords; painted or looked like).
+/// Unticked, so are the airline, type and build year only its lookup gave.
+#[allow(clippy::too_many_arguments)]
+fn untick_worked_out(
+    cat: &Catalog,
+    item: &ReviewItem,
+    conf: &Confidence,
+    hints: &super::near::Hints,
+    worked: &[super::worked_out::WorkedOut],
+    from_fin: Option<&super::fins::FromFin>,
+    found: &[super::lookup::Found],
+    o: &mut Offer,
+) -> Result<(), AiError> {
+    let shown = super::worked_out::airlines(cat, item, conf)?;
+    let read = item.candidates.at(conf);
+    let mut regs: Vec<&str> = worked.iter().map(|w| w.registration.as_str()).collect();
+    regs.extend(from_fin.map(|f| f.registration.as_str()));
+    regs.sort_unstable();
+    regs.dedup();
+    let path = |kind: &str, name: &str| {
+        TagPath::new([TAG_PARENT, kind, name.replace(['/', '|'], "-").as_str()])
+    };
+    for w in worked {
+        let f = found.iter().find(|x| x.registration == w.registration);
+        let airline_ok = f
+            .and_then(|x| x.airline.as_deref())
+            .is_some_and(|a| shown.iter().any(|s| s == a));
+        let type_ok = f.and_then(|x| x.aircraft_type.as_deref()).is_some_and(|t| {
+            hints
+                .types
+                .iter()
+                .any(|h| same_type(h, t) || same_type(t, h))
+        });
+        // Every way that gave it gave this one only.
+        let alone = worked
+            .iter()
+            .filter(|x| x.registration == w.registration)
+            .all(|x| x.alone);
+        if regs.len() == 1 && alone && airline_ok && type_ok {
+            continue;
+        }
+        let k = path("Registration", &w.registration)?;
+        if !o.unticked.contains(&k) {
+            o.unticked.push(k);
+        }
+        let Some(f) = f else { continue };
+        let built = f.built.as_deref().map(|b| super::built::year(b).to_owned());
+        for (kind, name, was_read) in [
+            ("Airline", &f.airline, &read.airlines),
+            ("Type", &f.aircraft_type, &read.types),
+            (super::built::KIND, &built, &Vec::new()),
+        ] {
+            if let Some(name) = name.as_deref().filter(|n| !was_read.iter().any(|r| r == n)) {
+                let k = path(kind, name)?;
+                if !o.unticked.contains(&k) {
+                    o.unticked.push(k);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// [`offer_for`], with what the lookups say about the registrations it
 /// offers (those it was corrected to, not those read).
 pub fn offer_full(
@@ -845,6 +913,9 @@ pub fn offer_full(
             *r = real;
         }
     }
+    // No registration read, but an AI read: the registrations worked out
+    // from it (ADR-061), looked up like ones read.
+    let worked = super::worked_out::offers(cat, &it, conf)?;
     // No registration read, but a fin (with the airline read, the photo's
     // airline keyword, or alone): the one the fin table gives for the
     // photo's time (ADR-052), looked up like one read.
@@ -854,8 +925,46 @@ pub fn offer_full(
             .registrations
             .push((f.registration.clone(), f.score));
     }
+    for w in &worked {
+        if !it
+            .candidates
+            .registrations
+            .iter()
+            .any(|(r, _)| *r == w.registration)
+        {
+            it.candidates
+                .registrations
+                .push((w.registration.clone(), 1.0));
+        }
+    }
     let found = found_for(cat, &it, conf)?;
     let mut o = offer(&it, conf, &found)?;
+    if !worked.is_empty() {
+        untick_worked_out(
+            cat,
+            item,
+            conf,
+            &hints,
+            &worked,
+            from_fin.as_ref(),
+            &found,
+            &mut o,
+        )?;
+    }
+    o.worked_out = worked;
+    // The aircraft's name an AI read, as a keyword of its own.
+    if let Some(name) = item
+        .candidates
+        .cloud
+        .as_ref()
+        .map(|c| super::worked_out::keyword_name(&c.name))
+        .filter(|n| !n.is_empty())
+    {
+        let k = TagPath::new([TAG_PARENT, "Name", name.as_str()])?;
+        if !o.keywords.contains(&k) {
+            o.keywords.push(k);
+        }
+    }
     if let Some(f) = &from_fin {
         // Unticked when not sure, or when its type is not what the photo
         // shows (an A220's fin giving a 777).

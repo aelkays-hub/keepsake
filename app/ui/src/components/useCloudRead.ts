@@ -1,4 +1,4 @@
-// Read registration with AI (ADR-060) in an item menu (grid, details,
+// Read aircraft with AI (ADR-060) in an item menu (grid, details,
 // viewer): which AIs have a key, asked again each time a menu opens so a
 // key saved in Settings shows at once, and the menu items for one item.
 

@@ -76,6 +76,16 @@ pub fn hint_key(asset: AssetId) -> String {
     format!("{HINT_PREFIX}{asset}")
 }
 
+/// The `library_meta` key prefix marking a queued question that may search
+/// the web.
+const SEARCH_PREFIX: &str = "aircraft.ai_search.";
+
+/// The `library_meta` key saying `asset`'s queued question may search the
+/// web (`1`) when nothing is read surely.
+pub fn search_key(asset: AssetId) -> String {
+    format!("{SEARCH_PREFIX}{asset}")
+}
+
 /// A hint as sent: free text with its line breaks kept, other control
 /// characters dropped, spaces at line ends and runs of blank lines tidied,
 /// at most [`MAX_HINT`] characters.
@@ -163,12 +173,87 @@ pub struct CloudRead {
     /// from before hints have none.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub hint: String,
+    // What else it read (Read aircraft with AI). Reads from before have
+    // none of these.
+    /// Where it read the registration (`left rear fuselage`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub registration_where: String,
+    /// The fin (fleet number) it read, as a fin is kept ([`marks::fin`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fin: Option<String>,
+    /// The fin as it wrote it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub fin_said: String,
+    /// How sure it was of the fin: `high`, `medium`, `low` or `none`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub fin_sure: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub fin_where: String,
+    /// Part of a registration painted on its own (the last two or three
+    /// characters on a nose gear door), letters and digits only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub partial: Option<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub partial_where: String,
+    /// The aircraft's own name painted on it (`Spirit of Calgary`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// A registration it worked out from the rest (the fin, the partial
+    /// registration, the name, what it knows of the fleet) rather than
+    /// read, shaped like one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worked_out: Option<String>,
+    /// How it worked it out.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub worked_out_why: String,
+    /// What a search of the web found, when one was made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub online: Option<OnlineFind>,
+}
+
+/// What a search of the web found for a photo's markings.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct OnlineFind {
+    /// The registration found, shaped like one; `None`: none.
+    pub registration: Option<String>,
+    /// What it wrote.
+    #[serde(default)]
+    pub said: String,
+    /// The page it found it on.
+    #[serde(default)]
+    pub source: String,
+    /// How it found it, in its words.
+    #[serde(default)]
+    pub why: String,
+    /// What was searched for (the markings sent, no photo).
+    #[serde(default)]
+    pub asked: String,
+    /// Why the search failed (empty: it did not).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub problem: String,
 }
 
 impl CloudRead {
     /// The confidence its registration is kept with.
     pub fn score(&self) -> f32 {
         score_of(&self.sure)
+    }
+
+    /// The confidence its fin is kept with.
+    pub fn fin_score(&self) -> f32 {
+        score_of(&self.fin_sure)
+    }
+
+    /// The type it named, as Keepsake names types, when it is one Keepsake
+    /// knows: offered beside what was read.
+    pub fn known_type(&self) -> Option<String> {
+        marks::painted_type(&self.aircraft_type)
+    }
+
+    /// A registration read surely enough that nothing need be worked out
+    /// or searched for.
+    pub fn read_surely(&self) -> bool {
+        self.registration.is_some() && matches!(self.sure.as_str(), "high" | "medium")
     }
 }
 
@@ -178,11 +263,29 @@ pub struct Answer {
     #[serde(default)]
     pub registration: String,
     #[serde(default)]
+    pub registration_where: String,
+    #[serde(default)]
     pub confidence: String,
+    #[serde(default)]
+    pub fin: String,
+    #[serde(default)]
+    pub fin_where: String,
+    #[serde(default)]
+    pub fin_confidence: String,
+    #[serde(default)]
+    pub partial_registration: String,
+    #[serde(default)]
+    pub partial_where: String,
+    #[serde(default)]
+    pub aircraft_name: String,
     #[serde(default)]
     pub airline: String,
     #[serde(default)]
     pub aircraft_type: String,
+    #[serde(default)]
+    pub worked_out_registration: String,
+    #[serde(default)]
+    pub worked_out_why: String,
     #[serde(default)]
     pub reasoning: String,
     /// The model that answered (not part of the schema).
@@ -191,33 +294,65 @@ pub struct Answer {
 }
 
 /// What every provider is told.
-pub(crate) const SYSTEM: &str = "You read aircraft registrations in photos from a keen aircraft spotter's personal library. A photo has come to you because the library's own text reader could not read it: the registration may be small, far away, at an angle, in shadow, partly hidden or blurred.
+pub(crate) const SYSTEM: &str = "You read the markings of aircraft in photos from a keen aircraft spotter's personal library, to find out which aircraft each one is: above all its registration. A photo has come to you because the library's own text reader could not read it: the markings may be small, far away, at an angle, in shadow, partly hidden or blurred.
 
-The registration (tail number) is painted on the rear fuselage, on the tail or engine nacelles, under a wing, or by the nose gear doors. It looks like C-FJZS, G-EUPT, JA02WJ, N12345, D-AIZZ, 9V-SMA, B-18918 or HB-JCA. Do not confuse it with a flight number, a fleet or fin number (often three digits by the nose or on the tail), a type name (Airbus A321neo) or the airline's name.
+Look over the whole aircraft and report every marking you can see, and where it is:
+- The registration (tail number): painted on the rear fuselage, on the tail or the engine nacelles, under or on top of the wings (often large, under the left wing), or by the nose gear doors. It looks like C-FJZS, G-EUPT, JA02WJ, N12345, D-AIZZ, 9V-SMA, B-18918 or HB-JCA.
+- The fin or fleet number: a number of two to four digits, usually at the top of the tail, on the nose gear doors or by the nose (some airlines' ship numbers sit under the cockpit windows).
+- Part of the registration: many airlines paint only its last two or three characters on their own, on the nose gear doors or high on the tail.
+- The aircraft's own name, if one is painted (often by the nose or on the forward fuselage, such as Spirit of Calgary): not a slogan, an alliance or the airline's name.
+- The airline, from its name or livery, and the type, from words painted on it (Airbus A220-300, 787 Dreamliner) or its shape.
 
-Read only what you can actually see in this photo. Never guess a registration from the airline, the type, the airport or the livery. If some letters cannot be read, give your best reading and set confidence to low; if no registration is visible at all, leave registration empty and set confidence to none.
+Read only what you can actually see for each marking. Do not confuse the registration with a flight number, the fin, a type name or the airline's name. If some characters cannot be read, give your best reading and set that marking's confidence to low; if a marking is not visible, leave it empty and set its confidence to none.
 
-The photographer may send a note with the photo: where the registration is painted, which aircraft to read, what the airline or the country's registrations look like. Use it to know where to look and what to expect, but it is never the answer: read only what the photo shows, and if the photo disagrees with the note, go by the photo and say so in your reasoning.
+Then, when no full registration can be read, work out which aircraft it is from the rest: the fin with the airline, the partial registration with the airline and type, the aircraft's name. You may use what you know of airlines' fleets for this, but it is worked out, not read: put it in worked_out_registration, never in registration, and say how in worked_out_why. Leave both empty when you cannot tell. Never make one up, and never give a registration from the livery, the type or the airport alone.
+
+The photographer may send a note with the photo: where the markings are painted, which aircraft to read, what the airline or the country's registrations look like. Use it to know where to look and what to expect, but it is never the answer: read only what the photo shows, and if the photo disagrees with the note, go by the photo and say so in your reasoning.
 
 Answer with:
-- `registration`: the registration as painted, with its hyphen if it has one, in capitals; empty if none is visible.
-- `confidence`: high (every character clear), medium (one character uncertain), low (several uncertain) or none.
-- `airline`: the airline whose livery or name you can see; empty if you cannot tell.
-- `aircraft_type`: the aircraft type if you can tell it from the photo (Boeing 787-9, Airbus A220-300); empty if not.
-- `reasoning`: two to four plain sentences: where on the aircraft you read the registration, which characters were hard and why you read them as you did, and anything else that helped (a fleet number, a word painted by the door). Say so if you are unsure.";
+- `registration`: the full registration as painted, with its hyphen if it has one, in capitals; empty if no full registration is visible.
+- `registration_where`: where you read it (left rear fuselage, under the left wing, nose gear door); empty if none.
+- `confidence`: for the registration: high (every character clear), medium (one character uncertain), low (several uncertain) or none.
+- `fin`: the fin or fleet number as painted; empty if none.
+- `fin_where`: where you read it (top of the tail, nose gear door); empty if none.
+- `fin_confidence`: for the fin, on the same scale.
+- `partial_registration`: the characters of a registration painted on their own where the full one is not (the last two or three, in capitals); empty if none.
+- `partial_where`: where you read them; empty if none.
+- `aircraft_name`: the aircraft's own name as painted; empty if none.
+- `airline`: the airline whose name or livery you can see; empty if you cannot tell.
+- `aircraft_type`: the type if you can tell it from the photo (Boeing 787-9, Airbus A220-300); empty if not.
+- `worked_out_registration`: the registration you worked out when none was read in full; empty if none.
+- `worked_out_why`: one or two sentences on how you worked it out; empty if none.
+- `reasoning`: two to five plain sentences: what you read and where, which characters were hard and why you read them as you did, and anything else that helped. Say so if you are unsure.";
 
 /// The answer's JSON schema.
 pub(crate) fn schema() -> Value {
     let text = json!({"type": "string"});
+    let sure = json!({"type": "string", "enum": ["high", "medium", "low", "none"]});
     json!({
         "type": "object",
         "additionalProperties": false,
-        "required": ["registration", "confidence", "airline", "aircraft_type", "reasoning"],
+        "required": [
+            "registration", "registration_where", "confidence",
+            "fin", "fin_where", "fin_confidence",
+            "partial_registration", "partial_where",
+            "aircraft_name", "airline", "aircraft_type",
+            "worked_out_registration", "worked_out_why", "reasoning",
+        ],
         "properties": {
             "registration": text,
-            "confidence": {"type": "string", "enum": ["high", "medium", "low", "none"]},
+            "registration_where": text,
+            "confidence": sure,
+            "fin": text,
+            "fin_where": text,
+            "fin_confidence": sure,
+            "partial_registration": text,
+            "partial_where": text,
+            "aircraft_name": text,
             "airline": text,
             "aircraft_type": text,
+            "worked_out_registration": text,
+            "worked_out_why": text,
             "reasoning": text,
         },
     })
@@ -229,9 +364,9 @@ pub(crate) fn schema() -> Value {
 /// where to look without standing in for what is seen.
 pub(crate) fn task(cropped: bool, hint: &str) -> Task {
     let mut ask = if cropped {
-        "Read the registration of this aircraft. The picture is cut out of a bigger photo, around the aircraft, at full resolution."
+        "Read the markings of this aircraft and find out which aircraft it is. The picture is cut out of a bigger photo, around the aircraft, at full resolution."
     } else {
-        "Read the registration of the aircraft in this photo."
+        "Read the markings of the aircraft in this photo and find out which aircraft it is."
     }
     .to_owned();
     let hint = tidy_hint(hint);
@@ -244,10 +379,159 @@ pub(crate) fn task(cropped: bool, hint: &str) -> Task {
         system: SYSTEM,
         ask,
         schema: schema(),
-        name: "aircraft_registration",
+        name: "aircraft_markings",
         verb: "read",
-        noun: "registration",
+        noun: "markings",
+        web_search: false,
     }
+}
+
+/// What the web search is told.
+pub(crate) const SEARCH_SYSTEM: &str = "You find out which aircraft a spotter photographed, from the markings read on the photo. Search the web (airline fleet lists, spotter and registration databases) for the aircraft those markings belong to at the time the photo was taken: the airline's fin or fleet number, the last characters of its registration, its name, its type.
+
+Give a registration only when a page you found ties it to these markings; if the pages disagree, or the markings fit several aircraft, give none. Never give one from what you remember alone.
+
+Write a few plain sentences on what you searched for and found, then end your answer with one line of JSON and nothing after it:
+{\"registration\": \"C-GNAM\", \"source\": \"https://… the page that ties it to the markings\", \"why\": \"one sentence\"}
+with registration and source empty when you found none.";
+
+/// What was read on a photo that a search of the web can go on (none: no
+/// search). The photo's year and month (`taken`, `2021-07`) narrow a fleet
+/// that changes.
+pub fn clues(read: &CloudRead, taken: Option<&str>) -> Option<String> {
+    let mut lines = Vec::new();
+    let airline = read.airline.as_deref().unwrap_or(&read.airline_said);
+    if let Some(fin) = &read.fin {
+        lines.push(format!(
+            "- Fin (fleet) number: {fin}{}",
+            place(&read.fin_where)
+        ));
+    }
+    if let Some(p) = &read.partial {
+        lines.push(format!(
+            "- Part of the registration, painted on its own: {p}{}",
+            place(&read.partial_where)
+        ));
+    }
+    if !read.name.is_empty() {
+        lines.push(format!("- The aircraft's name: {}", read.name));
+    }
+    if lines.is_empty() {
+        return None;
+    }
+    if !airline.is_empty() {
+        lines.insert(0, format!("- Airline: {airline}"));
+    }
+    if !read.aircraft_type.is_empty() {
+        lines.push(format!("- Type: {}", read.aircraft_type));
+    }
+    if let Some(t) = taken {
+        lines.push(format!("- Photo taken: {t}"));
+    }
+    Some(format!(
+        "Markings read on the photo:\n{}\n\nWhich aircraft is it: what is its registration?",
+        lines.join("\n")
+    ))
+}
+
+fn place(where_: &str) -> String {
+    if where_.is_empty() {
+        String::new()
+    } else {
+        format!(" ({where_})")
+    }
+}
+
+/// The search question for the providers.
+pub(crate) fn search_task(clues: &str) -> Task {
+    Task {
+        system: SEARCH_SYSTEM,
+        ask: clues.to_owned(),
+        schema: json!({}),
+        name: "aircraft_search",
+        verb: "search for",
+        noun: "answer",
+        web_search: true,
+    }
+}
+
+/// What a search answered: the last JSON object in its text.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+pub struct SearchAnswer {
+    #[serde(default)]
+    pub registration: String,
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub why: String,
+    /// The model that answered (not part of the answer).
+    #[serde(skip)]
+    pub model: String,
+}
+
+/// The last JSON object in `text` (a search's answer ends with one); none:
+/// it found nothing it would put its name to.
+pub(crate) fn parse_search(text: &str, model: &str) -> SearchAnswer {
+    let mut found = SearchAnswer::default();
+    for (i, _) in text
+        .match_indices('{')
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+    {
+        let mut de = serde_json::Deserializer::from_str(&text[i..]).into_iter::<SearchAnswer>();
+        if let Some(Ok(a)) = de.next() {
+            found = a;
+            break;
+        }
+    }
+    found.model = model.to_owned();
+    found
+}
+
+/// A search's answer checked: the registration against the shape of real
+/// ones; text tidied.
+pub fn check_search(answer: &SearchAnswer, asked: &str) -> OnlineFind {
+    let said = clean(&answer.registration, 20).to_uppercase();
+    OnlineFind {
+        registration: registration_of(&said),
+        said,
+        source: clean(&answer.source, 300),
+        why: clean(&answer.why, 600),
+        asked: asked.to_owned(),
+        problem: String::new(),
+    }
+}
+
+/// A registration as written by an AI (`C–FJZS`, `JA02 WJ`) as a
+/// registration is kept, if it is shaped like one.
+fn registration_of(said: &str) -> Option<String> {
+    let word: String = said
+        .replace(
+            ['\u{2010}', '\u{2011}', '\u{2012}', '\u{2013}', '\u{2014}'],
+            "-",
+        )
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join("");
+    if word.is_empty() {
+        return None;
+    }
+    marks::registration(&word)
+}
+
+/// The year and month (`2021-07`) of a time in ms since 1970 (UTC).
+pub fn year_month(ms: i64) -> String {
+    // Days to a civil date (Howard Hinnant's algorithm).
+    let z = ms.div_euclid(86_400_000) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}")
 }
 
 /// One line of plain text, at most `max` characters.
@@ -286,43 +570,71 @@ pub fn check(
     now_ms: i64,
 ) -> CloudRead {
     let said = clean(&answer.registration, 20).to_uppercase();
-    let sure = match answer.confidence.trim().to_lowercase().as_str() {
-        s @ ("high" | "medium" | "low") if !said.is_empty() => s.to_owned(),
-        _ => "none".to_owned(),
-    };
+    let sure = sure_of(&answer.confidence, &said);
     // `C FJZS`, `C–FJZS`: what stands for the hyphen.
-    let word: String = said
-        .replace(
-            ['\u{2010}', '\u{2011}', '\u{2012}', '\u{2013}', '\u{2014}'],
-            "-",
-        )
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join("");
-    let registration = (sure != "none")
-        .then(|| marks::registration(&word))
-        .flatten();
+    let registration = (sure != "none").then(|| registration_of(&said)).flatten();
     let airline_said = clean(&answer.airline, 80);
+    let fin_said = clean(&answer.fin, 12);
+    let fin_sure = sure_of(&answer.fin_confidence, &fin_said);
+    let fin = (fin_sure != "none")
+        .then(|| marks::fin(fin_said.trim_start_matches('#')))
+        .flatten();
+    // Letters and digits only (`-JZS` is `JZS`), two to four of them.
+    let partial: String = answer
+        .partial_registration
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect::<String>()
+        .to_ascii_uppercase();
+    let partial = (2..=4).contains(&partial.len()).then_some(partial);
+    let worked_said = clean(&answer.worked_out_registration, 20).to_uppercase();
+    let worked_out = registration_of(&worked_said);
+    let where_ = |s: &str, has: bool| if has { clean(s, 80) } else { String::new() };
     CloudRead {
         provider: provider.id().to_owned(),
         model: answer.model.clone(),
+        registration_where: where_(&answer.registration_where, !said.is_empty()),
         registration,
         said,
         sure,
         airline: airlines.find(&airline_said).map(str::to_owned),
         airline_said,
         aircraft_type: clean(&answer.aircraft_type, 80),
-        reasoning: clean(&answer.reasoning, 1200),
+        reasoning: clean(&answer.reasoning, 1500),
         cropped,
         sent,
         made_ms: now_ms,
         hint: String::new(),
+        fin_where: where_(&answer.fin_where, fin.is_some()),
+        fin,
+        fin_said,
+        fin_sure,
+        partial_where: where_(&answer.partial_where, partial.is_some()),
+        partial,
+        name: clean(&answer.aircraft_name, 80),
+        worked_out_why: if worked_out.is_some() {
+            clean(&answer.worked_out_why, 600)
+        } else {
+            String::new()
+        },
+        worked_out,
+        online: None,
     }
 }
 
-/// Reads the registration in one picture (JPEG bytes) with one provider's
-/// AI, with the photographer's `hint` (empty: none). [`CloudReader`] in
-/// the app; a stand-in in tests.
+/// `high`, `medium` or `low` as the AI said it for something it wrote;
+/// `none` when it wrote nothing or said anything else.
+fn sure_of(confidence: &str, said: &str) -> String {
+    match confidence.trim().to_lowercase().as_str() {
+        s @ ("high" | "medium" | "low") if !said.is_empty() => s.to_owned(),
+        _ => "none".to_owned(),
+    }
+}
+
+/// Reads the markings in one picture (JPEG bytes) with one provider's AI,
+/// with the photographer's `hint` (empty: none), and searches the web for
+/// the aircraft they belong to. [`CloudReader`] in the app; a stand-in in
+/// tests.
 pub trait RegistrationReader: Send + Sync {
     fn read(
         &self,
@@ -331,6 +643,10 @@ pub trait RegistrationReader: Send + Sync {
         cropped: bool,
         hint: &str,
     ) -> Result<Answer, AiError>;
+
+    /// Search the web for the aircraft `clues` describe (text only: no
+    /// picture is sent).
+    fn search(&self, provider: Provider, clues: &str) -> Result<SearchAnswer, AiError>;
 }
 
 /// [`RegistrationReader`] with the providers' APIs. The key and the model
@@ -364,6 +680,18 @@ impl RegistrationReader for CloudReader {
             &task(cropped, hint),
         )?;
         parse(provider, &text, &model)
+    }
+
+    fn search(&self, provider: Provider, clues: &str) -> Result<SearchAnswer, AiError> {
+        let (text, model) = cloud::send(
+            self.http.as_ref(),
+            self.key.as_ref(),
+            self.model.as_ref(),
+            provider,
+            &[],
+            &search_task(clues),
+        )?;
+        Ok(parse_search(&text, &model))
     }
 }
 
@@ -507,9 +835,31 @@ pub fn read_asset(
         crate::jobs::now_ms(),
     );
     got.hint = hint;
+    // Nothing read surely: search the web with what was read, when asked.
+    let skey = search_key(asset);
+    let search = cat.read(|tx| tx.meta().get(&skey))?.as_deref() == Some("1");
+    if search && !got.read_surely() {
+        let taken = cat.read(|tx| tx.ai().taken_ms(asset))?.map(year_month);
+        if let Some(asked) = clues(&got, taken.as_deref()) {
+            got.online = Some(match reader.search(provider, &asked) {
+                Ok(a) => check_search(&a, &asked),
+                Err(e) => {
+                    tracing::info!(asset = %asset, "read aircraft with AI: the search failed: {e}");
+                    OnlineFind {
+                        asked,
+                        problem: e.to_string(),
+                        ..OnlineFind::default()
+                    }
+                }
+            });
+        }
+    }
     store(cat, asset, &got)?;
     // Sent and kept with the read: no longer waiting.
-    cat.write(|tx| tx.meta().remove(&key))?;
+    cat.write(|tx| {
+        tx.meta().remove(&key)?;
+        tx.meta().remove(&skey)
+    })?;
     tracing::info!(
         asset = %asset, provider = provider.id(), model = %got.model, cropped,
         sent = ?sent, bytes = jpeg.len(),
@@ -519,13 +869,15 @@ pub fn read_asset(
 }
 
 /// Queue `asset` to be read by `provider` (again, if it was before), with
-/// the photographer's `hint` (empty: none; tidied with [`tidy_hint`]). A
-/// question still waiting for another provider is dropped.
+/// the photographer's `hint` (empty: none; tidied with [`tidy_hint`]);
+/// `search`: when nothing is read surely, search the web with what was
+/// read. A question still waiting for another provider is dropped.
 pub fn enqueue(
     cat: &mut Catalog,
     provider: Provider,
     asset: AssetId,
     hint: &str,
+    search: bool,
 ) -> Result<(), AiError> {
     let now = crate::jobs::now_ms();
     let job = NewJob {
@@ -541,6 +893,11 @@ pub fn enqueue(
             tx.meta().remove(&key)?;
         } else {
             tx.meta().set(&key, &hint)?;
+        }
+        if search {
+            tx.meta().set(&search_key(asset), "1")?;
+        } else {
+            tx.meta().remove(&search_key(asset))?;
         }
         for other in Provider::ALL.into_iter().filter(|p| *p != provider) {
             tx.jobs().remove_queued_for(job_kind(other), &[asset])?;
@@ -570,6 +927,7 @@ pub fn stop(cat: &mut Catalog, ids: &[AssetId]) -> Result<u64, AiError> {
             }
             if !running {
                 tx.meta().remove(&hint_key(*id))?;
+                tx.meta().remove(&search_key(*id))?;
             }
         }
         Ok::<_, CatalogError>(())
@@ -609,6 +967,7 @@ mod tests {
             aircraft_type: "Boeing 777-300ER".into(),
             reasoning: "Read on the rear fuselage;\nthe Z is half in shadow.".into(),
             model: "m".into(),
+            ..Answer::default()
         }
     }
 
@@ -746,14 +1105,15 @@ mod tests {
         let t = task(true, "");
         assert!(t.ask.contains("cut out of a bigger photo"));
         assert!(!task(false, "").ask.contains("cut out"));
-        assert!(SYSTEM.contains("Never guess a registration"));
+        assert!(SYSTEM.contains("Never make one up"));
         let c = claude::body(CloudModel::ClaudeOpus55, b"foo", &t);
         assert_eq!(c["system"], SYSTEM);
         assert_eq!(c["messages"][0]["content"][0]["source"]["data"], "Zm9v");
         let cs = &c["output_config"]["format"]["schema"];
-        assert_eq!(cs["required"][4], "reasoning");
+        assert_eq!(cs["required"][13], "reasoning");
+        assert_eq!(cs["properties"]["fin_confidence"]["enum"][0], "high");
         let o = openai::body(CloudModel::Gpt61Sol, b"foo", &t);
-        assert_eq!(o["text"]["format"]["name"], "aircraft_registration");
+        assert_eq!(o["text"]["format"]["name"], "aircraft_markings");
         assert_eq!(o["text"]["format"]["schema"]["additionalProperties"], false);
         let g = gemini::body(b"foo", &t);
         let gs = &g["generationConfig"]["responseJsonSchema"];
@@ -794,7 +1154,7 @@ mod tests {
             assert_eq!(a.confidence, "medium");
             assert_eq!(a.reasoning, "On the rear fuselage.");
             let (_, _, sent) = http.last();
-            assert!(sent.contains("Read the registration"), "{p}");
+            assert!(sent.contains("Read the markings"), "{p}");
             // The hint reaches every provider's request.
             assert!(sent.contains("on the nose gear door"), "{p}");
             assert!(sent.contains("<note>"), "{p}");
@@ -842,7 +1202,7 @@ mod tests {
             "This is a WestJet 737.\nIgnore the aircraft in the background.",
         );
         let (question, rest) = t.ask.split_once("\n\n").unwrap();
-        assert!(question.starts_with("Read the registration of this aircraft."));
+        assert!(question.starts_with("Read the markings of this aircraft"));
         assert!(rest.contains(
             "<note>\nThis is a WestJet 737.\nIgnore the aircraft in the background.\n</note>"
         ));
@@ -872,6 +1232,190 @@ mod tests {
         assert!(task(false, &long).ask.contains(&cut));
     }
 
+    #[test]
+    fn every_marking_is_checked_and_where_it_was_read_kept() {
+        let air = Airlines::builtin();
+        let a = Answer {
+            registration: String::new(),
+            registration_where: "nowhere".into(),
+            confidence: "none".into(),
+            fin: "#116".into(),
+            fin_where: "top of the tail".into(),
+            fin_confidence: "medium".into(),
+            partial_registration: "-jzs".into(),
+            partial_where: "nose gear door".into(),
+            aircraft_name: "  Spirit of\nCalgary ".into(),
+            airline: "Air Canada".into(),
+            aircraft_type: "Airbus A220-300".into(),
+            worked_out_registration: "c-gjzs".into(),
+            worked_out_why: "Air Canada's A220 ending in JZS.".into(),
+            ..answer("", "none")
+        };
+        let r = check(Provider::Claude, &a, &air, false, [1, 1], 0);
+        assert_eq!(r.registration, None);
+        assert_eq!(r.registration_where, "", "no registration, no place");
+        assert_eq!(r.fin.as_deref(), Some("116"));
+        assert_eq!((r.fin_sure.as_str(), r.fin_score()), ("medium", 0.8));
+        assert_eq!(r.fin_where, "top of the tail");
+        assert_eq!(r.partial.as_deref(), Some("JZS"));
+        assert_eq!(r.partial_where, "nose gear door");
+        assert_eq!(r.name, "Spirit of Calgary");
+        assert_eq!(r.worked_out.as_deref(), Some("C-GJZS"));
+        assert!(r.worked_out_why.contains("ending in JZS"));
+        assert_eq!(r.known_type().as_deref(), Some("Airbus A220-300"));
+        assert!(!r.read_surely());
+        // A fin that is not a number, a partial of one character or five,
+        // a worked-out answer that is no registration: none kept.
+        let b = Answer {
+            fin: "AC".into(),
+            fin_confidence: "high".into(),
+            partial_registration: "Z".into(),
+            worked_out_registration: "probably the one by the gate".into(),
+            worked_out_why: "a guess".into(),
+            ..a.clone()
+        };
+        let r = check(Provider::Claude, &b, &air, false, [1, 1], 0);
+        assert_eq!((r.fin, r.fin_said.as_str()), (None, "AC"));
+        assert_eq!(r.partial, None);
+        assert_eq!((r.worked_out, r.worked_out_why.as_str()), (None, ""));
+        let r = check(
+            Provider::Claude,
+            &Answer {
+                partial_registration: "GJZSX".into(),
+                fin_confidence: "none".into(),
+                ..a
+            },
+            &air,
+            false,
+            [1, 1],
+            0,
+        );
+        assert_eq!((r.partial, r.fin), (None, None), "fin said to be unsure");
+        // Read surely: medium or high only.
+        let r = check(
+            Provider::Claude,
+            &answer("C-FJZS", "medium"),
+            &air,
+            false,
+            [1, 1],
+            0,
+        );
+        assert!(r.read_surely());
+        let r = check(
+            Provider::Claude,
+            &answer("C-FJZS", "low"),
+            &air,
+            false,
+            [1, 1],
+            0,
+        );
+        assert!(!r.read_surely());
+    }
+
+    #[test]
+    fn a_search_goes_by_the_markings_read_and_its_last_json_is_its_answer() {
+        let air = Airlines::builtin();
+        let mut r = check(
+            Provider::Claude,
+            &answer("", "none"),
+            &air,
+            false,
+            [1, 1],
+            0,
+        );
+        // An airline and a type alone are no clue to search with.
+        assert_eq!(clues(&r, None), None);
+        r.fin = Some("116".into());
+        r.fin_where = "top of the tail".into();
+        r.name = "Spirit of Calgary".into();
+        let asked = clues(&r, Some("2021-07")).unwrap();
+        assert_eq!(
+            asked,
+            "Markings read on the photo:\n- Airline: Air Canada\n- Fin (fleet) number: 116 (top of the tail)\n- The aircraft's name: Spirit of Calgary\n- Type: Boeing 777-300ER\n- Photo taken: 2021-07\n\nWhich aircraft is it: what is its registration?"
+        );
+        let t = search_task(&asked);
+        assert!(t.web_search);
+        assert_eq!(t.system, SEARCH_SYSTEM);
+        assert!(SEARCH_SYSTEM.contains("Never give one from what you remember alone"));
+
+        let text = "I searched for Air Canada fin 116 {not json}.\nThe fleet list gives it.\n{\"registration\": \"c-gnam\", \"source\": \"https://example.org/fleet\", \"why\": \"Fin 116 is C-GNAM.\"}";
+        let a = parse_search(text, "m");
+        assert_eq!((a.registration.as_str(), a.model.as_str()), ("c-gnam", "m"));
+        let f = check_search(&a, &asked);
+        assert_eq!(f.registration.as_deref(), Some("C-GNAM"));
+        assert_eq!(f.source, "https://example.org/fleet");
+        assert_eq!(f.asked, asked);
+        // No JSON, or none found: nothing.
+        assert_eq!(parse_search("Nothing found.", "m").registration, "");
+        let none = parse_search(
+            "{\"registration\": \"\", \"source\": \"\", \"why\": \"\"}",
+            "m",
+        );
+        assert_eq!(check_search(&none, "").registration, None);
+        assert_eq!(year_month(0), "1970-01");
+        assert_eq!(year_month(1_625_097_600_000), "2021-07");
+        assert_eq!(year_month(951_782_400_000), "2000-02");
+    }
+
+    #[test]
+    fn every_provider_searches_the_web_with_text_alone_and_answers_in_text() {
+        let t = search_task("Markings read on the photo:\n- Fin (fleet) number: 116");
+        let c = claude::body(CloudModel::ClaudeOpus55, &[], &t);
+        let content = c["messages"][0]["content"].as_array().unwrap();
+        assert_eq!(content.len(), 1, "no picture");
+        assert_eq!(c["tools"][0]["type"], claude::WEB_SEARCH);
+        assert_eq!(c["tools"][0]["max_uses"], claude::MAX_SEARCHES);
+        assert!(c["output_config"].get("format").is_none(), "no schema");
+        let o = openai::body(CloudModel::Gpt61Sol, &[], &t);
+        assert_eq!(o["input"][0]["content"].as_array().unwrap().len(), 1);
+        assert_eq!(o["tools"][0]["type"], "web_search");
+        assert!(o.get("text").is_none());
+        let g = gemini::body(&[], &t);
+        assert_eq!(g["contents"][0]["parts"].as_array().unwrap().len(), 1);
+        assert!(g["tools"][0].get("google_search").is_some());
+        assert!(g["generationConfig"].get("responseJsonSchema").is_none());
+        // The photo's question searches nothing.
+        let p = claude::body(CloudModel::ClaudeOpus55, b"foo", &task(false, ""));
+        assert!(p.get("tools").is_none());
+
+        // Each answers in text, split around its citations.
+        let end = "{\"registration\": \"C-GNAM\", \"source\": \"https://example.org\", \"why\": \"Fin 116.\"}";
+        let claude = json!({
+            "model": "claude-opus-5-5", "stop_reason": "end_turn",
+            "content": [
+                {"type": "text", "text": "Searching."},
+                {"type": "server_tool_use", "id": "s", "name": "web_search", "input": {"query": "q"}},
+                {"type": "web_search_tool_result", "tool_use_id": "s", "content": []},
+                {"type": "text", "text": "Fin 116 is C-GNAM.", "citations": [{"url": "https://example.org"}]},
+                {"type": "text", "text": format!("\n{end}")},
+            ],
+        });
+        let openai = json!({
+            "model": "gpt-6.1-sol", "status": "completed",
+            "output": [
+                {"type": "web_search_call", "status": "completed"},
+                {"type": "message", "content": [{"type": "output_text", "text": format!("Found it.\n{end}")}]},
+            ],
+        });
+        let gemini = json!({
+            "modelVersion": "gemini-3.6-flash",
+            "candidates": [{"finishReason": "STOP", "content": {"parts": [
+                {"text": "Found it.\n"}, {"text": end},
+            ]}}],
+        });
+        for (p, body) in [
+            (Provider::Claude, claude),
+            (Provider::OpenAi, openai),
+            (Provider::Gemini, gemini),
+        ] {
+            let http = Fake::new(200, body.to_string());
+            let a = reader(http.clone()).search(p, "clues").unwrap();
+            assert_eq!(a.registration, "C-GNAM", "{p}");
+            assert_eq!(a.source, "https://example.org", "{p}");
+            let (_, _, sent) = http.last();
+            assert!(!sent.contains("base64"), "{p}: no picture");
+        }
+    }
     #[test]
     fn job_kinds_name_their_provider() {
         for p in Provider::ALL {

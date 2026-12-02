@@ -55,6 +55,7 @@
 | — | Read aircraft: a fin with no airline read uses the photo's airline keyword, then the fin table (ADR-052 addition) | 🟡 Built and tested on Windows; CI not run yet |
 | — | Read aircraft: a read with only a fin is no longer dismissed when the fin table gives its registration | 🟡 Built and tested on Windows; CI not run yet |
 | — | Read registration with AI: the photographer's free-form hint, typed before the photo is sent, guides the AI and shows in the review (ADR-060 addition) | ✅ Done (CI green on Windows and macOS, PR #104; shipped in 0.13.8) |
+| — | Read aircraft with AI: every marking (registration, fin, partial registration, name, airline, type) and where it is; the registration worked out from them, from the fin table, known aircraft and an optional web search (ADR-061) | 🟡 Built and tested on Windows; CI not run yet |
 | 2 | Device watcher — card/camera detection on Windows and macOS | ✅ Done in prompt 8 (MTP cameras: v1) |
 | 2 | Sony card layout parser and asset grouper | ✅ Done in prompt 5 |
 | 3 | Probe: ExifTool integration and Sony XML sidecar reader | ✅ Done in prompt 5 |
@@ -84,6 +85,16 @@
 
 
 
+
+## Read aircraft with AI: every marking, the registration worked out, a search online (ADR-061) (2026-12-01)
+
+- **Asked:** make the AI read "more of the equivalent of read aircraft reading everything it can" and work out the registration: the fin at the top of the tail, the registration on the sides and under the wings, the type, the aircraft's name, the airline, and the fin or last characters of the registration on the nose gear door. Answers: the AI may name a registration it works out, labelled and checked; the name becomes a keyword and is used to find the registration; a partial registration is completed from what Keepsake knows and also matched online; renamed **Read aircraft with Claude**.
+- **Built:**
+  - Core: `cloud_read` asks for every marking and where (schema `aircraft_markings`), checks the fin, partial registration, name and worked-out registration (`CloudRead` gains them, JSON with defaults), and with `enqueue(…, search)` searches the web when nothing is read surely (`clues`, `search_task`, `parse_search`, `check_search`; `RegistrationReader::search`; meta key `aircraft.ai_search.<asset>`). `Candidates::set_cloud` adds the AI's type (80%) and fin. New `worked_out` module: the AI's own, a partial registration matched to the airline's known aircraft (fin table, registers via `Ai::register_ending`, tagged photos), a name matched to tagged photos, the search's find; `scan::offer_full` offers them, ticked only when alone and the lookup's airline and type match the photo, and offers `Aircraft|Name|…` (accepted by `is_aircraft_keyword`). `cloud::Task::web_search`: no picture, no schema, the provider's web search tool (Claude `web_search_20250305`, OpenAI `web_search`, Gemini `google_search`), answer text joined across citations.
+  - Tauri: `aircraft_cloud_read(…, search)`; `AircraftCloudReadDto` gains the markings and `online`; `AircraftReviewItemDto.workedOut`.
+  - UI: renamed entries and the viewer's **Read with AI** button; **Search online** in the hint dialog (on unless turned off, remembered); the review window lists each marking and where, the search's result, and labels worked-out registrations; help text.
+- **Tests, run here (Windows):** `cloud_read` unit tests (12, 3 new) and `aircraft_cloud_tests` (9, 3 new); all `ai::` unit tests (189) and `aircraft_tests` (53); `keepsake-app` (154, bindings regenerated); Vitest `aircraftCloud` and `aircraftReview` (23, 4 new); Playwright mocked `aircraft-cloud.spec.ts` (10, 1 new) and `menu-reasons` (2). tsc, ESLint, Prettier, cargo fmt and clippy (`--workspace --all-targets -D warnings`) clean. Checked by eye in the mocked UI (`?aircraftmarks=on`): the dialog with Search online, then the review window's lines and labels.
+- **Not run:** a real request with web search to Claude, ChatGPT or Gemini (needs a key; see TEST_ME); the app window.
 
 ## Version 0.13.8 (2026-11-30)
 

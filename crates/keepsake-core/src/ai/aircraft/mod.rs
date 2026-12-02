@@ -17,8 +17,9 @@
 //!   aircraft, offered as that one.
 //! - [`route`]: the flight a photo shows (OpenSky's flight history), for
 //!   Add route.
-//! - [`cloud_read`]: Read registration with AI: one hard photo sent to
-//!   Claude, ChatGPT or Gemini, its answer offered for review (ADR-060).
+//! - [`cloud_read`]: Read aircraft with AI: one hard photo sent to
+//!   Claude, ChatGPT or Gemini, its answer offered for review (ADR-060,
+//!   ADR-061); [`worked_out`]: the registrations worked out from it.
 //! - [`scan`]: the `ai.aircraft` job: one item's picture in, its
 //!   `Aircraft|…` keywords out. Originals are only read.
 
@@ -37,6 +38,7 @@ pub mod register;
 pub mod route;
 pub mod scan;
 pub mod types;
+pub mod worked_out;
 
 pub use scan::{JOB_AI_AIRCRAFT, SOURCE, SOURCE_NAME};
 

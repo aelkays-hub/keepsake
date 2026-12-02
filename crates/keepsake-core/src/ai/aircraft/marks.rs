@@ -915,9 +915,15 @@ pub fn candidates(lines: &[TextLine], airlines: &Airlines) -> Candidates {
 /// easier to tell than a registration.
 pub const CLOUD_AIRLINE_SCORE: f32 = 0.9;
 
+/// The confidence a type an AI named is kept with: above the type slider's
+/// default, below a type painted and read (a shape can mislead between
+/// variants).
+pub const CLOUD_TYPE_SCORE: f32 = 0.8;
+
 impl Candidates {
     /// Keep what an AI read (replacing what one read before): its
-    /// registration and airline join the marks.
+    /// registration, airline and type join the marks, its fin the fins
+    /// (looked up in the fin table like one read here).
     pub fn set_cloud(&mut self, read: super::cloud_read::CloudRead) {
         if let Some(old) = self.cloud.take() {
             let score = old.score();
@@ -928,6 +934,14 @@ impl Candidates {
                 self.airlines
                     .retain(|(n, s)| !(n == a && *s == CLOUD_AIRLINE_SCORE));
             }
+            if let Some(t) = old.known_type() {
+                self.types
+                    .retain(|(n, s)| !(*n == t && *s == CLOUD_TYPE_SCORE));
+            }
+            if let Some(f) = &old.fin {
+                let score = old.fin_score();
+                self.fins.retain(|(n, s)| !(n == f && *s == score));
+            }
         }
         let score = read.score();
         if let Some(r) = &read.registration {
@@ -936,6 +950,14 @@ impl Candidates {
         }
         if let Some(a) = &read.airline {
             note(&mut self.airlines, a.clone(), CLOUD_AIRLINE_SCORE);
+        }
+        if let Some(t) = read.known_type() {
+            note(&mut self.types, t, CLOUD_TYPE_SCORE);
+            self.types.sort_by(|a, b| b.1.total_cmp(&a.1));
+        }
+        if let Some(f) = &read.fin {
+            note(&mut self.fins, f.clone(), read.fin_score());
+            self.fins.sort_by(|a, b| b.1.total_cmp(&a.1));
         }
         self.cloud = Some(read);
     }
