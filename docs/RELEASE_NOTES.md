@@ -1,6 +1,6 @@
 # Keepsake 0.13.9
 
-Version 0.13.9 makes the AI read the whole aircraft, not only its registration, and work out which aircraft it is; and it sends the AI the aircraft the photo is of. It has everything in 0.13.8. No schema change: 0.13.8 and 0.13.9 open the same library.
+Version 0.13.9 makes the AI read the whole aircraft, not only its registration, and work out which aircraft it is; it sends the AI the aircraft the photo is of; and it takes you from a photo in the aircraft tree to its day and back. It has everything in 0.13.8. No schema change: 0.13.8 and 0.13.9 open the same library.
 
 ## New in 0.13.9
 
@@ -14,6 +14,11 @@ Version 0.13.9 makes the AI read the whole aircraft, not only its registration, 
 - **Search online** (in the box that opens before sending; on unless you turn it off): when nothing is read surely, the AI also searches the web with the markings it read and the photo's month. The photo itself is never sent in the search. This costs a little more for that photo.
 - A registration worked out, matched or found online is offered **unticked** unless it is the only answer and its lookup gives the airline and type the photo shows. The review window says where each one came from.
 - Original photos and videos are never changed.
+
+**From the aircraft tree to the photo's day, and back**
+- In the sidebar's **By aircraft** tree, right-click a photo → **Show its day**: the sidebar switches to the date tree, opens that photo's year, month and day, and the grid shows everything shot that day with the photo selected.
+- Right-click → **Back to aircraft** returns to the aircraft tree exactly as you left it: the same lines open, the same place in the list, the same photo selected. You can browse other days in between.
+- **Ctrl+D** (**⌘D** on a Mac) does whichever of the two applies. A photo with no date has **Show its day** greyed out.
 
 ## Fixed in 0.13.9
 
