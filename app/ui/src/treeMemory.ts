@@ -53,3 +53,15 @@ export function scrollOf(tree: TreeName): number {
 export function keepScroll(tree: TreeName, top: number) {
   write(SCROLL_KEY(tree), String(Math.max(0, Math.round(top))));
 }
+
+const TREE_KEY = "keepsake.sidebarTree";
+
+/** Which tree the sidebar shows (By date the first time). */
+export function rememberedTree(): TreeName {
+  const m = read(TREE_KEY);
+  return m === "folder" || m === "aircraft" || m === "face" ? m : "date";
+}
+
+export function keepTree(tree: TreeName) {
+  write(TREE_KEY, tree);
+}
