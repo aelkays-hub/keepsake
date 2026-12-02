@@ -37,7 +37,7 @@ import {
   noneWaitingLine,
 } from "../aircraftReview";
 import * as fmt from "../format";
-import { cloudLine, sentLine } from "../aircraftCloud";
+import { cloudLine, markingLines, onlineLine, sentLine } from "../aircraftCloud";
 import { useUi } from "../state";
 import type { AircraftJob } from "../uiModel";
 
@@ -52,7 +52,14 @@ const REREAD_ASK = 20;
 async function start(job: AircraftJob): Promise<string[]> {
   if ("selection" in job) return (await api.aircraftRead(job.selection)).ids;
   if ("cloud" in job)
-    return (await api.aircraftCloudRead(job.cloud.photo, job.cloud.provider, job.cloud.hint)).ids;
+    return (
+      await api.aircraftCloudRead(
+        job.cloud.photo,
+        job.cloud.provider,
+        job.cloud.hint,
+        job.cloud.search ?? false,
+      )
+    ).ids;
   const what = job.again ? "aircraft-again" : "aircraft";
   if ("volume" in job) {
     await api.aiAnalyzeFolder(job.volume, job.folder, what);
@@ -150,6 +157,18 @@ function Photo({
                 {item.cloud.aircraftType && `; type: ${item.cloud.aircraftType}`}
               </span>
             </p>
+            {markingLines(item.cloud).length > 0 && (
+              <ul className="ar-cloud-marks" data-testid="ar-cloud-marks">
+                {markingLines(item.cloud).map((l) => (
+                  <li key={l}>{l}</li>
+                ))}
+              </ul>
+            )}
+            {onlineLine(item.cloud) && (
+              <p className="ar-cloud-online" data-testid="ar-cloud-online">
+                {onlineLine(item.cloud)}
+              </p>
+            )}
             {item.cloud.reasoning && (
               <p className="ar-cloud-why" data-testid="ar-cloud-why">
                 <span className="muted">Why: </span>

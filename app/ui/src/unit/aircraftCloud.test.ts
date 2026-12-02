@@ -1,4 +1,4 @@
-// Read registration with AI (ADR-060): the item menu's entries, greyed out
+// Read aircraft with AI (ADR-060, ADR-061): the item menu's entries, greyed out
 // with the reason, and how the AI's answer is shown in the review window.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -10,10 +10,15 @@ import {
   cloudReadEntries,
   hintCount,
   keepHint,
+  keepSearch,
   lastHint,
+  lastSearch,
+  markingLines,
   MAX_HINT,
+  onlineLine,
   sentLine,
   whyNot,
+  workedOutLabel,
 } from "../aircraftCloud";
 import { nothingFound, sourceOf, toReview } from "../aircraftReview";
 
@@ -38,6 +43,17 @@ const read = (p: Partial<AircraftCloudReadDto> = {}): AircraftCloudReadDto => ({
   sent: [2400, 1100],
   madeMs: 0,
   hint: "",
+  registrationWhere: "",
+  fin: null,
+  finSaid: "",
+  finWhere: "",
+  finPct: 0,
+  partial: null,
+  partialWhere: "",
+  name: "",
+  workedOut: null,
+  workedOutWhy: "",
+  online: null,
   ...p,
 });
 
@@ -61,6 +77,7 @@ const item = (p: Partial<AircraftReviewItemDto> = {}): AircraftReviewItemDto => 
   shotPhotos: 1,
   near: [],
   fromFin: null,
+  workedOut: [],
   cloud: read(),
   ...p,
 });
@@ -69,8 +86,8 @@ describe("read registration with AI: the menu", () => {
   it("offers one entry per AI with a key, for one photo", () => {
     const e = cloudReadEntries(1, "photo", choices);
     expect(e.map((x) => x.label)).toEqual([
-      "Read registration with Claude",
-      "Read registration with Gemini",
+      "Read aircraft with Claude",
+      "Read aircraft with Gemini",
     ]);
     expect(e.every((x) => !x.disabled)).toBe(true);
     expect(e.map((x) => x.provider)).toEqual(["claude", "gemini"]);
@@ -102,7 +119,7 @@ describe("read registration with AI: the menu", () => {
     const none = choices.map((c) => ({ ...c, hasKey: false }));
     const [e, ...rest] = cloudReadEntries(1, "photo", none);
     expect(rest).toHaveLength(0);
-    expect(e.label).toBe("Read registration with AI");
+    expect(e.label).toBe("Read aircraft with AI");
     expect(e.disabled).toBe(true);
     expect(e.provider).toBeNull();
     expect(e.title).toContain("Settings → Tag with AI");
@@ -187,5 +204,112 @@ describe("the photographer's hint", () => {
     expect(hintCount("")).toBe("0 of 1,000 characters");
     expect(hintCount("C-FJZS ✈")).toBe("8 of 1,000 characters");
     expect(hintCount("x".repeat(MAX_HINT))).toBe("1,000 characters: the most sent");
+  });
+});
+
+describe("every marking the AI read (ADR-061)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const marks = read({
+    registration: null,
+    said: "",
+    sure: "none",
+    pct: 0,
+    airline: "Air Canada",
+    fin: "116",
+    finSaid: "116",
+    finWhere: "top of the tail",
+    finPct: 95,
+    partial: "AM",
+    partialWhere: "nose gear door",
+    name: "Spirit of Calgary",
+    workedOut: "C-GNAM",
+    workedOutWhy: "Air Canada fin 116.",
+  });
+
+  it("lists each marking with where it was read, and what it worked out", () => {
+    expect(markingLines(marks)).toEqual([
+      "Fin: 116 (top of the tail), 95%",
+      "Part of the registration: AM (nose gear door)",
+      "Name: Spirit of Calgary",
+      "Worked out, not read: C-GNAM: Air Canada fin 116.",
+    ]);
+    expect(markingLines(read({ registrationWhere: "under the left wing" }))).toEqual([
+      "Registration: JA02WJ (under the left wing)",
+    ]);
+    expect(markingLines(read({ finSaid: "AC" }))).toEqual([
+      "Fin: “AC”, which is not a fleet number",
+    ]);
+    expect(markingLines(read())).toEqual([]);
+  });
+
+  it("says what the web search found, that it found nothing, or why it failed", () => {
+    const online = {
+      registration: "C-GNAM",
+      said: "C-GNAM",
+      source: "https://example.org/fleet",
+      why: "Fin 116 is C-GNAM.",
+      asked: "",
+      problem: "",
+    };
+    expect(onlineLine(read())).toBeNull();
+    expect(onlineLine(read({ online }))).toBe(
+      "Found online: C-GNAM: Fin 116 is C-GNAM. (https://example.org/fleet)",
+    );
+    expect(onlineLine(read({ online: { ...online, registration: null, said: "", why: "" } }))).toBe(
+      "Searched the web: nothing found for these markings",
+    );
+    expect(onlineLine(read({ online: { ...online, problem: "Claude is busy" } }))).toBe(
+      "The web search failed: Claude is busy",
+    );
+  });
+
+  it("labels each registration worked out with where it came from", () => {
+    const w = (by: string, alone = true) => ({ registration: "C-GNAM", by, detail: "AM", alone });
+    expect(workedOutLabel(w("ai"), "Claude")).toBe("worked out by Claude, not read");
+    expect(workedOutLabel(w("partial"), "Claude")).toBe("AM read on its own fits it");
+    expect(workedOutLabel(w("partial", false), "Claude")).toBe(
+      "AM read on its own fits it, one of several",
+    );
+    expect(workedOutLabel({ ...w("name"), detail: "Spirit of Calgary" }, "Claude")).toBe(
+      "photos named Spirit of Calgary have it",
+    );
+    expect(workedOutLabel(w("online"), "Gemini")).toBe("found online by Gemini");
+    const it = item({
+      registrations: [],
+      offered: ["Aircraft|Registration|C-GNAM", "Aircraft|Name|Spirit of Calgary"],
+      cloud: marks,
+      workedOut: [w("ai"), w("online")],
+    });
+    expect(sourceOf(it, "Aircraft|Registration|C-GNAM")).toBe(
+      "(worked out by Claude, not read; found online by Claude)",
+    );
+    expect(sourceOf(it, "Aircraft|Name|Spirit of Calgary")).toBe("(Claude)");
+  });
+
+  it("searches online unless turned off, and remembers the choice", () => {
+    const m = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+      removeItem: (k: string) => void m.delete(k),
+    });
+    expect(lastSearch()).toBe(true);
+    keepSearch(false);
+    expect(lastSearch()).toBe(false);
+    keepSearch(true);
+    expect(lastSearch()).toBe(true);
+    vi.stubGlobal("localStorage", {
+      getItem: () => {
+        throw new Error("denied");
+      },
+      setItem: () => {
+        throw new Error("denied");
+      },
+    });
+    expect(lastSearch()).toBe(true);
+    expect(() => keepSearch(false)).not.toThrow();
   });
 });

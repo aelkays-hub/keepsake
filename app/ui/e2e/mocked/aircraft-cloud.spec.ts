@@ -1,4 +1,4 @@
-// Read registration with AI (ADR-060): the photo menu's entries (one per
+// Read aircraft with AI (ADR-060, ADR-061): the photo menu's entries (one per
 // AI with a key, greyed out with the reason for several items or a video)
 // and the review window showing what the AI read and why, against the
 // mock backend. Nothing is sent anywhere.
@@ -46,7 +46,7 @@ test("one photo: an entry per AI with a key; its answer and reasoning wait for r
   await tiles.nth(await firstTile(page, false)).click({ button: "right" });
   const menu = page.getByTestId("item-menu");
   const claude = menu.getByTestId("tile-menu-cloud-read-claude");
-  await expect(claude).toHaveText("Read registration with Claude");
+  await expect(claude).toHaveText("Read aircraft with Claude");
   await expect(claude).toBeEnabled();
   await expect(claude).toHaveAttribute("title", /full-size copy of this photo/);
   await expect(menu.getByTestId("tile-menu-cloud-read-gemini")).toBeEnabled();
@@ -98,7 +98,7 @@ test("the photographer's hint goes with the question, shows with the answer and 
   // Cancel sends nothing.
   await tiles.nth(first).click({ button: "right" });
   await menu.getByTestId("tile-menu-cloud-read-claude").click();
-  await expect(dialog.getByRole("heading")).toHaveText("Read registration with Claude");
+  await expect(dialog.getByRole("heading")).toHaveText("Read aircraft with Claude");
   await expect(text).toBeFocused();
   await expect(text).toHaveValue("");
   await expect(dialog.getByTestId("cloud-hint-count")).toContainText("0 of 1,000 characters");
@@ -205,7 +205,7 @@ test("greyed out, saying why: several items, a video, or no key", async ({ page 
   await open(page);
   await tiles.nth(await firstTile(page, false)).click({ button: "right" });
   const none = menu.getByTestId("tile-menu-cloud-read");
-  await expect(none).toHaveText("Read registration with AI");
+  await expect(none).toHaveText("Read aircraft with AI");
   await expect(none).toBeDisabled();
   await expect(none).toHaveAttribute("title", /Settings → Tag with AI/);
   expect(await calls(page, "aircraft_cloud_read")).toHaveLength(0);
@@ -273,19 +273,19 @@ test("the viewer's menu is greyed out on a video", async ({ page }) => {
   await expect(entry).toHaveAttribute("title", "Photos only: this is a video");
 });
 
-test("the viewer's Read registration button picks an AI for its photo", async ({ page }) => {
+test("the viewer's Read with AI button picks an AI for its photo", async ({ page }) => {
   await open(page, "&claude=1&gemini=1");
   const tiles = page.getByTestId("tile");
   await tiles.nth(await firstTile(page, false)).dblclick();
   const viewer = page.getByTestId("viewer");
   const button = viewer.getByTestId("viewer-cloud-read");
-  await expect(button).toHaveText("Read registration");
+  await expect(button).toHaveText("Read with AI");
   await expect(button).toHaveAttribute("title", /full-size copy of this photo/);
   await button.click();
   const menu = page.getByTestId("viewer-cloud-read-menu");
   await expect(menu.getByRole("menuitem")).toHaveText([
-    "Read registration with Claude",
-    "Read registration with Gemini",
+    "Read aircraft with Claude",
+    "Read aircraft with Gemini",
   ]);
   // Escape closes the choice, not the viewer.
   await page.keyboard.press("Escape");
@@ -296,7 +296,7 @@ test("the viewer's Read registration button picks an AI for its photo", async ({
   await button.click();
   await menu.getByTestId("tile-menu-cloud-read-gemini").click();
   await expect(page.getByTestId("cloud-hint").getByRole("heading")).toHaveText(
-    "Read registration with Gemini",
+    "Read aircraft with Gemini",
   );
   await send(page);
   await expect(page.getByTestId("aircraft-review").getByTestId("ar-cloud-line")).toHaveText(
@@ -306,7 +306,7 @@ test("the viewer's Read registration button picks an AI for its photo", async ({
   expect(asked.map((a) => a.providerId)).toEqual(["gemini"]);
 });
 
-test("the viewer's Read registration button is greyed out for a video; with no key it says where to add one", async ({
+test("the viewer's Read with AI button is greyed out for a video; with no key it says where to add one", async ({
   page,
 }) => {
   await open(page);
@@ -314,7 +314,7 @@ test("the viewer's Read registration button is greyed out for a video; with no k
   await tiles.nth(await firstTile(page, true)).dblclick();
   const viewer = page.getByTestId("viewer");
   await expect(viewer).toBeVisible();
-  // Read registration, Name and find, Edit suggestions and Faces: greyed out,
+  // Read with AI, Name and find, Edit suggestions and Faces: greyed out,
   // saying why.
   for (const id of [
     "viewer-cloud-read",
@@ -334,4 +334,66 @@ test("the viewer's Read registration button is greyed out for a video; with no k
   const none = page.getByTestId("viewer-cloud-read-menu").getByTestId("tile-menu-cloud-read");
   await expect(none).toBeDisabled();
   await expect(none).toHaveAttribute("title", /Settings → Tag with AI/);
+});
+
+test("it reads every marking, works the registration out, and searches online unless turned off", async ({
+  page,
+}) => {
+  await open(page, "&claude=1&aircraftmarks=on");
+  const tiles = page.getByTestId("tile");
+  const first = await firstTile(page, false);
+  const menu = page.getByTestId("item-menu");
+  const dialog = page.getByTestId("cloud-hint");
+
+  // Search online starts on; sent with the question.
+  await tiles.nth(first).click({ button: "right" });
+  await menu.getByTestId("tile-menu-cloud-read-claude").click();
+  await expect(dialog).toContainText("the fin, part of the registration on a gear door");
+  const search = dialog.getByTestId("cloud-hint-search");
+  await expect(search).toBeChecked();
+  await send(page);
+  let asked = (await calls(page, "aircraft_cloud_read")) as { search: boolean }[];
+  expect(asked.map((a) => a.search)).toEqual([true]);
+
+  const photo = page.getByTestId("aircraft-review").getByTestId("ar-photo");
+  await expect(photo.getByTestId("ar-cloud-line")).toHaveText(
+    "Claude could not read a registration",
+  );
+  const lines = photo.getByTestId("ar-cloud-marks");
+  await expect(lines).toContainText("Fin: 116 (top of the tail), 95%");
+  await expect(lines).toContainText("Part of the registration: AM (nose gear door)");
+  await expect(lines).toContainText("Name: Spirit of Calgary");
+  await expect(lines).toContainText("Worked out, not read: C-GNAM");
+  await expect(photo.getByTestId("ar-cloud-online")).toContainText(
+    "Found online: C-GNAM: The fleet list gives fin 116 as C-GNAM.",
+  );
+  // The registration worked out is offered unticked, labelled; the name
+  // is offered as a keyword of its own, ticked.
+  const reg = photo.locator("li", { hasText: "Registration C-GNAM" });
+  await expect(reg).toContainText("(worked out by Claude, not read; found online by Claude)");
+  await expect(reg.getByTestId("ar-mark")).not.toBeChecked();
+  const name = photo.locator("li", { hasText: "Name Spirit of Calgary" });
+  await expect(name.getByTestId("ar-mark")).toBeChecked();
+  await photo.getByTestId("ar-accept").click();
+  await expect.poll(async () => (await calls(page, "aircraft_accept")).length).toBe(1);
+  const accepted = (await calls(page, "aircraft_accept"))[0] as { keywords: string[] };
+  expect(accepted.keywords).toContain("Aircraft|Name|Spirit of Calgary");
+  expect(accepted.keywords).not.toContain("Aircraft|Registration|C-GNAM");
+  await page.getByTestId("ar-close").click();
+  await expect(page.getByTestId("aircraft-review")).toHaveCount(0);
+
+  // Turned off: kept for next time, and nothing is searched.
+  await tiles.nth(first).click({ button: "right" });
+  await menu.getByTestId("tile-menu-cloud-read-claude").click();
+  await expect(search).toBeChecked();
+  await search.uncheck();
+  await dialog.getByTestId("cloud-hint-send").click();
+  await expect(dialog).toHaveCount(0);
+  asked = (await calls(page, "aircraft_cloud_read")) as { search: boolean }[];
+  expect(asked.map((a) => a.search)).toEqual([true, false]);
+  await expect(photo.getByTestId("ar-cloud-online")).toHaveCount(0);
+  await page.getByTestId("ar-close").click();
+  await tiles.nth(first).click({ button: "right" });
+  await menu.getByTestId("tile-menu-cloud-read-claude").click();
+  await expect(search).not.toBeChecked();
 });

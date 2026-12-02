@@ -1187,6 +1187,17 @@ textarea {
 .ar-cloud-hint {
   white-space: pre-wrap;
 }
+.cloud-hint-search {
+  display: block;
+  margin: 10px 0 0;
+}
+.ar-cloud-marks {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+.ar-cloud-online {
+  overflow-wrap: anywhere;
+}
 .ts-ref {
   display: flex;
   gap: 14px;

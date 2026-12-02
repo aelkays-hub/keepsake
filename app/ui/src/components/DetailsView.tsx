@@ -58,7 +58,7 @@ export function DetailsView({ onOpen }: { onOpen: (i: number) => void }) {
   const itemMenu = useItemMenu(
     rows.get,
     (i) => (rowEl(i) ?? parent.current)?.focus({ preventScroll: true }),
-    // Read registration with AI is for the right-clicked photo alone, and
+    // Read aircraft with AI is for the right-clicked photo alone, and
     // greyed out when it is in a selection of several.
     (i) => {
       const cur = !sel.has(s.sel, i) ? sel.only(i) : s.sel;

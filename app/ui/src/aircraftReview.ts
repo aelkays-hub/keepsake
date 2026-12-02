@@ -2,6 +2,7 @@
 // window's confidence, which of it is ticked, and what the window says.
 
 import type { AircraftReviewDto, AircraftReviewItemDto } from "./api";
+import { workedOutLabel } from "./aircraftCloud";
 import * as fmt from "./format";
 
 /** The three kinds of mark, as the sliders and the keywords name them. */
@@ -89,13 +90,20 @@ export function sourceOf(item: AircraftReviewItemDto, keyword: string): string {
       const read = item.registrations.find((m) => m.name === name);
       return `(${read ? `${read.pct}%, ` : ""}as read)`;
     }
+    // Not read: worked out from what an AI read (ADR-061).
+    const worked = item.workedOut.filter((w) => w.registration === name);
+    if (worked.length > 0) {
+      const who = item.cloud?.providerName ?? "the AI";
+      return `(${worked.map((w) => workedOutLabel(w, who)).join("; ")})`;
+    }
   }
-  // Read by an AI when asked (ADR-060).
+  // Read by an AI when asked (ADR-060, ADR-061).
   const ai = item.cloud;
   if (
     ai &&
     ((kind === "Registration" && ai.registration === name) ||
-      (kind === "Airline" && ai.airline === name))
+      (kind === "Airline" && ai.airline === name) ||
+      (kind === "Name" && ai.name.trim().replace(/[/|]/g, "-") === name))
   ) {
     const read = item.registrations.find((m) => m.name === name);
     return `(${ai.providerName}${kind === "Registration" && read ? `, ${read.pct}%` : ""})`;
