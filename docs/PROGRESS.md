@@ -55,9 +55,9 @@
 | — | Read aircraft: a fin with no airline read uses the photo's airline keyword, then the fin table (ADR-052 addition) | 🟡 Built and tested on Windows; CI not run yet |
 | — | Read aircraft: a read with only a fin is no longer dismissed when the fin table gives its registration | 🟡 Built and tested on Windows; CI not run yet |
 | — | Read registration with AI: the photographer's free-form hint, typed before the photo is sent, guides the AI and shows in the review (ADR-060 addition) | ✅ Done (CI green on Windows and macOS, PR #104; shipped in 0.13.8) |
-| — | Read aircraft with AI: every marking (registration, fin, partial registration, name, airline, type) and where it is; the registration worked out from them, from the fin table, known aircraft and an optional web search (ADR-061) | 🟡 Built and tested on Windows; CI not run yet |
-| — | Read aircraft with AI: the picture is cropped to the aircraft the photo is of, not a surer small one behind it (ADR-060 addition) | 🟡 Built and tested on Windows; CI not run yet |
-| — | Show its day: from a photo in the aircraft tree to its day in the date tree, and Back to aircraft as it was (right-click menu, Ctrl+D) (ADR-062) | 🟡 Built and tested on Windows; CI not run yet |
+| — | Read aircraft with AI: every marking (registration, fin, partial registration, name, airline, type) and where it is; the registration worked out from them, from the fin table, known aircraft and an optional web search (ADR-061) | ✅ Done (CI green on Windows and macOS, PR #106; shipped in 0.13.9) |
+| — | Read aircraft with AI: the picture is cropped to the aircraft the photo is of, not a surer small one behind it (ADR-060 addition) | ✅ Done (CI green on Windows and macOS, PR #108; shipped in 0.13.9) |
+| — | Show its day: from a photo in the aircraft tree to its day in the date tree, and Back to aircraft as it was (right-click menu, Ctrl+D) (ADR-062) | ✅ Done (CI green on Windows and macOS, PR #109; shipped in 0.13.9) |
 | 2 | Device watcher — card/camera detection on Windows and macOS | ✅ Done in prompt 8 (MTP cameras: v1) |
 | 2 | Sony card layout parser and asset grouper | ✅ Done in prompt 5 |
 | 3 | Probe: ExifTool integration and Sony XML sidecar reader | ✅ Done in prompt 5 |
@@ -87,6 +87,10 @@
 
 
 
+
+## Version 0.13.9 (2026-12-01)
+
+- Version 0.13.9 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: Read aircraft with AI reads every marking and works out the registration (PR #106), is sent the aircraft the photo is of (PR #108); Show its day and Back to aircraft (PR #109). No schema change.
 
 ## Show its day and Back to aircraft (ADR-062) (2026-12-01)
 

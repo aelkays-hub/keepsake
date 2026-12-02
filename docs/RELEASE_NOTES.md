@@ -1,3 +1,32 @@
+# Keepsake 0.13.9
+
+Version 0.13.9 makes the AI read the whole aircraft, not only its registration, and work out which aircraft it is; it sends the AI the aircraft the photo is of; and it takes you from a photo in the aircraft tree to its day and back. It has everything in 0.13.8. No schema change: 0.13.8 and 0.13.9 open the same library.
+
+## New in 0.13.9
+
+**Read aircraft with AI: every marking, and the registration worked out**
+- **Read registration with Claude** (and ChatGPT, Gemini) is now **Read aircraft with Claude**. In the viewer the button is **Read with AI**.
+- The AI now reports every marking it can see, and where: the registration (sides, tail, under the wings, gear doors), the fin at the top of the tail or on the nose gear door, the last letters of the registration painted on their own, the aircraft's name, the airline and the type.
+- When no registration can be read, it works out which aircraft it is from the rest. That answer is labelled "worked out, not read".
+- The fin goes through your fin table, so its registration is offered as for a fin read on this computer. The type it names is offered too.
+- Letters on the nose gear door are matched to aircraft Keepsake knows for that airline: your fin table, the Canadian and US registers, and your tagged photos.
+- The aircraft's name is offered as a new keyword, **Aircraft|Name|…**, and matched to your other photos with that name.
+- **Search online** (in the box that opens before sending; on unless you turn it off): when nothing is read surely, the AI also searches the web with the markings it read and the photo's month. The photo itself is never sent in the search. This costs a little more for that photo.
+- A registration worked out, matched or found online is offered **unticked** unless it is the only answer and its lookup gives the airline and type the photo shows. The review window says where each one came from.
+- Original photos and videos are never changed.
+
+**From the aircraft tree to the photo's day, and back**
+- In the sidebar's **By aircraft** tree, right-click a photo → **Show its day**: the sidebar switches to the date tree, opens that photo's year, month and day, and the grid shows everything shot that day with the photo selected.
+- Right-click → **Back to aircraft** returns to the aircraft tree exactly as you left it: the same lines open, the same place in the list, the same photo selected. You can browse other days in between.
+- **Ctrl+D** (**⌘D** on a Mac) does whichever of the two applies. A photo with no date has **Show its day** greyed out.
+
+## Fixed in 0.13.9
+
+**The AI was sent the wrong aircraft**
+- Before sending, the photo is cut down to one aircraft. It took the aircraft the finder was surest of, which could be a small one in the background: a Lufthansa A350 filling half the frame but running off its edge lost to an Air Canada 787 behind it, and all three AIs answered Air Canada.
+- It now takes the aircraft the photo is of: the biggest for how sure the finder is. Two aircraft of about the same size: the surer one, as before.
+- Photos read before keep their answer until you read them again.
+
 # Keepsake 0.13.8
 
 Version 0.13.8 lets you give the AI a hint when you ask it to read a hard registration. It has everything in 0.13.7. No schema change: 0.13.7 and 0.13.8 open the same library.
