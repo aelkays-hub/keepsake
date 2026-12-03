@@ -59,6 +59,7 @@
 | — | Read aircraft with AI: the picture is cropped to the aircraft the photo is of, not a surer small one behind it (ADR-060 addition) | ✅ Done (CI green on Windows and macOS, PR #108; shipped in 0.13.9) |
 | — | Show its day: from a photo in the aircraft tree to its day in the date tree, and Back to aircraft as it was (right-click menu, Ctrl+D) (ADR-062) | ✅ Done (CI green on Windows and macOS, PR #109; shipped in 0.13.9) |
 | — | Read aircraft: a fin at two airlines is told apart by the type the photo shows (ADR-052 addition) | ✅ Done (CI green on Windows and macOS, PR #110; shipped in 0.13.10) |
+| — | Aircraft report: the Waiting for review tile opens the review window on every photo waiting (ADR-043 addition) | 🟡 Built and tested on Windows; CI not run yet |
 | 2 | Device watcher — card/camera detection on Windows and macOS | ✅ Done in prompt 8 (MTP cameras: v1) |
 | 2 | Sony card layout parser and asset grouper | ✅ Done in prompt 5 |
 | 3 | Probe: ExifTool integration and Sony XML sidecar reader | ✅ Done in prompt 5 |
@@ -88,6 +89,13 @@
 
 
 
+
+## Aircraft report: the Waiting for review tile opens them (ADR-043 addition) (2026-12-03)
+
+- **Asked:** what the 2,634 waiting for review are and how to get to them; then "make the waiting tile open the review window".
+- **Built:** core `Ai::waiting_aircraft_ids` (the reads the tile counts, latest taken first); Tauri `aircraft_waiting_ids`; UI job `{ waiting: true }` in the review window (nothing read, Stop does nothing), the tile a button with a title, the report's hint line updated; mock backend.
+- **Tests, run here (Windows):** `aircraft_tests` (56, 1 new); mocked Playwright `report.spec.ts` (13, 1 new); tsc, ESLint, Prettier, cargo fmt and clippy clean.
+- **Not run:** the app window.
 
 ## Version 0.13.10 (2026-12-02)
 

@@ -1280,6 +1280,25 @@ textarea {
 .screen p.small {
   font-size: 12px;
 }
+/* A total that opens something: looks like the others, says it can be
+   clicked. */
+button.report-stat-button {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+button.report-stat-button:hover,
+button.report-stat-button:focus-visible {
+  border-color: var(--accent);
+}
+button.report-stat-button strong {
+  color: var(--accent);
+}
 
 /* Report → Aircraft */
 .aircraft-legend {
