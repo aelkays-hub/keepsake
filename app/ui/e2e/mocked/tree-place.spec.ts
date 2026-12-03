@@ -68,10 +68,13 @@ test("after a restart the tree is open and scrolled as it was left", async ({ pa
   await expect(page.getByTestId("count")).toHaveText("5,000 items");
   await expect(side(page).locator('button[data-cal="2019-01"]')).toBeVisible();
   await expect.poll(() => scrollTop(page)).toBe(450);
-  // The other tree remembers its own place.
-  await side(page).getByRole("button", { name: "By folder" }).click();
+  // The other tree remembers its own place. The switch is clicked where it
+  // is: a click() would first scroll it into view, and that scroll, seen
+  // before the switch, could be kept as the date tree's place (a race seen
+  // on macOS CI); a person cannot click it while it is off screen.
+  await side(page).getByRole("button", { name: "By folder" }).dispatchEvent("click");
   await expect.poll(() => scrollTop(page)).toBe(0);
-  await side(page).getByRole("button", { name: "By date" }).click();
+  await side(page).getByRole("button", { name: "By date" }).dispatchEvent("click");
   await expect.poll(() => scrollTop(page)).toBe(450);
 });
 
