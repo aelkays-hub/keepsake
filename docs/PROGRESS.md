@@ -61,6 +61,7 @@
 | — | Read aircraft: a fin at two airlines is told apart by the type the photo shows (ADR-052 addition) | ✅ Done (CI green on Windows and macOS, PR #110; shipped in 0.13.10) |
 | — | Report → Aircraft, To fill in: Nothing named and No flight (registrations from 2023 on) tiles open their photos; Show its day and Back from any aircraft report grid (ADR-063) | ✅ Done (CI green on Windows and macOS, PR #113; shipped in 0.13.11) |
 | — | Ask in plain English: a question in the search bar becomes a catalogue search, understood on this computer first and by the user's AI for words left over; its photos in the grid with Show its day and Back (ADR-064) | 🟡 Built and tested on Windows; CI not run yet |
+| — | Report grids follow tagging: a tagged photo is counted out at once, marked done, and leaves when you move on; the To fill in tiles count again (ADR-065) | 🟡 Built and tested on Windows; CI not run yet |
 | 2 | Device watcher — card/camera detection on Windows and macOS | ✅ Done in prompt 8 (MTP cameras: v1) |
 | 2 | Sony card layout parser and asset grouper | ✅ Done in prompt 5 |
 | 3 | Probe: ExifTool integration and Sony XML sidecar reader | ✅ Done in prompt 5 |
@@ -90,6 +91,15 @@
 
 
 
+
+## Report grids follow tagging (ADR-065) (2026-12-04)
+
+- **Asked:** the To fill in reports' counts update as soon as tagging is done, and tagged photos leave the grid. Answer: a photo leaves **when you move on** (another photo selected or the viewer closed), so a second keyword can still be added to it.
+- **Built:**
+  - Tauri: `view_recount` (the count now and the places in the open view no longer matched; the view is kept) and `ViewRecount`; `state::gone`.
+  - UI: `leaving.ts` (`leavingOf`, `mustReopen`); `state.tsx` counts again after every edit in a report grid (any report or Ask grid), opens the view again when the selection moves off the done photos or the viewer closes, and selects the photo moved to (`repick`); the status bar's count; the grid's **✓ done** badge; the aircraft report reloads after an edit. Mock: `view_recount`.
+- **Tests, run here (Windows):** `cargo test -p keepsake-app` (1 new); Vitest (`leaving.test.ts`, 3 new); Playwright mocked all (1 new in `aircraft-fill-in.spec.ts`). cargo fmt, clippy, tsc, ESLint, Prettier clean.
+- **Not run:** macOS (CI).
 
 ## Ask in plain English (ADR-064) (2026-12-04)
 
