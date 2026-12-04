@@ -2307,3 +2307,31 @@ Other options weighed:
 **Not done.** The two counts in the CSV export; choosing the start year.
 
 **Tests.** Rust (`report_tests.rs`): the counts (fleet and a set with registrations before and from 2023, undated, with a flight, a From or only a To country; aircraft photos with only a built year, only a flight, the AI's Airplane tag, a tag below Airplane; not aircraft: Landscape, a bare `Aircraft` keyword); each tile's query finds exactly its counted photos, and the `aircraft` filter all the report's photos; the photos in date order. Vitest: `aircraftReport.test.ts` (the tiles' queries), `dayJump.test.ts` (Show its day offered on the aircraft report's photos in any tree, not on other reports'; Back to the grid and the tree; the tooltip; the way back lost on opening other photos). Mocked Playwright (`aircraft-fill-in.spec.ts`): the tiles' counts and queries, the six photos naming nothing in a grid; Show its day, Back to aircraft and Ctrl+D both ways from a tile's photos.
+
+## ADR-064 — Ask in plain English: a question becomes a catalogue search
+
+**Status**: Accepted (2026-12-04, product owner: "the ability to query the catalogue using plain English language. The results should be displayed in a grid and the user should be able to do the go to day and back feature"). Chosen in answers: understood **on this computer first, then by the user's AI** when words are left over ("Both"); typed in an **Ask button beside the search box** (not a screen of its own).
+
+**Context.** The search bar finds words, tags and filters, but a question such as "KLM 747s from summer 2024 without a registration" had to be built by hand from the date boxes, tag chips and report tiles.
+
+**How it works.**
+1. Type a question in the search box and click **Ask** (or press **Ctrl+Enter**, ⌘↩ on a Mac). Enter alone still searches the words, as before.
+2. The question is understood by the rules on this computer (`keepsake_core::ask::understand`): years, months, seasons (northern, by whole months; winter is December to February), single days, "between/from … to/and …", "since/after/before/until", "from 2023 on", "last year/month/week", "last N days/weeks/months/years", "today/yesterday"; videos; "N stars", "rated N or more"; "aircraft/planes/jets" (aircraft photos, ADR-063); "registrations" (with a registration); "without/no/missing" a registration, airline, type, flight/route, name(s) ("nothing named", "unnamed"), or any of the library's names; "undated"/"no date"; and the library's own keyword and tag names (the full path or its last part, longest first: "Air Canada", "Boeing 747", "C-FVLU", "Lake"), "from/to <airport>" (`Aircraft|From|YYZ`), camera models. A name under several parents (YYZ from and to) is searched as words, which find any of them. Ignorable words ("show me the photos of …") are skipped.
+3. Words left over: if an AI has a key (Settings → On-device AI → Tag with AI; the one offered first, else the first with a key), the question goes to it with today's date and the library's tag paths (at most 3,000, shortest first), camera and lens names, **never a photo**. Its answer is held to a JSON schema with the same fields and checked (`AskQuery::checked`): tags the library does not have are dropped, days put in order, ratings 1–5, cameras and lenses only if the library has them. Without an AI, or if it fails, the rules' answer is used and the leftover words are searched as words; the heading says so.
+4. The photos open in the library grid (the filters cleared, sorted by date as the library is) under **Ask › “question”**, with **Understood by this computer as: …** (or by Claude, ChatGPT or Gemini) and any note.
+5. **Show its day / Back** (ADR-062/063) work from them: right-click → Show its day (Ctrl+D) shows the photo's day in the date tree; **Back to your question** (or Ctrl+D) comes back to the question's photos, the photo selected, the sidebar on the tree it showed.
+
+**Implementation.** keepsake-core `ask` (new module): `Vocab::from_catalog` (tag paths, cameras, lenses), `understand`, `ask`, `describe`, `Translator` / `CloudTranslator` (the Tag with AI providers' requests, `cloud::send` with no picture), `AskQuery` → `SearchQuery`. Tauri: `ask` command (`AskAnswer`: query, understood, by, note). UI: `ask.ts` (`askSection`, `understoodLine`), the Toolbar's Ask button, the heading, the report section's `ask` field, `canShowDay` and the Back label.
+
+**Decisions.**
+- **No new kind of search.** A question becomes the existing `SearchQuery`, so its results are exactly what the search bar, date boxes and tags would find, and every view (grid, details, calendar) works on them.
+- **This computer first.** Most questions about dates, names and what is missing are understood here: free, private, instant, offline. The AI only sees questions with words the rules do not know.
+- **What the AI is sent.** The question, today's date and the library's names (tags, cameras, lenses). Tag names can include people's names (`People|…`): the owner accepted sending tag names when choosing "Both". No photo, file name or comment is sent.
+- **Not on the job queue.** One short request answered while the user waits (as the window does for other quick lookups): an async command off the UI thread. Nothing is written.
+- **No OR.** The search has no "either"; a name under several parents is searched as words, and the AI is told to do the same.
+
+**Dependencies.** None new.
+
+**Not done.** A history of questions; questions about places on the map or faces' positions; "either … or …"; the CLI.
+
+**Tests.** Rust unit (`ask.rs`, 8): years, months, seasons, spans, relative dates; the library's names as tags, ambiguous names as words, cameras; "without" (nothing named, flight, registration, a name), undated; stars, videos, unknown words; the AI asked only when words are left, its answer checked, no AI or a failing AI falling back to words; the search in words; the AI's request carries the question, names and schema and no photo; the cloud answer read. Rust catalog (`report_tests.rs`, 2): questions find the same photos as the ADR-063 tiles and the report; the library's own names and dates. Vitest (`ask.test.ts`, 4). Mocked Playwright (`ask.spec.ts`, 2): Ask and Ctrl+Enter, the heading and understood line, the query, the words cleared; Show its day, Back to your question and Ctrl+D both ways.
