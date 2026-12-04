@@ -133,3 +133,65 @@ describe("Ctrl+D and the menu entries", () => {
     expect(dispatch).toHaveBeenCalledWith({ t: "backFromDay" });
   });
 });
+
+describe("Show its day from the aircraft report's photos (ADR-063)", () => {
+  const noFlight: Section = {
+    kind: "report",
+    title: "Registrations from 2023 on without flight information",
+    query: {
+      tags: ["Aircraft|Registration"],
+      from: "2023-01-01",
+      withoutTags: ["Aircraft|Flight"],
+    },
+    aircraft: true,
+  };
+  /** In the date tree, a report tile's photos open, photo 3 selected. */
+  function onReport(tree: "date" | "folder" = "date"): UiState {
+    let s = reduce(initial, { t: "tree", tree });
+    s = reduce(s, { t: "open", section: noFlight });
+    return reduce(s, { t: "sel", sel: sel.only(3) });
+  }
+
+  it("is offered on photos opened from the aircraft report, whatever the tree", () => {
+    expect(dayJumpWay(onReport())).toBe("to");
+    expect(dayJumpWay(onReport("folder"))).toBe("to");
+    // Not on another report's photos.
+    const year = reduce(initial, {
+      t: "open",
+      section: { kind: "report", title: "2024", query: { from: "2024-01-01" } },
+    });
+    expect(dayJumpWay(year)).toBeNull();
+  });
+
+  it("shows the day, and Back comes back to the report's photos and tree", () => {
+    for (const tree of ["date", "folder"] as const) {
+      const a = onReport(tree);
+      let s = reduce(a, { t: "toDay", photo: "i9", captured: "2024-03-03T10:00:00" });
+      expect(s.tree).toBe("date");
+      expect(s.cal).toEqual({ year: 2024, month: 3, day: 3 });
+      expect(effectiveQuery(s)).toMatchObject({ from: "2024-03-03", to: "2024-03-03" });
+      expect(effectiveQuery(s).withoutTags).toBeUndefined();
+      expect(dayJumpWay(s)).toBe("back");
+      s = reduce(s, { t: "backFromDay" });
+      expect(s.tree).toBe(tree);
+      expect(s.section).toEqual(noFlight);
+      expect(effectiveQuery(s)).toEqual(effectiveQuery(a));
+      expect(s.pick).toBe("i9");
+      expect(dayJumpWay(s)).toBe("to");
+    }
+  });
+
+  it("the menu's Back names the report it goes back to", () => {
+    const d = reduce(onReport(), { t: "toDay", photo: "i9", captured: "2024-03-03T10:00:00" });
+    const [item] = dayJumpItems(d, vi.fn(), undefined);
+    expect(item.label).toBe("Back to aircraft");
+    expect(item.title).toContain("Registrations from 2023 on without flight information");
+  });
+
+  it("opening other photos loses the way back", () => {
+    const d = reduce(onReport(), { t: "toDay", photo: "i9", captured: "2024-03-03T10:00:00" });
+    const o = reduce(d, { t: "open", section: noFlight });
+    expect(o.dayJump).toBeNull();
+    expect(dayJumpWay(o)).toBe("to");
+  });
+});

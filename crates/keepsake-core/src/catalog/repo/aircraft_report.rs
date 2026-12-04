@@ -36,6 +36,23 @@ pub const AIRCRAFT_KEYWORDS: &str = "Aircraft";
 pub const BUILT: &str = "Built";
 /// How many airlines or types a row lists.
 pub const TOP: usize = 3;
+/// The keyword kinds Add route gives: a photo's flight information
+/// (`Aircraft|Flight|KL1234`, `Aircraft|From|AMS`, …; ADR-044/050).
+pub const FLIGHT_KINDS: [&str; 5] = ["From", "To", "From country", "To country", "Flight"];
+/// The first day of the "registrations without flight information" tile
+/// (ADR-063).
+pub const NO_FLIGHT_FROM: &str = "2023-01-01";
+
+/// The aircraft photos, as `asset_tags.tag_id IN (…)`: the Airplane tag or
+/// one below it, or a keyword under Aircraft. The report and the search's
+/// `aircraft` filter use this one definition.
+pub(crate) fn aircraft_tag_ids_sql() -> String {
+    format!(
+        "{PATHS_CTE} SELECT id FROM tag_paths
+          WHERE path = '{AIRPLANE_TAG}' OR path LIKE '{AIRPLANE_TAG}|%'
+             OR path LIKE '{AIRCRAFT_KEYWORDS}|%|%'"
+    )
+}
 
 /// The kinds of aircraft keyword, as in `Aircraft|<kind>|<name>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -75,6 +92,13 @@ pub struct AircraftTotals {
     pub registrations: u64,
     /// Read aircraft results not yet accepted or dismissed.
     pub waiting_review: u64,
+    /// Aircraft photos naming no airline, type or registration (ADR-063).
+    #[serde(default)]
+    pub nothing_named: u64,
+    /// Photos with a registration, taken on or after [`NO_FLIGHT_FROM`],
+    /// with no flight information (no [`FLIGHT_KINDS`] keyword; ADR-063).
+    #[serde(default)]
+    pub registration_no_flight: u64,
 }
 
 /// One airline, type or registration.
@@ -235,6 +259,8 @@ impl<M> AircraftReportRepo<'_, M> {
         let mut marks: HashMap<AssetId, Vec<(Kind, String, String)>> = HashMap::new();
         // `Aircraft|Built|<year>` on an item (ADR-044).
         let mut built_kw: HashMap<AssetId, String> = HashMap::new();
+        // Items with flight information (an Add route keyword).
+        let mut flown: HashSet<AssetId> = HashSet::new();
         let mut q = st.query([])?;
         while let Some(r) = q.next()? {
             let id: AssetId = r.get(0)?;
@@ -245,6 +271,10 @@ impl<M> AircraftReportRepo<'_, M> {
             };
             if kind == BUILT {
                 built_kw.insert(id, name.to_owned());
+                continue;
+            }
+            if FLIGHT_KINDS.contains(&kind) {
+                flown.insert(id);
                 continue;
             }
             let Some(kind) = Kind::parse(kind) else {
@@ -259,16 +289,11 @@ impl<M> AircraftReportRepo<'_, M> {
 
         // The items: tagged Airplane (or below), or with a keyword above.
         let mut st = self.conn.prepare(&format!(
-            "{PATHS_CTE},
-             plane AS (SELECT DISTINCT at.asset_id AS id
-                         FROM asset_tags at JOIN tag_paths tp ON tp.id = at.tag_id
-                        WHERE tp.path = '{AIRPLANE_TAG}' OR tp.path LIKE '{AIRPLANE_TAG}|%'),
-             marked AS (SELECT DISTINCT at.asset_id AS id
-                          FROM asset_tags at JOIN tag_paths tp ON tp.id = at.tag_id
-                         WHERE tp.path LIKE '{AIRCRAFT_KEYWORDS}|%|%')
-             SELECT a.id, a.capture_local_date, a.primary_name, a.capture_ts_ms
+            "SELECT a.id, a.capture_local_date, a.primary_name, a.capture_ts_ms
                FROM assets a
-              WHERE a.id IN (SELECT id FROM plane) OR a.id IN (SELECT id FROM marked)"
+              WHERE a.id IN (SELECT at.asset_id FROM asset_tags at
+                              WHERE at.tag_id IN ({}))",
+            aircraft_tag_ids_sql()
         ))?;
         let mut items: HashMap<AssetId, Item> = HashMap::new();
         let mut q = st.query([])?;
@@ -431,6 +456,17 @@ impl<M> AircraftReportRepo<'_, M> {
                 .or_else(|| said.remove(&r.name).and_then(|c| top(c).into_iter().next()));
         }
         let shots: HashSet<_> = items.values().map(|i| &i.shot).collect();
+        let registration_no_flight = marks
+            .iter()
+            .filter(|(id, ms)| {
+                ms.iter().any(|(k, _, _)| *k == Kind::Registration)
+                    && !flown.contains(*id)
+                    && items
+                        .get(*id)
+                        .and_then(|i| i.day.as_deref())
+                        .is_some_and(|d| d >= NO_FLIGHT_FROM)
+            })
+            .count() as u64;
         Ok(AircraftReport {
             totals: AircraftTotals {
                 photos: items.len() as u64,
@@ -443,6 +479,8 @@ impl<M> AircraftReportRepo<'_, M> {
                 types: types.len() as u64,
                 registrations: registrations.len() as u64,
                 waiting_review: u64::try_from(waiting).unwrap_or(0),
+                nothing_named: (items.len() - marks.len()) as u64,
+                registration_no_flight,
             },
             airlines,
             types,

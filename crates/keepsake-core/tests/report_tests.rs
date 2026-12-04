@@ -776,6 +776,162 @@ fn the_aircraft_csv_has_the_totals_and_every_table() {
     assert!(lines.contains(&"Registration,PH-BFA,3,0,KLM,Boeing 747,2018-12-31,2019-01-06,"));
 }
 
+// ---- What is still to fill in (ADR-063) ----
+
+use keepsake_core::catalog::{FLIGHT_KINDS, NO_FLIGHT_FROM};
+
+/// The search the "Nothing named" tile opens (as the UI's `gapQuery`).
+fn nothing_named_query() -> SearchQuery {
+    SearchQuery {
+        aircraft: true,
+        without_tags: ["Aircraft|Airline", "Aircraft|Type", "Aircraft|Registration"]
+            .map(str::to_owned)
+            .to_vec(),
+        ..Default::default()
+    }
+}
+
+/// The search the "Registrations without flight" tile opens.
+fn no_flight_query() -> SearchQuery {
+    SearchQuery {
+        tags: vec!["Aircraft|Registration".into()],
+        from: Some(NO_FLIGHT_FROM.into()),
+        without_tags: FLIGHT_KINDS.map(|k| format!("Aircraft|{k}")).to_vec(),
+        ..Default::default()
+    }
+}
+
+/// The fleet (all before 2023; one photo tagged Airplane names nothing)
+/// and more: registrations from 2023 on with and without flight
+/// information, and aircraft photos naming nothing in other ways.
+fn fleet_to_fill_in() -> Catalog {
+    let (mut cat, _) = fleet();
+    let mk = |day: Option<&str>| asset(MediaKind::Photo, day, None, None);
+    let mut put = |day: Option<&str>, source: TagSource, paths: &[&str]| {
+        let a = mk(day);
+        add(&mut cat, &a, &[]);
+        tag(&mut cat, &a, source, paths);
+    };
+    // Registrations from 2023 on with no flight: counted.
+    put(
+        Some("2023-01-01"),
+        TagSource::User,
+        &["Aircraft|Registration|PH-BHA"],
+    );
+    put(
+        Some("2025-08-09"),
+        TagSource::User,
+        &[
+            "Airplane",
+            "Aircraft|Registration|C-FIVK",
+            "Aircraft|Airline|Air Canada",
+            "Aircraft|Built|2014",
+        ],
+    );
+    // Not counted: before 2023, undated, with a flight, with only From or
+    // only To country, or with no registration.
+    put(
+        Some("2022-12-31"),
+        TagSource::User,
+        &["Aircraft|Registration|PH-BHB"],
+    );
+    put(None, TagSource::User, &["Aircraft|Registration|PH-BHC"]);
+    put(
+        Some("2024-03-03"),
+        TagSource::User,
+        &["Aircraft|Registration|PH-BHD", "Aircraft|Flight|KL1234"],
+    );
+    put(
+        Some("2024-03-04"),
+        TagSource::User,
+        &["Aircraft|Registration|PH-BHE", "Aircraft|From|AMS"],
+    );
+    put(
+        Some("2024-03-05"),
+        TagSource::User,
+        &["Aircraft|Registration|PH-BHF", "Aircraft|To country|Poland"],
+    );
+    put(
+        Some("2024-03-06"),
+        TagSource::User,
+        &["Aircraft|Airline|KLM", "Aircraft|Type|Boeing 787"],
+    );
+    // Aircraft photos naming nothing: only a built year, only a flight, the
+    // AI's Airplane tag, a tag below Airplane.
+    put(
+        Some("2024-04-01"),
+        TagSource::User,
+        &["Aircraft|Built|1999"],
+    );
+    put(
+        Some("2024-04-02"),
+        TagSource::User,
+        &["Aircraft|Flight|LO42"],
+    );
+    put(Some("2024-04-03"), TagSource::Ai, &["Airplane"]);
+    put(Some("2024-04-04"), TagSource::User, &["Airplane|Glider"]);
+    // Not aircraft photos.
+    put(Some("2024-04-05"), TagSource::Ai, &["Landscape"]);
+    put(Some("2024-04-06"), TagSource::User, &["Aircraft"]);
+    cat
+}
+
+#[test]
+fn the_aircraft_report_counts_what_is_still_to_fill_in() {
+    let (cat, _) = fleet();
+    let t = aircraft(&cat).totals;
+    assert_eq!((t.nothing_named, t.registration_no_flight), (1, 0));
+
+    let cat = fleet_to_fill_in();
+    let t = aircraft(&cat).totals;
+    assert_eq!(t.nothing_named, 5, "the fleet's one and four more");
+    assert_eq!(t.registration_no_flight, 2);
+    assert_eq!(t.nothing_named, t.photos - t.with_marks);
+}
+
+#[test]
+fn the_fill_in_tiles_open_exactly_their_photos() {
+    for cat in [fleet().0, fleet_to_fill_in()] {
+        let t = aircraft(&cat).totals;
+        assert_eq!(found(&cat, &nothing_named_query()), t.nothing_named);
+        assert_eq!(found(&cat, &no_flight_query()), t.registration_no_flight);
+        let all = SearchQuery {
+            aircraft: true,
+            ..Default::default()
+        };
+        assert_eq!(found(&cat, &all), t.photos, "the aircraft filter");
+    }
+}
+
+#[test]
+fn the_fill_in_tiles_open_in_date_order() {
+    let cat = fleet_to_fill_in();
+    let days = |q: &SearchQuery| -> Vec<String> {
+        let ids = cat.read(|tx| tx.search().query(q)).unwrap();
+        ids.iter()
+            .map(|id| {
+                cat.read(|tx| tx.assets().get(*id))
+                    .unwrap()
+                    .and_then(|a| a.capture)
+                    .and_then(|c| chrono::DateTime::from_timestamp_millis(c.utc_ms))
+                    .map(|d| d.format("%Y-%m-%d").to_string())
+                    .unwrap_or_default()
+            })
+            .collect()
+    };
+    assert_eq!(days(&no_flight_query()), ["2023-01-01", "2025-08-09"]);
+    assert_eq!(
+        days(&nothing_named_query()),
+        [
+            "2021-05-05",
+            "2024-04-01",
+            "2024-04-02",
+            "2024-04-03",
+            "2024-04-04"
+        ]
+    );
+}
+
 // ---- The sidebar's tree by aircraft (ADR-053) ----
 
 use keepsake_core::catalog::{AircraftGroup, NameTreeNode};

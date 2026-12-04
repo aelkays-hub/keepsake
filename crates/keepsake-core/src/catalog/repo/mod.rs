@@ -31,6 +31,7 @@ pub use ai::{
 };
 pub use aircraft_report::{
     AircraftGroup, AircraftReport, AircraftReportRepo, AircraftRow, AircraftTotals, AircraftYear,
+    FLIGHT_KINDS, NO_FLIGHT_FROM,
 };
 pub use assets::{Assets, DayCount};
 pub use browse::{

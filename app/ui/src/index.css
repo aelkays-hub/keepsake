@@ -1282,6 +1282,18 @@ textarea {
 }
 
 /* Report → Aircraft */
+/* The tiles of photos still to fill in (ADR-063): each opens its photos. */
+button.aircraft-fill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  padding: 8px 12px;
+}
+button.aircraft-fill strong {
+  color: var(--accent);
+}
 .aircraft-legend {
   display: flex;
   flex-wrap: wrap;
