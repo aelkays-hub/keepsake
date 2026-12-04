@@ -79,6 +79,11 @@ pub struct SearchQuery {
     /// unnamed node (ADR-053).
     #[serde(default)]
     pub unnamed_faces: bool,
+    /// Only aircraft photos: the Airplane tag (or one below it) or a
+    /// keyword under Aircraft, as the aircraft report counts them
+    /// (ADR-043, ADR-063).
+    #[serde(default)]
+    pub aircraft: bool,
 }
 
 /// SQL for the filters of a [`SearchQuery`] over `assets a`: joins, WHERE
@@ -196,6 +201,12 @@ pub(crate) fn filter_sql(q: &SearchQuery) -> Result<FilterSql, CatalogError> {
         ));
         f.args.push(Box::new(t.to_owned()));
         f.args.push(Box::new(t.to_owned()));
+    }
+    if q.aircraft {
+        f.wh.push(format!(
+            "a.id IN (SELECT tx.asset_id FROM asset_tags tx WHERE tx.tag_id IN ({}))",
+            super::aircraft_report::aircraft_tag_ids_sql()
+        ));
     }
     for t in q
         .without_tags

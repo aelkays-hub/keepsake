@@ -3,15 +3,17 @@
 // from Read aircraft). It opens on the drill-down (airline › type ›
 // registration, each with its photos); the three tables are beside it. A
 // row's name opens its photos in the library, an unnamed one too (No airline
-// named: the photos with no airline keyword).
+// named: the photos with no airline keyword). Two tiles open the photos
+// still to fill in (ADR-063). Show its day works from all of them.
 
 import { useCallback, useEffect, useState } from "react";
 
-import { api, pickSaveCsv, type AircraftReport } from "../api";
+import { api, pickSaveCsv, type AircraftReport, type Query } from "../api";
 import type { AircraftReportGroup } from "../bindings/AircraftReportGroup";
 import type { AircraftReportYear } from "../bindings/AircraftReportYear";
 import {
   AIRCRAFT_TABLES,
+  FILL_IN,
   aircraftCsvName,
   aircraftRows,
   aircraftRowTitle,
@@ -24,6 +26,7 @@ import {
   type AircraftView,
 } from "../aircraftReport";
 import { ageLabel, ageOn, builtLabel, today } from "../aircraftAge";
+import { DAY_KEY } from "../dayJump";
 import * as fmt from "../format";
 import { useUi } from "../state";
 import { sortRows, type SortValue, type TableSort } from "../tableSort";
@@ -93,10 +96,12 @@ export function AircraftReportView() {
   const years = sortRows(r?.years ?? [], yearSort, yearValue, (y) => y.year === null);
   const most = r ? Math.max(1, ...r[table].map((x) => x.photos)) : 1;
   const yearMax = r ? Math.max(1, ...r.years.map((y) => y.photos)) : 1;
-  const open = (path: string, title: string) =>
-    dispatch({ t: "open", section: { kind: "report", title, query: { tag: path } } });
+  // Opened as aircraft photos: Show its day works from them (ADR-063).
+  const openQuery = (query: Partial<Query>, title: string) =>
+    dispatch({ t: "open", section: { kind: "report", title, query, aircraft: true } });
+  const open = (path: string, title: string) => openQuery({ tag: path }, title);
   const openAll = (tags: string[], withoutTags: string[], title: string) =>
-    dispatch({ t: "open", section: { kind: "report", title, query: { tags, withoutTags } } });
+    openQuery({ tags, withoutTags }, title);
 
   return (
     <>
@@ -171,6 +176,32 @@ export function AircraftReportView() {
           </p>
         )}
       </div>
+
+      {t && t.photos > 0 && (
+        <div className="card" data-testid="aircraft-fill-in">
+          <h2>To fill in</h2>
+          <div className="report-totals">
+            {FILL_IN.map((x) => (
+              <button
+                key={x.key}
+                className="report-stat aircraft-fill"
+                onClick={() => openQuery(x.query, x.title)}
+                title={`Show these ${fmt.count(t[x.key])} photos, newest first`}
+                data-testid={`aircraft-fill-${x.key}`}
+              >
+                <span className="muted">{x.label}</span>
+                <strong data-testid={`aircraft-fill-${x.key}-count`}>{fmt.count(t[x.key])}</strong>
+                <span className="muted small">{x.sub}</span>
+              </button>
+            ))}
+          </div>
+          <p className="muted small">
+            Nothing named: aircraft photos with no airline, type or registration keyword. No flight:
+            photos from 2023 on with a registration but no flight, from or to (Add route).
+            Right-click a photo → Show its day ({DAY_KEY}) to see what else was shot that day.
+          </p>
+        </div>
+      )}
 
       {r && r.totals.photos === 0 ? (
         <div className="card">

@@ -45,4 +45,9 @@ withoutTags?: Array<string>,
 /**
  * Only photos with a face that has no name (the face tree).
  */
-unnamedFaces?: boolean, };
+unnamedFaces?: boolean, 
+/**
+ * Only aircraft photos: the Airplane tag or a keyword under
+ * Aircraft, as the aircraft report counts them.
+ */
+aircraft?: boolean, };

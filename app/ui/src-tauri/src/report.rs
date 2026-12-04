@@ -120,6 +120,8 @@ fn aircraft_dto(r: &CoreAircraft) -> AircraftReport {
             types: t.types,
             registrations: t.registrations,
             waiting_review: t.waiting_review,
+            nothing_named: t.nothing_named,
+            registration_no_flight: t.registration_no_flight,
         },
         airlines: rows(&r.airlines),
         types: rows(&r.types),

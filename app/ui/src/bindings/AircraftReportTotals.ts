@@ -19,4 +19,13 @@ withMarks: number, withAirline: number, withType: number, withRegistration: numb
 /**
  * Read aircraft results not yet accepted or dismissed.
  */
-waitingReview: number, };
+waitingReview: number, 
+/**
+ * Aircraft photos naming no airline, type or registration.
+ */
+nothingNamed: number, 
+/**
+ * Photos with a registration from 2023 on with no flight
+ * information (no Add route keyword).
+ */
+registrationNoFlight: number, };

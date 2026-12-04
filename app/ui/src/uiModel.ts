@@ -20,14 +20,19 @@ export type Section =
       query: Partial<Query>;
       /** Opened from the sidebar's tree (ADR-053): no way back to the report. */
       fromTree?: boolean;
+      /** Opened from Tools → Report → Aircraft: Show its day works from its
+       * photos, and Back to aircraft comes back to it (ADR-063). */
+      aircraft?: boolean;
     };
 
 export type Mode = "calendar" | "grid" | "details";
 
-/** Show its day (ADR-062): where the aircraft tree was when a photo's day
- * was shown, to go back to. The tree's open lines and scroll are kept by
- * `treeMemory`; the rest is here. */
+/** Show its day (ADR-062): where the aircraft tree (or an aircraft report's
+ * photos, ADR-063) was when a photo's day was shown, to go back to. The
+ * tree's open lines and scroll are kept by `treeMemory`; the rest is here. */
 export interface DayJump {
+  /** The sidebar's tree then: By aircraft, or any under a report's photos. */
+  tree: TreeName;
   section: Section;
   filters: Query;
   sort: SortSpec;
@@ -243,6 +248,12 @@ export function dayOf(captured: string | null): CalPos | null {
   return { year, month, day };
 }
 
+/** Show its day can be asked for here: in the aircraft tree (ADR-062), or
+ * on photos opened from the aircraft report (ADR-063). */
+export function canShowDay(s: Pick<UiState, "tree" | "section">): boolean {
+  return s.tree === "aircraft" || (s.section.kind === "report" && s.section.aircraft === true);
+}
+
 export function reduce(s: UiState, m: Msg): UiState {
   switch (m.t) {
     case "tree":
@@ -250,7 +261,7 @@ export function reduce(s: UiState, m: Msg): UiState {
       return { ...s, tree: m.tree, dayJump: m.tree === "date" ? s.dayJump : null };
     case "toDay": {
       const day = dayOf(m.captured);
-      if (!day || s.tree !== "aircraft") return s;
+      if (!day || !canShowDay(s)) return s;
       return {
         ...s,
         tree: "date",
@@ -264,6 +275,7 @@ export function reduce(s: UiState, m: Msg): UiState {
         viewer: false,
         pick: m.photo,
         dayJump: {
+          tree: s.tree,
           section: s.section,
           filters: s.filters,
           sort: s.sort,
@@ -277,7 +289,7 @@ export function reduce(s: UiState, m: Msg): UiState {
       if (!b) return s;
       return {
         ...s,
-        tree: "aircraft",
+        tree: b.tree,
         section: b.section,
         filters: b.filters,
         sort: b.sort,
@@ -299,8 +311,9 @@ export function reduce(s: UiState, m: Msg): UiState {
       return { ...s, section: m.section, cal, mode, sel: sel.emptySel, screen: "library" };
     }
     case "open":
+      // Other photos opened: the way back from a day is gone (ADR-063).
       return reduce(
-        { ...s, filters: emptyQuery, sort: initial.sort },
+        { ...s, filters: emptyQuery, sort: initial.sort, dayJump: null },
         {
           t: "section",
           section: m.section,

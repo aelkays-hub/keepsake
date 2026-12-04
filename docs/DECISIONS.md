@@ -2280,3 +2280,30 @@ Other options weighed:
 **Not done.** The same from the face tree or the folder tree; the viewer's menu (close the viewer first).
 
 **Tests.** Vitest (`dayJump.test.ts`): the day of a capture time; Show its day sets the date tree, the day, no filters and the photo to pick, keeping the view; Back to aircraft restores the section, filters, sort and view; nothing for an undated photo or outside the aircraft tree; the way back lost with another tree; Ctrl+D's way and the menu entries. `treeMemory.test.ts`: the shown tree remembered. Mocked Playwright (`day-jump.spec.ts`): from the menu to the day (year and month opened, the day active, the day's query without the aircraft keywords, the photo selected) and back (the same line, opened, the photo selected); Ctrl+D both ways; the aircraft tree's scroll position restored and the day's line in view.
+
+## ADR-063 — Aircraft photos still to fill in: Nothing named and No flight tiles in the aircraft report
+
+**Status**: Accepted (2026-12-04, product owner: find the aircraft photos still missing names, and recent registrations missing their flight, to fill them in). Chosen in answers: **two tiles in Report → Aircraft** (not their own report entries); **Show its day works from every grid opened from the aircraft report**, not only the two new ones.
+
+**Context.** The aircraft report (ADR-043) said how many aircraft photos name an airline, type or registration, but the rest could only be found by hand, and nothing listed the registrations whose flight (Add route, ADR-044/050) was never added.
+
+**How it works.**
+1. **To fill in** (a box in Report → Aircraft, under the totals, when there are aircraft photos): two tiles with their counts.
+   - **Nothing named**: aircraft photos (the `Airplane` tag as a keyword or on-device AI tag, or one below it, or a keyword under `Aircraft`: the report's own definition) with no `Aircraft|Airline|…`, `Aircraft|Type|…` or `Aircraft|Registration|…` keyword. Reads waiting for review do not count as names (as in ADR-043).
+   - **No flight**: photos with an `Aircraft|Registration|…` keyword, captured on or after **2023-01-01** (local day), with **no flight information**: none of Add route's keywords (`Aircraft|Flight|…`, `…|From|…`, `…|To|…`, `…|From country|…`, `…|To country|…`; `route::KINDS`, now defined once as `FLIGHT_KINDS` in the aircraft report). A route waiting in Add route's review is not flight information until accepted. Undated photos are left out.
+2. A tile opens its photos in the library as a report section (the normal grid, sorted by date as the library is, the heading's Report button back to the report).
+3. **Show its day / Back to aircraft** (ADR-062) work from the photos of any grid opened from the aircraft report (rows, drill-down lines, the two tiles), whatever tree the sidebar shows. Back to aircraft comes back to that grid (same heading, filters, sort and view, the photo selected) and to the tree the sidebar showed; its tooltip names the grid. Opening other photos (another report line) drops the way back.
+
+**Implementation.** keepsake-core: `SearchQuery.aircraft` (only aircraft photos, the SQL shared with the report through `aircraft_tag_ids_sql`); `AircraftTotals.nothing_named` and `registration_no_flight` (with `NO_FLIGHT_FROM`, `FLIGHT_KINDS`). The tiles' queries are in `aircraftReport.ts` (`FILL_IN`): `{aircraft, withoutTags}` and `{tags, from, withoutTags}`; nothing else in the search changed. UI: the report section's `aircraft` flag; `uiModel.canShowDay`; `DayJump.tree` (the tree to go back to); `open` clears `dayJump`.
+
+**Decisions.**
+- **Tiles, not new reports.** They are about the aircraft photos, so they sit with the aircraft report's totals.
+- **Flight information is Add route's keywords**, any of the five kinds: a photo with only `Aircraft|To country|…` (typed by hand) already has some, and is not listed.
+- **The counts and the grids agree**: a Rust test opens each tile's query and checks it finds exactly the counted photos.
+- **The 2023 start is fixed** (the owner's ask); not a setting.
+
+**Dependencies.** None new.
+
+**Not done.** The two counts in the CSV export; choosing the start year.
+
+**Tests.** Rust (`report_tests.rs`): the counts (fleet and a set with registrations before and from 2023, undated, with a flight, a From or only a To country; aircraft photos with only a built year, only a flight, the AI's Airplane tag, a tag below Airplane; not aircraft: Landscape, a bare `Aircraft` keyword); each tile's query finds exactly its counted photos, and the `aircraft` filter all the report's photos; the photos in date order. Vitest: `aircraftReport.test.ts` (the tiles' queries), `dayJump.test.ts` (Show its day offered on the aircraft report's photos in any tree, not on other reports'; Back to the grid and the tree; the tooltip; the way back lost on opening other photos). Mocked Playwright (`aircraft-fill-in.spec.ts`): the tiles' counts and queries, the six photos naming nothing in a grid; Show its day, Back to aircraft and Ctrl+D both ways from a tile's photos.

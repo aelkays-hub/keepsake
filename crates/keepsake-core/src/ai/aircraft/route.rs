@@ -202,8 +202,9 @@ pub const TIE_S: i64 = 10 * 60;
 const DAY_S: i64 = 86_400;
 /// A token is renewed this long before it runs out.
 const TOKEN_MARGIN_MS: i64 = 60_000;
-/// The keyword kinds a route gives.
-pub const KINDS: [&str; 5] = ["From", "To", "From country", "To country", "Flight"];
+/// The keyword kinds a route gives (the aircraft report's flight
+/// information, ADR-063).
+pub const KINDS: [&str; 5] = crate::catalog::FLIGHT_KINDS;
 /// What OpenSky says when the day's credits are used.
 pub const LIMIT_REACHED: &str = "OpenSky's daily limit is reached; Add route goes on tomorrow";
 /// How long to wait at OpenSky's limit when it does not say.
