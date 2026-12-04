@@ -60,9 +60,9 @@
 | — | Show its day: from a photo in the aircraft tree to its day in the date tree, and Back to aircraft as it was (right-click menu, Ctrl+D) (ADR-062) | ✅ Done (CI green on Windows and macOS, PR #109; shipped in 0.13.9) |
 | — | Read aircraft: a fin at two airlines is told apart by the type the photo shows (ADR-052 addition) | ✅ Done (CI green on Windows and macOS, PR #110; shipped in 0.13.10) |
 | — | Report → Aircraft, To fill in: Nothing named and No flight (registrations from 2023 on) tiles open their photos; Show its day and Back from any aircraft report grid (ADR-063) | ✅ Done (CI green on Windows and macOS, PR #113; shipped in 0.13.11) |
-| — | Ask in plain English: a question in the search bar becomes a catalogue search, understood on this computer first and by the user's AI for words left over; its photos in the grid with Show its day and Back (ADR-064) | 🟡 Built and tested on Windows; CI not run yet |
-| — | Report grids follow tagging: a tagged photo is counted out at once, marked done, and leaves when you move on; the To fill in tiles count again (ADR-065) | 🟡 Built and tested on Windows; CI not run yet |
-| — | Add route: accepting a flight for one photo accepts it for the window's other photos of the same aircraft on that flight (ADR-066) | 🟡 Built and tested on Windows; CI not run yet |
+| — | Ask in plain English: a question in the search bar becomes a catalogue search, understood on this computer first and by the user's AI for words left over; its photos in the grid with Show its day and Back (ADR-064) | ✅ Done (CI green on Windows and macOS, PRs #115 and #118; shipped in 0.13.12) |
+| — | Report grids follow tagging: a tagged photo is counted out at once, marked done, and leaves when you move on; the To fill in tiles count again (ADR-065) | ✅ Done (CI green on Windows and macOS, PR #116; shipped in 0.13.12) |
+| — | Add route: accepting a flight for one photo accepts it for the window's other photos of the same aircraft on that flight (ADR-066) | ✅ Done (CI green on Windows and macOS, PR #117; shipped in 0.13.12) |
 | 2 | Device watcher — card/camera detection on Windows and macOS | ✅ Done in prompt 8 (MTP cameras: v1) |
 | 2 | Sony card layout parser and asset grouper | ✅ Done in prompt 5 |
 | 3 | Probe: ExifTool integration and Sony XML sidecar reader | ✅ Done in prompt 5 |
@@ -92,6 +92,10 @@
 
 
 
+
+## Version 0.13.12 (2026-12-04)
+
+- Version 0.13.12 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: Ask in plain English (PR #115) and its fix (PR #118), report grids follow tagging (PR #116), Add route's one accept for the same aircraft (PR #117). No schema change.
 
 ## Ask: everyday questions no longer come back empty (ADR-064 addition) (2026-12-04)
 
