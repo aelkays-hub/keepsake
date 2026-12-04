@@ -19,6 +19,9 @@ import {
   flightOnlyKeywords,
   serviceName,
   fr24ReachLine,
+  acceptedWith,
+  alsoLine,
+  sameAircraft,
 } from "../aircraftRoute";
 import type { RouteSuggestionDto } from "../bindings/RouteSuggestionDto";
 import type { RouteChoiceDto } from "../bindings/RouteChoiceDto";
@@ -262,5 +265,57 @@ describe("flights from OpenSky or Flightradar24 by the photo's date", () => {
       "Without a Flightradar24 token, every photo goes to OpenSky.",
     );
     expect(fr24ReachLine(30, false, false)).toContain("Add an OpenSky client or");
+  });
+});
+
+describe("accepting a flight for one photo accepts it for the same aircraft (ADR-066)", () => {
+  const ac856 = choice({});
+  const other = choice({ callsign: "ACA857", flight: "AC857", from: "LHR", to: "YYZ" });
+  const later = choice({ departed: "2026-06-02T12:16:00Z", arrived: "2026-06-02T19:25:00Z" });
+  const first = item("found", { id: "a1", choices: [ac856] });
+
+  it("is the same aircraft by registration or transponder code", () => {
+    expect(sameAircraft(first, item("found", { id: "a2", registration: "c-gbij " }))).toBe(true);
+    expect(
+      sameAircraft(first, item("found", { id: "a2", registration: null, code: "c04826" })),
+    ).toBe(true);
+    expect(
+      sameAircraft(first, item("found", { id: "a2", registration: "C-FJZS", code: "C0FFEE" })),
+    ).toBe(false);
+    expect(
+      sameAircraft(
+        item("x", { registration: null, code: null }),
+        item("x", { id: "a2", registration: null, code: null }),
+      ),
+    ).toBe(false);
+  });
+
+  it("accepts the photos of that aircraft offering the same flight, with the keywords ticked", () => {
+    const items = [
+      first,
+      item("found", { id: "a2", choices: [ac856] }),
+      item("several", { id: "a3", choices: [other, choice({ at: "arrival", gapMin: 40 })] }),
+      item("found", { id: "a4", choices: [later] }),
+      item("found", { id: "a5", registration: "C-FJZS", code: "C0FFEE", choices: [ac856] }),
+      item("waiting", { id: "a6" }),
+      item("found", { id: "a7", choices: [ac856] }),
+      item("found", { id: "a8", choices: [ac856], has: ["Aircraft|From|YUL"] }),
+      item("found", { id: "a9", choices: [ac856], has: ["Aircraft|Flight|AC856"] }),
+    ];
+    const done = new Map([["a7", ["Aircraft|Flight|AC856"]]]);
+    const got = acceptedWith(items, first, ac856, new Set(["Aircraft|To|LHR"]), done);
+    expect(got).toEqual([
+      { id: "a2", keywords: ["Aircraft|From|YYZ", "Aircraft|Flight|AC856"] },
+      { id: "a3", keywords: ["Aircraft|From|YYZ", "Aircraft|Flight|AC856"] },
+      { id: "a9", keywords: ["Aircraft|From|YYZ", "Aircraft|Flight|AC856"] },
+    ]);
+  });
+
+  it("says how many more were added", () => {
+    expect(alsoLine(0, first)).toBe("");
+    expect(alsoLine(1, first)).toBe("Also added to 1 other photo of C-GBIJ on this flight.");
+    expect(alsoLine(3, item("x", { registration: null }))).toBe(
+      "Also added to 3 other photos of C04826 on this flight.",
+    );
   });
 });

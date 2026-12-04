@@ -62,6 +62,7 @@
 | — | Report → Aircraft, To fill in: Nothing named and No flight (registrations from 2023 on) tiles open their photos; Show its day and Back from any aircraft report grid (ADR-063) | ✅ Done (CI green on Windows and macOS, PR #113; shipped in 0.13.11) |
 | — | Ask in plain English: a question in the search bar becomes a catalogue search, understood on this computer first and by the user's AI for words left over; its photos in the grid with Show its day and Back (ADR-064) | 🟡 Built and tested on Windows; CI not run yet |
 | — | Report grids follow tagging: a tagged photo is counted out at once, marked done, and leaves when you move on; the To fill in tiles count again (ADR-065) | 🟡 Built and tested on Windows; CI not run yet |
+| — | Add route: accepting a flight for one photo accepts it for the window's other photos of the same aircraft on that flight (ADR-066) | 🟡 Built and tested on Windows; CI not run yet |
 | 2 | Device watcher — card/camera detection on Windows and macOS | ✅ Done in prompt 8 (MTP cameras: v1) |
 | 2 | Sony card layout parser and asset grouper | ✅ Done in prompt 5 |
 | 3 | Probe: ExifTool integration and Sony XML sidecar reader | ✅ Done in prompt 5 |
@@ -91,6 +92,13 @@
 
 
 
+
+## Add route: one accept for the same aircraft (ADR-066) (2026-12-04)
+
+- **Asked:** in Add route with several photos of one registration, the first accepted forces the accept on the others in the batch with the same registration or transponder code.
+- **Built:** `aircraftRoute.ts` `sameAircraft`, `sameFlight`, `acceptedWith`, `alsoLine`; `RouteWindow.tsx` accepts them together and says how many more were added. UI only; no new command.
+- **Tests, run here (Windows):** Vitest `aircraftRoute.test.ts` (3 new); Playwright mocked `aircraft.spec.ts` (1 new) and the Add route specs. tsc, ESLint, Prettier clean.
+- **Not run:** the real app with OpenSky or Flightradar24 (would send questions with the owner's keys); macOS (CI).
 
 ## Report grids follow tagging (ADR-065) (2026-12-04)
 

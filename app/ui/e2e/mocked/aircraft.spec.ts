@@ -624,6 +624,51 @@ test("Add route: the flight found, two as near, none near, nothing known; only w
   expect(id).toMatch(/^a\d+$/);
 });
 
+test("Add route: accepting a flight for one photo accepts it for the others of that aircraft on it", async ({
+  page,
+}) => {
+  await page.goto("/?items=45&aircraft=on&lookup=on&route=on&opensky=saved");
+  await expect(page.getByTestId("count")).toHaveText("45 items");
+  await page.getByTestId("tile").nth(0).click();
+  await page.keyboard.press("Control+a");
+  await page.getByTestId("tile").nth(0).click({ button: "right" });
+  await page.getByTestId("tile-menu-route").click();
+  const win = page.getByTestId("route-window");
+  await expect(win.getByTestId("rt-progress")).toHaveText("45 photos.");
+  const photos = win.getByTestId("rt-photo");
+  // The same aircraft (C-FJZS) on flight AC856 in several photos.
+  const found = photos.filter({ hasText: "YYZ (Canada) → LHR (United Kingdom)" });
+  const n = await found.count();
+  expect(n).toBeGreaterThan(1);
+  await found
+    .first()
+    .locator("label", { hasText: "To country United Kingdom" })
+    .getByTestId("rt-keyword")
+    .uncheck();
+  await found.first().getByTestId("rt-accept").click();
+
+  // Every photo of it on that flight is added, with the keywords ticked on the first.
+  await expect(win.getByTestId("rt-also")).toHaveText(
+    `Also added to ${n - 1} other ${n === 2 ? "photo" : "photos"} of C-FJZS on this flight.`,
+  );
+  await expect(win.getByTestId("rt-added")).toHaveCount(n);
+  await expect(win.getByTestId("rt-accept")).toHaveCount(0);
+  const sent = (await calls(page, "aircraft_route_accept")) as { id: string; keywords: string[] }[];
+  expect(sent).toHaveLength(n);
+  expect(new Set(sent.map((x) => x.id)).size).toBe(n);
+  for (const x of sent)
+    expect(x.keywords).toEqual([
+      "Aircraft|From|YYZ",
+      "Aircraft|From country|Canada",
+      "Aircraft|To|LHR",
+      "Aircraft|Flight|AC856",
+    ]);
+  // A photo of it on another flight is left to choose.
+  await expect(photos.filter({ has: page.getByTestId("rt-several") }).first()).not.toContainText(
+    "Added:",
+  );
+});
+
 test("Add route typed by hand: a flight number offers the routes other photos of it have", async ({
   page,
 }) => {

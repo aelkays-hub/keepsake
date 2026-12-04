@@ -2360,3 +2360,26 @@ Other options weighed:
 **Not done.** A done mark in the details table (the count is shown); leaving from the viewer while it stays open.
 
 **Tests.** Rust (`state.rs`): `gone` lists the places no longer matched. Vitest (`leaving.test.ts`, 3): the count and the done places; kept while selected or in the viewer; reopened when the selection moves or the viewer closes. Mocked Playwright (`aircraft-fill-in.spec.ts`): a photo named from Nothing named is counted out at once, marked done, takes a second keyword, and leaves when another photo is clicked, that photo selected.
+
+## ADR-066 — Add route: one accept for the same aircraft
+
+**Status**: Accepted (2026-12-04, product owner: "when doing an add route of multiple pictures for the same registration, the first one accepted should force an accept on all the others in the batch with the same registration/transponder code").
+
+**Context.** Add route (ADR-044, ADR-049) asks once per aircraft and day, so a burst of one aircraft offers the same flight on every photo, each accepted with its own click.
+
+**How it works.** Accepting a flight for a photo also accepts it for the window's other photos that are:
+- of the **same aircraft**: the same registration (case and spaces ignored) or the same transponder code;
+- **offered the same flight** among their choices (the same callsign, flight number, from, to and times seen), whether as their only flight or one of several;
+- **not accepted already** and with **no other route keywords** (only some of that flight's).
+
+Each gets the flight's keywords less those unticked on the photo accepted. The window says "Also added to N other photos of C-FJZS on this flight." A failure on one photo is shown; the others stay added.
+
+**Decisions.**
+- **Same flight, not only the same registration.** A batch can hold the aircraft on several days or legs; a photo of it on another flight is left to choose, so one accept never puts a wrong route on it.
+- **Other route keywords win.** A photo already named with another route is not changed.
+- **Routes typed by hand** (ADR-049) are not spread: they name no flight seen, so nothing says the other photos were on it.
+- **In the window only**, through the existing `aircraft_route_accept` per photo: no new command or schema.
+
+**Dependencies.** None new.
+
+**Tests.** Vitest (`aircraftRoute.test.ts`, 3): the same aircraft by registration or code; the photos accepted together (same flight among several choices, the keywords ticked) and those left (another flight, another aircraft, waiting, already accepted, other route keywords); the line. Mocked Playwright (`aircraft.spec.ts`): one accept adds the flight to every photo of that aircraft on it, with the keywords ticked on the first; a photo of it on another flight is left.

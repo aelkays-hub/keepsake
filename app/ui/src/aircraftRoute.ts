@@ -116,7 +116,10 @@ export function keywordLabel(k: string): string {
 }
 
 /** The keywords left ticked of a choice (`unticked` holds those cleared). */
-export function tickedKeywords(c: RouteChoiceDto, unticked: Set<string> | undefined): string[] {
+export function tickedKeywords(
+  c: RouteChoiceDto,
+  unticked: ReadonlySet<string> | undefined,
+): string[] {
   return c.keywords.filter((k) => !unticked?.has(k));
 }
 
@@ -204,4 +207,55 @@ export function suggestionLine(s: RouteSuggestionDto): string {
  * other than its flight number, and the one typed. */
 export function flightOnlyKeywords(has: string[], flight: string): string[] {
   return [...has.filter((k) => !k.startsWith("Aircraft|Flight|")), `Aircraft|Flight|${flight}`];
+}
+
+/** The same flight: the same callsign, ends and times seen (ADR-066). */
+export function sameFlight(a: RouteChoiceDto, b: RouteChoiceDto): boolean {
+  return (
+    a.callsign === b.callsign &&
+    a.flight === b.flight &&
+    a.from === b.from &&
+    a.to === b.to &&
+    a.departed === b.departed &&
+    a.arrived === b.arrived
+  );
+}
+
+/** The same aircraft: the same registration or transponder code. */
+export function sameAircraft(a: RouteItemDto, b: RouteItemDto): boolean {
+  const reg = (x: RouteItemDto) => x.registration?.trim().toUpperCase() || null;
+  const code = (x: RouteItemDto) => x.code?.trim().toUpperCase() || null;
+  return (reg(a) !== null && reg(a) === reg(b)) || (code(a) !== null && code(a) === code(b));
+}
+
+/**
+ * Accepting flight `c` for `item` accepts it for the window's other photos
+ * of the same aircraft that offer the same flight (ADR-066): photos of that
+ * aircraft on another flight are left alone, as are those accepted already
+ * and those with other route keywords. Each gets its own copy of the flight's
+ * keywords, less those unticked on `item`.
+ */
+export function acceptedWith(
+  items: readonly RouteItemDto[],
+  item: RouteItemDto,
+  c: RouteChoiceDto,
+  unticked: ReadonlySet<string> | undefined,
+  added: ReadonlyMap<string, unknown>,
+): { id: string; keywords: string[] }[] {
+  const out: { id: string; keywords: string[] }[] = [];
+  for (const other of items) {
+    if (other.id === item.id || added.has(other.id) || !sameAircraft(item, other)) continue;
+    const same = other.choices.find((o) => sameFlight(o, c));
+    if (!same) continue;
+    if (other.has.some((k) => !same.keywords.includes(k))) continue;
+    out.push({ id: other.id, keywords: tickedKeywords(same, unticked) });
+  }
+  return out;
+}
+
+/** "Also added to 3 other photos of C-FJZS on this flight." */
+export function alsoLine(n: number, item: RouteItemDto): string {
+  if (n === 0) return "";
+  const what = item.registration ?? item.code ?? "this aircraft";
+  return `Also added to ${n} other ${n === 1 ? "photo" : "photos"} of ${what} on this flight.`;
 }
