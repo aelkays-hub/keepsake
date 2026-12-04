@@ -93,6 +93,13 @@
 
 
 
+## Ask: everyday questions no longer come back empty (ADR-064 addition) (2026-12-04)
+
+- **Reported:** "the natural language query does not seem to be working": a question gave no results.
+- **Found** on a copy of the owner's library (no AI): "from Toronto" / "to London" asked for any From/To keyword; "777" matched a keyword named 777; "Boeing 737" matched only that exact type; "last summer" was not understood; "flights" and "best" were searched as words.
+- **Fixed** in `keepsake_core::ask` (see ADR-064's addition) and the empty grid for a question (`GridView.tsx`).
+- **Tests, run here (Windows):** `ask::` unit tests (1 new, 1 changed); `report_tests`; mocked `ask.spec.ts` (the empty answer); 50 typical questions on the library copy. fmt, clippy, tsc, ESLint, Prettier clean.
+
 ## Add route: one accept for the same aircraft (ADR-066) (2026-12-04)
 
 - **Asked:** in Add route with several photos of one registration, the first accepted forces the accept on the others in the batch with the same registration or transponder code.

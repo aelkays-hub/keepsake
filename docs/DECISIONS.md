@@ -2332,6 +2332,14 @@ Other options weighed:
 
 **Dependencies.** None new.
 
+**Addition (2026-12-04, the owner: "the natural language query does not seem to be working" — a question gave no results).** Tried on a copy of the owner's library (129,263 items), everyday questions came back empty. Changed:
+- "from/to <place>" that is not an airport the library has ("from Toronto", "to London") no longer asks for any From/To keyword; the place is a word. An airport named only the other way (from LHR when only flights to LHR are named) is searched as words.
+- A keyword that is only a number ("777", a fin number or a bare keyword) or a small word ("From", "To") is not taken when said alone: "Air Canada 777 in 2024" found 0, now 377.
+- A name that begins others ("Boeing 737" before "Boeing 737-800", "Lufthansa" before "Lufthansa Cargo") is searched as words, which find them all (237 → 2,465 for Boeing 737).
+- "last/this spring, summer, autumn, winter" (last summer: the last one over; this winter: the one under way or coming).
+- "flight(s)" is ignored as a word; "best", "favourite(s)", "top" mean 4 stars or more.
+- A question with no photos says what to try ("Try fewer words, a name as it is in your keywords, or a wider date"), not "import a card".
+
 **Not done.** A history of questions; questions about places on the map or faces' positions; "either … or …"; the CLI.
 
 **Tests.** Rust unit (`ask.rs`, 8): years, months, seasons, spans, relative dates; the library's names as tags, ambiguous names as words, cameras; "without" (nothing named, flight, registration, a name), undated; stars, videos, unknown words; the AI asked only when words are left, its answer checked, no AI or a failing AI falling back to words; the search in words; the AI's request carries the question, names and schema and no photo; the cloud answer read. Rust catalog (`report_tests.rs`, 2): questions find the same photos as the ADR-063 tiles and the report; the library's own names and dates. Vitest (`ask.test.ts`, 4). Mocked Playwright (`ask.spec.ts`, 2): Ask and Ctrl+Enter, the heading and understood line, the query, the words cleared; Show its day, Back to your question and Ctrl+D both ways.
