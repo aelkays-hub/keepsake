@@ -2335,3 +2335,28 @@ Other options weighed:
 **Not done.** A history of questions; questions about places on the map or faces' positions; "either … or …"; the CLI.
 
 **Tests.** Rust unit (`ask.rs`, 8): years, months, seasons, spans, relative dates; the library's names as tags, ambiguous names as words, cameras; "without" (nothing named, flight, registration, a name), undated; stars, videos, unknown words; the AI asked only when words are left, its answer checked, no AI or a failing AI falling back to words; the search in words; the AI's request carries the question, names and schema and no photo; the cloud answer read. Rust catalog (`report_tests.rs`, 2): questions find the same photos as the ADR-063 tiles and the report; the library's own names and dates. Vitest (`ask.test.ts`, 4). Mocked Playwright (`ask.spec.ts`, 2): Ask and Ctrl+Enter, the heading and understood line, the query, the words cleared; Show its day, Back to your question and Ctrl+D both ways.
+
+## ADR-065 — Report grids follow tagging
+
+**Status**: Accepted (2026-12-04, product owner: "we need to update the count immediately once tagging is done and the pictures should disappear from the grid if they get tagged"). Chosen in answers: a tagged photo leaves **when you move on** (not at once).
+
+**Context.** A grid is a snapshot (`View`) opened for its query. Tagging redrew the tiles but did not open the view again, so a photo named from **Nothing named** (ADR-063) stayed, and so did the count. Leaving at once was not chosen: the inspector adds one keyword at a time, and the next keyword would go to the next photo.
+
+**How it works.**
+1. After any edit while a report grid (a report row, a To fill in tile, an Ask question) is shown, the app asks `view_recount`: how many items the query matches now and which places in the open view it no longer matches. The view itself is kept.
+2. The status bar shows the new count at once; the photos no longer matched are dimmed with **✓ done**.
+3. While a done photo is selected (or the viewer is open), it stays, so more keywords can be added to it.
+4. When the selection moves off the done photos (another photo clicked, arrows, nothing selected) or the viewer closes, the view is opened again: the done photos leave and the photo moved to is selected.
+5. Report → Aircraft reloads its counts after an edit (it also loads whenever it is opened).
+
+**Decisions.**
+- **Report grids only.** The library's own grids (date, folder, aircraft and face trees) are unchanged: their photos are where they are, not a to-do list.
+- **Every report grid**, not only the two tiles: the same rule for a report row and an Ask question, so photos leaving a question's answer after an edit behave alike.
+- **Counted in the backend** (one query, as opening the view), so the count is the catalog's, not a guess in the UI. Opening a second view was not used: views are capped at eight and the grid's could be dropped.
+- A photo that comes to match (a keyword taken off) is counted at once and appears when the view is opened again.
+
+**Dependencies.** None new.
+
+**Not done.** A done mark in the details table (the count is shown); leaving from the viewer while it stays open.
+
+**Tests.** Rust (`state.rs`): `gone` lists the places no longer matched. Vitest (`leaving.test.ts`, 3): the count and the done places; kept while selected or in the viewer; reopened when the selection moves or the viewer closes. Mocked Playwright (`aircraft-fill-in.spec.ts`): a photo named from Nothing named is counted out at once, marked done, takes a second keyword, and leaves when another photo is clicked, that photo selected.

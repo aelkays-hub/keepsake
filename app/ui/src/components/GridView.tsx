@@ -57,6 +57,7 @@ function Tile({
   large,
   selected,
   focused,
+  done,
   onOpen,
 }: {
   row: Row | undefined;
@@ -66,6 +67,8 @@ function Tile({
   large: boolean;
   selected: boolean;
   focused: boolean;
+  /** No longer matches the report's question; leaves when you move on. */
+  done: boolean;
   onOpen: (i: number) => void;
 }) {
   const src = fileUrl((large ? row?.thumbLarge : null) ?? row?.thumb);
@@ -78,7 +81,7 @@ function Tile({
       id={`tile-${index}`}
       tabIndex={focused ? 0 : -1}
       aria-label={describeRow(row, index)}
-      className={`tile${selected ? " selected" : ""}${focused ? " focused" : ""}${row && !row.online ? " offline" : ""}`}
+      className={`tile${selected ? " selected" : ""}${focused ? " focused" : ""}${row && !row.online ? " offline" : ""}${done ? " done" : ""}`}
       style={{ width: px, height: px }}
       onDoubleClick={(e) => {
         if (!(e.target as HTMLElement).closest(".check")) onOpen(index);
@@ -102,6 +105,15 @@ function Tile({
       </span>
       {row && (
         <div className="badges">
+          {done && (
+            <span
+              className="badge done"
+              data-testid="tile-done"
+              title="No longer matches this question: it leaves the grid when you select another photo"
+            >
+              ✓ done
+            </span>
+          )}
           {!row.online && (
             <span className="badge off" title="The drive with this item is not connected">
               offline
@@ -128,7 +140,7 @@ function Tile({
 }
 
 export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
-  const { s, dispatch, view } = useUi();
+  const { s, dispatch, view, leaving } = useUi();
   const rows = useRows(view, s.revision);
   const routeOn = useRouteOn();
   const cloudRead = useCloudRead();
@@ -554,6 +566,7 @@ export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
                     large={large}
                     selected={sel.has(s.sel, i)}
                     focused={s.sel.focus === i}
+                    done={leaving?.gone.has(i) ?? false}
                     onOpen={onOpen}
                   />
                 );

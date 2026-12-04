@@ -103,6 +103,7 @@ import type { ThumbsReady } from "./bindings/ThumbsReady";
 import type { TimeShiftPreview } from "./bindings/TimeShiftPreview";
 import type { VideoInfo } from "./bindings/VideoInfo";
 import type { ViewInfo } from "./bindings/ViewInfo";
+import type { ViewRecount } from "./bindings/ViewRecount";
 
 export type {
   AiInstallProgress,
@@ -182,6 +183,7 @@ export type {
   TimeShiftPreview,
   VideoInfo,
   ViewInfo,
+  ViewRecount,
 };
 
 /** The two separate AI tasks for a date range. */
@@ -223,6 +225,9 @@ export const api = {
   viewRows: (view: number, offset: number, limit: number) =>
     invoke<Row[]>("view_rows", { view, offset, limit }),
   viewIndexOf: (view: number, id: string) => invoke<number | null>("view_index_of", { view, id }),
+  /** After an edit (ADR-065): the count now and the places that left. */
+  viewRecount: (view: number, query: Query, sort: SortSpec) =>
+    invoke<ViewRecount>("view_recount", { view, query, sort }),
   calendar: (query: Query, level: CalendarLevelDto) =>
     invoke<Bucket[]>("calendar", { query, level }),
   folderTree: (volume: string, parent: string | null, query: Query) =>

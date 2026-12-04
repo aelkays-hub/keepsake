@@ -11,7 +11,7 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::api::{
     AppInfo, Bucket, CalendarLevelDto, Details, EventItem, FacetItem, Facets, FileItem, FolderNode,
-    GpsItem, ImportItem, Query, Row, Sidebar, SortSpec, ViewInfo, VolumeItem,
+    GpsItem, ImportItem, Query, Row, Sidebar, SortSpec, ViewInfo, ViewRecount, VolumeItem,
 };
 use crate::convert;
 use crate::state::{err, AppState, CmdResult, View};
@@ -183,6 +183,30 @@ pub fn view_index_of(state: State<'_, AppState>, view: u32, id: String) -> CmdRe
     let a = convert::id(&id, "asset")?;
     state.with_view(view, |v| {
         v.ids.iter().position(|x| *x == a).map(|p| p as u64)
+    })
+}
+
+/// After an edit (ADR-065): how many items `query` matches now, and where
+/// in `view` (opened for it earlier) are those it no longer matches. The
+/// view itself is kept, so the grid stays put until it is opened again.
+#[tauri::command(async)]
+pub fn view_recount(
+    state: State<'_, AppState>,
+    view: u32,
+    query: Query,
+    sort: SortSpec,
+) -> CmdResult<ViewRecount> {
+    let open = state.open()?;
+    let q = convert::query(&query)?;
+    let s = convert::sort(&sort);
+    let now = open
+        .cat()?
+        .read(|tx| tx.browse().ordered_ids(&q, s))
+        .map_err(err)?;
+    let gone = state.with_view(view, |v| crate::state::gone(&v.ids, &now))?;
+    Ok(ViewRecount {
+        count: now.len() as u64,
+        gone,
     })
 }
 

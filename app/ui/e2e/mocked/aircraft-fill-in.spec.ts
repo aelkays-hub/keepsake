@@ -98,3 +98,37 @@ test("Show its day and Back to aircraft work from a tile's photos", async ({ pag
   await expect(page.getByTestId("heading")).toContainText("Aircraft photos with nothing named");
   await expect(selected(page)).toHaveAttribute("title", photo ?? "");
 });
+
+test("a photo named from a tile's grid is counted out at once and leaves when you move on", async ({
+  page,
+}) => {
+  await page.getByTestId("aircraft-fill-nothingNamed").click();
+  await expect(page.getByTestId("count")).toHaveText("6 items");
+  const named = await tile(page, 2).getAttribute("title");
+  const next = await tile(page, 3).getAttribute("title");
+  await tile(page, 2).click();
+  const input = page.getByTestId("keyword-input");
+  await input.fill("Aircraft|Registration|C-GXYZ");
+  await input.press("Enter");
+
+  // Counted out at once, but kept (marked done) while it is selected, so
+  // more can be added to it.
+  await expect(page.getByTestId("count")).toHaveText("5 items");
+  await expect(tile(page, 2).getByTestId("tile-done")).toBeVisible();
+  await expect(page.getByTestId("tile-done")).toHaveCount(1);
+  await input.fill("Aircraft|Airline|Air Canada");
+  await input.press("Enter");
+  await expect(selected(page)).toHaveAttribute("title", named ?? "");
+  const kw = await page.evaluate(() => [...(window.__mock?.keywords.entries() ?? [])]);
+  expect(kw.filter(([, k]) => k.includes("Aircraft|Airline|Air Canada"))).toHaveLength(1);
+
+  // Selecting another photo: the named one leaves, the other stays selected.
+  await tile(page, 3).click();
+  await expect(page.getByTestId("tile-done")).toHaveCount(0);
+  await expect(page.getByTestId("count")).toHaveText("5 items");
+  await expect(selected(page)).toHaveAttribute("title", next ?? "");
+  const titles = await page
+    .getByTestId("tile")
+    .evaluateAll((ts) => ts.map((t) => t.getAttribute("title")));
+  expect(titles).not.toContain(named);
+});

@@ -105,6 +105,7 @@ pub fn run() {
             commands::view_open,
             commands::view_rows,
             commands::view_index_of,
+            commands::view_recount,
             commands::calendar,
             commands::folder_tree,
             commands::facets,

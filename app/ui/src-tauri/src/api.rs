@@ -704,6 +704,15 @@ dto! {
         pub count: u64,
     }
 
+    /// A view after an edit (ADR-065): how many items its query matches
+    /// now, and the places in the view of those it no longer matches.
+    pub struct ViewRecount {
+        #[ts(type = "number")]
+        pub count: u64,
+        #[ts(type = "Array<number>")]
+        pub gone: Vec<u64>,
+    }
+
     /// One grid tile or details row.
     pub struct Row {
         pub id: String,

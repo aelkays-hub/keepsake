@@ -13,6 +13,7 @@ import {
 } from "react";
 
 import { api, events, type ViewInfo } from "./api";
+import { leavingOf, mustReopen, type Leaving } from "./leaving";
 import * as sel from "./selection";
 import { keepTree, rememberedTree } from "./treeMemory";
 import { effectiveQuery, initial, reduce, type Msg, type UiState } from "./uiModel";
@@ -29,6 +30,9 @@ interface Ctx {
   /** Re-open the view (after an import, or a sort-relevant edit). */
   refresh: () => void;
   refreshes: number;
+  /** A report grid after an edit (ADR-065): the count now and the photos
+   * marked done, until the view is opened again. */
+  leaving: Leaving | null;
 }
 
 const UiContext = createContext<Ctx | null>(null);
@@ -85,6 +89,47 @@ export function UiProvider({ children }: { children: ReactNode }) {
       live = false;
     };
   }, [s.pick, view, viewKey, viewOpening, key]);
+  // Report grids after an edit (ADR-065): count again at once, mark the
+  // photos that no longer match, and open the view again once the
+  // selection moves off them (or the viewer closes).
+  // With the view it was counted for: a new view starts afresh.
+  const [counted, setCounted] = useState<{ view: number; l: Leaving | null } | null>(null);
+  const leaving = view && counted?.view === view.view ? counted.l : null;
+  const reopening = useRef(false);
+  useEffect(() => {
+    reopening.current = false;
+  }, [view]);
+  const seenRevision = useRef(s.revision);
+  useEffect(() => {
+    if (s.revision === seenRevision.current) return;
+    seenRevision.current = s.revision;
+    if (s.section.kind !== "report" || !view || viewKey !== key) return;
+    let live = true;
+    api
+      .viewRecount(view.view, query, s.sort)
+      .then((r) => live && setCounted({ view: view.view, l: leavingOf(r, Number(view.count)) }))
+      .catch((e) => console.error("view_recount", e));
+    return () => {
+      live = false;
+    };
+    // Only an edit counts again; the rest is read as it stands.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.revision]);
+  useEffect(() => {
+    if (!view || reopening.current || !mustReopen(leaving, s.sel, s.viewer)) return;
+    reopening.current = true;
+    const go = (photo: string | null) => {
+      if (photo) dispatch({ t: "repick", photo });
+      setRefreshes((n) => n + 1);
+    };
+    const focus = s.sel.focus;
+    if (focus === null) go(null);
+    else
+      api
+        .viewRows(view.view, focus, 1)
+        .then((r) => go(r[0]?.id ?? null))
+        .catch(() => go(null));
+  }, [leaving, s.sel, s.viewer, view]);
   useEffect(() => {
     const bump = () => setRefreshes((n) => n + 1);
     const a = events.importDone(bump);
@@ -125,6 +170,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
     view,
     refresh: () => setRefreshes((n) => n + 1),
     refreshes,
+    leaving,
   };
   return <UiContext.Provider value={ctx}>{children}</UiContext.Provider>;
 }
