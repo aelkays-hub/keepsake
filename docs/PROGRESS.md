@@ -90,6 +90,10 @@
 
 
 
+## Version 0.13.11 (2026-12-04)
+
+- Version 0.13.11 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: the To fill in tiles in the aircraft report, Show its day from its photos (PR #113). No schema change.
+
 ## Aircraft photos still to fill in (ADR-063) (2026-12-04)
 
 - **Asked:** two reports under Tools → Report: aircraft photos with nothing named, and registrations from 2023 on without flight information, as date-ordered grids, with Show its day / Back to aircraft working from them. Answers: **tiles in the Aircraft report**; Show its day from **every** grid the aircraft report opens.
