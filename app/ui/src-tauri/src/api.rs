@@ -85,6 +85,11 @@ dto! {
         #[serde(default)]
         #[ts(optional)]
         pub unnamed_faces: Option<bool>,
+        /// Only aircraft photos: the Airplane tag or a keyword under
+        /// Aircraft, as the aircraft report counts them.
+        #[serde(default)]
+        #[ts(optional)]
+        pub aircraft: Option<bool>,
     }
 
     /// On-device AI at a glance (Settings, Duplicates).
@@ -1201,6 +1206,13 @@ dto! {
         /// Read aircraft results not yet accepted or dismissed.
         #[ts(type = "number")]
         pub waiting_review: u64,
+        /// Aircraft photos naming no airline, type or registration.
+        #[ts(type = "number")]
+        pub nothing_named: u64,
+        /// Photos with a registration from 2023 on with no flight
+        /// information (no Add route keyword).
+        #[ts(type = "number")]
+        pub registration_no_flight: u64,
     }
 
     /// One airline, type or registration of the aircraft report.

@@ -4,6 +4,7 @@
 import type { AircraftReport } from "./bindings/AircraftReport";
 import type { AircraftReportGroup } from "./bindings/AircraftReportGroup";
 import type { AircraftReportRow } from "./bindings/AircraftReportRow";
+import type { Query } from "./bindings/Query";
 import { ageOn } from "./aircraftAge";
 import { dateLabel } from "./report";
 import type { SortValue } from "./tableSort";
@@ -20,6 +21,46 @@ export const AIRCRAFT_TABLES: {
   { key: "airlines", label: "Airlines", column: "Airline", title: "Airline" },
   { key: "types", label: "Types", column: "Type", title: "Type" },
   { key: "registrations", label: "Registrations", column: "Registration", title: "Registration" },
+];
+
+/** The first day of the "registrations without flight" tile (as
+ * keepsake-core's `NO_FLIGHT_FROM`). */
+export const NO_FLIGHT_FROM = "2023-01-01";
+/** The keyword kinds Add route gives: a photo's flight information (as
+ * keepsake-core's `FLIGHT_KINDS`). */
+export const FLIGHT_KINDS = ["From", "To", "From country", "To country", "Flight"] as const;
+
+/** The aircraft photos still to fill in (ADR-063): a tile each, opening
+ * its photos in the library, by date as the library sorts. */
+export const FILL_IN: {
+  key: "nothingNamed" | "registrationNoFlight";
+  label: string;
+  sub: string;
+  /** The library's heading for its photos. */
+  title: string;
+  query: Partial<Query>;
+}[] = [
+  {
+    key: "nothingNamed",
+    label: "Nothing named",
+    sub: "no airline, type or registration",
+    title: "Aircraft photos with nothing named",
+    query: {
+      aircraft: true,
+      withoutTags: ["Aircraft|Airline", "Aircraft|Type", "Aircraft|Registration"],
+    },
+  },
+  {
+    key: "registrationNoFlight",
+    label: "No flight",
+    sub: "registrations from 2023 on",
+    title: "Registrations from 2023 on without flight information",
+    query: {
+      tags: ["Aircraft|Registration"],
+      from: NO_FLIGHT_FROM,
+      withoutTags: FLIGHT_KINDS.map((k) => `Aircraft|${k}`),
+    },
+  },
 ];
 
 /** The rows of one table whose name, airlines or types hold `find` (any

@@ -9,6 +9,9 @@ import {
   share,
   drillKeys,
   drillRows,
+  FILL_IN,
+  FLIGHT_KINDS,
+  NO_FLIGHT_FROM,
 } from "../aircraftReport";
 import type { AircraftReport } from "../bindings/AircraftReport";
 import type { AircraftReportGroup } from "../bindings/AircraftReportGroup";
@@ -44,6 +47,8 @@ const report: AircraftReport = {
     types: 2,
     registrations: 2,
     waitingReview: 0,
+    nothingNamed: 1,
+    registrationNoFlight: 0,
   },
   airlines: [],
   types: [],
@@ -176,5 +181,36 @@ describe("aircraft report", () => {
     expect(share(5, 20)).toBe(25);
     expect(share(3, 0)).toBe(0);
     expect(share(30, 20)).toBe(100);
+  });
+});
+
+describe("the tiles of photos still to fill in (ADR-063)", () => {
+  const tile = (key: string) => FILL_IN.find((x) => x.key === key);
+  it("Nothing named: aircraft photos with no airline, type or registration", () => {
+    expect(tile("nothingNamed")?.query).toEqual({
+      aircraft: true,
+      withoutTags: ["Aircraft|Airline", "Aircraft|Type", "Aircraft|Registration"],
+    });
+  });
+  it("No flight: registrations from 2023 on with none of Add route's keywords", () => {
+    expect(NO_FLIGHT_FROM).toBe("2023-01-01");
+    expect(FLIGHT_KINDS).toEqual(["From", "To", "From country", "To country", "Flight"]);
+    expect(tile("registrationNoFlight")?.query).toEqual({
+      tags: ["Aircraft|Registration"],
+      from: "2023-01-01",
+      withoutTags: [
+        "Aircraft|From",
+        "Aircraft|To",
+        "Aircraft|From country",
+        "Aircraft|To country",
+        "Aircraft|Flight",
+      ],
+    });
+  });
+  it("each has a heading for its photos", () => {
+    expect(FILL_IN.map((x) => x.title)).toEqual([
+      "Aircraft photos with nothing named",
+      "Registrations from 2023 on without flight information",
+    ]);
   });
 });

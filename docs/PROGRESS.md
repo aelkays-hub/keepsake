@@ -60,6 +60,7 @@
 | — | Show its day: from a photo in the aircraft tree to its day in the date tree, and Back to aircraft as it was (right-click menu, Ctrl+D) (ADR-062) | ✅ Done (CI green on Windows and macOS, PR #109; shipped in 0.13.9) |
 | — | Read aircraft: a fin at two airlines is told apart by the type the photo shows (ADR-052 addition) | ✅ Done (CI green on Windows and macOS, PR #110; shipped in 0.13.10) |
 | — | Aircraft report: the Waiting for review tile opens the review window on every photo waiting (ADR-043 addition) | 🟡 Built and tested on Windows; CI not run yet |
+| — | Report → Aircraft, To fill in: Nothing named and No flight (registrations from 2023 on) tiles open their photos; Show its day and Back from any aircraft report grid (ADR-063) | 🟡 Built and tested on Windows; CI not run yet |
 | 2 | Device watcher — card/camera detection on Windows and macOS | ✅ Done in prompt 8 (MTP cameras: v1) |
 | 2 | Sony card layout parser and asset grouper | ✅ Done in prompt 5 |
 | 3 | Probe: ExifTool integration and Sony XML sidecar reader | ✅ Done in prompt 5 |
@@ -96,6 +97,16 @@
 - **Built:** core `Ai::waiting_aircraft_ids` (the reads the tile counts, latest taken first); Tauri `aircraft_waiting_ids`; UI job `{ waiting: true }` in the review window (nothing read, Stop does nothing), the tile a button with a title, the report's hint line updated; mock backend.
 - **Tests, run here (Windows):** `aircraft_tests` (56, 1 new); mocked Playwright `report.spec.ts` (13, 1 new); tsc, ESLint, Prettier, cargo fmt and clippy clean.
 - **Not run:** the app window.
+
+## Aircraft photos still to fill in (ADR-063) (2026-12-04)
+
+- **Asked:** two reports under Tools → Report: aircraft photos with nothing named, and registrations from 2023 on without flight information, as date-ordered grids, with Show its day / Back to aircraft working from them. Answers: **tiles in the Aircraft report**; Show its day from **every** grid the aircraft report opens.
+- **Built:**
+  - keepsake-core: `SearchQuery.aircraft` (the aircraft report's photos, one SQL for both); `AircraftTotals.nothing_named`, `registration_no_flight`; `FLIGHT_KINDS` (Add route's `route::KINDS` now points to it), `NO_FLIGHT_FROM`.
+  - Tauri: `Query.aircraft`, the two totals.
+  - UI: the **To fill in** box in `AircraftReportView.tsx` (`FILL_IN` in `aircraftReport.ts`); report sections from the aircraft report flagged `aircraft`; `canShowDay`, `DayJump.tree` and `open` dropping the way back in `uiModel.ts`; `dayJump.ts` offers Show its day there and names the grid Back goes to. Mock: the `aircraft` filter and the totals.
+- **Tests, run here (Windows):** `report_tests` (3 new); Vitest `dayJump.test.ts` and `aircraftReport.test.ts` (7 new); Playwright mocked `aircraft-fill-in.spec.ts` (2 new) and `day-jump.spec.ts`. cargo fmt, clippy, tsc, ESLint, Prettier clean.
+- **Not run:** the app window; macOS (CI).
 
 ## Version 0.13.10 (2026-12-02)
 

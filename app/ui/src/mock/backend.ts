@@ -446,6 +446,8 @@ function mockAircraftReport(): AircraftReport {
       types: 3,
       registrations: 4,
       waitingReview: 7,
+      nothingNamed: 80,
+      registrationNoFlight: 6,
     },
     airlines: [
       row(
@@ -855,6 +857,13 @@ export function installMock(): void {
     for (const not of q.withoutTags ?? [])
       if (tagsOf(it.i).some((t) => t === not || t.startsWith(`${not}|`))) return false;
     if (q.unnamedFaces && !st.unnamedFaces.has(it.i)) return false;
+    if (
+      q.aircraft &&
+      !tagsOf(it.i).some(
+        (t) => t === "Airplane" || t.startsWith("Airplane|") || /^Aircraft\|[^|]+\|/.test(t),
+      )
+    )
+      return false;
     if (q.label && label(it)?.toLowerCase() !== q.label.toLowerCase()) return false;
     if (q.event && it.event !== q.event) return false;
     if (q.volume && (q.volume === "vOff") === it.online) return false;
