@@ -14,9 +14,8 @@ const dayLine = (page: Page) => sidebar(page).locator('button[data-cal][aria-cur
 const lastOpened = (page: Page) =>
   page.evaluate(
     () =>
-      (window.__mock?.calls ?? []).filter((c) => c.cmd === "view_open").at(-1)?.args as {
-        query: Record<string, unknown>;
-      },
+      (window.__mock?.calls ?? []).filter((c) => c.cmd === "view_open").at(-1)?.args as
+        { query: Record<string, unknown> } | undefined,
   );
 
 test.beforeEach(async ({ page }) => {
@@ -42,7 +41,9 @@ test("the tiles show their counts and open their photos", async ({ page }) => {
   await expect(page.getByTestId("heading")).toContainText(
     "Registrations from 2023 on without flight information",
   );
-  const q = (await lastOpened(page)).query;
+  // The view for the new query opens after the heading changes: wait for it.
+  await expect.poll(async () => (await lastOpened(page))?.query.from).toBe("2023-01-01");
+  const q = (await lastOpened(page))?.query ?? {};
   expect(q.tags).toEqual(["Aircraft|Registration"]);
   expect(q.from).toBe("2023-01-01");
   expect(q.withoutTags).toEqual([
@@ -56,7 +57,8 @@ test("the tiles show their counts and open their photos", async ({ page }) => {
   await page.getByTestId("heading").getByRole("button", { name: "Report" }).click();
   await page.getByTestId("aircraft-fill-nothingNamed").click();
   await expect(page.getByTestId("heading")).toContainText("Aircraft photos with nothing named");
-  const n = (await lastOpened(page)).query;
+  await expect.poll(async () => (await lastOpened(page))?.query.aircraft).toBe(true);
+  const n = (await lastOpened(page))?.query ?? {};
   expect(n.aircraft).toBe(true);
   expect(n.withoutTags).toEqual(["Aircraft|Airline", "Aircraft|Type", "Aircraft|Registration"]);
   // The six photos naming nothing, as a grid.
@@ -75,7 +77,8 @@ test("Show its day and Back to aircraft work from a tile's photos", async ({ pag
   await expect(treeButton(page, "By date")).toHaveAttribute("aria-pressed", "true");
   await expect(dayLine(page)).toHaveAttribute("data-cal", /^\d{4}-\d{2}-\d{2}$/);
   const day = (await dayLine(page).getAttribute("data-cal")) ?? "";
-  const q = (await lastOpened(page)).query;
+  await expect.poll(async () => (await lastOpened(page))?.query.to).toBe(day);
+  const q = (await lastOpened(page))?.query ?? {};
   expect([q.from, q.to]).toEqual([day, day]);
   expect(q.aircraft ?? false).toBe(false);
   await expect(selected(page)).toHaveAttribute("title", photo ?? "");
