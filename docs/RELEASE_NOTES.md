@@ -1,3 +1,17 @@
+# Keepsake 0.13.11
+
+Version 0.13.11 shows the aircraft photos you still have to fill in: those naming nothing, and recent registrations with no flight. It has everything in 0.13.10. No schema change: 0.13.10 and 0.13.11 open the same library.
+
+## New in 0.13.11
+
+**To fill in, in the aircraft report**
+- Tools → Report → Aircraft has a **To fill in** box with two tiles, each with its count:
+  - **Nothing named**: aircraft photos (tagged Airplane, or with a keyword under Aircraft) with no airline, type or registration keyword.
+  - **No flight**: photos from 1 January 2023 on with a registration but no flight, from or to keyword (Add route). Undated photos are left out; a route waiting for review counts once you accept it.
+- Click a tile to see its photos as thumbnails, by date. Name them or add their route, then Refresh the report: the counts go down.
+- **Show its day** (right-click a photo, or Ctrl+D; ⌘D on a Mac) now works on every set of photos the aircraft report opens: the tiles, the table rows and the drill-down lines. **Back to aircraft** (or Ctrl+D again) returns to those photos with the same one selected.
+- Original photos and videos are never changed.
+
 # Keepsake 0.13.10
 
 Version 0.13.10 finds the registration from a fin that two airlines use, by the type of aircraft in the photo. It has everything in 0.13.9. No schema change: 0.13.9 and 0.13.10 open the same library.

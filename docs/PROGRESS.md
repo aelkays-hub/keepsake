@@ -60,7 +60,7 @@
 | — | Show its day: from a photo in the aircraft tree to its day in the date tree, and Back to aircraft as it was (right-click menu, Ctrl+D) (ADR-062) | ✅ Done (CI green on Windows and macOS, PR #109; shipped in 0.13.9) |
 | — | Read aircraft: a fin at two airlines is told apart by the type the photo shows (ADR-052 addition) | ✅ Done (CI green on Windows and macOS, PR #110; shipped in 0.13.10) |
 | — | Aircraft report: the Waiting for review tile opens the review window on every photo waiting (ADR-043 addition) | 🟡 Built and tested on Windows; CI not run yet |
-| — | Report → Aircraft, To fill in: Nothing named and No flight (registrations from 2023 on) tiles open their photos; Show its day and Back from any aircraft report grid (ADR-063) | 🟡 Built and tested on Windows; CI not run yet |
+| — | Report → Aircraft, To fill in: Nothing named and No flight (registrations from 2023 on) tiles open their photos; Show its day and Back from any aircraft report grid (ADR-063) | ✅ Done (CI green on Windows and macOS, PR #113; shipped in 0.13.11) |
 | 2 | Device watcher — card/camera detection on Windows and macOS | ✅ Done in prompt 8 (MTP cameras: v1) |
 | 2 | Sony card layout parser and asset grouper | ✅ Done in prompt 5 |
 | 3 | Probe: ExifTool integration and Sony XML sidecar reader | ✅ Done in prompt 5 |
@@ -90,6 +90,10 @@
 
 
 
+
+## Version 0.13.11 (2026-12-04)
+
+- Version 0.13.11 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: the To fill in tiles in the aircraft report, Show its day from its photos (PR #113). No schema change.
 
 ## Aircraft report: the Waiting for review tile opens them (ADR-043 addition) (2026-12-03)
 
