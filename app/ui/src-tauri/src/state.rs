@@ -22,6 +22,16 @@ pub struct View {
     pub ids: Vec<AssetId>,
 }
 
+/// The places in `view` of the items not in `now` (ADR-065).
+pub fn gone(view: &[AssetId], now: &[AssetId]) -> Vec<u64> {
+    let now: std::collections::HashSet<&AssetId> = now.iter().collect();
+    view.iter()
+        .enumerate()
+        .filter(|(_, id)| !now.contains(id))
+        .map(|(i, _)| i as u64)
+        .collect()
+}
+
 /// The open library and what goes with it.
 pub struct Open {
     pub lib: Library,
@@ -251,7 +261,16 @@ impl Open {
 
 #[cfg(test)]
 mod tests {
-    use super::StartGate;
+    use super::{gone, AssetId, StartGate};
+
+    #[test]
+    fn gone_lists_the_places_of_items_no_longer_matched() {
+        let ids: Vec<AssetId> = (0..5).map(|_| AssetId::new_random()).collect();
+        let now = vec![ids[4], ids[0], ids[2], AssetId::new_random()];
+        assert_eq!(gone(&ids, &now), vec![1, 3]);
+        assert_eq!(gone(&ids, &ids), Vec::<u64>::new());
+        assert_eq!(gone(&ids, &[]), vec![0, 1, 2, 3, 4]);
+    }
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
