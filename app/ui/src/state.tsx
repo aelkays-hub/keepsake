@@ -36,21 +36,26 @@ const UiContext = createContext<Ctx | null>(null);
 export function UiProvider({ children }: { children: ReactNode }) {
   const [s, dispatch] = useReducer(reduce, initial, (i) => ({ ...i, tree: rememberedTree() }));
   const [view, setView] = useState<ViewInfo | null>(null);
-  /** The query and sort `view` was opened for. */
+  /** The query and sort `view` was opened for, and which opening it was
+   * (the same query can be opened again: Show its day and straight back). */
   const [viewKey, setViewKey] = useState("");
+  const [viewOpening, setViewOpening] = useState(0);
+  const openings = useRef(0);
   const [refreshes, setRefreshes] = useState(0);
   const query = useMemo(() => effectiveQuery(s), [s]);
   const key = JSON.stringify([query, s.sort, refreshes]);
   const latest = useRef(key);
   useEffect(() => {
     latest.current = key;
+    const n = (openings.current += 1);
     const t = setTimeout(() => {
       api
         .viewOpen(query, s.sort)
         .then((v) => {
-          if (latest.current === key) {
+          if (latest.current === key && openings.current === n) {
             setView(v);
             setViewKey(key);
+            setViewOpening(n);
             dispatch({ t: "sel", sel: sel.emptySel });
           }
         })
@@ -68,7 +73,9 @@ export function UiProvider({ children }: { children: ReactNode }) {
   // is open (not the one before it).
   useEffect(() => {
     const photo = s.pick;
-    if (photo === null || !view || viewKey !== key) return;
+    // Only in the view opened last: one opened before for the same query
+    // would be replaced (and the selection cleared) when it comes.
+    if (photo === null || !view || viewKey !== key || viewOpening !== openings.current) return;
     let live = true;
     api
       .viewIndexOf(view.view, photo)
@@ -77,7 +84,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
     return () => {
       live = false;
     };
-  }, [s.pick, view, viewKey, key]);
+  }, [s.pick, view, viewKey, viewOpening, key]);
   useEffect(() => {
     const bump = () => setRefreshes((n) => n + 1);
     const a = events.importDone(bump);

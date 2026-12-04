@@ -77,6 +77,7 @@ import type { ImportProgress } from "./bindings/ImportProgress";
 import type { ImportRequest } from "./bindings/ImportRequest";
 import type { ImportResult } from "./bindings/ImportResult";
 import type { AircraftReport } from "./bindings/AircraftReport";
+import type { AskAnswer } from "./bindings/AskAnswer";
 import type { NameTreeNode } from "./bindings/NameTreeNode";
 import type { LibraryReport } from "./bindings/LibraryReport";
 import type { MaintDone } from "./bindings/MaintDone";
@@ -292,6 +293,8 @@ export const api = {
   libraryReport: () => invoke<LibraryReport>("library_report"),
   libraryReportCsv: (path: string) => invoke<string>("library_report_csv", { path }),
   aircraftReport: () => invoke<AircraftReport>("aircraft_report"),
+  /** Ask in plain English (ADR-064): the search a question means. */
+  ask: (question: string) => invoke<AskAnswer>("ask", { question }),
   aircraftReportCsv: (path: string) => invoke<string>("aircraft_report_csv", { path }),
   /** The sidebar's tree by airline, type or registration (ADR-053). */
   /** The sidebar's tree by face: each person, then the unnamed faces. */

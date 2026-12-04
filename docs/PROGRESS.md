@@ -60,6 +60,7 @@
 | — | Show its day: from a photo in the aircraft tree to its day in the date tree, and Back to aircraft as it was (right-click menu, Ctrl+D) (ADR-062) | ✅ Done (CI green on Windows and macOS, PR #109; shipped in 0.13.9) |
 | — | Read aircraft: a fin at two airlines is told apart by the type the photo shows (ADR-052 addition) | ✅ Done (CI green on Windows and macOS, PR #110; shipped in 0.13.10) |
 | — | Report → Aircraft, To fill in: Nothing named and No flight (registrations from 2023 on) tiles open their photos; Show its day and Back from any aircraft report grid (ADR-063) | ✅ Done (CI green on Windows and macOS, PR #113; shipped in 0.13.11) |
+| — | Ask in plain English: a question in the search bar becomes a catalogue search, understood on this computer first and by the user's AI for words left over; its photos in the grid with Show its day and Back (ADR-064) | 🟡 Built and tested on Windows; CI not run yet |
 | 2 | Device watcher — card/camera detection on Windows and macOS | ✅ Done in prompt 8 (MTP cameras: v1) |
 | 2 | Sony card layout parser and asset grouper | ✅ Done in prompt 5 |
 | 3 | Probe: ExifTool integration and Sony XML sidecar reader | ✅ Done in prompt 5 |
@@ -89,6 +90,16 @@
 
 
 
+
+## Ask in plain English (ADR-064) (2026-12-04)
+
+- **Asked:** query the catalogue in plain English, results in a grid, with Show its day and back. Answers: understood **on this computer first, then by the user's AI** for words left over; an **Ask button beside the search box**.
+- **Built:**
+  - keepsake-core `ask`: `Vocab::from_catalog`, the rules (`understand`), `ask` (rules, AI, or words), `describe`, `CloudTranslator` (the Tag with AI providers, no picture), `AskQuery::checked`.
+  - Tauri: `ask` command and `AskAnswer`.
+  - UI: Ask button and Ctrl+Enter in `Toolbar.tsx`; `ask.ts`; the heading with "Understood by … as: …" in `App.tsx`; the report section's `ask`; Show its day and "Back to your question" (`uiModel.canShowDay`, `dayJump.ts`). Mock: `ask`.
+- **Tests, run here (Windows):** keepsake-core `ask::` unit tests (8 new) and `report_tests` (2 new); `cargo test -p keepsake-app`; Vitest all (4 new); Playwright mocked `ask.spec.ts` (2 new) and the day-jump, fill-in, a11y, keyboard, library and drop specs. cargo fmt, clippy, tsc, ESLint, Prettier clean.
+- **Not run:** a question to a real AI (needs a key; the request is checked against the providers' formats in the unit tests); macOS (CI).
 
 ## Version 0.13.11 (2026-12-04)
 

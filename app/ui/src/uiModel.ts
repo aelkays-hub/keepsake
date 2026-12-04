@@ -23,6 +23,9 @@ export type Section =
       /** Opened from Tools → Report → Aircraft: Show its day works from its
        * photos, and Back to aircraft comes back to it (ADR-063). */
       aircraft?: boolean;
+      /** A question asked in plain English (ADR-064): what it was
+       * understood as. Show its day works from its photos too. */
+      ask?: { understood: string; by: string; note: string | null };
     };
 
 export type Mode = "calendar" | "grid" | "details";
@@ -248,10 +251,14 @@ export function dayOf(captured: string | null): CalPos | null {
   return { year, month, day };
 }
 
-/** Show its day can be asked for here: in the aircraft tree (ADR-062), or
- * on photos opened from the aircraft report (ADR-063). */
+/** Show its day can be asked for here: in the aircraft tree (ADR-062), on
+ * photos opened from the aircraft report (ADR-063), or on a question's
+ * photos (ADR-064). */
 export function canShowDay(s: Pick<UiState, "tree" | "section">): boolean {
-  return s.tree === "aircraft" || (s.section.kind === "report" && s.section.aircraft === true);
+  return (
+    s.tree === "aircraft" ||
+    (s.section.kind === "report" && (s.section.aircraft === true || !!s.section.ask))
+  );
 }
 
 export function reduce(s: UiState, m: Msg): UiState {
