@@ -56,6 +56,10 @@ test("a question opens its photos with what it was understood as", async ({ page
   await expect(page.getByTestId("ask-understood")).toContainText(
     "Not understood, so searched as words",
   );
+  // No photos: what to try, not "import a card".
+  await expect(page.getByTestId("count")).toHaveText("0 items");
+  await expect(page.getByTestId("ask-empty")).toContainText("Try fewer words");
+  await expect(page.getByTestId("empty-add-folder")).toHaveCount(0);
 });
 
 test("Show its day and Back to your question from a question's photos", async ({ page }) => {

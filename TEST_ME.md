@@ -60,9 +60,13 @@ Same on **Windows** and **macOS** (⌘↩ for Ctrl+Enter, ⌘D for Ctrl+D). You 
    - **Expected:** "Understood by Claude as: …" (or ChatGPT, Gemini), a sensible search, a few seconds' wait while **Asking…** shows. No photo is sent.
 6. Right-click a photo → **Show its day** (or **Ctrl+D**): its day in the date tree, the photo selected. Right-click → **Back to your question** (or **Ctrl+D**).
    - **Expected:** the question's photos again, the same photo selected, the sidebar on the tree it showed before.
-7. Press **Enter** (not Ctrl+Enter) with words in the box.
+7. Ask `photos from Toronto`, `Boeing 737`, `Air Canada 777 in 2024`, `last summer`, `my best photos`.
+   - **Expected:** none comes back empty because of how it was read: Toronto and 777 are searched as words, Boeing 737 finds every 737 type, last summer is June to August 2026, best is 4★ or more.
+8. Ask something with no photos (`zebra`).
+   - **Expected:** "No photos match this question as it was understood…", not "import a card".
+9. Press **Enter** (not Ctrl+Enter) with words in the box.
    - **Expected:** an ordinary word search, as before.
-8. Photo files are unchanged.
+10. Photo files are unchanged.
 
 ---
 

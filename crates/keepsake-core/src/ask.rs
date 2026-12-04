@@ -311,6 +311,8 @@ const FILLER: &[&str] = &[
     "do",
     "every",
     "find",
+    "flight",
+    "flights",
     "for",
     "get",
     "give",
@@ -500,6 +502,20 @@ fn date_at(w: &[String], i: usize, today: NaiveDate) -> Option<(Span, usize)> {
                 Some((year_span(y)?, 2))
             }
         }
+        ("this" | "last", s) if season_span(s, this_year).is_some() => {
+            // This summer: this year's (this winter: the one under way or
+            // coming); last summer: the last one over.
+            let mut y = this_year;
+            if s == "winter" && today.month() <= 2 {
+                y -= 1;
+            }
+            if a == "last" {
+                while season_span(s, y)?.1 >= today {
+                    y -= 1;
+                }
+            }
+            Some((season_span(s, y)?, 2))
+        }
         ("this" | "last", "month") => {
             let (y, m) = if a == "this" {
                 (this_year, today.month())
@@ -585,8 +601,23 @@ fn lacking_at(
 fn name_index(v: &Vocab) -> HashMap<String, Vec<String>> {
     let mut m: HashMap<String, Vec<String>> = HashMap::new();
     for p in &v.tags {
-        let leaf = p.rsplit('|').next().unwrap_or(p);
-        for k in [p.to_lowercase(), leaf.to_lowercase()] {
+        let leaf = p.rsplit('|').next().unwrap_or(p).to_lowercase();
+        // A leaf that is a small word ("From", "To") or only digits (a fin
+        // number "777", a year) is not taken for its keyword when said
+        // alone: "from Toronto", "Air Canada 777". Its full path still is.
+        let plain = FILLER.contains(&leaf.as_str())
+            || PLAIN.contains(&leaf.as_str())
+            || leaf.chars().all(|c| c.is_ascii_digit());
+        let keys = if leaf.chars().all(|c| c.is_ascii_digit()) {
+            // Only digits, even as a whole path (a keyword "777"): its
+            // words find it and the types and fins with that number.
+            vec![]
+        } else if plain {
+            vec![p.to_lowercase()]
+        } else {
+            vec![p.to_lowercase(), leaf]
+        };
+        for k in keys {
             let e = m.entry(k).or_default();
             if !e.contains(p) {
                 e.push(p.clone());
@@ -607,6 +638,21 @@ fn tokens(q: &str) -> (Vec<String>, Vec<String>) {
         .collect();
     let low = raw.iter().map(|w| w.to_lowercase()).collect();
     (raw, low)
+}
+
+/// Small words that are never a keyword's name when said alone.
+const PLAIN: &[&str] = &[
+    "from", "to", "into", "out", "at", "in", "on", "of", "by", "with", "without", "for",
+];
+
+/// Whether `key` begins other names of the library ("boeing 737" begins
+/// "boeing 737-800"): then its words find them all, not only the one.
+fn begins_others(key: &str, names: &HashMap<String, Vec<String>>) -> bool {
+    names.keys().any(|k| {
+        k.len() > key.len()
+            && k.starts_with(key)
+            && matches!(k[key.len()..].chars().next(), Some(' ' | '-' | '/'))
+    })
 }
 
 /// What the rules on this computer make of `question`.
@@ -742,6 +788,16 @@ pub fn understand(question: &str, v: &Vocab, today: NaiveDate) -> Parsed {
                 continue;
             }
         }
+        // "Best", "favourite": 4 stars or more.
+        if matches!(
+            a,
+            "best" | "favourite" | "favourites" | "favorite" | "favorites" | "top"
+        ) && q.min_rating.is_none()
+        {
+            q.min_rating = Some(4);
+            i += 1;
+            continue;
+        }
         if a == "rated" {
             if let Some(n) = next
                 .and_then(|s| s.parse::<u8>().ok())
@@ -785,6 +841,21 @@ pub fn understand(question: &str, v: &Vocab, today: NaiveDate) -> Parsed {
                     continue;
                 }
             }
+            // An airport only the other way (from LHR, when only flights
+            // to LHR are named): its words, which find none wrongly.
+            if let Some(code) = w.get(j) {
+                let other = if k == "From" { "To" } else { "From" };
+                let path = format!("Aircraft|{other}|{code}");
+                if v.tags.iter().any(|t| t.eq_ignore_ascii_case(&path)) {
+                    words.push(raw[j].clone());
+                    i = j + 1;
+                    continue;
+                }
+            }
+            // Not an airport the library has ("from Toronto"): the word
+            // itself says nothing; what follows is read on its own.
+            i += 1;
+            continue;
         }
         // "aircraft", "planes": aircraft photos, even where a keyword has
         // that name.
@@ -794,11 +865,13 @@ pub fn understand(question: &str, v: &Vocab, today: NaiveDate) -> Parsed {
             continue;
         }
         if let Some((paths, n)) = name_at(&w, i, &names) {
-            if let [p] = paths.as_slice() {
+            let key = w[i..i + n].join(" ");
+            if let ([p], false) = (paths.as_slice(), begins_others(&key, &names)) {
                 q.tags.push(p.clone());
             } else {
-                // A name under several parents (YYZ from and to): its words
-                // find any of them.
+                // A name under several parents (YYZ from and to), or one
+                // that begins others (Boeing 737, Boeing 737-800): its
+                // words find any of them.
                 words.push(raw[i..i + n].join(" "));
             }
             i += n;
@@ -1132,6 +1205,11 @@ mod tests {
                 "Aircraft|To|YYZ",
                 "Aircraft|To|LHR",
                 "Aircraft|Flight|AC856",
+                "Aircraft|From",
+                "Aircraft|To",
+                "Aircraft|Fin|777",
+                "Aircraft|Type|Boeing 737",
+                "Aircraft|Type|Boeing 737-800",
                 "Places|Lake",
                 "People|Anna",
                 "Sunset",
@@ -1238,8 +1316,8 @@ mod tests {
             p.query.tags,
             ["Aircraft|Airline|Air Canada", "Aircraft|To|LHR"]
         );
-        // `flights` alone is not a lack; it is unknown here.
-        assert_eq!(p.unknown, ["flights"]);
+        // `flights` alone is not a lack; it says nothing.
+        assert!(p.unknown.is_empty(), "{:?}", p.unknown);
         let p = q("planes from YYZ");
         assert_eq!(p.query.tags, ["Aircraft|From|YYZ"]);
         assert!(p.query.aircraft);
@@ -1253,6 +1331,61 @@ mod tests {
         assert_eq!(
             q("taken with the ILCE-1").query.camera.as_deref(),
             Some("ILCE-1")
+        );
+    }
+
+    #[test]
+    fn everyday_questions_on_a_real_library_are_not_left_empty() {
+        // "from Toronto": not an airport the library has, so no From
+        // keyword is asked for; Toronto is a word.
+        let p = q("photos from Toronto");
+        assert!(p.query.tags.is_empty(), "{:?}", p.query.tags);
+        assert_eq!(p.unknown, ["Toronto"]);
+        let p = q("flights to London");
+        assert!(p.query.tags.is_empty(), "{:?}", p.query.tags);
+        // An airport it has still is.
+        let p = q("from LHR");
+        assert!(p.query.tags.is_empty(), "{:?}", p.query.tags);
+        assert_eq!(p.query.text.as_deref(), Some("LHR"));
+        assert_eq!(q("to LHR").query.tags, ["Aircraft|To|LHR"]);
+        // A fin number is not taken for "777".
+        let p = q("Air Canada 777 in 2024");
+        assert_eq!(p.query.tags, ["Aircraft|Airline|Air Canada"]);
+        assert_eq!(p.unknown, ["777"]);
+        // A type that begins others: its words find them all.
+        let p = q("Boeing 737");
+        assert!(p.query.tags.is_empty(), "{:?}", p.query.tags);
+        assert_eq!(p.query.text.as_deref(), Some("Boeing 737"));
+        assert_eq!(
+            q("Boeing 737-800").query.tags,
+            ["Aircraft|Type|Boeing 737-800"]
+        );
+        // A keyword that is only a number is not taken for it either.
+        let mut v = vocab();
+        v.tags.push("777".into());
+        let p = understand("Air Canada 777", &v, today());
+        assert_eq!(p.query.tags, ["Aircraft|Airline|Air Canada"]);
+        assert_eq!(p.unknown, ["777"]);
+        // "flights" says nothing; "best" is 4 stars or more.
+        assert_eq!(q("flights to LHR").query.text, None);
+        assert_eq!(q("my best photos").query.min_rating, Some(4));
+        assert!(q("my best photos").unknown.is_empty());
+        // Last and this season.
+        assert_eq!(
+            days(&q("photos last summer")),
+            (Some("2026-06-01"), Some("2026-08-31"))
+        );
+        assert_eq!(
+            days(&q("last winter")),
+            (Some("2025-12-01"), Some("2026-02-28"))
+        );
+        assert_eq!(
+            days(&q("this winter")),
+            (Some("2026-12-01"), Some("2027-02-28"))
+        );
+        assert_eq!(
+            days(&q("this spring")),
+            (Some("2026-03-01"), Some("2026-05-31"))
         );
     }
 

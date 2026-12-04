@@ -511,6 +511,17 @@ export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
   useEffect(() => {
     if (loaded) markReady("grid");
   }, [loaded]);
+  if (view && view.count === 0 && s.section.kind === "report" && s.section.ask) {
+    // An answer with no photos (ADR-064): say what to try, not to import.
+    return (
+      <div className="empty" data-testid="empty">
+        <p data-testid="ask-empty">
+          No photos match this question as it was understood (the line above says how). Try fewer
+          words, a name as it is in your keywords, or a wider date.
+        </p>
+      </div>
+    );
+  }
   if (view && view.count === 0) {
     return (
       <div className="empty" data-testid="empty">
