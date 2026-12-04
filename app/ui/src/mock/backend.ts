@@ -964,6 +964,14 @@ export function installMock(): void {
           const off = a.offset as number;
           return v.slice(off, off + (a.limit as number)).map((i) => row(all[i]));
         }
+        case "view_recount": {
+          const v = views.get(a.view as number) ?? [];
+          const now = new Set(all.filter(matches(a.query as Query)).map((x) => x.i));
+          return {
+            count: now.size,
+            gone: v.flatMap((i, p) => (now.has(i) ? [] : [p])),
+          };
+        }
         case "view_index_of": {
           const v = views.get(a.view as number) ?? [];
           const p = v.indexOf(Number(String(a.id).slice(1)));

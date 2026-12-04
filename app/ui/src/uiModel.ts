@@ -181,6 +181,8 @@ export type Msg =
   | { t: "backFromDay" }
   /** The photo asked for is found (or not) in the new view. */
   | { t: "picked"; sel: sel.Sel }
+  /** Select this photo again once the view is opened again (ADR-065). */
+  | { t: "repick"; photo: string }
   | { t: "section"; section: Section }
   /** Show a section with no other filters (a report row). */
   | { t: "open"; section: Section }
@@ -311,6 +313,8 @@ export function reduce(s: UiState, m: Msg): UiState {
     }
     case "picked":
       return { ...s, pick: null, sel: m.sel };
+    case "repick":
+      return { ...s, pick: m.photo };
     case "section": {
       const cal = { year: null, month: null, day: null };
       const mode: Mode =
