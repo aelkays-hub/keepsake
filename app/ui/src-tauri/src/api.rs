@@ -704,6 +704,15 @@ dto! {
         pub count: u64,
     }
 
+    /// A view after an edit (ADR-065): how many items its query matches
+    /// now, and the places in the view of those it no longer matches.
+    pub struct ViewRecount {
+        #[ts(type = "number")]
+        pub count: u64,
+        #[ts(type = "Array<number>")]
+        pub gone: Vec<u64>,
+    }
+
     /// One grid tile or details row.
     pub struct Row {
         pub id: String,
@@ -1213,6 +1222,19 @@ dto! {
         /// information (no Add route keyword).
         #[ts(type = "number")]
         pub registration_no_flight: u64,
+    }
+
+    /// A question in plain English, understood (ADR-064).
+    pub struct AskAnswer {
+        /// The search it means.
+        pub query: Query,
+        /// The search in words ("Aircraft photos · with KLM").
+        pub understood: String,
+        /// Who understood it: "this computer", or the AI's name.
+        pub by: String,
+        /// Words not understood (searched as words), or why the AI was not
+        /// used.
+        pub note: Option<String>,
     }
 
     /// One airline, type or registration of the aircraft report.

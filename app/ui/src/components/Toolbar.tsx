@@ -2,11 +2,13 @@
 // Select mode, view switch and sort. Typing in the search bar also
 // suggests tags: picking one adds it as a chip, and the items shown have
 // every chip's tag (or one below it). Backspace in an empty box removes
-// the last chip.
+// the last chip. Ask (or Ctrl+Enter) asks the words as a question in plain
+// English (ADR-064): its photos open under the question.
 
 import { useEffect, useMemo, useState } from "react";
 
 import { api, emptyQuery, type Facets, type Query } from "../api";
+import { askSection, MAX_QUESTION } from "../ask";
 import type { KindFilter } from "../bindings/KindFilter";
 import type { SortKey } from "../bindings/SortKey";
 import * as fmt from "../format";
@@ -71,6 +73,23 @@ export function Toolbar() {
     dispatch({ t: "filters", filters: { ...s.filters, text: null, tags: [...chips, tag] } });
     setHi(-1);
   };
+  // Ask in plain English.
+  const [asking, setAsking] = useState(false);
+  const [askProblem, setAskProblem] = useState<string | null>(null);
+  const ask = () => {
+    const question = text.trim().slice(0, MAX_QUESTION);
+    if (!question || asking) return;
+    setAsking(true);
+    setAskProblem(null);
+    api
+      .ask(question)
+      .then((a) => {
+        setText("");
+        dispatch({ t: "open", section: askSection(question, a) });
+      })
+      .catch((e) => setAskProblem(String(e)))
+      .finally(() => setAsking(false));
+  };
   const active =
     JSON.stringify({ ...s.filters, text: null }) !== JSON.stringify({ ...emptyQuery }) ||
     (s.filters.text ?? "") !== "";
@@ -114,6 +133,11 @@ export function Toolbar() {
           onBlur={() => setOpen(false)}
           onKeyDown={(e) => {
             e.stopPropagation();
+            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+              e.preventDefault();
+              ask();
+              return;
+            }
             if (e.key === "Escape") {
               if (showing) setOpen(false);
               else setText("");
@@ -155,6 +179,20 @@ export function Toolbar() {
           </ul>
         )}
       </div>
+      <button
+        className="ask"
+        onClick={ask}
+        disabled={!text.trim() || asking}
+        title="Ask the words as a question in plain English, e.g. “KLM 747s from summer 2024 without a registration” (Ctrl+Enter)"
+        data-testid="ask"
+      >
+        {asking ? "Asking…" : "Ask"}
+      </button>
+      {askProblem && (
+        <span className="error ask-problem" role="alert" data-testid="ask-problem">
+          {askProblem}
+        </span>
+      )}
       <label className="filter">
         From
         <input

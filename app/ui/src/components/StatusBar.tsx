@@ -8,7 +8,7 @@ import * as sel from "../selection";
 import { useUi } from "../state";
 
 export function StatusBar() {
-  const { s, view, dispatch } = useUi();
+  const { s, view, dispatch, leaving } = useUi();
   const [r, setR] = useState<RenderSummary | null>(null);
   const [edit, setEdit] = useState<EditProgress | null>(null);
   const [card, setCard] = useState<string | null>(null);
@@ -38,7 +38,13 @@ export function StatusBar() {
   const n = sel.size(s.sel);
   return (
     <footer className="statusbar" aria-live="polite">
-      <span data-testid="count">{view ? fmt.plural(Number(view.count), "item") : "…"}</span>
+      <span data-testid="count">
+        {leaving
+          ? fmt.plural(leaving.count, "item")
+          : view
+            ? fmt.plural(Number(view.count), "item")
+            : "…"}
+      </span>
       {n > 0 && <span data-testid="selected">{fmt.count(n)} selected</span>}
       {edit && (
         <span>

@@ -932,6 +932,50 @@ fn the_fill_in_tiles_open_in_date_order() {
     );
 }
 
+// ---- Ask in plain English (ADR-064) ----
+
+/// What a question finds, by the rules on this computer.
+fn asked(cat: &Catalog, question: &str) -> (u64, keepsake_core::ask::Answer) {
+    use keepsake_core::ask::{ask, Vocab};
+    let v = Vocab::from_catalog(cat).unwrap();
+    let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 4).unwrap();
+    let a = ask(question, &v, today, None);
+    (found(cat, &a.query.search_query()), a)
+}
+
+#[test]
+fn questions_in_plain_english_find_the_same_photos_as_the_tiles() {
+    let cat = fleet_to_fill_in();
+    let t = aircraft(&cat).totals;
+    let (n, a) = asked(&cat, "Show me aircraft photos with nothing named");
+    assert_eq!(n, t.nothing_named, "{}", a.understood);
+    assert_eq!(a.note, None);
+    let (n, a) = asked(&cat, "registrations from 2023 on without a flight");
+    assert_eq!(n, t.registration_no_flight, "{}", a.understood);
+    let (n, _) = asked(&cat, "all the planes");
+    assert_eq!(n, t.photos);
+}
+
+#[test]
+fn questions_use_the_librarys_own_names_and_dates() {
+    let cat = fleet_to_fill_in();
+    let v = keepsake_core::ask::Vocab::from_catalog(&cat).unwrap();
+    assert!(v.tags.contains(&"Aircraft|Airline|KLM".to_owned()));
+    assert_eq!(v.cameras, ["ILCE-7M4"]);
+    // KLM: the fleet's four and one from 2024.
+    assert_eq!(asked(&cat, "KLM").0, 5);
+    assert_eq!(asked(&cat, "KLM photos from 2019").0, 3);
+    assert_eq!(asked(&cat, "KLM between 2018 and 2019").0, 4);
+    assert_eq!(asked(&cat, "PH-BFA in January 2019").0, 2);
+    assert_eq!(asked(&cat, "KLM without a registration").0, 1);
+    assert_eq!(asked(&cat, "to Poland").0, 1);
+    // Not understood: searched as words.
+    let (n, a) = asked(&cat, "gliders");
+    assert_eq!(a.query.text.as_deref(), Some("gliders"));
+    assert!(a.note.is_some());
+    assert_eq!(n, 0);
+}
+
 // ---- The sidebar's tree by aircraft (ADR-053) ----
 
 use keepsake_core::catalog::{AircraftGroup, NameTreeNode};

@@ -491,6 +491,14 @@ textarea {
 .badge.off {
   background: var(--warn-fill);
 }
+/* Report grids after an edit (ADR-065): done, leaving when you move on. */
+.badge.done {
+  background: var(--accent-fill);
+  color: var(--accent-text);
+}
+.tile.done img {
+  opacity: 0.55;
+}
 .tile .foot {
   position: absolute;
   bottom: 3px;
@@ -2406,4 +2414,19 @@ button.link {
 }
 .help-keys kbd {
   font-family: inherit;
+}
+
+/* Ask in plain English (ADR-064) */
+.toolbar button.ask {
+  white-space: nowrap;
+}
+.toolbar .ask-problem {
+  max-width: 320px;
+  font-size: 12px;
+}
+.ask-heading p {
+  margin: 0 0 6px;
+}
+.ask-note {
+  font-style: italic;
 }

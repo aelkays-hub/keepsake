@@ -33,6 +33,7 @@ import * as fmt from "./format";
 import * as sel from "./selection";
 import { UiProvider, useUi } from "./state";
 import { dayJumpWay } from "./dayJump";
+import { understoodLine } from "./ask";
 
 function Heading() {
   const { s, dispatch } = useUi();
@@ -60,6 +61,20 @@ function Heading() {
       ) : (
         "Calendar"
       );
+  } else if (s.section.kind === "report" && s.section.ask) {
+    // A question asked in plain English (ADR-064).
+    const a = s.section.ask;
+    return (
+      <div className="ask-heading">
+        <h1 className="heading" data-testid="heading">
+          Ask › “{s.section.title}”
+        </h1>
+        <p className="muted small" data-testid="ask-understood">
+          {understoodLine(a)}
+          {a.note && <span className="ask-note"> {a.note}</span>}
+        </p>
+      </div>
+    );
   } else if (s.section.kind === "report" && s.section.fromTree) {
     title = s.section.title;
   } else if (s.section.kind === "report") {

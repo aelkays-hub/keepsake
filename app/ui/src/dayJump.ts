@@ -32,9 +32,10 @@ export function dayJumpItems(
   const way = dayJumpWay(s);
   if (way === "back") {
     const from = s.dayJump?.tree === "aircraft" ? null : s.dayJump?.section;
+    const asked = from?.kind === "report" && !!from.ask;
     return [
       {
-        label: "Back to aircraft",
+        label: asked ? "Back to your question" : "Back to aircraft",
         title:
           from?.kind === "report"
             ? `Back to “${from.title}” (${DAY_KEY})`

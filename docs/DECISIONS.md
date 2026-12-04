@@ -2309,3 +2309,79 @@ Other options weighed:
 **Not done.** The two counts in the CSV export; choosing the start year.
 
 **Tests.** Rust (`report_tests.rs`): the counts (fleet and a set with registrations before and from 2023, undated, with a flight, a From or only a To country; aircraft photos with only a built year, only a flight, the AI's Airplane tag, a tag below Airplane; not aircraft: Landscape, a bare `Aircraft` keyword); each tile's query finds exactly its counted photos, and the `aircraft` filter all the report's photos; the photos in date order. Vitest: `aircraftReport.test.ts` (the tiles' queries), `dayJump.test.ts` (Show its day offered on the aircraft report's photos in any tree, not on other reports'; Back to the grid and the tree; the tooltip; the way back lost on opening other photos). Mocked Playwright (`aircraft-fill-in.spec.ts`): the tiles' counts and queries, the six photos naming nothing in a grid; Show its day, Back to aircraft and Ctrl+D both ways from a tile's photos.
+
+## ADR-064 — Ask in plain English: a question becomes a catalogue search
+
+**Status**: Accepted (2026-12-04, product owner: "the ability to query the catalogue using plain English language. The results should be displayed in a grid and the user should be able to do the go to day and back feature"). Chosen in answers: understood **on this computer first, then by the user's AI** when words are left over ("Both"); typed in an **Ask button beside the search box** (not a screen of its own).
+
+**Context.** The search bar finds words, tags and filters, but a question such as "KLM 747s from summer 2024 without a registration" had to be built by hand from the date boxes, tag chips and report tiles.
+
+**How it works.**
+1. Type a question in the search box and click **Ask** (or press **Ctrl+Enter**, ⌘↩ on a Mac). Enter alone still searches the words, as before.
+2. The question is understood by the rules on this computer (`keepsake_core::ask::understand`): years, months, seasons (northern, by whole months; winter is December to February), single days, "between/from … to/and …", "since/after/before/until", "from 2023 on", "last year/month/week", "last N days/weeks/months/years", "today/yesterday"; videos; "N stars", "rated N or more"; "aircraft/planes/jets" (aircraft photos, ADR-063); "registrations" (with a registration); "without/no/missing" a registration, airline, type, flight/route, name(s) ("nothing named", "unnamed"), or any of the library's names; "undated"/"no date"; and the library's own keyword and tag names (the full path or its last part, longest first: "Air Canada", "Boeing 747", "C-FVLU", "Lake"), "from/to <airport>" (`Aircraft|From|YYZ`), camera models. A name under several parents (YYZ from and to) is searched as words, which find any of them. Ignorable words ("show me the photos of …") are skipped.
+3. Words left over: if an AI has a key (Settings → On-device AI → Tag with AI; the one offered first, else the first with a key), the question goes to it with today's date and the library's tag paths (at most 3,000, shortest first), camera and lens names, **never a photo**. Its answer is held to a JSON schema with the same fields and checked (`AskQuery::checked`): tags the library does not have are dropped, days put in order, ratings 1–5, cameras and lenses only if the library has them. Without an AI, or if it fails, the rules' answer is used and the leftover words are searched as words; the heading says so.
+4. The photos open in the library grid (the filters cleared, sorted by date as the library is) under **Ask › “question”**, with **Understood by this computer as: …** (or by Claude, ChatGPT or Gemini) and any note.
+5. **Show its day / Back** (ADR-062/063) work from them: right-click → Show its day (Ctrl+D) shows the photo's day in the date tree; **Back to your question** (or Ctrl+D) comes back to the question's photos, the photo selected, the sidebar on the tree it showed.
+
+**Implementation.** keepsake-core `ask` (new module): `Vocab::from_catalog` (tag paths, cameras, lenses), `understand`, `ask`, `describe`, `Translator` / `CloudTranslator` (the Tag with AI providers' requests, `cloud::send` with no picture), `AskQuery` → `SearchQuery`. Tauri: `ask` command (`AskAnswer`: query, understood, by, note). UI: `ask.ts` (`askSection`, `understoodLine`), the Toolbar's Ask button, the heading, the report section's `ask` field, `canShowDay` and the Back label.
+
+**Decisions.**
+- **No new kind of search.** A question becomes the existing `SearchQuery`, so its results are exactly what the search bar, date boxes and tags would find, and every view (grid, details, calendar) works on them.
+- **This computer first.** Most questions about dates, names and what is missing are understood here: free, private, instant, offline. The AI only sees questions with words the rules do not know.
+- **What the AI is sent.** The question, today's date and the library's names (tags, cameras, lenses). Tag names can include people's names (`People|…`): the owner accepted sending tag names when choosing "Both". No photo, file name or comment is sent.
+- **Not on the job queue.** One short request answered while the user waits (as the window does for other quick lookups): an async command off the UI thread. Nothing is written.
+- **No OR.** The search has no "either"; a name under several parents is searched as words, and the AI is told to do the same.
+
+**Dependencies.** None new.
+
+**Not done.** A history of questions; questions about places on the map or faces' positions; "either … or …"; the CLI.
+
+**Tests.** Rust unit (`ask.rs`, 8): years, months, seasons, spans, relative dates; the library's names as tags, ambiguous names as words, cameras; "without" (nothing named, flight, registration, a name), undated; stars, videos, unknown words; the AI asked only when words are left, its answer checked, no AI or a failing AI falling back to words; the search in words; the AI's request carries the question, names and schema and no photo; the cloud answer read. Rust catalog (`report_tests.rs`, 2): questions find the same photos as the ADR-063 tiles and the report; the library's own names and dates. Vitest (`ask.test.ts`, 4). Mocked Playwright (`ask.spec.ts`, 2): Ask and Ctrl+Enter, the heading and understood line, the query, the words cleared; Show its day, Back to your question and Ctrl+D both ways.
+
+## ADR-065 — Report grids follow tagging
+
+**Status**: Accepted (2026-12-04, product owner: "we need to update the count immediately once tagging is done and the pictures should disappear from the grid if they get tagged"). Chosen in answers: a tagged photo leaves **when you move on** (not at once).
+
+**Context.** A grid is a snapshot (`View`) opened for its query. Tagging redrew the tiles but did not open the view again, so a photo named from **Nothing named** (ADR-063) stayed, and so did the count. Leaving at once was not chosen: the inspector adds one keyword at a time, and the next keyword would go to the next photo.
+
+**How it works.**
+1. After any edit while a report grid (a report row, a To fill in tile, an Ask question) is shown, the app asks `view_recount`: how many items the query matches now and which places in the open view it no longer matches. The view itself is kept.
+2. The status bar shows the new count at once; the photos no longer matched are dimmed with **✓ done**.
+3. While a done photo is selected (or the viewer is open), it stays, so more keywords can be added to it.
+4. When the selection moves off the done photos (another photo clicked, arrows, nothing selected) or the viewer closes, the view is opened again: the done photos leave and the photo moved to is selected.
+5. Report → Aircraft reloads its counts after an edit (it also loads whenever it is opened).
+
+**Decisions.**
+- **Report grids only.** The library's own grids (date, folder, aircraft and face trees) are unchanged: their photos are where they are, not a to-do list.
+- **Every report grid**, not only the two tiles: the same rule for a report row and an Ask question, so photos leaving a question's answer after an edit behave alike.
+- **Counted in the backend** (one query, as opening the view), so the count is the catalog's, not a guess in the UI. Opening a second view was not used: views are capped at eight and the grid's could be dropped.
+- A photo that comes to match (a keyword taken off) is counted at once and appears when the view is opened again.
+
+**Dependencies.** None new.
+
+**Not done.** A done mark in the details table (the count is shown); leaving from the viewer while it stays open.
+
+**Tests.** Rust (`state.rs`): `gone` lists the places no longer matched. Vitest (`leaving.test.ts`, 3): the count and the done places; kept while selected or in the viewer; reopened when the selection moves or the viewer closes. Mocked Playwright (`aircraft-fill-in.spec.ts`): a photo named from Nothing named is counted out at once, marked done, takes a second keyword, and leaves when another photo is clicked, that photo selected.
+
+## ADR-066 — Add route: one accept for the same aircraft
+
+**Status**: Accepted (2026-12-04, product owner: "when doing an add route of multiple pictures for the same registration, the first one accepted should force an accept on all the others in the batch with the same registration/transponder code").
+
+**Context.** Add route (ADR-044, ADR-049) asks once per aircraft and day, so a burst of one aircraft offers the same flight on every photo, each accepted with its own click.
+
+**How it works.** Accepting a flight for a photo also accepts it for the window's other photos that are:
+- of the **same aircraft**: the same registration (case and spaces ignored) or the same transponder code;
+- **offered the same flight** among their choices (the same callsign, flight number, from, to and times seen), whether as their only flight or one of several;
+- **not accepted already** and with **no other route keywords** (only some of that flight's).
+
+Each gets the flight's keywords less those unticked on the photo accepted. The window says "Also added to N other photos of C-FJZS on this flight." A failure on one photo is shown; the others stay added.
+
+**Decisions.**
+- **Same flight, not only the same registration.** A batch can hold the aircraft on several days or legs; a photo of it on another flight is left to choose, so one accept never puts a wrong route on it.
+- **Other route keywords win.** A photo already named with another route is not changed.
+- **Routes typed by hand** (ADR-049) are not spread: they name no flight seen, so nothing says the other photos were on it.
+- **In the window only**, through the existing `aircraft_route_accept` per photo: no new command or schema.
+
+**Dependencies.** None new.
+
+**Tests.** Vitest (`aircraftRoute.test.ts`, 3): the same aircraft by registration or code; the photos accepted together (same flight among several choices, the keywords ticked) and those left (another flight, another aircraft, waiting, already accepted, other route keywords); the line. Mocked Playwright (`aircraft.spec.ts`): one accept adds the flight to every photo of that aircraft on it, with the keywords ticked on the first; a photo of it on another flight is left.

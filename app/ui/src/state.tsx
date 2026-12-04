@@ -13,6 +13,7 @@ import {
 } from "react";
 
 import { api, events, type ViewInfo } from "./api";
+import { leavingOf, mustReopen, type Leaving } from "./leaving";
 import * as sel from "./selection";
 import { keepTree, rememberedTree } from "./treeMemory";
 import { effectiveQuery, initial, reduce, type Msg, type UiState } from "./uiModel";
@@ -29,6 +30,9 @@ interface Ctx {
   /** Re-open the view (after an import, or a sort-relevant edit). */
   refresh: () => void;
   refreshes: number;
+  /** A report grid after an edit (ADR-065): the count now and the photos
+   * marked done, until the view is opened again. */
+  leaving: Leaving | null;
 }
 
 const UiContext = createContext<Ctx | null>(null);
@@ -36,21 +40,26 @@ const UiContext = createContext<Ctx | null>(null);
 export function UiProvider({ children }: { children: ReactNode }) {
   const [s, dispatch] = useReducer(reduce, initial, (i) => ({ ...i, tree: rememberedTree() }));
   const [view, setView] = useState<ViewInfo | null>(null);
-  /** The query and sort `view` was opened for. */
+  /** The query and sort `view` was opened for, and which opening it was
+   * (the same query can be opened again: Show its day and straight back). */
   const [viewKey, setViewKey] = useState("");
+  const [viewOpening, setViewOpening] = useState(0);
+  const openings = useRef(0);
   const [refreshes, setRefreshes] = useState(0);
   const query = useMemo(() => effectiveQuery(s), [s]);
   const key = JSON.stringify([query, s.sort, refreshes]);
   const latest = useRef(key);
   useEffect(() => {
     latest.current = key;
+    const n = (openings.current += 1);
     const t = setTimeout(() => {
       api
         .viewOpen(query, s.sort)
         .then((v) => {
-          if (latest.current === key) {
+          if (latest.current === key && openings.current === n) {
             setView(v);
             setViewKey(key);
+            setViewOpening(n);
             dispatch({ t: "sel", sel: sel.emptySel });
           }
         })
@@ -68,7 +77,9 @@ export function UiProvider({ children }: { children: ReactNode }) {
   // is open (not the one before it).
   useEffect(() => {
     const photo = s.pick;
-    if (photo === null || !view || viewKey !== key) return;
+    // Only in the view opened last: one opened before for the same query
+    // would be replaced (and the selection cleared) when it comes.
+    if (photo === null || !view || viewKey !== key || viewOpening !== openings.current) return;
     let live = true;
     api
       .viewIndexOf(view.view, photo)
@@ -77,7 +88,48 @@ export function UiProvider({ children }: { children: ReactNode }) {
     return () => {
       live = false;
     };
-  }, [s.pick, view, viewKey, key]);
+  }, [s.pick, view, viewKey, viewOpening, key]);
+  // Report grids after an edit (ADR-065): count again at once, mark the
+  // photos that no longer match, and open the view again once the
+  // selection moves off them (or the viewer closes).
+  // With the view it was counted for: a new view starts afresh.
+  const [counted, setCounted] = useState<{ view: number; l: Leaving | null } | null>(null);
+  const leaving = view && counted?.view === view.view ? counted.l : null;
+  const reopening = useRef(false);
+  useEffect(() => {
+    reopening.current = false;
+  }, [view]);
+  const seenRevision = useRef(s.revision);
+  useEffect(() => {
+    if (s.revision === seenRevision.current) return;
+    seenRevision.current = s.revision;
+    if (s.section.kind !== "report" || !view || viewKey !== key) return;
+    let live = true;
+    api
+      .viewRecount(view.view, query, s.sort)
+      .then((r) => live && setCounted({ view: view.view, l: leavingOf(r, Number(view.count)) }))
+      .catch((e) => console.error("view_recount", e));
+    return () => {
+      live = false;
+    };
+    // Only an edit counts again; the rest is read as it stands.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.revision]);
+  useEffect(() => {
+    if (!view || reopening.current || !mustReopen(leaving, s.sel, s.viewer)) return;
+    reopening.current = true;
+    const go = (photo: string | null) => {
+      if (photo) dispatch({ t: "repick", photo });
+      setRefreshes((n) => n + 1);
+    };
+    const focus = s.sel.focus;
+    if (focus === null) go(null);
+    else
+      api
+        .viewRows(view.view, focus, 1)
+        .then((r) => go(r[0]?.id ?? null))
+        .catch(() => go(null));
+  }, [leaving, s.sel, s.viewer, view]);
   useEffect(() => {
     const bump = () => setRefreshes((n) => n + 1);
     const a = events.importDone(bump);
@@ -118,6 +170,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
     view,
     refresh: () => setRefreshes((n) => n + 1),
     refreshes,
+    leaving,
   };
   return <UiContext.Provider value={ctx}>{children}</UiContext.Provider>;
 }

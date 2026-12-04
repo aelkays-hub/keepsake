@@ -12,6 +12,8 @@ import type { RouteItemDto } from "../bindings/RouteItemDto";
 import type { RouteReviewDto } from "../bindings/RouteReviewDto";
 import type { RouteSuggestionDto } from "../bindings/RouteSuggestionDto";
 import {
+  acceptedWith,
+  alsoLine,
   cleanCode,
   cleanFlight,
   flightLine,
@@ -127,6 +129,8 @@ export function RouteWindow() {
   const [chosen, setChosen] = useState<Map<string, number>>(new Map());
   const [unticked, setUnticked] = useState<Map<string, Set<string>>>(new Map());
   const [added, setAdded] = useState<Map<string, string[]>>(new Map());
+  // "Also added to 3 other photos of C-FJZS on this flight." (ADR-066)
+  const [also, setAlso] = useState("");
   // Transponder codes being typed, per photo.
   const [drafts, setDrafts] = useState<Map<string, string>>(new Map());
   // The camera's clock on Eastern time, changed for daylight saving.
@@ -143,6 +147,7 @@ export function RouteWindow() {
     setChosen(new Map());
     setUnticked(new Map());
     setAdded(new Map());
+    setAlso("");
     if (!job) return;
     box.current?.focus();
     let live = true;
@@ -193,10 +198,30 @@ export function RouteWindow() {
       })
       .catch((e) => setProblem(String(e)));
   };
+  // The flight accepted for one photo is accepted for the window's other
+  // photos of the same aircraft offering that flight (ADR-066).
   const accept = (item: RouteItemDto) => {
     const c = item.choices[chosen.get(item.id) ?? (item.state === "several" ? -1 : 0)];
     if (!c) return;
-    save(item.id, tickedKeywords(c, unticked.get(item.id)));
+    const un = unticked.get(item.id);
+    const more = acceptedWith(review?.items ?? [], item, c, un, added);
+    const all = [{ id: item.id, keywords: tickedKeywords(c, un) }, ...more];
+    setProblem(null);
+    setAlso("");
+    Promise.allSettled(
+      all.map((x) => api.aircraftRouteAccept(x.id, x.keywords).then(() => x)),
+    ).then((rs) => {
+      const ok = rs.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+      const failed = rs.find((r): r is PromiseRejectedResult => r.status === "rejected");
+      setAdded((m) => {
+        const n = new Map(m);
+        for (const x of ok) n.set(x.id, x.keywords);
+        return n;
+      });
+      setAlso(alsoLine(ok.filter((x) => x.id !== item.id).length, item));
+      if (failed) setProblem(String(failed.reason));
+      if (ok.length) dispatch({ t: "edited" });
+    });
   };
   const refresh = () => {
     setStopped(false);
@@ -330,6 +355,11 @@ export function RouteWindow() {
         {problem && (
           <p className="error" role="alert" data-testid="rt-problem">
             {problem}
+          </p>
+        )}
+        {also && (
+          <p className="muted" role="status" data-testid="rt-also">
+            {also}
           </p>
         )}
         <ul className="rt-list">

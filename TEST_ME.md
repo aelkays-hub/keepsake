@@ -1,4 +1,4 @@
-# Manual Test Steps — Aircraft report: the Waiting for review tile, Aircraft photos still to fill in, Read aircraft: a fin at two airlines, Show its day and Back to aircraft, Read aircraft with AI: the aircraft the photo is of, Read aircraft with AI: every marking and a search online, Read registration with AI: your hint, Read aircraft: a read with only a fin is not dismissed, Read aircraft: small and widely spaced letters, Greyed-out menu entries say why, Read registration with AI, Read aircraft: a fin with no airline read, A render run that ends on its own, Drop photos on the aircraft or face tree, Faster keyword edits, Read aircraft: a US registration with a letter read for a digit, Read aircraft: Chinese registrations with a letter between digits, The macOS DMG, The Mac app with its helpers, FFmpeg for macOS, Upgrading the Windows installer, Copyright and licence, Help and the version in Settings, The sidebar tree by face, The sidebar tree by aircraft, Read aircraft: the flag after a Canadian registration, Aircraft report: lines with no airline open, Read aircraft again for a folder, Read aircraft: a registration from the fin, Read aircraft: the fin table, Read aircraft: fin numbers read, Read aircraft: a big aircraft in a large photo, Read aircraft: a burst is one shot and a registration one letter off, Read aircraft: registrations missing a letter, Add route chooses OpenSky or Flightradar24 by date, Add route: one OpenSky question per aircraft, routes typed by hand, HTTPS through an antivirus, About and licences, Third-party notices, Upload to Flickr, Fill in route keywords, the flight report, OpenSky's limit, Add route's flight in or out not seen, National aircraft registers, Flightradar24 for new registrations, Look up aircraft on Flightradar24, Add route from Flightradar24, a code typed and a photo's time zone, Eastern clock, Ask again, Transponder codes from OpenSky's database, A photo asked about is read next, Add route, The aircraft's age, Aircraft report drill-down, Read aircraft shows what a picked photo read and Read again, Thumbnails that cannot be made are not tried again, Read aircraft reads only the text on the aircraft, Read aircraft lists only what can be accepted, Sortable report columns, Read aircraft: neighbours accepted, the list order, A month with fewer than 31 days, Aircraft report, Read aircraft: misread registrations, the same-shot slider, Tag with AI to the same shot, Read aircraft: online lookup, the same plane, its burst, Read aircraft: the review window, Read aircraft reads more of what is painted, The sidebar tree keeps its place, Edit suggestions, Read aircraft for a folder or dates, Read aircraft, Face matching tuned, Faces step 5 (People in the Inspector, faces in the viewer), Faces step 4 (names in the sidecars), Faces step 3 (Name and find), Faces step 2 (searching photos for faces), Faces step 1 (the face models), Which AI tagged it, Tag with AI to All, Tags in the search bar, Tag with AI (Claude, ChatGPT or Gemini), Helpers end with the app, On-device AI (tags and same-day duplicates), Selecting many items to edit, Faster thumbnails on a network drive, Report rows open their photos, A full cache keeps the thumbnails, Scan again one folder (right-click), Previous and next in the viewer, No "database is locked" during a backlog, Older video types in added folders, Start-up while the library opens, Library report, Background fingerprints for added folders, Adding a large folder (saved as it goes), Viewer information panel, Calendar without empty days, Faster zoom, Thumbnail sizes and the zoom slider, Automatic card import, Folder tree, All metadata, Calendar tree, Open in menu, and Add a folder in place
+# Manual Test Steps — Aircraft report: the Waiting for review tile, Add route: one accept for the same aircraft, Report grids follow tagging, Ask in plain English, Aircraft photos still to fill in, Read aircraft: a fin at two airlines, Show its day and Back to aircraft, Read aircraft with AI: the aircraft the photo is of, Read aircraft with AI: every marking and a search online, Read registration with AI: your hint, Read aircraft: a read with only a fin is not dismissed, Read aircraft: small and widely spaced letters, Greyed-out menu entries say why, Read registration with AI, Read aircraft: a fin with no airline read, A render run that ends on its own, Drop photos on the aircraft or face tree, Faster keyword edits, Read aircraft: a US registration with a letter read for a digit, Read aircraft: Chinese registrations with a letter between digits, The macOS DMG, The Mac app with its helpers, FFmpeg for macOS, Upgrading the Windows installer, Copyright and licence, Help and the version in Settings, The sidebar tree by face, The sidebar tree by aircraft, Read aircraft: the flag after a Canadian registration, Aircraft report: lines with no airline open, Read aircraft again for a folder, Read aircraft: a registration from the fin, Read aircraft: the fin table, Read aircraft: fin numbers read, Read aircraft: a big aircraft in a large photo, Read aircraft: a burst is one shot and a registration one letter off, Read aircraft: registrations missing a letter, Add route chooses OpenSky or Flightradar24 by date, Add route: one OpenSky question per aircraft, routes typed by hand, HTTPS through an antivirus, About and licences, Third-party notices, Upload to Flickr, Fill in route keywords, the flight report, OpenSky's limit, Add route's flight in or out not seen, National aircraft registers, Flightradar24 for new registrations, Look up aircraft on Flightradar24, Add route from Flightradar24, a code typed and a photo's time zone, Eastern clock, Ask again, Transponder codes from OpenSky's database, A photo asked about is read next, Add route, The aircraft's age, Aircraft report drill-down, Read aircraft shows what a picked photo read and Read again, Thumbnails that cannot be made are not tried again, Read aircraft reads only the text on the aircraft, Read aircraft lists only what can be accepted, Sortable report columns, Read aircraft: neighbours accepted, the list order, A month with fewer than 31 days, Aircraft report, Read aircraft: misread registrations, the same-shot slider, Tag with AI to the same shot, Read aircraft: online lookup, the same plane, its burst, Read aircraft: the review window, Read aircraft reads more of what is painted, The sidebar tree keeps its place, Edit suggestions, Read aircraft for a folder or dates, Read aircraft, Face matching tuned, Faces step 5 (People in the Inspector, faces in the viewer), Faces step 4 (names in the sidecars), Faces step 3 (Name and find), Faces step 2 (searching photos for faces), Faces step 1 (the face models), Which AI tagged it, Tag with AI to All, Tags in the search bar, Tag with AI (Claude, ChatGPT or Gemini), Helpers end with the app, On-device AI (tags and same-day duplicates), Selecting many items to edit, Faster thumbnails on a network drive, Report rows open their photos, A full cache keeps the thumbnails, Scan again one folder (right-click), Previous and next in the viewer, No "database is locked" during a backlog, Older video types in added folders, Start-up while the library opens, Library report, Background fingerprints for added folders, Adding a large folder (saved as it goes), Viewer information panel, Calendar without empty days, Faster zoom, Thumbnail sizes and the zoom slider, Automatic card import, Folder tree, All metadata, Calendar tree, Open in menu, and Add a folder in place
 
 Test on **Windows 11** and **macOS 14+**. Paths below are Windows examples; on macOS use a folder such as `~/Pictures/2025`.
 
@@ -17,6 +17,66 @@ Same on **Windows** and **macOS**.
 3. Accept or dismiss a few, close the window and press **Refresh** in the report.
    - **Expected:** the tile's number has gone down by as many.
 4. With nothing waiting, the tile is a plain number again and does nothing.
+
+---
+
+## Add route: one accept for the same aircraft
+
+Same on **Windows** and **macOS**. You need Add route set up (Settings → Read aircraft → Find the route online) and several photos of one aircraft (same registration) on one flight, plus a photo of it on another day.
+
+1. Select all those photos → right-click → **Add route…**, and wait for the flights.
+   - **Expected:** each photo of that flight offers the same flight.
+2. On the first, untick one keyword (say **To country**) and click **Accept**.
+   - **Expected:** every photo of that aircraft offered that flight shows **Added: …** with the same keywords (To country left out), and "Also added to N other photos of <registration> on this flight." shows under the bar.
+3. Look at the photo from another day.
+   - **Expected:** still offers its own flight, not added.
+4. A photo of another aircraft offered a flight, and one that already has a different route keyword.
+   - **Expected:** both still to accept on their own.
+5. Photo files are unchanged (keywords go to the sidecars).
+
+---
+
+## Report grids follow tagging
+
+Same on **Windows** and **macOS**. You need aircraft photos with nothing named (see "Aircraft photos still to fill in" below).
+
+1. Tools → **Report** → **Aircraft** → **Nothing named**. Note the count in the status bar.
+2. Select one photo and add `Aircraft|Registration|C-FIVK` in the inspector (Enter).
+   - **Expected:** the status bar count goes down by one at once. The photo stays, dimmed, with a blue **✓ done** badge.
+3. Add `Aircraft|Airline|Air Canada` to it too.
+   - **Expected:** the keyword goes to the same photo (it is still selected).
+4. Click another photo.
+   - **Expected:** the named photo leaves the grid; the photo you clicked is selected.
+5. Name a photo, open it in the viewer (double-click), then close the viewer.
+   - **Expected:** it stays while in the viewer and leaves when the viewer closes.
+6. Do the same in **No flight** with **Add route** (right-click → Add route → Accept), and in an **Ask** grid (`aircraft with nothing named`).
+   - **Expected:** the same: counted out at once, gone when you move on.
+7. Back to Tools → **Report** → **Aircraft**.
+   - **Expected:** the tiles' counts are lower by the photos named.
+8. In the library's date tree (not a report), tag a photo.
+   - **Expected:** nothing leaves; grids that are not reports are unchanged.
+
+---
+
+## Ask in plain English
+
+Same on **Windows** and **macOS** (⌘↩ for Ctrl+Enter, ⌘D for Ctrl+D). You need aircraft photos with keywords (airlines, types, registrations, some routes) over a few years.
+
+1. Type `KLM photos from 2019` in the search box (use an airline you have) and click **Ask**.
+   - **Expected:** the grid shows that airline's photos from 2019, by date, under **Ask › “KLM photos from 2019”**, with "Understood by this computer as: Photos and videos · 1 January 2019 – 31 December 2019 · with KLM". The search box is empty again.
+2. Ask `aircraft with nothing named` and `registrations from 2023 on without a flight`.
+   - **Expected:** the same counts as the aircraft report's **Nothing named** and **No flight** tiles.
+3. Ask `planes from summer 2024 with 4 stars`, `videos last year`, `undated photos`, `no registration since March 2023`.
+   - **Expected:** each understood as said in the line under the heading, and the photos match it.
+4. Without an AI set up (no key in Settings → Tag with AI), ask `KLM jumbo`.
+   - **Expected:** "Not understood, so searched as words: “jumbo”." under the heading; KLM photos with "jumbo" in a name, comment or tag (often none).
+5. With an AI key saved, ask the same, and something the rules cannot know: `the Boeing jets I shot at sunset last winter`.
+   - **Expected:** "Understood by Claude as: …" (or ChatGPT, Gemini), a sensible search, a few seconds' wait while **Asking…** shows. No photo is sent.
+6. Right-click a photo → **Show its day** (or **Ctrl+D**): its day in the date tree, the photo selected. Right-click → **Back to your question** (or **Ctrl+D**).
+   - **Expected:** the question's photos again, the same photo selected, the sidebar on the tree it showed before.
+7. Press **Enter** (not Ctrl+Enter) with words in the box.
+   - **Expected:** an ordinary word search, as before.
+8. Photo files are unchanged.
 
 ---
 

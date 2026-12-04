@@ -41,7 +41,7 @@ let lastYearSort: TableSort = null;
 
 export function AircraftReportView() {
   const [r, setR] = useState<AircraftReport | null>(null);
-  const { dispatch } = useUi();
+  const { s, dispatch } = useUi();
   const [view, setViewState] = useState<AircraftView>(lastTable);
   // The table whose rows are shown (behind the drill-down: the airlines).
   const table: AircraftTable = view === "drill" ? "airlines" : view;
@@ -66,7 +66,8 @@ export function AircraftReportView() {
       .catch((e) => setProblem(String(e)))
       .finally(() => setLoading(false));
   }, []);
-  useEffect(load, [load]);
+  // Again after an edit (ADR-065), so the To fill in counts follow tagging.
+  useEffect(load, [load, s.revision]);
   const exportCsv = () => {
     setProblem(null);
     setSaved(null);

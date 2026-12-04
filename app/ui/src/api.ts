@@ -77,6 +77,7 @@ import type { ImportProgress } from "./bindings/ImportProgress";
 import type { ImportRequest } from "./bindings/ImportRequest";
 import type { ImportResult } from "./bindings/ImportResult";
 import type { AircraftReport } from "./bindings/AircraftReport";
+import type { AskAnswer } from "./bindings/AskAnswer";
 import type { NameTreeNode } from "./bindings/NameTreeNode";
 import type { LibraryReport } from "./bindings/LibraryReport";
 import type { MaintDone } from "./bindings/MaintDone";
@@ -102,6 +103,7 @@ import type { ThumbsReady } from "./bindings/ThumbsReady";
 import type { TimeShiftPreview } from "./bindings/TimeShiftPreview";
 import type { VideoInfo } from "./bindings/VideoInfo";
 import type { ViewInfo } from "./bindings/ViewInfo";
+import type { ViewRecount } from "./bindings/ViewRecount";
 
 export type {
   AiInstallProgress,
@@ -181,6 +183,7 @@ export type {
   TimeShiftPreview,
   VideoInfo,
   ViewInfo,
+  ViewRecount,
 };
 
 /** The two separate AI tasks for a date range. */
@@ -222,6 +225,9 @@ export const api = {
   viewRows: (view: number, offset: number, limit: number) =>
     invoke<Row[]>("view_rows", { view, offset, limit }),
   viewIndexOf: (view: number, id: string) => invoke<number | null>("view_index_of", { view, id }),
+  /** After an edit (ADR-065): the count now and the places that left. */
+  viewRecount: (view: number, query: Query, sort: SortSpec) =>
+    invoke<ViewRecount>("view_recount", { view, query, sort }),
   calendar: (query: Query, level: CalendarLevelDto) =>
     invoke<Bucket[]>("calendar", { query, level }),
   folderTree: (volume: string, parent: string | null, query: Query) =>
@@ -292,6 +298,8 @@ export const api = {
   libraryReport: () => invoke<LibraryReport>("library_report"),
   libraryReportCsv: (path: string) => invoke<string>("library_report_csv", { path }),
   aircraftReport: () => invoke<AircraftReport>("aircraft_report"),
+  /** Ask in plain English (ADR-064): the search a question means. */
+  ask: (question: string) => invoke<AskAnswer>("ask", { question }),
   aircraftReportCsv: (path: string) => invoke<string>("aircraft_report_csv", { path }),
   /** The sidebar's tree by airline, type or registration (ADR-053). */
   /** The sidebar's tree by face: each person, then the unnamed faces. */

@@ -964,6 +964,14 @@ export function installMock(): void {
           const off = a.offset as number;
           return v.slice(off, off + (a.limit as number)).map((i) => row(all[i]));
         }
+        case "view_recount": {
+          const v = views.get(a.view as number) ?? [];
+          const now = new Set(all.filter(matches(a.query as Query)).map((x) => x.i));
+          return {
+            count: now.size,
+            gone: v.flatMap((i, p) => (now.has(i) ? [] : [p])),
+          };
+        }
         case "view_index_of": {
           const v = views.get(a.view as number) ?? [];
           const p = v.indexOf(Number(String(a.id).slice(1)));
@@ -1428,6 +1436,36 @@ export function installMock(): void {
           const title = String((a.options as { title?: string } | undefined)?.title ?? "");
           if (!title.startsWith("Import fin numbers")) throw new Error(`mock: ${cmd}`);
           return "C:\\Users\\me\\Documents\\fins.csv";
+        }
+        case "ask": {
+          // A stand-in for keepsake-core's rules (ADR-064): enough for the
+          // UI tests. "nothing named" and planes are understood; other
+          // words are searched as words.
+          const question = String(a.question ?? "").trim();
+          if (!question) throw new Error("type a question first");
+          const lower = question.toLowerCase();
+          const nothing = lower.includes("nothing named");
+          const planes = nothing || /\b(planes?|aircraft|airplanes?)\b/.test(lower);
+          if (planes)
+            return {
+              query: {
+                aircraft: true,
+                withoutTags: nothing
+                  ? ["Aircraft|Airline", "Aircraft|Type", "Aircraft|Registration"]
+                  : undefined,
+              },
+              understood: nothing
+                ? "Aircraft photos · without an airline, type or registration"
+                : "Aircraft photos",
+              by: "this computer",
+              note: null,
+            };
+          return {
+            query: { text: question },
+            understood: `Photos and videos · words “${question}”`,
+            by: "this computer",
+            note: `Not understood, so searched as words: “${question}”.`,
+          };
         }
         case "aircraft_report":
           return st.noAircraft ? { ...mockAircraftReport(), byAirline: [] } : mockAircraftReport();
