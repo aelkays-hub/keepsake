@@ -2,6 +2,7 @@ mod about;
 mod ai;
 mod aircraft;
 pub mod api;
+mod ask;
 mod background;
 mod cloud;
 mod commands;
@@ -144,6 +145,7 @@ pub fn run() {
             maintenance::maint_cancel,
             report::library_report,
             report::library_report_csv,
+            ask::ask,
             report::aircraft_report,
             report::aircraft_report_csv,
             report::flight_report,

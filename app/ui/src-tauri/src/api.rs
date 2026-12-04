@@ -1215,6 +1215,19 @@ dto! {
         pub registration_no_flight: u64,
     }
 
+    /// A question in plain English, understood (ADR-064).
+    pub struct AskAnswer {
+        /// The search it means.
+        pub query: Query,
+        /// The search in words ("Aircraft photos · with KLM").
+        pub understood: String,
+        /// Who understood it: "this computer", or the AI's name.
+        pub by: String,
+        /// Words not understood (searched as words), or why the AI was not
+        /// used.
+        pub note: Option<String>,
+    }
+
     /// One airline, type or registration of the aircraft report.
     pub struct AircraftReportRow {
         pub name: String,

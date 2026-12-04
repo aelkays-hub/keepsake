@@ -2388,3 +2388,18 @@ button.link {
 .help-keys kbd {
   font-family: inherit;
 }
+
+/* Ask in plain English (ADR-064) */
+.toolbar button.ask {
+  white-space: nowrap;
+}
+.toolbar .ask-problem {
+  max-width: 320px;
+  font-size: 12px;
+}
+.ask-heading p {
+  margin: 0 0 6px;
+}
+.ask-note {
+  font-style: italic;
+}
