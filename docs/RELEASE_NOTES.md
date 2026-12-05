@@ -1,3 +1,16 @@
+# Keepsake 0.13.14
+
+Version 0.13.14 lets the aircraft report's By year open the aircraft photos that name nothing, a year, month or day at a time. It has everything in 0.13.13. No schema change: 0.13.13 and 0.13.14 open the same library.
+
+## New in 0.13.14
+
+**Aircraft report: By year, the photos naming nothing**
+- By year has a **Not named** column: each year's aircraft photos that name no airline, type or registration.
+- Click a year (or its Not named number) to see exactly those photos. **Undated** opens those with no date.
+- Click **▸** beside a year to see its months, and beside a month to see its days, each with its count; click one to see its photos.
+- As you name them, photos leave the grid when you move on, and the counts go down.
+- Original photos and videos are never changed.
+
 # Keepsake 0.13.13
 
 Version 0.13.13 adds a face report: who is named and in how many photos, the faces with no name yet, and naming a group of look-alike faces in one go. It has everything in 0.13.12. No schema change: 0.13.12 and 0.13.13 open the same library.
