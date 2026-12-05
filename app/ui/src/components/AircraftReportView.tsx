@@ -147,6 +147,19 @@ export function AircraftReportView() {
             value={n(t?.waitingReview)}
             sub="Read aircraft results"
             id="waiting"
+            title="Open the review window on every photo waiting for review"
+            onClick={
+              t && t.waitingReview > 0
+                ? () =>
+                    dispatch({
+                      t: "aircraftReview",
+                      job: {
+                        waiting: true,
+                        title: `${fmt.count(t.waitingReview)} waiting for review`,
+                      },
+                    })
+                : undefined
+            }
           />
         </div>
         {t && t.photos > 0 && (
@@ -154,7 +167,7 @@ export function AircraftReportView() {
             {fmt.count(t.withMarks)} of {fmt.count(t.photos)} aircraft photos (
             {Math.round(share(t.withMarks, t.photos))}%) name an airline, type or registration.
             {t.waitingReview > 0 &&
-              " Reads waiting for review count once you accept them (right-click → Read aircraft → Review)."}
+              " Reads waiting for review count once you accept them: click Waiting for review to go through them."}
           </p>
         )}
         <div className="actions">
@@ -636,13 +649,33 @@ function UnnamedRows(p: {
   );
 }
 
-function Stat(p: { label: string; value: string; sub?: string; id: string }) {
-  return (
-    <div className="report-stat">
+function Stat(p: {
+  label: string;
+  value: string;
+  sub?: string;
+  id: string;
+  title?: string;
+  /** Makes the tile a button. */
+  onClick?: () => void;
+}) {
+  const body = (
+    <>
       <div className="muted">{p.label}</div>
       <strong data-testid={`aircraft-total-${p.id}`}>{p.value}</strong>
       {p.sub && <div className="muted small">{p.sub}</div>}
-    </div>
+    </>
+  );
+  if (!p.onClick) return <div className="report-stat">{body}</div>;
+  return (
+    <button
+      type="button"
+      className="report-stat report-stat-button"
+      onClick={p.onClick}
+      title={p.title}
+      data-testid={`aircraft-open-${p.id}`}
+    >
+      {body}
+    </button>
   );
 }
 

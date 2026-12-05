@@ -1215,6 +1215,35 @@ fn a_fin_read_with_no_airline_uses_the_photos_airline_keyword_then_every_airline
 }
 
 #[test]
+fn the_photos_waiting_for_review_are_those_the_report_counts_latest_first() {
+    let names = ["a.jpg", "b.jpg", "c.jpg", "d.jpg"];
+    let mut w = World::new(&names);
+    let [a, b, c, d] = names.map(|n| w.asset(n));
+    let db = rusqlite::Connection::open(w.lib.catalog_path()).unwrap();
+    for (id, s) in [(a, 100), (b, 300), (c, 200), (d, 400)] {
+        db.execute(
+            "UPDATE assets SET capture_ts_ms = ?2 WHERE id = ?1",
+            rusqlite::params![id, s * 1000],
+        )
+        .unwrap();
+    }
+    drop(db);
+    let found = r#"{"registrations":[["C-FJZS",0.9]],"airlines":[],"types":[],"fins":[]}"#;
+    let empty = r#"{"registrations":[],"airlines":[],"types":[],"fins":[]}"#;
+    for (id, json) in [(a, found), (b, found), (c, empty), (d, found)] {
+        w.cat
+            .write(|tx| tx.ai().put_aircraft_read(id, json, None, true, 10))
+            .unwrap();
+    }
+    // d accepted: not waiting. c read nothing: not counted.
+    scan::accept(&mut w.cat, &w.lib, d, &[]).unwrap();
+    let ids = w.cat.read(|tx| tx.ai().waiting_aircraft_ids()).unwrap();
+    assert_eq!(ids, [b, a], "latest taken first");
+    let report = w.cat.read(|tx| tx.aircraft_report().aircraft()).unwrap();
+    assert_eq!(report.totals.waiting_review, ids.len() as u64);
+}
+
+#[test]
 fn a_fin_at_two_airlines_is_told_apart_by_the_type_the_photo_shows() {
     // A7401763.ARW (2026-05-31): fin 545 read at 84% under a 737, no
     // airline read or tagged, the photo tagged Boeing 737 and looking like
