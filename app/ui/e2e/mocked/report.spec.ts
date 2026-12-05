@@ -141,13 +141,14 @@ test("the aircraft report: totals, years, tables, find and export", async ({ pag
     "40 of 120 aircraft photos (33%) name an airline, type or registration.",
   );
   // Years oldest first, undated last.
-  const years = screen.getByTestId("aircraft-years").locator("tbody th");
+  const years = screen.getByTestId("aircraft-years").getByTestId("aircraft-unnamed-line");
   await expect(years).toHaveText(["2018", "2019", "2024", "Undated"]);
   await expect(screen.getByTestId("aircraft-years").locator("thead th")).toHaveText([
     "Year",
     "Bar",
     "Photos",
     "Named",
+    "Not named",
   ]);
 
   // It opens on the drill-down: the airlines, most photos first.
@@ -295,12 +296,9 @@ test("report columns sort when their heading is clicked, Unknown last", async ({
   await expect(air.locator("tbody th")).toHaveText(["KLM", "Interjet", "Air Canada"]);
   // Years: most photos first; Undated stays last.
   await screen.getByTestId("aircraft-years-sort-photos").click();
-  await expect(screen.getByTestId("aircraft-years").locator("tbody th")).toHaveText([
-    "2019",
-    "2018",
-    "2024",
-    "Undated",
-  ]);
+  await expect(
+    screen.getByTestId("aircraft-years").getByTestId("aircraft-unnamed-line"),
+  ).toHaveText(["2019", "2018", "2024", "Undated"]);
 });
 
 test("the aircraft report's registrations say when built and how old, and sort by age", async ({

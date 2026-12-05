@@ -12,6 +12,8 @@ import {
   FILL_IN,
   FLIGHT_KINDS,
   NO_FLIGHT_FROM,
+  dateKeyLabel,
+  unnamedOn,
 } from "../aircraftReport";
 import type { AircraftReport } from "../bindings/AircraftReport";
 import type { AircraftReportGroup } from "../bindings/AircraftReportGroup";
@@ -212,5 +214,38 @@ describe("the tiles of photos still to fill in (ADR-063)", () => {
       "Aircraft photos with nothing named",
       "Registrations from 2023 on without flight information",
     ]);
+  });
+});
+
+describe("aircraft photos naming nothing, by year, month and day (ADR-067)", () => {
+  it("opens a year, a month, a day or the undated", () => {
+    expect(unnamedOn("2024")).toEqual({
+      query: {
+        aircraft: true,
+        withoutTags: ["Aircraft|Airline", "Aircraft|Type", "Aircraft|Registration"],
+        from: "2024-01-01",
+        to: "2024-12-31",
+      },
+      title: "Aircraft photos with nothing named in 2024",
+    });
+    expect(unnamedOn("2024-02").query).toMatchObject({ from: "2024-02-01", to: "2024-02-29" });
+    expect(unnamedOn("2023-02").query).toMatchObject({ from: "2023-02-01", to: "2023-02-28" });
+    expect(unnamedOn("2024-12").query).toMatchObject({ from: "2024-12-01", to: "2024-12-31" });
+    expect(unnamedOn("2024-06").title).toBe("Aircraft photos with nothing named in June 2024");
+    expect(unnamedOn("2024-06-09")).toMatchObject({
+      query: { from: "2024-06-09", to: "2024-06-09", aircraft: true },
+      title: "Aircraft photos with nothing named on 9 June 2024",
+    });
+    expect(unnamedOn("undated")).toMatchObject({
+      query: { undated: true, aircraft: true },
+      title: "Aircraft photos with nothing named with no date",
+    });
+  });
+
+  it("names the lines", () => {
+    expect(dateKeyLabel("2024")).toBe("2024");
+    expect(dateKeyLabel("2024-06")).toBe("June");
+    expect(dateKeyLabel("2024-06-09")).toBe("9 June");
+    expect(dateKeyLabel("undated")).toBe("Undated");
   });
 });

@@ -6,15 +6,19 @@
 // named: the photos with no airline keyword). Two tiles open the photos
 // still to fill in (ADR-063). Show its day works from all of them.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
-import { api, pickSaveCsv, type AircraftReport, type Query } from "../api";
+import { api, emptyQuery, pickSaveCsv, type AircraftReport, type Query } from "../api";
 import type { AircraftReportGroup } from "../bindings/AircraftReportGroup";
+import type { Bucket } from "../bindings/Bucket";
 import type { AircraftReportYear } from "../bindings/AircraftReportYear";
 import {
   AIRCRAFT_TABLES,
   FILL_IN,
+  NOTHING_NAMED,
   aircraftCsvName,
+  dateKeyLabel,
+  unnamedOn,
   aircraftRows,
   aircraftRowTitle,
   aircraftValue,
@@ -252,14 +256,26 @@ export function AircraftReportView() {
                     onSort={setYearSort}
                     testId="aircraft-years-sort-named"
                   />
+                  <SortHeader
+                    label="Not named"
+                    col="unnamed"
+                    numeric
+                    sort={yearSort}
+                    onSort={setYearSort}
+                    testId="aircraft-years-sort-unnamed"
+                  />
                 </tr>
               </thead>
               <tbody>
                 {years.map((y) => (
-                  <tr key={y.year ?? "undated"}>
-                    <th scope="row" className={y.year ? undefined : "muted"}>
-                      {y.year ?? "Undated"}
-                    </th>
+                  <UnnamedRows
+                    key={y.year ?? "undated"}
+                    dateKey={y.year ?? "undated"}
+                    depth={0}
+                    unnamed={y.photos - y.withMarks}
+                    revision={s.revision}
+                    open={(q, title) => openQuery(q, title)}
+                  >
                     <td className="aircraft-bar-cell">
                       <span
                         className="aircraft-bar all"
@@ -275,7 +291,7 @@ export function AircraftReportView() {
                     <td className="num muted" title="Naming an airline, type or registration">
                       {fmt.count(y.withMarks)}
                     </td>
-                  </tr>
+                  </UnnamedRows>
                 ))}
               </tbody>
             </table>
@@ -516,7 +532,108 @@ function yearValue(y: AircraftReportYear, col: string): SortValue {
   if (col === "year") return y.year;
   if (col === "photos") return y.photos;
   if (col === "named") return y.withMarks;
+  if (col === "unnamed") return y.photos - y.withMarks;
   return null;
+}
+
+/**
+ * A line of By year (a year, or under it a month or a day) with the
+ * aircraft photos naming nothing then (ADR-067): its name and count open
+ * them; ▸ shows its months (a year's) or days (a month's), counted by the
+ * calendar for the Nothing named search. `children`: a year's other cells.
+ */
+function UnnamedRows(p: {
+  dateKey: string;
+  depth: number;
+  unnamed: number;
+  revision: number;
+  open: (q: Partial<Query>, title: string) => void;
+  children?: ReactNode;
+}) {
+  const [shown, setShown] = useState(false);
+  const [lines, setLines] = useState<Bucket[] | null>(null);
+  const [y, m, d] = p.dateKey.split("-");
+  const canOpen = p.dateKey !== "undated" && !d;
+  useEffect(() => {
+    if (!shown || !canOpen) return;
+    let live = true;
+    const level = m
+      ? ({ level: "days", year: Number(y), month: Number(m) } as const)
+      : ({ level: "months", year: Number(y) } as const);
+    api
+      .calendar({ ...emptyQuery, ...NOTHING_NAMED }, level)
+      .then((b) => live && setLines(b.filter((x) => x.key !== "undated" && x.count > 0)))
+      .catch(() => live && setLines([]));
+    return () => {
+      live = false;
+    };
+  }, [shown, canOpen, y, m, p.revision]);
+  const go = () => {
+    const u = unnamedOn(p.dateKey);
+    p.open(u.query, u.title);
+  };
+  const label = dateKeyLabel(p.dateKey);
+  return (
+    <>
+      <tr className={p.depth ? `aircraft-sub depth-${p.depth}` : undefined}>
+        <th scope="row" className={p.dateKey === "undated" ? "muted" : undefined}>
+          {canOpen ? (
+            <button
+              className="aircraft-toggle"
+              aria-expanded={shown}
+              aria-label={`${shown ? "Hide" : "Show"} ${label} by ${m ? "day" : "month"}`}
+              title={`Aircraft photos naming nothing, by ${m ? "day" : "month"}`}
+              onClick={() => setShown(!shown)}
+              data-testid="aircraft-unnamed-toggle"
+            >
+              {shown ? "▾" : "▸"}
+            </button>
+          ) : (
+            <span className="aircraft-toggle" />
+          )}
+          <button
+            className="link"
+            onClick={go}
+            disabled={p.unnamed === 0}
+            title={`Show the ${fmt.count(p.unnamed)} aircraft photos naming nothing ${label === "Undated" ? "with no date" : `in ${label}`}`}
+            data-testid="aircraft-unnamed-line"
+            data-key={p.dateKey}
+          >
+            {label}
+          </button>
+        </th>
+        {p.children ?? (
+          <>
+            <td />
+            <td />
+            <td />
+          </>
+        )}
+        <td className="num">
+          <button
+            className="link"
+            onClick={go}
+            disabled={p.unnamed === 0}
+            title="Aircraft photos naming no airline, type or registration"
+            data-testid="aircraft-unnamed-count"
+          >
+            {fmt.count(p.unnamed)}
+          </button>
+        </td>
+      </tr>
+      {shown &&
+        (lines ?? []).map((b) => (
+          <UnnamedRows
+            key={b.key}
+            dateKey={b.key}
+            depth={p.depth + 1}
+            unnamed={Number(b.count)}
+            revision={p.revision}
+            open={p.open}
+          />
+        ))}
+    </>
+  );
 }
 
 function Stat(p: { label: string; value: string; sub?: string; id: string }) {
