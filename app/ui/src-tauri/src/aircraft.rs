@@ -458,6 +458,21 @@ pub fn aircraft_target_ids(
         .collect())
 }
 
+/// Every photo whose aircraft read waits for review (the aircraft report's
+/// Waiting for review), the latest taken first: the review window opened
+/// from that tile reads nothing.
+#[tauri::command(async)]
+pub fn aircraft_waiting_ids(state: State<'_, AppState>) -> CmdResult<Vec<String>> {
+    let open = state.open()?;
+    let cat = open.cat()?;
+    Ok(cat
+        .read(|tx| tx.ai().waiting_aircraft_ids())
+        .map_err(err)?
+        .iter()
+        .map(ToString::to_string)
+        .collect())
+}
+
 /// The review window: what was read in `ids` so far, offered at
 /// `confidence` (the saved one when `None`), and how reading is getting on.
 /// Thumbnails and neighbours only for the photos in `shown` (those on

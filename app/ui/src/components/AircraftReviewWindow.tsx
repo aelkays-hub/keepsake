@@ -50,6 +50,7 @@ const REREAD_ASK = 20;
 
 /** Start reading `job`; the photos it covers. */
 async function start(job: AircraftJob): Promise<string[]> {
+  if ("waiting" in job) return api.aircraftWaitingIds();
   if ("selection" in job) return (await api.aircraftRead(job.selection)).ids;
   if ("cloud" in job)
     return (
@@ -70,6 +71,8 @@ async function start(job: AircraftJob): Promise<string[]> {
 }
 
 function stop(job: AircraftJob, ids: string[]): Promise<void> {
+  // Opened on what waits: nothing of its own is being read.
+  if ("waiting" in job) return Promise.resolve();
   if ("selection" in job || "cloud" in job) return api.aircraftReadStop(ids);
   if ("volume" in job) return api.aiFolderStop(job.volume, job.folder, "aircraft");
   return api.aiRangeStop(job.from, job.to, "aircraft");

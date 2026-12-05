@@ -365,6 +365,9 @@ export const api = {
       from: t.from ?? null,
       to: t.to ?? null,
     }),
+  /** Every photo whose aircraft read waits for review, the latest taken
+   * first (the aircraft report's Waiting for review). */
+  aircraftWaitingIds: () => invoke<string[]>("aircraft_waiting_ids"),
   /** What was read in `ids` so far, offered at `confidence` (the saved one
    * when `null`). Thumbnails and neighbours only for `shown` (all when
    * `null`). */

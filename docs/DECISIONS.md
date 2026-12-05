@@ -1684,6 +1684,8 @@ Nothing GPL is linked. Tried and not kept: PP-OCRv4 mobile detector (`SWHL/Rapid
 
 **Not done.** A chart of airlines over time; counting the type the picture looks like (it is only offered, never a keyword unless accepted).
 
+**Addition: the Waiting for review tile opens them** (2026-12-03, product owner: "make the waiting tile open the review window"; 2,634 were waiting with no way to reach them all but year by year). The tile is a button: it opens the Read aircraft review window (job `{ waiting: true }`) on exactly the photos it counts, every read waiting for review that is not empty (`Ai::waiting_aircraft_ids`, the same filter as the count), the latest taken first. Nothing is read; Stop has nothing to stop. Accepting or dismissing there is as anywhere else. Tests: integration (`aircraft_tests`: the ids are those counted, latest first, an empty or accepted read left out); mocked Playwright (`report.spec.ts`: the tile opens the window on the waiting photos, no read started).
+
 ## ADR-044 — Aircraft age and route
 
 **Status**: Accepted and built (2026-11-18): part 1 (age) and part 2 (route).
