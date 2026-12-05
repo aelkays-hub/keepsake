@@ -2392,6 +2392,26 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 
 **Tests.** Vitest (`aircraftRoute.test.ts`, 3): the same aircraft by registration or code; the photos accepted together (same flight among several choices, the keywords ticked) and those left (another flight, another aircraft, waiting, already accepted, other route keywords); the line. Mocked Playwright (`aircraft.spec.ts`): one accept adds the flight to every photo of that aircraft on it, with the keywords ticked on the first; a photo of it on another flight is left.
 
+## ADR-067 — Aircraft report By year: the photos naming nothing, by year, month and day
+
+**Status**: Accepted (2026-12-05, product owner: "when I click the year it takes me to all the photos that are tagged aircraft but not named, typed or have a registration. I want to have a display by year/month/... of unnamed photos").
+
+**Context.** By year showed each year's aircraft photos and those naming something, but opened nothing. The To fill in tile **Aircraft photos with nothing named** (ADR-063) opens all of them at once, too many to work through on a large library.
+
+**How it works.**
+- By year gains a **Not named** column: the year's photos less those naming an airline, type or registration (sortable, as the others).
+- A year's name, and its Not named count, open its aircraft photos naming nothing: the To fill in tile's search (aircraft photos without `Aircraft|Airline`, `Aircraft|Type` or `Aircraft|Registration`) limited to that year. **Undated** opens those with no date.
+- ▸ beside a year shows its months, and beside a month its days, indented below it, each with its count of photos naming nothing and opening them. The counts come from the calendar command run on the same search, so a line and the photos it opens always agree; months and days with none are not shown.
+- Opened photos are a report grid: they are counted out and leave as they are named (ADR-065), and Show its day / Back to aircraft work (ADR-063). The lines shown count again after tagging.
+
+**Decisions.**
+- **The existing calendar command**, not a new report query: no new command, schema or Rust code.
+- **Years from the report, months and days on demand**: nothing extra is counted until a year is opened.
+
+**Dependencies.** None new.
+
+**Tests.** Vitest (`aircraftReport.test.ts`): a year, month or day key's label, its date span (months of 28 to 31 days, leap years) and the search and title it opens. Mocked Playwright (`aircraft-fill-in.spec.ts`): the Not named counts; a year opens its photos naming nothing; ▸ shows its months and a month its days, and each opens exactly its photos. `report.spec.ts` updated for the new column.
+
 ## ADR-068 — Face report: named people, unnamed faces, and naming a look-alike group at once
 
 **Status**: Accepted (2026-12-05, product owner: "a face report: show me the identified faces and the numbers of pictures they are in, also want to see unnamed faces and do a batch naming function"). Chosen in answers: **look-alike groups** rather than one grid ticked by hand, and a **Not a face** button beside Name. (ADR-067 is the aircraft report's By year, on another branch.)

@@ -64,6 +64,7 @@
 | — | Report grids follow tagging: a tagged photo is counted out at once, marked done, and leaves when you move on; the To fill in tiles count again (ADR-065) | ✅ Done (CI green on Windows and macOS, PR #116; shipped in 0.13.12) |
 | — | Add route: accepting a flight for one photo accepts it for the window's other photos of the same aircraft on that flight (ADR-066) | ✅ Done (CI green on Windows and macOS, PR #117; shipped in 0.13.12) |
 | — | Report → Faces: everyone named and the photos they are in, the faces with no name, and naming a look-alike group of them at once (or Not a face) (ADR-068) | ✅ Done (CI green on Windows and macOS, PR #121; shipped in 0.13.13) |
+| — | Aircraft report By year: a Not named column; a year, month or day opens its aircraft photos naming nothing, and ▸ opens a year into months and a month into days (ADR-067) | 🔄 In review (tests pass locally; CI pending) |
 | 2 | Device watcher — card/camera detection on Windows and macOS | ✅ Done in prompt 8 (MTP cameras: v1) |
 | 2 | Sony card layout parser and asset grouper | ✅ Done in prompt 5 |
 | 3 | Probe: ExifTool integration and Sony XML sidecar reader | ✅ Done in prompt 5 |

@@ -243,3 +243,62 @@ export function drillRows(
   walk(groups, 0, "", [], false);
   return out;
 }
+
+/** The aircraft photos naming nothing (ADR-063's Nothing named tile). */
+export const NOTHING_NAMED: Partial<Query> = FILL_IN[0].query;
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** A calendar key (`2024`, `2024-06`, `2024-06-15`, `undated`) as a line
+ * of the By year table: `2024`, `June`, `15 June`. */
+export function dateKeyLabel(key: string): string {
+  if (key === "undated") return "Undated";
+  const [y, m, d] = key.split("-");
+  if (d) return `${Number(d)} ${MONTHS[Number(m) - 1]}`;
+  if (m) return MONTHS[Number(m) - 1] ?? key;
+  return y;
+}
+
+/** The days a calendar key spans, as a search's `from` and `to`. */
+export function dateKeySpan(key: string): Partial<Query> {
+  if (key === "undated") return { undated: true };
+  const [y, m, d] = key.split("-").map(Number);
+  const p = (n: number) => String(n).padStart(2, "0");
+  if (d) return { from: key, to: key };
+  if (m) {
+    const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return { from: `${y}-${p(m)}-01`, to: `${y}-${p(m)}-${p(last)}` };
+  }
+  return { from: `${y}-01-01`, to: `${y}-12-31` };
+}
+
+/** The aircraft photos naming nothing on a year, month or day (ADR-067):
+ * the query and the library's heading. */
+export function unnamedOn(key: string): { query: Partial<Query>; title: string } {
+  const [y, m, d] = key.split("-");
+  const when =
+    key === "undated"
+      ? "with no date"
+      : d
+        ? `on ${Number(d)} ${MONTHS[Number(m) - 1]} ${y}`
+        : m
+          ? `in ${MONTHS[Number(m) - 1]} ${y}`
+          : `in ${y}`;
+  return {
+    query: { ...NOTHING_NAMED, ...dateKeySpan(key) },
+    title: `Aircraft photos with nothing named ${when}`,
+  };
+}
