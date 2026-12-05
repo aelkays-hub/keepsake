@@ -2391,3 +2391,28 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 **Dependencies.** None new.
 
 **Tests.** Vitest (`aircraftRoute.test.ts`, 3): the same aircraft by registration or code; the photos accepted together (same flight among several choices, the keywords ticked) and those left (another flight, another aircraft, waiting, already accepted, other route keywords); the line. Mocked Playwright (`aircraft.spec.ts`): one accept adds the flight to every photo of that aircraft on it, with the keywords ticked on the first; a photo of it on another flight is left.
+
+## ADR-068 — Face report: named people, unnamed faces, and naming a look-alike group at once
+
+**Status**: Accepted (2026-12-05, product owner: "a face report: show me the identified faces and the numbers of pictures they are in, also want to see unnamed faces and do a batch naming function"). Chosen in answers: **look-alike groups** rather than one grid ticked by hand, and a **Not a face** button beside Name. (ADR-067 is the aircraft report's By year, on another branch.)
+
+**Context.** Faces (ADR-040) are found and described on this computer; a face has a person only once named. Name and find suggests faces like someone **already named**; nothing grouped faces with no name. The face tree (ADR-053) counts a person's photos from their `People|<name>` keywords and lists the photos with an unnamed face.
+
+**How it works.**
+1. Tools → Report → **Faces**: every person in a `People|<name>` keyword with their photos (the face tree's own count, so a row opens exactly those photos, `tags: [People|<name>]`) and their confirmed faces. Sortable (`tableSort.ts`).
+2. **Faces with no name** (`unknown` or `suggested`, not `hidden`): how many, in how many photos; **Show these photos** opens the `unnamedFaces` grid, which follows tagging (ADR-065).
+3. **Look-alike groups** (`ai::faces::report::group_unnamed`): the unnamed faces big enough to compare (Name and find's `MIN_MATCH_PX`), biggest first, each joins the group whose average face it is most like (cosine at least Name and find's cut-off, the user's Stricter/Looser setting) and that has no face of its photo yet, or starts a group; then every face is placed again against the groups' final averages, most alike first. A group of one is no group. At most `GROUP_MAX` (8,000) faces are grouped at once; the rest wait under Not grouped.
+4. **Name**: the ticked faces (a group starts all ticked) are confirmed as the name typed (`people::name_faces`; a new name adds a person; "not this person" for it forgotten), one face a photo, 50 faces a call; each photo's sidecar and keywords follow (`MetadataService::sync_faces`), as naming one face does. **Not a face** (`people::not_faces`) hides the ticked faces for good.
+
+**Decisions.**
+- **Groups, not one big grid**: one person's faces come together, so a group is named with a few unticks; faces in no group can still be ticked by hand.
+- **Computed when asked, not stored**: no schema change; grouping again after naming uses what is left. Read-only until Name or Not a face.
+- **The person's own cut-off**: the same likeness the user tuned for Name and find, so "alike" means one thing in the app.
+- **Confirmed, not suggested**: the user looked at the crops and named them; a wrong one is undone with Not this person in the viewer, or from Check in Name and find.
+- **Short calls**: the UI sends 50 faces at a time (the sidecars of up to 50 photos), as drop-to-tag does inline.
+
+**Dependencies.** None new.
+
+**Not done.** Opening a face's photo from its crop; merging two people; a CSV export; grouping more than 8,000 faces at once.
+
+**Tests.** Rust (`face_store_tests.rs`, 3): the report's people, photos, faces and unnamed counts (a keyword-only person included); groups of look-alikes, biggest first, one face a photo, small and lone faces left out; naming a group (one face a photo, any case is the same person, a blank name refused), Not a face (twice is a no-op, the name taken off), originals untouched. Vitest (`faceReport.test.ts`, 4). Mocked Playwright (`face-report.spec.ts`, 2): the table, sorting, a name and Unnamed faces opening their photos, back to the face report; a group named with one face unticked, the counts and table after, the leftover face joining the rest, Not a face, the unnamed grid after.

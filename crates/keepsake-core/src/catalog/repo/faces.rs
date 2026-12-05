@@ -378,6 +378,35 @@ impl<M> Faces<'_, M> {
         Ok(v)
     }
 
+    /// The faces with no name: found and not named, or only suggested for
+    /// someone (as the face tree's unnamed node counts them, ADR-053);
+    /// never those hidden as "not a face". Newest photo first.
+    pub fn unnamed(&self) -> Result<Vec<FaceRow>, CatalogError> {
+        let mut st = self.conn.prepare(&format!(
+            "SELECT {FACE_COLS} FROM faces f
+              WHERE f.state IN ('unknown', 'suggested')
+              ORDER BY 15 DESC, f.asset_id, f.x, f.id"
+        ))?;
+        let v = st.query_map([], face_row)?.collect::<Result<_, _>>()?;
+        Ok(v)
+    }
+
+    /// Each person's confirmed faces, by name key (the Face report).
+    pub fn confirmed_counts(&self) -> Result<Vec<(String, u64)>, CatalogError> {
+        let mut st = self.conn.prepare(
+            "SELECT p.name_key, count(*) FROM faces f JOIN people p ON p.id = f.person_id
+              WHERE f.state = 'confirmed' GROUP BY p.id",
+        )?;
+        let v = st
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?
+            .map(|r| {
+                let (k, n) = r?;
+                Ok((k, super::to_u64(n, "count")?))
+            })
+            .collect::<Result<_, CatalogError>>()?;
+        Ok(v)
+    }
+
     /// One person.
     pub fn person(&self, id: i64) -> Result<Option<Person>, CatalogError> {
         Ok(self

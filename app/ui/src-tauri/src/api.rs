@@ -491,6 +491,52 @@ dto! {
         pub confirmed: u64,
     }
 
+    /// One named person in the Face report (ADR-068).
+    pub struct FaceReportPersonDto {
+        /// As in the `People|<name>` keyword.
+        pub name: String,
+        /// The photos with that keyword (as the face tree counts them).
+        #[ts(type = "number")]
+        pub photos: u64,
+        /// Their faces confirmed in those photos.
+        #[ts(type = "number")]
+        pub faces: u64,
+    }
+
+    /// Tools → Report → Faces (ADR-068): who is named, in how many photos,
+    /// and the faces with no name yet.
+    pub struct FaceReportDto {
+        /// A to Z.
+        pub people: Vec<FaceReportPersonDto>,
+        /// Photos with a face that has no name.
+        #[ts(type = "number")]
+        pub unnamed_photos: u64,
+        /// Faces with no name.
+        #[ts(type = "number")]
+        pub unnamed_faces: u64,
+    }
+
+    /// The unnamed faces in groups that look alike (ADR-068).
+    pub struct FaceGroupsDto {
+        /// Biggest first; each group's faces most alike first.
+        pub groups: Vec<Vec<FaceDto>>,
+        /// The faces in no group, newest photo first.
+        pub alone: Vec<FaceDto>,
+        /// How alike faces in a group are at least, in percent.
+        pub match_pct: u8,
+    }
+
+    /// What naming several faces at once did (ADR-068).
+    pub struct NameFacesDto {
+        pub person: PersonDto,
+        /// Faces named.
+        #[ts(type = "number")]
+        pub faces: u64,
+        /// The photos they are in.
+        #[ts(type = "number")]
+        pub photos: u64,
+    }
+
     /// What finding a person's faces did (Find, Find more).
     pub struct SuggestDto {
         /// Suggested this time.

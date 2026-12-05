@@ -1746,6 +1746,37 @@ pre.licence-text {
 .face-pick[aria-checked="true"] {
   border-color: var(--accent);
 }
+/* Report → Faces (ADR-068) */
+.face-batch {
+  margin: 12px 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 220px;
+}
+.face-batch h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+.face-batch .face-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+.face-batch .face-pick[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.face-batch .face-pick[aria-pressed="false"] .face-crop {
+  opacity: 0.45;
+}
+.face-tick {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  font-weight: 700;
+  color: var(--accent);
+}
 .face-pick.rejected .face-crop {
   opacity: 0.35;
 }

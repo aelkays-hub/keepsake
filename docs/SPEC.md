@@ -122,6 +122,12 @@ The MVP ships a working camera-card ingest and a browsable, searchable library. 
 - Every column sorts when its heading is clicked, as in the library report (Undated stays last).
 - **Export to CSV…** writes the totals and all three tables.
 
+### Face report
+- Tools → **Report** → **Faces** (ADR-068): everyone named in a `People|<name>` keyword (by Name and find, by dropping photos on a name, or by another app), A to Z, with the **photos** they are in (counted as the face tree counts them) and their **faces named** (confirmed). Every column sorts when its heading is clicked. A name opens exactly that person's photos; **Report** goes back to the face report.
+- **Faces with no name**: how many, in how many photos (found, or only suggested for someone; "not a face" left out). **Show these photos** opens them, as the face tree's Unnamed faces does; a photo named there leaves the grid when you move on (ADR-065).
+- The unnamed faces are put into **groups that look alike** (each face's likeness to the group's average face, at least Name and find's own setting; one face of a photo per group), biggest group first, ten at a time. A group's face crops are all ticked: untick those that are not the person, type a name (names used before are offered) and click **Name**: each ticked face is confirmed as that person and its photo's sidecar and keywords follow, as naming one face does. One face a photo is named. **Not a face** hides the ticked faces for good. Faces too small to compare, or like no other, are listed under **Not grouped**, unticked, to tick by hand. **Group again** groups what is left.
+- Originals are never changed: names go to the XMP sidecars.
+
 ### Interop
 - Open the item in another application (Ctrl+O): the system default, or an application set per file type in Settings.
 
