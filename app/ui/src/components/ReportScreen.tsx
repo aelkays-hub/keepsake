@@ -2,7 +2,7 @@
 // they take, by year, month, day, camera, lens, file type and drive, from
 // the catalog alone (no media file is read). Export writes every breakdown
 // to one CSV file. A row's name opens its items in the library. The
-// Aircraft report (AircraftReportView) is beside it.
+// Aircraft, Flights, Faces and Flickr reports are beside it.
 
 import { useCallback, useEffect, useState } from "react";
 
@@ -24,10 +24,11 @@ import { sortRows, type SortValue, type TableSort } from "../tableSort";
 import { SortHeader } from "./SortHeader";
 import { AircraftReportView } from "./AircraftReportView";
 import { FlightReportView } from "./FlightReportView";
+import { FaceReportView } from "./FaceReportView";
 import { FlickrReportView } from "./FlickrReportView";
 
-type Kind = "library" | "aircraft" | "flights" | "flickr";
-/** The report shown last (Library, Aircraft, Flights or Flickr). */
+type Kind = "library" | "aircraft" | "flights" | "faces" | "flickr";
+/** The report shown last (Library, Aircraft, Flights, Faces or Flickr). */
 let lastKind: Kind = "library";
 
 export function ReportScreen() {
@@ -62,6 +63,13 @@ export function ReportScreen() {
           Flights
         </button>
         <button
+          aria-pressed={kind === "faces"}
+          onClick={() => setKind("faces")}
+          data-testid="report-kind-faces"
+        >
+          Faces
+        </button>
+        <button
           aria-pressed={kind === "flickr"}
           onClick={() => setKind("flickr")}
           data-testid="report-kind-flickr"
@@ -75,6 +83,8 @@ export function ReportScreen() {
         <AircraftReportView />
       ) : kind === "flights" ? (
         <FlightReportView />
+      ) : kind === "faces" ? (
+        <FaceReportView />
       ) : (
         <FlickrReportView />
       )}
