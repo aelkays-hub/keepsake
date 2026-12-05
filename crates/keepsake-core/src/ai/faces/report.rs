@@ -1,4 +1,4 @@
-//! The Face report (ADR-067): who is named and in how many photos, how
+//! The Face report (ADR-068): who is named and in how many photos, how
 //! many faces have no name yet, and those faces put into groups that look
 //! alike, so one person's can be named at once
 //! (`people::name_faces`).
@@ -218,7 +218,7 @@ pub fn group_unnamed(faces: Vec<FaceRow>, cut: f32) -> FaceGroups {
         );
     }
     alone.extend(rows.into_iter().flatten());
-    out.sort_by(|a, b| b.len().cmp(&a.len()));
+    out.sort_by_key(|g| std::cmp::Reverse(g.len()));
     alone.sort_by(|a, b| {
         b.capture_ms
             .is_some()

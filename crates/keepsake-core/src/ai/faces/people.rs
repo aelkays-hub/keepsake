@@ -184,7 +184,7 @@ pub struct NameFacesOutcome {
 }
 
 /// Several faces named at once (the Face report's batch naming,
-/// ADR-067): each is confirmed as `name` (a new name adds a person), any
+/// ADR-068): each is confirmed as `name` (a new name adds a person), any
 /// "not this person" for it is forgotten, and its photo's sidecar and
 /// keywords follow, as [`name_face`] does for one. Faces hidden as "not a
 /// face", or gone, are left alone; when two ticked faces are in one photo,
@@ -229,7 +229,7 @@ pub fn name_faces(
     })
 }
 
-/// "Not a face" on several faces at once (ADR-067): each is hidden for
+/// "Not a face" on several faces at once (ADR-068): each is hidden for
 /// good, as [`not_a_face`]. Returns how many were hidden.
 pub fn not_faces(lib: &Library, cat: &mut Catalog, faces: &[i64]) -> Result<u64, AiError> {
     let (n, mut photos) = cat.write(|tx| {

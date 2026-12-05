@@ -991,7 +991,7 @@ fn photos_dropped_on_a_name_are_that_persons_only() {
     assert_eq!(originals(hashes(&w.media)), originals(before));
 }
 
-// ── The Face report (ADR-067) ──────────────────────────────────────────────
+// ── The Face report (ADR-068) ──────────────────────────────────────────────
 
 use keepsake_core::ai::faces::report;
 
