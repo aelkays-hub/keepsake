@@ -172,6 +172,90 @@ pub fn tag_person(
     })
 }
 
+/// What [`name_faces`] did.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct NameFacesOutcome {
+    /// The person's id.
+    pub person: i64,
+    /// Faces now confirmed as the person.
+    pub faces: u64,
+    /// The photos those faces are in (their sidecars were written).
+    pub photos: u64,
+}
+
+/// Several faces named at once (the Face report's batch naming,
+/// ADR-067): each is confirmed as `name` (a new name adds a person), any
+/// "not this person" for it is forgotten, and its photo's sidecar and
+/// keywords follow, as [`name_face`] does for one. Faces hidden as "not a
+/// face", or gone, are left alone; when two ticked faces are in one photo,
+/// only the first is named (one person is in a photo once).
+pub fn name_faces(
+    lib: &Library,
+    cat: &mut Catalog,
+    faces: &[i64],
+    name: &str,
+    now_ms: i64,
+) -> Result<NameFacesOutcome, AiError> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(AiError::Inference("a person needs a name".into()));
+    }
+    let (person, named, mut photos) = cat.write(|tx| {
+        let person = tx.faces().add_person(name, now_ms)?;
+        let mut named = 0u64;
+        let mut photos: Vec<AssetId> = Vec::new();
+        for id in faces {
+            let Some(f) = tx.faces().get(*id)? else {
+                continue;
+            };
+            if f.state == FaceState::Hidden || photos.contains(&f.asset_id) {
+                continue;
+            }
+            tx.faces().unreject(f.id, person)?;
+            tx.faces()
+                .set_person(f.id, Some((person, FaceState::Confirmed)))?;
+            named += 1;
+            photos.push(f.asset_id);
+        }
+        Ok::<_, CatalogError>((person, named, photos))
+    })?;
+    photos.sort();
+    photos.dedup();
+    sync(lib, cat, &photos)?;
+    Ok(NameFacesOutcome {
+        person,
+        faces: named,
+        photos: photos.len() as u64,
+    })
+}
+
+/// "Not a face" on several faces at once (ADR-067): each is hidden for
+/// good, as [`not_a_face`]. Returns how many were hidden.
+pub fn not_faces(lib: &Library, cat: &mut Catalog, faces: &[i64]) -> Result<u64, AiError> {
+    let (n, mut photos) = cat.write(|tx| {
+        let mut n = 0u64;
+        let mut photos: Vec<AssetId> = Vec::new();
+        for id in faces {
+            let Some(f) = tx.faces().get(*id)? else {
+                continue;
+            };
+            if f.state == FaceState::Hidden {
+                continue;
+            }
+            tx.faces().hide(f.id)?;
+            n += 1;
+            if f.person.is_some() {
+                photos.push(f.asset_id);
+            }
+        }
+        Ok::<_, CatalogError>((n, photos))
+    })?;
+    photos.sort();
+    photos.dedup();
+    sync(lib, cat, &photos)?;
+    Ok(n)
+}
+
 fn embedding(f: &FaceRow) -> Option<Embedding> {
     Embedding::from_quantized(&f.face.embedding, f.face.emb_scale).ok()
 }
@@ -204,7 +288,7 @@ fn year_from(ms: Option<i64>) -> Option<i32> {
     ms.and_then(year_of)
 }
 
-fn big_enough(f: &FaceRow) -> bool {
+pub(crate) fn big_enough(f: &FaceRow) -> bool {
     f.width_px().is_none_or(|w| w >= MIN_MATCH_PX)
 }
 

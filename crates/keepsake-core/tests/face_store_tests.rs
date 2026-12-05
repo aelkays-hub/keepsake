@@ -990,3 +990,148 @@ fn photos_dropped_on_a_name_are_that_persons_only() {
     };
     assert_eq!(originals(hashes(&w.media)), originals(before));
 }
+
+// ── The Face report (ADR-067) ──────────────────────────────────────────────
+
+use keepsake_core::ai::faces::report;
+
+fn small(f: NewFace) -> NewFace {
+    NewFace { w: 0.02, ..f }
+}
+
+#[test]
+fn face_report_counts_people_and_unnamed_faces() {
+    let mut w = World::new(&["a.jpg", "b.jpg", "c.jpg", "d.jpg"]);
+    let t = Some(Y2020);
+    // a: Sara and an unnamed face; b: Sara; c: one unnamed face; d: Bob
+    // by keyword only.
+    let a = photo_with(
+        &mut w,
+        "a.jpg",
+        t,
+        &[face_with(0.1, emb(128)), face_with(0.6, stranger(0))],
+    );
+    let b = photo_with(&mut w, "b.jpg", t, &[face_with(0.1, emb(127))]);
+    photo_with(&mut w, "c.jpg", t, &[face_with(0.1, stranger(1))]);
+    let d = photo_with(&mut w, "d.jpg", t, &[]);
+    for p in [a, b] {
+        let f = face_of(&w, p, 0);
+        people::name_face(&w.lib, &mut w.cat, f, "Sara", 1).unwrap();
+    }
+    MetadataService::new(&w.lib, &mut w.cat)
+        .set_user_tags(d, &[TagPath::parse_lightroom("People|Bob").unwrap()])
+        .unwrap();
+
+    let r = report::report(&w.cat).unwrap();
+    let rows: Vec<(&str, u64, u64)> = r
+        .people
+        .iter()
+        .map(|p| (p.name.as_str(), p.photos, p.faces))
+        .collect();
+    assert_eq!(rows, [("Bob", 1, 0), ("Sara", 2, 2)]);
+    assert_eq!(r.unnamed_photos, 2, "a and c");
+    assert_eq!(r.unnamed_faces, 2);
+}
+
+#[test]
+fn unnamed_faces_are_grouped_by_likeness() {
+    let mut w = world(7);
+    let t = Some(Y2020);
+    // p0–p3: one person (p0 has them twice); p4, p5: another; p6: a face
+    // like no other, and one too small to compare.
+    photo_with(
+        &mut w,
+        "p0.jpg",
+        t,
+        &[face_with(0.1, emb(128)), face_with(0.6, emb(127))],
+    );
+    for i in 1..4 {
+        photo_with(
+            &mut w,
+            &format!("p{i}.jpg"),
+            t,
+            &[face_with(0.1, emb(126 + i % 2))],
+        );
+    }
+    for i in 4..6 {
+        photo_with(
+            &mut w,
+            &format!("p{i}.jpg"),
+            t,
+            &[face_with(0.1, stranger(0))],
+        );
+    }
+    photo_with(
+        &mut w,
+        "p6.jpg",
+        t,
+        &[face_with(0.1, stranger(1)), small(face_with(0.6, emb(128)))],
+    );
+
+    let g = report::unnamed_groups(&w.cat, people::DEFAULT_MATCH).unwrap();
+    let sizes: Vec<usize> = g.groups.iter().map(Vec::len).collect();
+    assert_eq!(sizes, [4, 2], "biggest first");
+    for grp in &g.groups {
+        let mut photos: Vec<AssetId> = grp.iter().map(|f| f.asset_id).collect();
+        photos.sort();
+        photos.dedup();
+        assert_eq!(photos.len(), grp.len(), "one face of a photo per group");
+    }
+    assert_eq!(g.alone.len(), 3, "p0's second face, p6 and the small one");
+    let total: usize = sizes.iter().sum::<usize>() + g.alone.len();
+    assert_eq!(total, 9, "every unnamed face once");
+}
+
+#[test]
+fn a_group_is_named_at_once_and_not_a_face_hides_several() {
+    let mut w = world(4);
+    let before = hashes(&w.media);
+    let t = Some(Y2020);
+    let p0 = photo_with(
+        &mut w,
+        "p0.jpg",
+        t,
+        &[face_with(0.1, emb(128)), face_with(0.6, emb(127))],
+    );
+    let p1 = photo_with(&mut w, "p1.jpg", t, &[face_with(0.1, emb(126))]);
+    let p2 = photo_with(&mut w, "p2.jpg", t, &[face_with(0.1, stranger(0))]);
+    let p3 = photo_with(&mut w, "p3.jpg", t, &[face_with(0.1, stranger(1))]);
+
+    // Both of p0's faces ticked: only the first is named.
+    let ticked = [face_of(&w, p0, 0), face_of(&w, p0, 1), face_of(&w, p1, 0)];
+    let out = people::name_faces(&w.lib, &mut w.cat, &ticked, "  Sara ", 5).unwrap();
+    assert_eq!((out.faces, out.photos), (2, 2));
+    assert_eq!(keywords_of(&mut w, p0), ["People|Sara"]);
+    assert_eq!(keywords_of(&mut w, p1), ["People|Sara"]);
+    let row = |w: &World, f: i64| w.cat.read(|tx| tx.faces().get(f)).unwrap().unwrap();
+    assert_eq!(row(&w, ticked[0]).state, FaceState::Confirmed);
+    assert_eq!(row(&w, ticked[0]).person, Some(out.person));
+    assert_eq!(row(&w, ticked[1]).state, FaceState::Unknown);
+    // The same name, any case, is the same person.
+    let f2 = face_of(&w, p2, 0);
+    let again = people::name_faces(&w.lib, &mut w.cat, &[f2], "sara", 6).unwrap();
+    assert_eq!(again.person, out.person);
+    assert!(people::name_faces(&w.lib, &mut w.cat, &[ticked[1]], " ", 7).is_err());
+
+    // Not a face: hidden for good, and no longer unnamed.
+    let hide = [face_of(&w, p3, 0), ticked[1], face_of(&w, p2, 0)];
+    assert_eq!(people::not_faces(&w.lib, &mut w.cat, &hide).unwrap(), 3);
+    assert_eq!(people::not_faces(&w.lib, &mut w.cat, &hide).unwrap(), 0);
+    assert_eq!(
+        keywords_of(&mut w, p2),
+        Vec::<String>::new(),
+        "her name went with it"
+    );
+    let r = report::report(&w.cat).unwrap();
+    assert_eq!(r.unnamed_faces, 0);
+    assert_eq!(r.unnamed_photos, 0);
+    assert_eq!(r.people[0].photos, 2);
+
+    // The originals are untouched (only sidecars were written).
+    let originals = |h: Vec<(String, String)>| {
+        h.into_iter()
+            .filter(|(p, _)| !p.ends_with(".xmp"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(originals(hashes(&w.media)), originals(before));
+}
