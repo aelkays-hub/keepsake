@@ -7,7 +7,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use keepsake_core::ai::faces::{install, people, scan};
+use keepsake_core::ai::faces::{install, people, report, scan};
 use keepsake_core::ai::install as ai_install;
 use keepsake_core::catalog::{AssetId, Catalog, FaceRow, FaceState};
 use keepsake_core::render::{source, Cache, Variant};
@@ -15,8 +15,8 @@ use keepsake_core::settings::Settings;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::api::{
-    AiInstallProgress, FaceDto, FacesStatus, NameTreeMonth, NameTreeNode, NameTreeYear, PersonDto,
-    PhotoFacesDto, SuggestDto,
+    AiInstallProgress, FaceDto, FaceGroupsDto, FaceReportDto, FaceReportPersonDto, FacesStatus,
+    NameFacesDto, NameTreeMonth, NameTreeNode, NameTreeYear, PersonDto, PhotoFacesDto, SuggestDto,
 };
 use crate::convert;
 use crate::state::{err, AppState, CmdResult};
@@ -599,4 +599,94 @@ pub fn faces_not_face(state: State<'_, AppState>, face: i64) -> CmdResult<()> {
     let open = state.open()?;
     let mut cat = open.writer()?;
     people::not_a_face(&open.lib, &mut cat, face).map_err(err)
+}
+
+// ── The Face report (ADR-068) ──────────────────────────────────────────────
+
+/// Tools → Report → Faces: who is named and in how many photos, and the
+/// faces with no name yet. Read-only.
+#[tauri::command(async)]
+pub fn faces_report(state: State<'_, AppState>) -> CmdResult<FaceReportDto> {
+    let open = state.open()?;
+    let cat = open.cat()?;
+    let r = report::report(&cat).map_err(err)?;
+    Ok(FaceReportDto {
+        people: r
+            .people
+            .into_iter()
+            .map(|p| FaceReportPersonDto {
+                name: p.name,
+                photos: p.photos,
+                faces: p.faces,
+            })
+            .collect(),
+        unnamed_photos: r.unnamed_photos,
+        unnamed_faces: r.unnamed_faces,
+    })
+}
+
+/// The unnamed faces in groups that look alike (with the Name and find
+/// cut-off), to name a group at once. Read-only.
+#[tauri::command(async)]
+pub fn faces_unnamed_groups(state: State<'_, AppState>) -> CmdResult<FaceGroupsDto> {
+    let (cut, pct) = face_match()?;
+    let open = state.open()?;
+    let cat = open.cat()?;
+    let g = report::unnamed_groups(&cat, cut).map_err(err)?;
+    let dtos = |v: &[FaceRow]| -> CmdResult<Vec<FaceDto>> {
+        v.iter().map(|f| face_dto(&cat, &open.cache, f)).collect()
+    };
+    Ok(FaceGroupsDto {
+        groups: g.groups.iter().map(|v| dtos(v)).collect::<CmdResult<_>>()?,
+        alone: dtos(&g.alone)?,
+        match_pct: pct,
+    })
+}
+
+/// Name several faces at once (`people::name_faces`): their photos'
+/// sidecars and keywords follow.
+#[tauri::command(async)]
+pub fn faces_name_many(
+    state: State<'_, AppState>,
+    faces: Vec<i64>,
+    name: String,
+) -> CmdResult<NameFacesDto> {
+    if name.trim().is_empty() {
+        return Err("a person needs a name".into());
+    }
+    let open = state.open()?;
+    let mut cat = open.writer()?;
+    let out = people::name_faces(
+        &open.lib,
+        &mut cat,
+        &faces,
+        &name,
+        keepsake_core::jobs::now_ms(),
+    )
+    .map_err(err)?;
+    let p = cat
+        .read(|tx| tx.faces().person(out.person))
+        .map_err(err)?
+        .ok_or("the person was not saved")?;
+    let confirmed = cat
+        .read(|tx| tx.faces().of_person(out.person, FaceState::Confirmed))
+        .map_err(err)?
+        .len() as u64;
+    Ok(NameFacesDto {
+        person: PersonDto {
+            id: out.person,
+            name: p.name,
+            confirmed,
+        },
+        faces: out.faces,
+        photos: out.photos,
+    })
+}
+
+/// "Not a face" on several faces at once. Returns how many were hidden.
+#[tauri::command(async)]
+pub fn faces_not_faces(state: State<'_, AppState>, faces: Vec<i64>) -> CmdResult<u64> {
+    let open = state.open()?;
+    let mut cat = open.writer()?;
+    people::not_faces(&open.lib, &mut cat, &faces).map_err(err)
 }
