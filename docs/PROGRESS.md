@@ -61,9 +61,10 @@
 | — | Read aircraft: a fin at two airlines is told apart by the type the photo shows (ADR-052 addition) | ✅ Done (CI green on Windows and macOS, PR #110; shipped in 0.13.10) |
 | — | Aircraft report: the Waiting for review tile opens the review window on every photo waiting (ADR-043 addition) | 🟡 Built and tested on Windows; CI not run yet |
 | — | Report → Aircraft, To fill in: Nothing named and No flight (registrations from 2023 on) tiles open their photos; Show its day and Back from any aircraft report grid (ADR-063) | ✅ Done (CI green on Windows and macOS, PR #113; shipped in 0.13.11) |
-| — | Ask in plain English: a question in the search bar becomes a catalogue search, understood on this computer first and by the user's AI for words left over; its photos in the grid with Show its day and Back (ADR-064) | 🟡 Built and tested on Windows; CI not run yet |
-| — | Report grids follow tagging: a tagged photo is counted out at once, marked done, and leaves when you move on; the To fill in tiles count again (ADR-065) | 🟡 Built and tested on Windows; CI not run yet |
-| — | Add route: accepting a flight for one photo accepts it for the window's other photos of the same aircraft on that flight (ADR-066) | 🟡 Built and tested on Windows; CI not run yet |
+| — | Ask in plain English: a question in the search bar becomes a catalogue search, understood on this computer first and by the user's AI for words left over; its photos in the grid with Show its day and Back (ADR-064) | ✅ Done (CI green on Windows and macOS, PRs #115 and #118; shipped in 0.13.12) |
+| — | Report grids follow tagging: a tagged photo is counted out at once, marked done, and leaves when you move on; the To fill in tiles count again (ADR-065) | ✅ Done (CI green on Windows and macOS, PR #116; shipped in 0.13.12) |
+| — | Add route: accepting a flight for one photo accepts it for the window's other photos of the same aircraft on that flight (ADR-066) | ✅ Done (CI green on Windows and macOS, PR #117; shipped in 0.13.12) |
+| — | Report → Faces: everyone named and the photos they are in, the faces with no name, and naming a look-alike group of them at once (or Not a face) (ADR-068) | 🟡 Built and tested on Windows; CI not run yet |
 | 2 | Device watcher — card/camera detection on Windows and macOS | ✅ Done in prompt 8 (MTP cameras: v1) |
 | 2 | Sony card layout parser and asset grouper | ✅ Done in prompt 5 |
 | 3 | Probe: ExifTool integration and Sony XML sidecar reader | ✅ Done in prompt 5 |
@@ -93,6 +94,28 @@
 
 
 
+
+## Version 0.13.12 (2026-12-04)
+
+- Version 0.13.12 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: Ask in plain English (PR #115) and its fix (PR #118), report grids follow tagging (PR #116), Add route's one accept for the same aircraft (PR #117). No schema change.
+
+## Ask: everyday questions no longer come back empty (ADR-064 addition) (2026-12-04)
+
+- **Reported:** "the natural language query does not seem to be working": a question gave no results.
+- **Found** on a copy of the owner's library (no AI): "from Toronto" / "to London" asked for any From/To keyword; "777" matched a keyword named 777; "Boeing 737" matched only that exact type; "last summer" was not understood; "flights" and "best" were searched as words.
+- **Fixed** in `keepsake_core::ask` (see ADR-064's addition) and the empty grid for a question (`GridView.tsx`).
+- **Tests, run here (Windows):** `ask::` unit tests (1 new, 1 changed); `report_tests`; mocked `ask.spec.ts` (the empty answer); 50 typical questions on the library copy. fmt, clippy, tsc, ESLint, Prettier clean.
+
+## Face report: named people, unnamed faces and naming a group at once (ADR-068) (2026-12-05)
+
+- **Asked:** "a face report: show me the identified faces and the numbers of pictures they are in, also want to see unnamed faces and do a batch naming function." Answers: **look-alike groups** (untick the wrong ones, name the rest), and a **Not a face** button for the ticked crops.
+- **Found:** faces have a person only once named; Name and find looks for faces like someone already named. Nothing grouped the unnamed faces, so grouping is new.
+- **Built:**
+  - keepsake-core: `Faces::unnamed`, `Faces::confirmed_counts`; `ai::faces::report` (`report`, `group_unnamed`, `unnamed_groups`, `GROUP_MAX`); `people::name_faces` and `people::not_faces` (the sidecars follow, as `name_face` and `not_a_face`).
+  - Tauri: `faces_report`, `faces_unnamed_groups`, `faces_name_many`, `faces_not_faces`; `FaceReportDto`, `FaceReportPersonDto`, `FaceGroupsDto`, `NameFacesDto`.
+  - UI: Report → **Faces** (`FaceReportView.tsx`, `faceReport.ts`); the face crop from `NameFindWindow.tsx`; batches of 50 faces a call. Mock backend: the four commands.
+- **Tests, run here (Windows):** `face_store_tests` (3 new: the counts, the groups, naming a group and Not a face with the originals untouched); `cargo test -p keepsake-app` bindings; Vitest `faceReport.test.ts` (4 new); Playwright mocked `face-report.spec.ts` (2 new) and the face-tree, name-find, people and report specs. cargo fmt, clippy, tsc, ESLint, Prettier clean.
+- **Not run:** the real app on a library with faces; macOS (CI).
 
 ## Add route: one accept for the same aircraft (ADR-066) (2026-12-04)
 

@@ -2334,6 +2334,14 @@ Other options weighed:
 
 **Dependencies.** None new.
 
+**Addition (2026-12-04, the owner: "the natural language query does not seem to be working" — a question gave no results).** Tried on a copy of the owner's library (129,263 items), everyday questions came back empty. Changed:
+- "from/to <place>" that is not an airport the library has ("from Toronto", "to London") no longer asks for any From/To keyword; the place is a word. An airport named only the other way (from LHR when only flights to LHR are named) is searched as words.
+- A keyword that is only a number ("777", a fin number or a bare keyword) or a small word ("From", "To") is not taken when said alone: "Air Canada 777 in 2024" found 0, now 377.
+- A name that begins others ("Boeing 737" before "Boeing 737-800", "Lufthansa" before "Lufthansa Cargo") is searched as words, which find them all (237 → 2,465 for Boeing 737).
+- "last/this spring, summer, autumn, winter" (last summer: the last one over; this winter: the one under way or coming).
+- "flight(s)" is ignored as a word; "best", "favourite(s)", "top" mean 4 stars or more.
+- A question with no photos says what to try ("Try fewer words, a name as it is in your keywords, or a wider date"), not "import a card".
+
 **Not done.** A history of questions; questions about places on the map or faces' positions; "either … or …"; the CLI.
 
 **Tests.** Rust unit (`ask.rs`, 8): years, months, seasons, spans, relative dates; the library's names as tags, ambiguous names as words, cameras; "without" (nothing named, flight, registration, a name), undated; stars, videos, unknown words; the AI asked only when words are left, its answer checked, no AI or a failing AI falling back to words; the search in words; the AI's request carries the question, names and schema and no photo; the cloud answer read. Rust catalog (`report_tests.rs`, 2): questions find the same photos as the ADR-063 tiles and the report; the library's own names and dates. Vitest (`ask.test.ts`, 4). Mocked Playwright (`ask.spec.ts`, 2): Ask and Ctrl+Enter, the heading and understood line, the query, the words cleared; Show its day, Back to your question and Ctrl+D both ways.
@@ -2385,3 +2393,28 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 **Dependencies.** None new.
 
 **Tests.** Vitest (`aircraftRoute.test.ts`, 3): the same aircraft by registration or code; the photos accepted together (same flight among several choices, the keywords ticked) and those left (another flight, another aircraft, waiting, already accepted, other route keywords); the line. Mocked Playwright (`aircraft.spec.ts`): one accept adds the flight to every photo of that aircraft on it, with the keywords ticked on the first; a photo of it on another flight is left.
+
+## ADR-068 — Face report: named people, unnamed faces, and naming a look-alike group at once
+
+**Status**: Accepted (2026-12-05, product owner: "a face report: show me the identified faces and the numbers of pictures they are in, also want to see unnamed faces and do a batch naming function"). Chosen in answers: **look-alike groups** rather than one grid ticked by hand, and a **Not a face** button beside Name. (ADR-067 is the aircraft report's By year, on another branch.)
+
+**Context.** Faces (ADR-040) are found and described on this computer; a face has a person only once named. Name and find suggests faces like someone **already named**; nothing grouped faces with no name. The face tree (ADR-053) counts a person's photos from their `People|<name>` keywords and lists the photos with an unnamed face.
+
+**How it works.**
+1. Tools → Report → **Faces**: every person in a `People|<name>` keyword with their photos (the face tree's own count, so a row opens exactly those photos, `tags: [People|<name>]`) and their confirmed faces. Sortable (`tableSort.ts`).
+2. **Faces with no name** (`unknown` or `suggested`, not `hidden`): how many, in how many photos; **Show these photos** opens the `unnamedFaces` grid, which follows tagging (ADR-065).
+3. **Look-alike groups** (`ai::faces::report::group_unnamed`): the unnamed faces big enough to compare (Name and find's `MIN_MATCH_PX`), biggest first, each joins the group whose average face it is most like (cosine at least Name and find's cut-off, the user's Stricter/Looser setting) and that has no face of its photo yet, or starts a group; then every face is placed again against the groups' final averages, most alike first. A group of one is no group. At most `GROUP_MAX` (8,000) faces are grouped at once; the rest wait under Not grouped.
+4. **Name**: the ticked faces (a group starts all ticked) are confirmed as the name typed (`people::name_faces`; a new name adds a person; "not this person" for it forgotten), one face a photo, 50 faces a call; each photo's sidecar and keywords follow (`MetadataService::sync_faces`), as naming one face does. **Not a face** (`people::not_faces`) hides the ticked faces for good.
+
+**Decisions.**
+- **Groups, not one big grid**: one person's faces come together, so a group is named with a few unticks; faces in no group can still be ticked by hand.
+- **Computed when asked, not stored**: no schema change; grouping again after naming uses what is left. Read-only until Name or Not a face.
+- **The person's own cut-off**: the same likeness the user tuned for Name and find, so "alike" means one thing in the app.
+- **Confirmed, not suggested**: the user looked at the crops and named them; a wrong one is undone with Not this person in the viewer, or from Check in Name and find.
+- **Short calls**: the UI sends 50 faces at a time (the sidecars of up to 50 photos), as drop-to-tag does inline.
+
+**Dependencies.** None new.
+
+**Not done.** Opening a face's photo from its crop; merging two people; a CSV export; grouping more than 8,000 faces at once.
+
+**Tests.** Rust (`face_store_tests.rs`, 3): the report's people, photos, faces and unnamed counts (a keyword-only person included); groups of look-alikes, biggest first, one face a photo, small and lone faces left out; naming a group (one face a photo, any case is the same person, a blank name refused), Not a face (twice is a no-op, the name taken off), originals untouched. Vitest (`faceReport.test.ts`, 4). Mocked Playwright (`face-report.spec.ts`, 2): the table, sorting, a name and Unnamed faces opening their photos, back to the face report; a group named with one face unticked, the counts and table after, the leftover face joining the rest, Not a face, the unnamed grid after.

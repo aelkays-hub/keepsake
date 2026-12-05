@@ -1,0 +1,107 @@
+// Tools → Report → Faces (ADR-068): everyone named with the photos they are
+// in (a name opens exactly those photos), the faces with no name, and
+// naming a look-alike group at once or saying faces are not faces.
+
+import { expect, test, type Page } from "@playwright/test";
+
+const calls = (page: Page, cmd: string) =>
+  page.evaluate(
+    (c) => (window.__mock?.calls ?? []).filter((x) => x.cmd === c).map((x) => x.args),
+    cmd,
+  );
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/?items=200");
+  await expect(page.getByTestId("count")).toHaveText("200 items");
+  // Sara in six photos, Tom in three. Unnamed faces in six photos: 1, 11,
+  // 16 and 26 are one pretend person (a look-alike group), 2 has someone
+  // else and 3 has two others: seven faces.
+  await page.evaluate(() => {
+    const m = window.__mock;
+    if (!m) throw new Error("no mock");
+    for (let i = 0; i < 6; i++) m.keywords.set(i, ["People|Sara"]);
+    for (const i of [6, 7, 8]) m.keywords.set(i, ["People|Tom"]);
+    for (const i of [1, 11, 16, 26, 2, 3]) m.unnamedFaces.add(i);
+  });
+  await page.getByTestId("sidebar").getByRole("button", { name: "Report", exact: true }).click();
+  await page.getByTestId("report-screen").getByTestId("report-kind-faces").click();
+});
+
+test("people and their photos: sortable, and a name opens exactly its photos", async ({ page }) => {
+  const screen = page.getByTestId("report-screen");
+  await expect(screen.getByTestId("facerep-count")).toHaveText("2 people");
+  const rows = screen.getByTestId("facerep-row");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("Sara");
+  await expect(rows.nth(0).locator("td").first()).toHaveText("6");
+  await expect(rows.nth(1).locator("td").first()).toHaveText("3");
+
+  await screen.getByTestId("facerep-sort-photos").click();
+  await expect(rows.nth(0)).toContainText("Sara");
+  await screen.getByTestId("facerep-sort-photos").click();
+  await expect(rows.nth(0)).toContainText("Tom");
+
+  await rows.nth(0).getByRole("button", { name: "Tom" }).click();
+  await expect(page.getByTestId("heading")).toHaveText("Report › Tom");
+  await expect(page.getByTestId("count")).toHaveText("3 items");
+  // Back to the report: still the face report.
+  await page.getByTestId("heading").getByRole("button", { name: "Report" }).click();
+  await expect(page.getByTestId("report-kind-faces")).toHaveAttribute("aria-pressed", "true");
+
+  await expect(screen.getByTestId("facerep-unnamed-count")).toHaveText(
+    "7 faces with no name in 6 photos.",
+  );
+  await screen.getByTestId("facerep-unnamed-open").click();
+  await expect(page.getByTestId("heading")).toHaveText("Report › Unnamed faces");
+  await expect(page.getByTestId("count")).toHaveText("6 items");
+});
+
+test("name a look-alike group at once, and hide faces that are not faces", async ({ page }) => {
+  const screen = page.getByTestId("report-screen");
+  const batches = screen.getByTestId("facerep-batch");
+  await expect(batches).toHaveCount(2);
+  const group = batches.nth(0);
+  await expect(group.getByRole("heading")).toHaveText("Looks alike · 4 faces");
+  await expect(batches.nth(1).getByRole("heading")).toHaveText("Not grouped · 3 faces");
+  // A group starts ticked; the rest does not.
+  await expect(group.getByTestId("facerep-ticked")).toHaveText("4 ticked");
+  await expect(batches.nth(1).getByTestId("facerep-ticked")).toHaveText("0 ticked");
+
+  // One of them is not her: untick it, then name the rest.
+  const last = group.getByTestId("facerep-face").last();
+  await last.click();
+  await expect(last).toHaveAttribute("aria-pressed", "false");
+  await expect(group.getByTestId("facerep-ticked")).toHaveText("3 ticked");
+  await group.getByTestId("facerep-name").fill("Ann");
+  await group.getByTestId("facerep-name-go").click();
+  await expect(screen.getByTestId("facerep-note")).toHaveText("Named 3 faces as Ann.");
+  const named = await calls(page, "faces_name_many");
+  expect(named).toHaveLength(1);
+  expect((named[0] as { faces: number[]; name: string }).faces).toHaveLength(3);
+  expect((named[0] as { name: string }).name).toBe("Ann");
+
+  // Ann is in the table now, and her photos are named.
+  const ann = screen.getByTestId("facerep-row").filter({ hasText: "Ann" });
+  await expect(ann.locator("td")).toHaveText(["3", "3"]);
+  await expect(screen.getByTestId("facerep-unnamed-count")).toHaveText(
+    "4 faces with no name in 3 photos.",
+  );
+  // The face left over is no group: it joins the rest.
+  await expect(batches).toHaveCount(1);
+  const rest = batches.nth(0);
+  await expect(rest.getByRole("heading")).toHaveText("Not grouped · 4 faces");
+
+  // Two of the rest are not faces.
+  await rest.getByTestId("facerep-face").nth(0).click();
+  await rest.getByTestId("facerep-face").nth(1).click();
+  await rest.getByTestId("facerep-not-face").click();
+  await expect(screen.getByTestId("facerep-note")).toHaveText("2 faces marked Not a face.");
+  await expect(screen.getByTestId("facerep-unnamed-count")).toHaveText(
+    "2 faces with no name in 1 photo.",
+  );
+  await expect(rest.getByRole("heading")).toHaveText("Not grouped · 2 faces");
+
+  await screen.getByTestId("facerep-unnamed-open").click();
+  await expect(page.getByTestId("heading")).toHaveText("Report › Unnamed faces");
+  await expect(page.getByTestId("count")).toHaveText("1 item");
+});

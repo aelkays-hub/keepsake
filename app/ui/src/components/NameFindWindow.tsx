@@ -34,7 +34,7 @@ type Phase = "faces" | "searching" | "review" | "done" | "check";
 const CHECK_MAX = 300;
 
 /** One face, cut out of its photo's thumbnail. */
-function FaceCrop({ face, width, label }: { face: FaceDto; width: number; label: string }) {
+export function FaceCrop({ face, width, label }: { face: FaceDto; width: number; label: string }) {
   const src = fileUrl(face.thumb);
   return (
     <span
