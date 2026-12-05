@@ -1347,6 +1347,31 @@ button.aircraft-fill strong {
 .aircraft-years .aircraft-bar-cell {
   width: 60%;
 }
+/* By year opens out into months and days of photos naming nothing (ADR-067). */
+.aircraft-years .aircraft-toggle {
+  display: inline-block;
+  width: 1.4em;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+}
+.aircraft-years tr.depth-1 th {
+  padding-left: 1.6em;
+}
+.aircraft-years tr.depth-2 th {
+  padding-left: 3.2em;
+}
+.aircraft-years tr.aircraft-sub {
+  font-size: 0.92em;
+}
+.report button.link:disabled {
+  color: var(--muted);
+  cursor: default;
+  text-decoration: none;
+}
 .aircraft-bar {
   display: block;
   height: 12px;

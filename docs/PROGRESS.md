@@ -64,7 +64,8 @@
 | — | Ask in plain English: a question in the search bar becomes a catalogue search, understood on this computer first and by the user's AI for words left over; its photos in the grid with Show its day and Back (ADR-064) | ✅ Done (CI green on Windows and macOS, PRs #115 and #118; shipped in 0.13.12) |
 | — | Report grids follow tagging: a tagged photo is counted out at once, marked done, and leaves when you move on; the To fill in tiles count again (ADR-065) | ✅ Done (CI green on Windows and macOS, PR #116; shipped in 0.13.12) |
 | — | Add route: accepting a flight for one photo accepts it for the window's other photos of the same aircraft on that flight (ADR-066) | ✅ Done (CI green on Windows and macOS, PR #117; shipped in 0.13.12) |
-| — | Report → Faces: everyone named and the photos they are in, the faces with no name, and naming a look-alike group of them at once (or Not a face) (ADR-068) | 🟡 Built and tested on Windows; CI not run yet |
+| — | Report → Faces: everyone named and the photos they are in, the faces with no name, and naming a look-alike group of them at once (or Not a face) (ADR-068) | ✅ Done (CI green on Windows and macOS, PR #121; shipped in 0.13.13) |
+| — | Aircraft report By year: a Not named column; a year, month or day opens its aircraft photos naming nothing, and ▸ opens a year into months and a month into days (ADR-067) | ✅ Done (CI green on Windows and macOS, PR #120; shipped in 0.13.14) |
 | 2 | Device watcher — card/camera detection on Windows and macOS | ✅ Done in prompt 8 (MTP cameras: v1) |
 | 2 | Sony card layout parser and asset grouper | ✅ Done in prompt 5 |
 | 3 | Probe: ExifTool integration and Sony XML sidecar reader | ✅ Done in prompt 5 |
@@ -105,6 +106,10 @@
 - **Found** on a copy of the owner's library (no AI): "from Toronto" / "to London" asked for any From/To keyword; "777" matched a keyword named 777; "Boeing 737" matched only that exact type; "last summer" was not understood; "flights" and "best" were searched as words.
 - **Fixed** in `keepsake_core::ask` (see ADR-064's addition) and the empty grid for a question (`GridView.tsx`).
 - **Tests, run here (Windows):** `ask::` unit tests (1 new, 1 changed); `report_tests`; mocked `ask.spec.ts` (the empty answer); 50 typical questions on the library copy. fmt, clippy, tsc, ESLint, Prettier clean.
+
+## Version 0.13.13 (2026-12-05)
+
+- Version 0.13.13 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: the face report (PR #121). No schema change.
 
 ## Face report: named people, unnamed faces and naming a group at once (ADR-068) (2026-12-05)
 
@@ -2597,3 +2602,7 @@ Created the full repository skeleton:
 - `docs/ARCHITECTURE.md` — Data Directories section
 - `docs/DECISIONS.md` — ADR-010
 - `docs/PROGRESS.md` — this entry
+
+## Version 0.13.14 (2026-12-05)
+
+- Version 0.13.14 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: the aircraft report's By year opens the photos naming nothing by year, month and day (PR #120). No schema change.

@@ -118,7 +118,7 @@ The MVP ships a working camera-card ingest and a browsable, searchable library. 
 - Tools → **Report** → **Aircraft** (ADR-043): photos tagged Airplane or with a keyword under Aircraft, and the airlines, types and registrations named on them (keywords typed, or found by Read aircraft and accepted; reads waiting for review are counted apart).
 - It opens on a drill-down, **Airline › Type › Registration**: each airline with its photos, its types under it, and their registrations, each with its count; a line opens exactly its photos. Photos naming none at a step are kept apart ("No type named"), and open too: the photos with no keyword of that kind.
 - Totals: aircraft photos and distinct shots (copies of one picture in other folders once); photos naming an airline, a type, a registration; how many airlines, types and registrations; reads waiting.
-- Photos by year (all, and naming something). One table at a time, **Airlines**, **Types** or **Registrations**, most photos first, with Find: photos, different registrations, up to three airlines and types, first and last day seen. A row's name opens its photos; **Report** goes back to the same table.
+- Photos by year (all, naming something, and **Not named**: naming no airline, type or registration). A year opens its aircraft photos naming nothing; its count does too; ▸ opens it out into months, and a month into days, each with its count of photos naming nothing, each opening them (ADR-067). One table at a time, **Airlines**, **Types** or **Registrations**, most photos first, with Find: photos, different registrations, up to three airlines and types, first and last day seen. A row's name opens its photos; **Report** goes back to the same table.
 - Every column sorts when its heading is clicked, as in the library report (Undated stays last).
 - **Export to CSV…** writes the totals and all three tables.
 
@@ -134,7 +134,7 @@ The MVP ships a working camera-card ingest and a browsable, searchable library. 
 ### Help and diagnostics
 - Logs and crash reports are kept in a local folder only; there is no telemetry. After a crash the app says so once, at the next start.
 - Tools → **Help** (right after Settings in the sidebar): **How to** topics for the common tasks (importing a card, adding a folder, browsing, searching, rating, the viewer, fixing the time, Open in, backup, duplicates, on-device AI, Read aircraft, Flickr, the report), each a few numbered steps, with Find (every word typed, in the title or the steps); the **keyboard shortcuts** (Ctrl, or ⌘ on a Mac); and **Get help**: the version and Copy diagnostic report. The topics are in `app/ui/src/help.ts`.
-- Settings shows the version (`Keepsake 0.13.12`) under its heading.
+- Settings shows the version (`Keepsake 0.13.14`) under its heading.
 - About shows the copyright (Ahmad Elkays) and the source licence, FSL-1.1-ALv2 (ADR-054). The installers carry the same copyright.
 - "Copy diagnostic report" (Settings, Help, the crash notice and the error screen) copies versions, tools, library counts, settings, the last crash and recent log lines, with the home folder shown as `~`.
 
