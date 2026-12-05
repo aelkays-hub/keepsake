@@ -1,3 +1,16 @@
+# Keepsake 0.13.13
+
+Version 0.13.13 adds a face report: who is named and in how many photos, the faces with no name yet, and naming a group of look-alike faces in one go. It has everything in 0.13.12. No schema change: 0.13.12 and 0.13.13 open the same library.
+
+## New in 0.13.13
+
+**Report → Faces**
+- Tools → **Report** → **Faces** lists everyone named in your photos, A to Z, with how many photos each is in and how many of their faces are named. Click a heading to sort; click a name to see exactly their photos, and **Report** to come back.
+- **Faces with no name** says how many faces have no name yet, in how many photos. **Show these photos** opens them.
+- Those faces are put into groups that look alike, biggest group first, each face ticked. Untick any that are not that person, type a name (names you used before are offered) and click **Name**: they are all named at once, and the name goes to each photo's sidecar and keywords, as naming one face does. One face a photo is named.
+- **Not a face** hides the ticked faces for good. Faces too small to compare, or like no other, are under **Not grouped**, to tick by hand. **Group again** groups what is left.
+- Original photos and videos are never changed.
+
 # Keepsake 0.13.12
 
 Version 0.13.12 lets you ask for photos in plain English, takes photos you tag out of the report grids as you go, and lets one Add route accept cover the same aircraft's other photos on that flight. It has everything in 0.13.11. No schema change: 0.13.11 and 0.13.12 open the same library.
