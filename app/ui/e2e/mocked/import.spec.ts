@@ -19,7 +19,7 @@ test("lists new items grouped by day, with select all and none", async ({ page }
   await expect(page.getByTestId("import-summary")).toContainText("0 selected");
   await page.getByTestId("dest-a").fill("F:\\Photos");
   await page.getByTestId("dest-b").fill("G:\\Photos");
-  await expect(page.getByTestId("check")).toHaveText("nothing selected");
+  await expect(page.getByTestId("import-why")).toHaveText("Can't import yet: nothing selected.");
   await expect(page.getByTestId("start-import")).toBeDisabled();
   await page.getByTestId("select-all").click();
   await expect(page.getByTestId("import-summary")).toContainText("12 selected");
@@ -37,10 +37,46 @@ test("a preset fills destinations; import shows progress and SAFE TO FORMAT", as
   await expect(page.getByTestId("result")).toContainText("11 assets");
 });
 
+test("a disabled Import button says why", async ({ page }) => {
+  const why = page.getByTestId("import-why");
+  await expect(page.getByTestId("start-import")).toBeDisabled();
+  await expect(why).toHaveText("Can't import yet: choose a destination.");
+  await expect(page.getByTestId("start-import")).toHaveAttribute(
+    "title",
+    "Can't import yet: choose a destination.",
+  );
+  await page.getByTestId("dest-a").fill("F:\\Photos");
+  await page.getByTestId("dest-b").fill("F:\\Backup");
+  await expect(why).toContainText("both destinations are on the same disk");
+  await page.getByTestId("use-b").uncheck();
+  await expect(page.getByTestId("start-import")).toBeEnabled();
+  await expect(why).toBeHidden();
+});
+
+test("while the destination is being checked the button says so", async ({ page }) => {
+  await page.goto(`/?items=100&checkWait=1#/import?mount=${encodeURIComponent("E:\\")}`);
+  await page.getByTestId("dest-a").fill("F:\\Photos");
+  await expect(page.getByTestId("start-import")).toBeDisabled();
+  await expect(page.getByTestId("import-why")).toHaveText("Checking the destination…");
+});
+
+test("an old, slow check does not overwrite a newer one", async ({ page }) => {
+  await page.getByTestId("use-b").uncheck();
+  await page.getByTestId("dest-a").fill("S:\\Photos");
+  // Let the slow check for S: be sent, then change the destination.
+  await page.waitForTimeout(400);
+  await page.getByTestId("dest-a").fill("F:\\Photos");
+  await expect(page.getByTestId("start-import")).toBeEnabled();
+  // The S: answer arrives after 1.5 s; the button must stay enabled.
+  await page.waitForTimeout(1800);
+  await expect(page.getByTestId("start-import")).toBeEnabled();
+  await expect(page.getByTestId("import-why")).toBeHidden();
+});
+
 test("one destination is never safe to format; same disk is refused", async ({ page }) => {
   await page.getByTestId("dest-a").fill("F:\\Photos");
   await page.getByTestId("dest-b").fill("F:\\Backup");
-  await expect(page.getByTestId("check")).toContainText("same disk");
+  await expect(page.getByTestId("import-why")).toContainText("same disk");
   await expect(page.getByTestId("start-import")).toBeDisabled();
   await page.getByTestId("use-b").uncheck();
   await expect(

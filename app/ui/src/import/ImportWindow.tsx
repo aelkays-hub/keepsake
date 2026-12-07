@@ -204,9 +204,17 @@ export function ImportWindow() {
       : null;
   const chosen = items.filter((i) => selected.has(i.key));
   const reqKey = JSON.stringify(request);
-  // Re-check (space, same-disk rule, example name) as settings change.
+  // Re-check (space, same-disk rule, example name) as settings change. Only
+  // the answer to the latest request counts: an older, slower check must
+  // not overwrite it (it could disable Import for a destination since fixed).
+  const checkSeq = useRef(0);
   useEffect(() => {
     if (!request) return;
+    const seq = ++checkSeq.current;
+    setCheck(null);
+    const latest = (c: ImportCheck) => {
+      if (seq === checkSeq.current) setCheck(c);
+    };
     const t = setTimeout(() => {
       const first = chosen[0];
       api
@@ -216,8 +224,8 @@ export function ImportWindow() {
           first?.files[0] ?? null,
           null,
         )
-        .then(setCheck)
-        .catch((e) => setCheck({ ok: false, problem: String(e), space: [], example: null }));
+        .then(latest)
+        .catch((e) => latest({ ok: false, problem: String(e), space: [], example: null }));
     }, 250);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -318,6 +326,14 @@ export function ImportWindow() {
       </main>
     );
   const newCount = items.filter((i) => i.new).length;
+  // Why Import is disabled, said next to the button and as its tooltip.
+  const whyNot = running
+    ? "Importing…"
+    : !check
+      ? "Checking the destination…"
+      : check.ok
+        ? null
+        : `Can't import yet: ${check.problem ?? "check the destination"}.`;
   const pct =
     progress && Number(progress.bytesTotal) > 0
       ? (100 * Number(progress.bytesDone)) / Number(progress.bytesTotal)
@@ -447,15 +463,14 @@ export function ImportWindow() {
           </button>
         </div>
         {!useB && <p className="warn">With one destination the card will not be safe to format.</p>}
-        {check && (
-          <p className={check.ok ? "muted" : "warn"} data-testid="check">
-            {check.problem ??
-              check.space
-                .map(
-                  (s) =>
-                    `${s.destination}: needs ${fmt.bytes(Number(s.needed))}, ${fmt.bytes(s.free === null ? null : Number(s.free))} free`,
-                )
-                .join(" · ")}
+        {check?.ok && (
+          <p className="muted" data-testid="check">
+            {check.space
+              .map(
+                (s) =>
+                  `${s.destination}: needs ${fmt.bytes(Number(s.needed))}, ${fmt.bytes(s.free === null ? null : Number(s.free))} free`,
+              )
+              .join(" · ")}
           </p>
         )}
         <div className="row">
@@ -483,10 +498,16 @@ export function ImportWindow() {
             Save preset
           </button>
           <span className="spacer" />
+          {whyNot && (
+            <span className="warn" role="status" data-testid="import-why">
+              {whyNot}
+            </span>
+          )}
           <button onClick={() => window.close()}>Close</button>
           <button
             className="primary"
-            disabled={running || !check?.ok}
+            disabled={!!whyNot}
+            title={whyNot ?? undefined}
             onClick={start}
             data-testid="start-import"
           >

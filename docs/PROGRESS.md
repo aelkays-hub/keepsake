@@ -88,6 +88,7 @@
 | 21 | On-device AI: tagging, face clustering, semantic search | 🟡 Tagging and same-day duplicates done (ADR-035); faces and semantic search pending |
 | 22 | Multi-view player and time-lapse | ⬜ Pending |
 | — | The grid fills the window after an empty view (it stayed at two or three columns until restarted) | ✅ Done (CI green on Windows and macOS, PR #124; shipped in 0.13.15) |
+| — | The card Import window says why Import is greyed out (beside the button and as its tooltip), and an older, slower destination check no longer overwrites a newer one | 🟡 Built and tested on Windows (mocked); CI not run yet |
 
 ---
 
@@ -2603,3 +2604,11 @@ Created the full repository skeleton:
 ## Version 0.13.15 (2026-12-07)
 
 - Version 0.13.15 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: the grid fills the window after an empty view (PR #124). No schema change.
+
+## The Import button says why it is greyed out (2026-12-07)
+
+- Reported: "the import button is disabled" in the card Import window. Import is enabled only when the latest destination check passes. The reason (no destination, nothing selected, same disk, destination missing, not enough space) was a small line in the settings, easy to miss, and nothing at all was said while a check was still running.
+- `app/ui/src/import/ImportWindow.tsx`: the reason now stands beside the button and is its tooltip ("Can't import yet: …", "Checking the destination…", "Importing…"). The space line shows only when the check passes.
+- Bug fixed in the same place: checks run as you type, and an older check that answered late overwrote the newer answer, so Import could stay greyed out for a destination already corrected (or open for one no longer chosen). Only the answer to the latest request now counts.
+- Mock: a destination on `S:` answers after 1.5 s and is refused; `?checkWait=1` makes the check never answer.
+- Tests: `e2e/mocked/import.spec.ts` (the button says why; while checking; an old slow check does not overwrite a newer one); the old-check test failed before the fix. No Rust change, no schema change.
