@@ -929,7 +929,7 @@ export function installMock(): void {
       if (a.what === "aircraft-again") a.what = "aircraft";
       switch (cmd) {
         case "app_info": {
-          const reply = { version: "0.13.11-mock", library, uiTest: true };
+          const reply = { version: "0.13.14-mock", library, uiTest: true };
           // ?opening=<ms>: the library takes that long to open.
           const ms = Number(params.get("opening") ?? 0);
           return ms > 0 ? new Promise((r) => setTimeout(() => r(reply), ms)) : reply;
@@ -941,7 +941,7 @@ export function installMock(): void {
         case "library_create":
         case "library_open":
           library = String(a.path);
-          return { version: "0.13.11-mock", library, uiTest: true };
+          return { version: "0.13.14-mock", library, uiTest: true };
         case "view_open": {
           const q = a.query as Query;
           const s = a.sort as SortSpec;
@@ -963,6 +963,14 @@ export function installMock(): void {
           const v = views.get(a.view as number) ?? [];
           const off = a.offset as number;
           return v.slice(off, off + (a.limit as number)).map((i) => row(all[i]));
+        }
+        case "view_recount": {
+          const v = views.get(a.view as number) ?? [];
+          const now = new Set(all.filter(matches(a.query as Query)).map((x) => x.i));
+          return {
+            count: now.size,
+            gone: v.flatMap((i, p) => (now.has(i) ? [] : [p])),
+          };
         }
         case "view_index_of": {
           const v = views.get(a.view as number) ?? [];
@@ -1429,6 +1437,36 @@ export function installMock(): void {
           if (!title.startsWith("Import fin numbers")) throw new Error(`mock: ${cmd}`);
           return "C:\\Users\\me\\Documents\\fins.csv";
         }
+        case "ask": {
+          // A stand-in for keepsake-core's rules (ADR-064): enough for the
+          // UI tests. "nothing named" and planes are understood; other
+          // words are searched as words.
+          const question = String(a.question ?? "").trim();
+          if (!question) throw new Error("type a question first");
+          const lower = question.toLowerCase();
+          const nothing = lower.includes("nothing named");
+          const planes = nothing || /\b(planes?|aircraft|airplanes?)\b/.test(lower);
+          if (planes)
+            return {
+              query: {
+                aircraft: true,
+                withoutTags: nothing
+                  ? ["Aircraft|Airline", "Aircraft|Type", "Aircraft|Registration"]
+                  : undefined,
+              },
+              understood: nothing
+                ? "Aircraft photos · without an airline, type or registration"
+                : "Aircraft photos",
+              by: "this computer",
+              note: null,
+            };
+          return {
+            query: { text: question },
+            understood: `Photos and videos · words “${question}”`,
+            by: "this computer",
+            note: `Not understood, so searched as words: “${question}”.`,
+          };
+        }
         case "aircraft_report":
           return st.noAircraft ? { ...mockAircraftReport(), byAirline: [] } : mockAircraftReport();
         case "faces_tree": {
@@ -1743,7 +1781,7 @@ export function installMock(): void {
           return [
             "Keepsake diagnostic report",
             "==========================",
-            "Program: keepsake-app 0.13.11-mock",
+            "Program: keepsake-app 0.13.14-mock",
             "Tools:",
             "  exiftool   13.59  [~\\AppData\\Local\\Keepsake\\exiftool\\exiftool.exe]",
             `Library: D:\\Keepsake`,
@@ -1805,7 +1843,11 @@ export function installMock(): void {
         case "faces_decide":
         case "faces_check":
         case "faces_not_person":
-        case "faces_not_face": {
+        case "faces_not_face":
+        case "faces_report":
+        case "faces_unnamed_groups":
+        case "faces_name_many":
+        case "faces_not_faces": {
           if (
             !(st.faces.enabled && st.ai.enabled) &&
             (cmd === "faces_of_photo" || cmd === "faces_find")
@@ -1813,7 +1855,7 @@ export function installMock(): void {
             throw "Turn on Recognise faces first (Settings).";
           // Every photo's faces, made when first needed.
           const facesOf = (i: number): MockFace[] => {
-            if (all[i]?.kind === "video" || i % 3 === 2) return [];
+            if (all[i]?.kind === "video" || (i % 3 === 2 && !st.unnamedFaces.has(i))) return [];
             const have = [...st.faceRows.values()].filter((f) => f.photo === i);
             if (have.length) return have;
             const made = Array.from({ length: i % 3 === 0 ? 2 : 1 }, (_, k) => {
@@ -1856,6 +1898,102 @@ export function installMock(): void {
               (f) => f.person === p.id && f.state === "confirmed",
             ).length,
           });
+          // The Face report (ADR-068): the faces of the photos with an
+          // unnamed face (the face tree's), and the People keywords.
+          const unnamedRows = () =>
+            [...st.unnamedFaces]
+              .sort((x, y) => x - y)
+              .flatMap(facesOf)
+              .filter((f) => f.state === "unknown" || f.state === "suggested");
+          const settle = (photos: Set<number>) => {
+            for (const i of photos)
+              if (!facesOf(i).some((f) => f.state === "unknown" || f.state === "suggested"))
+                st.unnamedFaces.delete(i);
+          };
+          if (cmd === "faces_report") {
+            const named = new Map<string, Set<number>>();
+            for (const [i, kws] of st.keywords)
+              for (const k of kws) {
+                const name = k.startsWith("People|") ? k.split("|")[1] : "";
+                if (name) named.set(name, (named.get(name) ?? new Set()).add(i));
+              }
+            const rows = unnamedRows();
+            return {
+              people: [...named.entries()]
+                .sort(([x], [y]) => x.localeCompare(y))
+                .map(([name, ids]) => {
+                  const p = st.people.find((x) => x.name.toLowerCase() === name.toLowerCase());
+                  return {
+                    name,
+                    photos: ids.size,
+                    faces: p
+                      ? [...st.faceRows.values()].filter(
+                          (f) => f.person === p.id && f.state === "confirmed",
+                        ).length
+                      : 0,
+                  };
+                }),
+              unnamedPhotos: new Set(rows.map((f) => f.photo)).size,
+              unnamedFaces: rows.length,
+            };
+          }
+          if (cmd === "faces_unnamed_groups") {
+            // Look-alikes: the same pretend person, once a photo.
+            const groups = new Map<number, MockFace[]>();
+            const alone: MockFace[] = [];
+            for (const f of unnamedRows()) {
+              const g = groups.get(f.who) ?? [];
+              if (g.some((x) => x.photo === f.photo)) alone.push(f);
+              else groups.set(f.who, [...g, f]);
+            }
+            const out = [...groups.values()].filter((g) => g.length > 1);
+            for (const g of groups.values()) if (g.length < 2) alone.push(...g);
+            return {
+              groups: out.sort((x, y) => y.length - x.length).map((g) => g.map(dto)),
+              alone: alone.map(dto),
+              matchPct: st.facesMatch,
+            };
+          }
+          if (cmd === "faces_name_many") {
+            const name = String(a.name).trim();
+            if (!name) throw "a person needs a name";
+            let p = st.people.find((x) => x.name.toLowerCase() === name.toLowerCase());
+            if (!p) {
+              p = { id: st.people.length + 1, name };
+              st.people.push(p);
+              st.faces.people = st.people.length;
+            }
+            const photos = new Set<number>();
+            for (const id of a.faces as number[]) {
+              const f = st.faceRows.get(id);
+              if (!f || f.state === "hidden" || photos.has(f.photo)) continue;
+              f.person = p.id;
+              f.state = "confirmed";
+              f.likeness = null;
+              f.rejected.delete(p.id);
+              photos.add(f.photo);
+              const kws = st.keywords.get(f.photo) ?? [];
+              if (!kws.includes(`People|${p.name}`))
+                st.keywords.set(f.photo, [...kws, `People|${p.name}`]);
+            }
+            settle(photos);
+            return { person: personDto(p), faces: photos.size, photos: photos.size };
+          }
+          if (cmd === "faces_not_faces") {
+            const photos = new Set<number>();
+            let hidden = 0;
+            for (const id of a.faces as number[]) {
+              const f = st.faceRows.get(id);
+              if (!f || f.state === "hidden") continue;
+              hidden += 1;
+              f.state = "hidden";
+              f.person = null;
+              f.likeness = null;
+              photos.add(f.photo);
+            }
+            settle(photos);
+            return hidden;
+          }
           if (cmd === "faces_of_photo") {
             const i = Number(String(a.id).slice(1));
             // Searched the second time it is asked about (not when only

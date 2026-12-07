@@ -60,6 +60,11 @@
 | — | Show its day: from a photo in the aircraft tree to its day in the date tree, and Back to aircraft as it was (right-click menu, Ctrl+D) (ADR-062) | ✅ Done (CI green on Windows and macOS, PR #109; shipped in 0.13.9) |
 | — | Read aircraft: a fin at two airlines is told apart by the type the photo shows (ADR-052 addition) | ✅ Done (CI green on Windows and macOS, PR #110; shipped in 0.13.10) |
 | — | Report → Aircraft, To fill in: Nothing named and No flight (registrations from 2023 on) tiles open their photos; Show its day and Back from any aircraft report grid (ADR-063) | ✅ Done (CI green on Windows and macOS, PR #113; shipped in 0.13.11) |
+| — | Ask in plain English: a question in the search bar becomes a catalogue search, understood on this computer first and by the user's AI for words left over; its photos in the grid with Show its day and Back (ADR-064) | ✅ Done (CI green on Windows and macOS, PRs #115 and #118; shipped in 0.13.12) |
+| — | Report grids follow tagging: a tagged photo is counted out at once, marked done, and leaves when you move on; the To fill in tiles count again (ADR-065) | ✅ Done (CI green on Windows and macOS, PR #116; shipped in 0.13.12) |
+| — | Add route: accepting a flight for one photo accepts it for the window's other photos of the same aircraft on that flight (ADR-066) | ✅ Done (CI green on Windows and macOS, PR #117; shipped in 0.13.12) |
+| — | Report → Faces: everyone named and the photos they are in, the faces with no name, and naming a look-alike group of them at once (or Not a face) (ADR-068) | ✅ Done (CI green on Windows and macOS, PR #121; shipped in 0.13.13) |
+| — | Aircraft report By year: a Not named column; a year, month or day opens its aircraft photos naming nothing, and ▸ opens a year into months and a month into days (ADR-067) | ✅ Done (CI green on Windows and macOS, PR #120; shipped in 0.13.14) |
 | 2 | Device watcher — card/camera detection on Windows and macOS | ✅ Done in prompt 8 (MTP cameras: v1) |
 | 2 | Sony card layout parser and asset grouper | ✅ Done in prompt 5 |
 | 3 | Probe: ExifTool integration and Sony XML sidecar reader | ✅ Done in prompt 5 |
@@ -90,6 +95,58 @@
 
 
 
+
+## Version 0.13.12 (2026-12-04)
+
+- Version 0.13.12 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: Ask in plain English (PR #115) and its fix (PR #118), report grids follow tagging (PR #116), Add route's one accept for the same aircraft (PR #117). No schema change.
+
+## Ask: everyday questions no longer come back empty (ADR-064 addition) (2026-12-04)
+
+- **Reported:** "the natural language query does not seem to be working": a question gave no results.
+- **Found** on a copy of the owner's library (no AI): "from Toronto" / "to London" asked for any From/To keyword; "777" matched a keyword named 777; "Boeing 737" matched only that exact type; "last summer" was not understood; "flights" and "best" were searched as words.
+- **Fixed** in `keepsake_core::ask` (see ADR-064's addition) and the empty grid for a question (`GridView.tsx`).
+- **Tests, run here (Windows):** `ask::` unit tests (1 new, 1 changed); `report_tests`; mocked `ask.spec.ts` (the empty answer); 50 typical questions on the library copy. fmt, clippy, tsc, ESLint, Prettier clean.
+
+## Version 0.13.13 (2026-12-05)
+
+- Version 0.13.13 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: the face report (PR #121). No schema change.
+
+## Face report: named people, unnamed faces and naming a group at once (ADR-068) (2026-12-05)
+
+- **Asked:** "a face report: show me the identified faces and the numbers of pictures they are in, also want to see unnamed faces and do a batch naming function." Answers: **look-alike groups** (untick the wrong ones, name the rest), and a **Not a face** button for the ticked crops.
+- **Found:** faces have a person only once named; Name and find looks for faces like someone already named. Nothing grouped the unnamed faces, so grouping is new.
+- **Built:**
+  - keepsake-core: `Faces::unnamed`, `Faces::confirmed_counts`; `ai::faces::report` (`report`, `group_unnamed`, `unnamed_groups`, `GROUP_MAX`); `people::name_faces` and `people::not_faces` (the sidecars follow, as `name_face` and `not_a_face`).
+  - Tauri: `faces_report`, `faces_unnamed_groups`, `faces_name_many`, `faces_not_faces`; `FaceReportDto`, `FaceReportPersonDto`, `FaceGroupsDto`, `NameFacesDto`.
+  - UI: Report → **Faces** (`FaceReportView.tsx`, `faceReport.ts`); the face crop from `NameFindWindow.tsx`; batches of 50 faces a call. Mock backend: the four commands.
+- **Tests, run here (Windows):** `face_store_tests` (3 new: the counts, the groups, naming a group and Not a face with the originals untouched); `cargo test -p keepsake-app` bindings; Vitest `faceReport.test.ts` (4 new); Playwright mocked `face-report.spec.ts` (2 new) and the face-tree, name-find, people and report specs. cargo fmt, clippy, tsc, ESLint, Prettier clean.
+- **Not run:** the real app on a library with faces; macOS (CI).
+
+## Add route: one accept for the same aircraft (ADR-066) (2026-12-04)
+
+- **Asked:** in Add route with several photos of one registration, the first accepted forces the accept on the others in the batch with the same registration or transponder code.
+- **Built:** `aircraftRoute.ts` `sameAircraft`, `sameFlight`, `acceptedWith`, `alsoLine`; `RouteWindow.tsx` accepts them together and says how many more were added. UI only; no new command.
+- **Tests, run here (Windows):** Vitest `aircraftRoute.test.ts` (3 new); Playwright mocked `aircraft.spec.ts` (1 new) and the Add route specs. tsc, ESLint, Prettier clean.
+- **Not run:** the real app with OpenSky or Flightradar24 (would send questions with the owner's keys); macOS (CI).
+
+## Report grids follow tagging (ADR-065) (2026-12-04)
+
+- **Asked:** the To fill in reports' counts update as soon as tagging is done, and tagged photos leave the grid. Answer: a photo leaves **when you move on** (another photo selected or the viewer closed), so a second keyword can still be added to it.
+- **Built:**
+  - Tauri: `view_recount` (the count now and the places in the open view no longer matched; the view is kept) and `ViewRecount`; `state::gone`.
+  - UI: `leaving.ts` (`leavingOf`, `mustReopen`); `state.tsx` counts again after every edit in a report grid (any report or Ask grid), opens the view again when the selection moves off the done photos or the viewer closes, and selects the photo moved to (`repick`); the status bar's count; the grid's **✓ done** badge; the aircraft report reloads after an edit. Mock: `view_recount`.
+- **Tests, run here (Windows):** `cargo test -p keepsake-app` (1 new); Vitest (`leaving.test.ts`, 3 new); Playwright mocked all (1 new in `aircraft-fill-in.spec.ts`). cargo fmt, clippy, tsc, ESLint, Prettier clean.
+- **Not run:** macOS (CI).
+
+## Ask in plain English (ADR-064) (2026-12-04)
+
+- **Asked:** query the catalogue in plain English, results in a grid, with Show its day and back. Answers: understood **on this computer first, then by the user's AI** for words left over; an **Ask button beside the search box**.
+- **Built:**
+  - keepsake-core `ask`: `Vocab::from_catalog`, the rules (`understand`), `ask` (rules, AI, or words), `describe`, `CloudTranslator` (the Tag with AI providers, no picture), `AskQuery::checked`.
+  - Tauri: `ask` command and `AskAnswer`.
+  - UI: Ask button and Ctrl+Enter in `Toolbar.tsx`; `ask.ts`; the heading with "Understood by … as: …" in `App.tsx`; the report section's `ask`; Show its day and "Back to your question" (`uiModel.canShowDay`, `dayJump.ts`). Mock: `ask`.
+- **Tests, run here (Windows):** keepsake-core `ask::` unit tests (8 new) and `report_tests` (2 new); `cargo test -p keepsake-app`; Vitest all (4 new); Playwright mocked `ask.spec.ts` (2 new) and the day-jump, fill-in, a11y, keyboard, library and drop specs. cargo fmt, clippy, tsc, ESLint, Prettier clean.
+- **Not run:** a question to a real AI (needs a key; the request is checked against the providers' formats in the unit tests); macOS (CI).
 
 ## Version 0.13.11 (2026-12-04)
 
@@ -2538,3 +2595,7 @@ Created the full repository skeleton:
 - `docs/ARCHITECTURE.md` — Data Directories section
 - `docs/DECISIONS.md` — ADR-010
 - `docs/PROGRESS.md` — this entry
+
+## Version 0.13.14 (2026-12-05)
+
+- Version 0.13.14 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: the aircraft report's By year opens the photos naming nothing by year, month and day (PR #120). No schema change.

@@ -20,6 +20,9 @@ import type { AiStatus } from "./bindings/AiStatus";
 import type { AiTagDto } from "./bindings/AiTagDto";
 import type { AiTagsDto } from "./bindings/AiTagsDto";
 import type { FaceDto } from "./bindings/FaceDto";
+import type { FaceGroupsDto } from "./bindings/FaceGroupsDto";
+import type { FaceReportDto } from "./bindings/FaceReportDto";
+import type { NameFacesDto } from "./bindings/NameFacesDto";
 import type { FacesStatus } from "./bindings/FacesStatus";
 import type { PersonDto } from "./bindings/PersonDto";
 import type { PhotoFacesDto } from "./bindings/PhotoFacesDto";
@@ -77,6 +80,7 @@ import type { ImportProgress } from "./bindings/ImportProgress";
 import type { ImportRequest } from "./bindings/ImportRequest";
 import type { ImportResult } from "./bindings/ImportResult";
 import type { AircraftReport } from "./bindings/AircraftReport";
+import type { AskAnswer } from "./bindings/AskAnswer";
 import type { NameTreeNode } from "./bindings/NameTreeNode";
 import type { LibraryReport } from "./bindings/LibraryReport";
 import type { MaintDone } from "./bindings/MaintDone";
@@ -102,6 +106,7 @@ import type { ThumbsReady } from "./bindings/ThumbsReady";
 import type { TimeShiftPreview } from "./bindings/TimeShiftPreview";
 import type { VideoInfo } from "./bindings/VideoInfo";
 import type { ViewInfo } from "./bindings/ViewInfo";
+import type { ViewRecount } from "./bindings/ViewRecount";
 
 export type {
   AiInstallProgress,
@@ -181,6 +186,7 @@ export type {
   TimeShiftPreview,
   VideoInfo,
   ViewInfo,
+  ViewRecount,
 };
 
 /** The two separate AI tasks for a date range. */
@@ -222,6 +228,9 @@ export const api = {
   viewRows: (view: number, offset: number, limit: number) =>
     invoke<Row[]>("view_rows", { view, offset, limit }),
   viewIndexOf: (view: number, id: string) => invoke<number | null>("view_index_of", { view, id }),
+  /** After an edit (ADR-065): the count now and the places that left. */
+  viewRecount: (view: number, query: Query, sort: SortSpec) =>
+    invoke<ViewRecount>("view_recount", { view, query, sort }),
   calendar: (query: Query, level: CalendarLevelDto) =>
     invoke<Bucket[]>("calendar", { query, level }),
   folderTree: (volume: string, parent: string | null, query: Query) =>
@@ -292,6 +301,8 @@ export const api = {
   libraryReport: () => invoke<LibraryReport>("library_report"),
   libraryReportCsv: (path: string) => invoke<string>("library_report_csv", { path }),
   aircraftReport: () => invoke<AircraftReport>("aircraft_report"),
+  /** Ask in plain English (ADR-064): the search a question means. */
+  ask: (question: string) => invoke<AskAnswer>("ask", { question }),
   aircraftReportCsv: (path: string) => invoke<string>("aircraft_report_csv", { path }),
   /** The sidebar's tree by airline, type or registration (ADR-053). */
   /** The sidebar's tree by face: each person, then the unnamed faces. */
@@ -511,6 +522,16 @@ export const api = {
   /** The viewer's face menu: not this person, or not a face (hidden). */
   facesNotPerson: (face: number) => invoke<boolean>("faces_not_person", { face }),
   facesNotFace: (face: number) => invoke<void>("faces_not_face", { face }),
+  /** Tools → Report → Faces (ADR-068): who is named, in how many photos,
+   * and the faces with no name. */
+  facesReport: () => invoke<FaceReportDto>("faces_report"),
+  /** The unnamed faces in look-alike groups. */
+  facesUnnamedGroups: () => invoke<FaceGroupsDto>("faces_unnamed_groups"),
+  /** Name several faces at once (one a photo); their sidecars follow. */
+  facesNameMany: (faces: number[], name: string) =>
+    invoke<NameFacesDto>("faces_name_many", { faces, name }),
+  /** "Not a face" on several faces; returns how many were hidden. */
+  facesNotFaces: (faces: number[]) => invoke<number>("faces_not_faces", { faces }),
   /** Days with duplicates, from `from` to `to` (`YYYY-MM-DD`; null: no bound). */
   aiDuplicates: (from: string | null = null, to: string | null = null) =>
     invoke<DuplicateSummaryDto>("ai_duplicates", { from, to }),

@@ -2,6 +2,7 @@ mod about;
 mod ai;
 mod aircraft;
 pub mod api;
+mod ask;
 mod background;
 mod cloud;
 mod commands;
@@ -104,6 +105,7 @@ pub fn run() {
             commands::view_open,
             commands::view_rows,
             commands::view_index_of,
+            commands::view_recount,
             commands::calendar,
             commands::folder_tree,
             commands::facets,
@@ -144,6 +146,7 @@ pub fn run() {
             maintenance::maint_cancel,
             report::library_report,
             report::library_report_csv,
+            ask::ask,
             report::aircraft_report,
             report::aircraft_report_csv,
             report::flight_report,
@@ -277,6 +280,10 @@ pub fn run() {
             faces::faces_check,
             faces::faces_not_person,
             faces::faces_not_face,
+            faces::faces_report,
+            faces::faces_unnamed_groups,
+            faces::faces_name_many,
+            faces::faces_not_faces,
         ])
         .build(tauri::generate_context!());
     let app = match result {

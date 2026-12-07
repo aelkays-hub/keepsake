@@ -1,3 +1,54 @@
+# Keepsake 0.13.14
+
+Version 0.13.14 lets the aircraft report's By year open the aircraft photos that name nothing, a year, month or day at a time. It has everything in 0.13.13. No schema change: 0.13.13 and 0.13.14 open the same library.
+
+## New in 0.13.14
+
+**Aircraft report: By year, the photos naming nothing**
+- By year has a **Not named** column: each year's aircraft photos that name no airline, type or registration.
+- Click a year (or its Not named number) to see exactly those photos. **Undated** opens those with no date.
+- Click **▸** beside a year to see its months, and beside a month to see its days, each with its count; click one to see its photos.
+- As you name them, photos leave the grid when you move on, and the counts go down.
+- Original photos and videos are never changed.
+
+# Keepsake 0.13.13
+
+Version 0.13.13 adds a face report: who is named and in how many photos, the faces with no name yet, and naming a group of look-alike faces in one go. It has everything in 0.13.12. No schema change: 0.13.12 and 0.13.13 open the same library.
+
+## New in 0.13.13
+
+**Report → Faces**
+- Tools → **Report** → **Faces** lists everyone named in your photos, A to Z, with how many photos each is in and how many of their faces are named. Click a heading to sort; click a name to see exactly their photos, and **Report** to come back.
+- **Faces with no name** says how many faces have no name yet, in how many photos. **Show these photos** opens them.
+- Those faces are put into groups that look alike, biggest group first, each face ticked. Untick any that are not that person, type a name (names you used before are offered) and click **Name**: they are all named at once, and the name goes to each photo's sidecar and keywords, as naming one face does. One face a photo is named.
+- **Not a face** hides the ticked faces for good. Faces too small to compare, or like no other, are under **Not grouped**, to tick by hand. **Group again** groups what is left.
+- Original photos and videos are never changed.
+
+# Keepsake 0.13.12
+
+Version 0.13.12 lets you ask for photos in plain English, takes photos you tag out of the report grids as you go, and lets one Add route accept cover the same aircraft's other photos on that flight. It has everything in 0.13.11. No schema change: 0.13.11 and 0.13.12 open the same library.
+
+## New in 0.13.12
+
+**Ask in plain English**
+- Type a question in the search box and click **Ask** (or press Ctrl+Enter; ⌘↩ on a Mac), for example "aircraft with nothing named", "KLM photos from 2019", "Boeing 737 last summer" or "registrations from 2023 on without a flight". Enter alone still searches the words, as before.
+- The photos open as thumbnails under **Ask › "your question"**, with a line saying how it was understood: dates, seasons, "last year", stars, videos, aircraft, "without …", and your own airline, type, registration, airport and camera names.
+- Words this computer can't place go to your AI (Settings → Tag with AI), if you have set one up. Only the question, today's date and your keyword, camera and lens names are sent, never a photo. Without an AI, those words are searched as words, and the line says so.
+- **Show its day** (right-click, or Ctrl+D) and **Back to your question** work from the answer.
+
+**Tagged photos leave the report grids**
+- In a grid opened from a report (the aircraft report's To fill in tiles, a report row, an Ask question), a photo you tag so it no longer belongs is counted out at once and marked **✓ done**.
+- It stays while it is selected, so you can add its airline and type too, and leaves the grid when you select another photo or close the viewer.
+- The aircraft report's To fill in counts follow.
+
+**Add route: one accept for the same aircraft**
+- Accepting a flight for one photo now accepts it for the window's other photos of the same aircraft (same registration or transponder code) that are offered that same flight, with the same keywords ticked. The window says how many more were added.
+- Photos of that aircraft on another flight, and photos that already have other route keywords, are left for you to choose.
+
+## Fixed in 0.13.12
+- Show its day then straight back (Ctrl+D twice, quickly) could leave no photo selected.
+- Original photos and videos are never changed.
+
 # Keepsake 0.13.11
 
 Version 0.13.11 shows the aircraft photos you still have to fill in: those naming nothing, and recent registrations with no flight. It has everything in 0.13.10. No schema change: 0.13.10 and 0.13.11 open the same library.
