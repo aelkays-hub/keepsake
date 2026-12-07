@@ -7,7 +7,7 @@
 // Name and find and Edit suggestions.
 
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { api, events, fileUrl, type Row } from "../api";
 import { selectionPayload, useListKeys } from "../edits";
@@ -136,16 +136,23 @@ export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
   const size = useThumbSize();
   const TILE = tilePx(size);
   const large = wantsLarge(size, window.devicePixelRatio || 1);
-  const parent = useRef<HTMLDivElement>(null);
+  const parent = useRef<HTMLDivElement | null>(null);
+  // The scroll element comes and goes (an empty view renders none), so watch
+  // it through a callback ref: measuring once on mount left the grid at the
+  // 800 px default, two columns, whenever it first showed an empty view.
+  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
+  const parentRef = useCallback((n: HTMLDivElement | null) => {
+    parent.current = n;
+    setScrollEl(n);
+  }, []);
   const [width, setWidth] = useState(800);
   useLayoutEffect(() => {
-    const el = parent.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
-    ro.observe(el);
-    setWidth(el.clientWidth);
+    if (!scrollEl) return;
+    const ro = new ResizeObserver(() => setWidth(scrollEl.clientWidth));
+    ro.observe(scrollEl);
+    setWidth(scrollEl.clientWidth);
     return () => ro.disconnect();
-  }, []);
+  }, [scrollEl]);
   const cols = Math.max(1, Math.floor((width - GAP) / (TILE + GAP)));
   const rowCount = Math.ceil(rows.count / cols);
   const v = useVirtualizer({
@@ -519,7 +526,7 @@ export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
   return (
     <>
       <div
-        ref={parent}
+        ref={parentRef}
         className="grid-scroll"
         tabIndex={0}
         role="grid"

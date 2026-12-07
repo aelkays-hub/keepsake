@@ -86,3 +86,23 @@ test("the switch is only in the grid", async ({ page }) => {
   await page.keyboard.press("Control+1");
   await expect(page.getByTestId("thumb-size")).toHaveCount(0);
 });
+
+test("the grid fills the window after showing an empty view", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await openLibrary(page);
+  const full = await perRow(page);
+  // A search that finds nothing replaces the grid with the empty message...
+  await page.getByTestId("search").fill("zzz-nothing");
+  await expect(page.getByTestId("empty")).toBeVisible();
+  // Leave the library and come back, so the grid first appears empty.
+  const sidebar = page.getByTestId("sidebar");
+  await sidebar.getByRole("button", { name: "Folders" }).click();
+  await expect(page.getByTestId("folders-screen")).toBeVisible();
+  await sidebar.getByRole("button", { name: "All items" }).click();
+  await expect(page.getByTestId("empty")).toBeVisible();
+  // ...and clearing it brings the grid back, as wide as before.
+  await page.getByTestId("search").fill("");
+  await expect(page.getByTestId("tile").first()).toBeVisible();
+  await expect.poll(() => perRow(page)).toBe(full);
+  expect(full).toBeGreaterThan(2);
+});
