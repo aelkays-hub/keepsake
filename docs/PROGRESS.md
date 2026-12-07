@@ -87,6 +87,7 @@
 | 20 | Map view (OpenStreetMap + GPX) | ⬜ Pending |
 | 21 | On-device AI: tagging, face clustering, semantic search | 🟡 Tagging and same-day duplicates done (ADR-035); faces and semantic search pending |
 | 22 | Multi-view player and time-lapse | ⬜ Pending |
+| — | The grid fills the window after an empty view (it stayed at two or three columns until restarted) | ✅ Done (Windows; macOS via CI) |
 
 ---
 
