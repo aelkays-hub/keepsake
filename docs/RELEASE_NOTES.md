@@ -1,3 +1,13 @@
+# Keepsake 0.13.15
+
+Version 0.13.15 fixes the photo grid showing only two or three columns in a full-screen window. It has everything in 0.13.14. No schema change: 0.13.14 and 0.13.15 open the same library.
+
+## Fixed in 0.13.15
+
+**The grid fills the window**
+- After a search or filter that found nothing, the grid could come back with two or three columns on the left of a wide window, until Keepsake was restarted. It now uses the full width, and follows the window as it is resized.
+- Original photos and videos are never changed.
+
 # Keepsake 0.13.14
 
 Version 0.13.14 lets the aircraft report's By year open the aircraft photos that name nothing, a year, month or day at a time. It has everything in 0.13.13. No schema change: 0.13.13 and 0.13.14 open the same library.
