@@ -87,7 +87,7 @@
 | 20 | Map view (OpenStreetMap + GPX) | ⬜ Pending |
 | 21 | On-device AI: tagging, face clustering, semantic search | 🟡 Tagging and same-day duplicates done (ADR-035); faces and semantic search pending |
 | 22 | Multi-view player and time-lapse | ⬜ Pending |
-| — | The grid fills the window after an empty view (it stayed at two or three columns until restarted) | ✅ Done (Windows; macOS via CI) |
+| — | The grid fills the window after an empty view (it stayed at two or three columns until restarted) | ✅ Done (CI green on Windows and macOS, PR #124; shipped in 0.13.15) |
 
 ---
 
@@ -2599,3 +2599,7 @@ Created the full repository skeleton:
 ## Version 0.13.14 (2026-12-05)
 
 - Version 0.13.14 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: the aircraft report's By year opens the photos naming nothing by year, month and day (PR #120). No schema change.
+
+## Version 0.13.15 (2026-12-07)
+
+- Version 0.13.15 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: the grid fills the window after an empty view (PR #124). No schema change.
