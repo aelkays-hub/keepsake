@@ -2401,12 +2401,32 @@ export function installMock(): void {
                   );
               }
               if (camera) tags.push("Sony", "Sony ILCE-1", "FE 200-600mm F5.6-6.3 G OSS");
+              tags.push("processed by Keepsake");
+              // As flickr::text does: `Airline - Registration`, and a
+              // sentence about the aircraft and its flight.
+              const of = (kind: string) =>
+                kw.find((k) => k.startsWith(`Aircraft|${kind}|`))?.split("|")[2];
+              const [reg, airline, type] = [of("Registration"), of("Airline"), of("Type")];
+              const flight = [
+                of("Flight") && `Flight ${of("Flight")}`,
+                of("From") && `from ${of("From")}`,
+                of("To") && `to ${of("To")}`,
+              ]
+                .filter(Boolean)
+                .join(" ");
+              const description = flight
+                ? `${flight}${airline ? ` on ${airline}` : ""}${type ? ` using ${type}` : ""}${reg ? ` with registration ${reg}` : ""}.`
+                : [airline, type].filter(Boolean).length
+                  ? `${[airline, type].filter(Boolean).join(" ")}${reg ? `, registration ${reg}` : ""}.`
+                  : reg
+                    ? `Registration ${reg}.`
+                    : "";
               return {
                 id,
                 name: `${id}.ARW`,
                 thumb: null,
-                title: id,
-                description: "",
+                title: reg ? (airline ? `${airline} - ${reg}` : reg) : id,
+                description,
                 tags: [...new Set(tags)],
                 video: it?.kind === "video",
                 uploads: st.flickr.uploads.get(id) ?? [],

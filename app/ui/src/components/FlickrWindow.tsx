@@ -44,6 +44,7 @@ export function FlickrWindow() {
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [edits, setEdits] = useState<Map<string, TagEdits>>(new Map());
   const [titles, setTitles] = useState<Map<string, string>>(new Map());
+  const [descriptions, setDescriptions] = useState<Map<string, string>>(new Map());
   const [forAll, setForAll] = useState("");
   const [sent, setSent] = useState<string[] | null>(null);
   const [progress, setProgress] = useState<FlickrProgressDto | null>(null);
@@ -58,6 +59,7 @@ export function FlickrWindow() {
     setData(null);
     setEdits(new Map());
     setTitles(new Map());
+    setDescriptions(new Map());
     setSent(null);
     setProgress(null);
     setProblem(null);
@@ -126,7 +128,7 @@ export function FlickrWindow() {
     const req = chosen.map((i) => ({
       id: i.id,
       title: titles.get(i.id) ?? i.title,
-      description: i.description,
+      description: descriptions.get(i.id) ?? i.description,
       tags: tagsOf(i),
     }));
     api
@@ -331,6 +333,18 @@ export function FlickrWindow() {
                           disabled={locked}
                           onChange={(e) => setTitles((m) => new Map(m).set(it.id, e.target.value))}
                           data-testid="fl-item-title"
+                        />
+                      </label>
+                      <label className="fl-description">
+                        Description
+                        <textarea
+                          value={descriptions.get(it.id) ?? it.description}
+                          disabled={locked}
+                          rows={3}
+                          onChange={(e) =>
+                            setDescriptions((m) => new Map(m).set(it.id, e.target.value))
+                          }
+                          data-testid="fl-item-description"
                         />
                       </label>
                       <ul className="chips" aria-label="Tags" data-testid="fl-tags">

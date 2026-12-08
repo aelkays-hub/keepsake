@@ -237,18 +237,20 @@ fn a_photo_is_uploaded_with_its_tags_signed_and_recorded() {
     let before = std::fs::read(w.media.join("DSC01234.JPG")).unwrap();
 
     let p = flickr::prepare(&w.cat, id, TagOptions::default()).unwrap();
-    assert_eq!(p.title, "DSC01234");
-    assert_eq!(p.tags, ["C-FEJC"]);
+    // An aircraft photo is titled by its registration (no airline here).
+    assert_eq!(p.title, "C-FEJC");
+    assert_eq!(p.description, "Registration C-FEJC.");
+    assert_eq!(p.tags, ["C-FEJC", flickr::tags::KEEPSAKE_TAG]);
     assert!(p.uploads.is_empty());
 
-    let mut tags = p.tags.clone();
+    let mut tags = vec!["C-FEJC".to_owned()];
     tags.push("Air Canada".into());
     let n = flickr::enqueue(
         &mut w.cat,
         &[Request {
             asset: id,
             title: "Landing".into(),
-            description: String::new(),
+            description: p.description.clone(),
             tags,
         }],
         Privacy::Public,
@@ -271,6 +273,7 @@ fn a_photo_is_uploaded_with_its_tags_signed_and_recorded() {
     assert_eq!(ua.1, client::user_agent());
     let f = fields(&s.body);
     assert_eq!(value(&f, "title"), Some("Landing"));
+    assert_eq!(value(&f, "description"), Some("Registration C-FEJC."));
     assert_eq!(value(&f, "tags"), Some("C-FEJC \"Air Canada\""));
     assert_eq!(value(&f, "is_public"), Some("1"));
     assert_eq!(value(&f, "is_friend"), Some("0"));

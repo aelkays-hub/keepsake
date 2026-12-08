@@ -21,6 +21,7 @@ pub mod account;
 pub mod client;
 pub mod oauth;
 pub mod tags;
+pub mod text;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -119,9 +120,12 @@ pub fn file_name(cat: &Catalog, asset: AssetId) -> Result<Option<String>, Catalo
 pub struct Prepared {
     pub asset: AssetId,
     pub name: String,
-    /// The original's name without its extension.
+    /// `Airline - Registration` for an aircraft photo
+    /// ([`text::Aircraft::title`]), else the original's name without its
+    /// extension.
     pub title: String,
-    /// The photo's comment.
+    /// The sentence about the aircraft and its flight, then the photo's
+    /// comment ([`text::description`]).
     pub description: String,
     pub tags: Vec<String>,
     pub video: bool,
@@ -134,14 +138,17 @@ pub fn prepare(cat: &Catalog, asset: AssetId, opts: TagOptions) -> Result<Prepar
     let a = cat.read(|tx| tx.assets().require(asset))?;
     let keywords = cat.read(|tx| tx.tags().for_asset(asset))?;
     let name = file_name(cat, asset)?.unwrap_or_default();
-    let title = Path::new(&name)
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default();
+    let aircraft = text::Aircraft::of(&keywords);
+    let title = aircraft.title().unwrap_or_else(|| {
+        Path::new(&name)
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    });
     Ok(Prepared {
         asset,
         title,
-        description: a.comment.clone().unwrap_or_default(),
+        description: text::description(&aircraft, a.comment.as_deref().unwrap_or_default()),
         tags: tags::suggested(&a, &keywords, opts),
         video: a.media_kind == MediaKind::Video,
         uploads: cat.read(|tx| tx.flickr().uploads(asset))?,

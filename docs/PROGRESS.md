@@ -89,6 +89,17 @@
 | 21 | On-device AI: tagging, face clustering, semantic search | 🟡 Tagging and same-day duplicates done (ADR-035); faces and semantic search pending |
 | 22 | Multi-view player and time-lapse | ⬜ Pending |
 | — | The grid fills the window after an empty view (it stayed at two or three columns until restarted) | ✅ Done (CI green on Windows and macOS, PR #124; shipped in 0.13.15) |
+| — | Upload to Flickr: a Description box; aircraft photos titled `Airline - Registration` and described from their flight keywords; a `processed by Keepsake` tag (ADR-046 addition) | 🟡 Built and tested on Windows; CI not run yet |
+
+---
+
+## Upload to Flickr: aircraft title and description, and the Keepsake tag (ADR-046 addition) (2026-12-08)
+
+- **Asked:** a description field in the upload window; a generated description "flight XXX from Z to Y on Airline using Aircraft Type with registration ZZZZ"; the title "airline - registration" for aircraft photos; a tag "processed by Keepsake" on every picture.
+- **Core:** new `flickr::text` (`Aircraft::of`, `title`, `description`) builds both from the photo's own aircraft keywords and leaves out what it lacks. `flickr::prepare` now suggests them; the photo's comment follows the sentence. `flickr::tags::KEEPSAKE_TAG` is added to every suggestion, kept even at Flickr's 75 tags.
+- **UI:** `FlickrWindow` has an editable Description box per photo; the edited text is what is sent. The mock backend suggests the same.
+- **Choices made (ADR):** airports stay as codes (the airport table has full airport names, not cities); a registration keyword is what makes a photo an aircraft photo; no Settings switch for the tag (it can be removed per photo).
+- **Tests:** unit tests in `flickr::text` and `flickr::tags`; `flickr_tests.rs` checks the suggested title, description and tag and that the description is sent to Flickr; Playwright (mocked) `flickr.spec.ts`: the suggestions show and edits are sent as typed.
 
 ---
 
