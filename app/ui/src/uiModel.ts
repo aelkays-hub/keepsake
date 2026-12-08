@@ -125,6 +125,9 @@ export type AircraftJob = (
   | { cloud: { photo: string; provider: string; hint?: string; search?: boolean } }
   | { volume: string; folder: string }
   | { from: string; to: string }
+  /** Every photo waiting for review (the aircraft report's tile): nothing
+   * is read. */
+  | { waiting: true }
 ) & {
   /** "3 photos", "Pictures › 2025 › May", "July 2026". */
   title: string;

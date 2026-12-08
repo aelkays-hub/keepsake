@@ -352,3 +352,22 @@ test("the flight report: each flight, find, sort and export", async ({ page }) =
   await rows.nth(0).getByRole("button").click();
   await expect(page.getByTestId("report-screen")).toBeHidden();
 });
+
+test("the Waiting for review tile opens the review window on every photo waiting", async ({
+  page,
+}) => {
+  const screen = await open(page, 200);
+  await screen.getByTestId("report-kind-aircraft").click();
+  const tile = screen.getByTestId("aircraft-open-waiting");
+  await expect(tile).toContainText("Waiting for review");
+  await expect(tile).toHaveAttribute("title", /every photo waiting for review/);
+  await tile.click();
+  const win = page.getByTestId("aircraft-review");
+  await expect(win.getByRole("heading", { level: 2 })).toContainText("7 waiting for review");
+  await expect(win.getByTestId("ar-photo").first()).toBeVisible();
+  // The photos waiting are asked for; nothing is read again.
+  await expect.poll(async () => (await calls(page, "aircraft_waiting_ids")).length).toBe(1);
+  expect(await calls(page, "aircraft_read")).toHaveLength(0);
+  expect(await calls(page, "ai_analyze_range")).toHaveLength(0);
+  expect(await calls(page, "ai_analyze_folder")).toHaveLength(0);
+});
