@@ -118,6 +118,11 @@ export interface MockState {
   calls: { cmd: string; args: unknown }[];
   /** The items at positions `from..to` of the last view opened (tests). */
   shown: (from: number, to: number) => number[];
+  /** Take items out of the library (as an edit in a report grid does), so
+   * a view opened next no longer lists them (tests). */
+  hide: (items: number[]) => void;
+  /** Send an event as the backend would (tests). */
+  emit: (event: string, payload: unknown) => void;
   rating: Map<number, number>;
   label: Map<number, string | null>;
   comment: Map<number, string | null>;
@@ -656,6 +661,8 @@ export function installMock(): void {
     },
     calls: [],
     shown: () => [],
+    hide: () => undefined,
+    emit: () => undefined,
     rating: new Map(),
     label: new Map(),
     comment: new Map(),
@@ -800,6 +807,9 @@ export function installMock(): void {
   const views = new Map<number, number[]>();
   let nextView = 0;
   st.shown = (from, to) => (views.get(nextView) ?? []).slice(from, to);
+  const hidden = new Set<number>();
+  st.hide = (items) => items.forEach((i) => hidden.add(i));
+  st.emit = (event, payload) => void emit(event, payload);
 
   const rating = (it: Item) =>
     st.rating.get(it.i) ?? ((it.i * 7) % 10 > 6 ? ((it.i * 7) % 10) - 4 : 0);
@@ -839,6 +849,7 @@ export function installMock(): void {
   /** Its keywords and AI tags. */
   const tagsOf = (i: number) => [...new Set([...(st.keywords.get(i) ?? []), ...aiTagsOf(i)])];
   const matches = (q: Query) => (it: Item) => {
+    if (hidden.has(it.i)) return false;
     const d = day(it.t);
     if (q.undated && it.t !== null) return false;
     if (q.from && (!d || d < q.from)) return false;
