@@ -59,6 +59,7 @@
 | — | Read aircraft with AI: the picture is cropped to the aircraft the photo is of, not a surer small one behind it (ADR-060 addition) | ✅ Done (CI green on Windows and macOS, PR #108; shipped in 0.13.9) |
 | — | Show its day: from a photo in the aircraft tree to its day in the date tree, and Back to aircraft as it was (right-click menu, Ctrl+D) (ADR-062) | ✅ Done (CI green on Windows and macOS, PR #109; shipped in 0.13.9) |
 | — | Read aircraft: a fin at two airlines is told apart by the type the photo shows (ADR-052 addition) | ✅ Done (CI green on Windows and macOS, PR #110; shipped in 0.13.10) |
+| — | Aircraft report: the Waiting for review tile opens the review window on every photo waiting (ADR-043 addition) | 🟡 Built and tested on Windows; CI not run yet |
 | — | Report → Aircraft, To fill in: Nothing named and No flight (registrations from 2023 on) tiles open their photos; Show its day and Back from any aircraft report grid (ADR-063) | ✅ Done (CI green on Windows and macOS, PR #113; shipped in 0.13.11) |
 | — | Ask in plain English: a question in the search bar becomes a catalogue search, understood on this computer first and by the user's AI for words left over; its photos in the grid with Show its day and Back (ADR-064) | ✅ Done (CI green on Windows and macOS, PRs #115 and #118; shipped in 0.13.12) |
 | — | Report grids follow tagging: a tagged photo is counted out at once, marked done, and leaves when you move on; the To fill in tiles count again (ADR-065) | ✅ Done (CI green on Windows and macOS, PR #116; shipped in 0.13.12) |
@@ -151,6 +152,13 @@
 ## Version 0.13.11 (2026-12-04)
 
 - Version 0.13.11 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: the To fill in tiles in the aircraft report, Show its day from its photos (PR #113). No schema change.
+
+## Aircraft report: the Waiting for review tile opens them (ADR-043 addition) (2026-12-03)
+
+- **Asked:** what the 2,634 waiting for review are and how to get to them; then "make the waiting tile open the review window".
+- **Built:** core `Ai::waiting_aircraft_ids` (the reads the tile counts, latest taken first); Tauri `aircraft_waiting_ids`; UI job `{ waiting: true }` in the review window (nothing read, Stop does nothing), the tile a button with a title, the report's hint line updated; mock backend.
+- **Tests, run here (Windows):** `aircraft_tests` (56, 1 new); mocked Playwright `report.spec.ts` (13, 1 new); tsc, ESLint, Prettier, cargo fmt and clippy clean.
+- **Not run:** the app window.
 
 ## Aircraft photos still to fill in (ADR-063) (2026-12-04)
 

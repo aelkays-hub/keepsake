@@ -326,8 +326,6 @@ impl<M> Ai<'_, M> {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    /// The reads waiting for review that found a registration: each photo
-    /// and what it read (JSON), the newest read first.
     /// Every read that kept a fin (ADR-052): photo and candidates (JSON).
     pub fn aircraft_reads_with_fins(&self) -> Result<Vec<(AssetId, String)>, CatalogError> {
         let mut st = self.conn.prepare_cached(
@@ -338,6 +336,8 @@ impl<M> Ai<'_, M> {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    /// The reads waiting for review that found a registration: each photo
+    /// and what it read (JSON), the newest read first.
     pub fn waiting_aircraft_reads(&self) -> Result<Vec<(AssetId, String)>, CatalogError> {
         let mut st = self.conn.prepare_cached(
             "SELECT asset_id, candidates FROM aircraft_reads
@@ -345,6 +345,19 @@ impl<M> Ai<'_, M> {
               ORDER BY made_ms DESC",
         )?;
         let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// The photos whose read waits for review with something in it (an
+    /// empty read is not counted), as the aircraft report counts them, the
+    /// latest taken first (those with no date last).
+    pub fn waiting_aircraft_ids(&self) -> Result<Vec<AssetId>, CatalogError> {
+        let mut st = self.conn.prepare_cached(&format!(
+            "SELECT r.asset_id FROM aircraft_reads r JOIN assets a ON a.id = r.asset_id
+              WHERE r.review = 'waiting' AND NOT ({EMPTY_READ})
+              ORDER BY a.capture_ts_ms IS NULL, a.capture_ts_ms DESC"
+        ))?;
+        let rows = st.query_map([], |r| r.get(0))?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
