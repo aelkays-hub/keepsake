@@ -2959,6 +2959,16 @@ export function installMock(): void {
               st.aircraftReads.set(it.i, { left: 1, review: "waiting" });
           return pick.map((it) => `a${it.i}`);
         }
+        case "aircraft_waiting_ids": {
+          // The report's 7 waiting: the first aircraft photos, read already.
+          const pick = all.filter((it) => it.kind !== "video" && isAircraft(it)).slice(0, 7);
+          for (const it of pick) {
+            const r = st.aircraftReads.get(it.i);
+            if (!r || r.review !== "waiting")
+              st.aircraftReads.set(it.i, { left: 0, review: "waiting" });
+          }
+          return pick.map((it) => `a${it.i}`);
+        }
         case "aircraft_review": {
           const conf =
             (a.confidence as typeof st.aircraftConf | null | undefined) ?? st.aircraftConf;
