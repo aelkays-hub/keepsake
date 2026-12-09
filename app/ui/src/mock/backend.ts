@@ -1243,6 +1243,24 @@ export function installMock(): void {
           const needed = (a.sizes as number[]).reduce((x, y) => x + y, 0);
           if (r.destinations.length === 0)
             return { ok: false, problem: "choose a destination", space: [], example: null };
+          // A destination on S: answers slowly and is refused (a check that
+          // comes back after a newer one).
+          const slow = r.destinations.find((d) => d.startsWith("S:"));
+          if (slow)
+            return new Promise((res) =>
+              setTimeout(
+                () =>
+                  res({
+                    ok: false,
+                    problem: `destination ${slow} is on the same disk as the source`,
+                    space: [],
+                    example: null,
+                  }),
+                1500,
+              ),
+            );
+          // ?checkWait=1: the check never answers (a destination that hangs).
+          if (params.get("checkWait") === "1") return new Promise(() => undefined);
           const gone = r.destinations.find((d) => d.startsWith("Z:"));
           if (gone)
             return {

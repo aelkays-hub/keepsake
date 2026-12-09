@@ -9,7 +9,10 @@
 // they load later). Used by the sidebar's date and folder menus and the
 // library items' menu.
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+
+/** How far from the window's edges a menu stays (px). */
+const EDGE = 4;
 
 export interface MenuItem {
   label: string;
@@ -36,9 +39,20 @@ export interface ContextMenuProps {
   ready?: unknown;
 }
 
-/** Focus without scrolling: the menu floats over a list (the sidebar's
- * tree, the grid), and a plain focus() scrolls that list to "show" it. */
-const focus = (el: HTMLElement | undefined) => el?.focus({ preventScroll: true });
+/** Focus without scrolling the page: the menu floats over a list (the
+ * sidebar's tree, the grid), and a plain focus() scrolls that list to
+ * "show" it. A menu taller than the window scrolls itself to the entry. */
+const focus = (el: HTMLElement | undefined) => {
+  if (!el) return;
+  el.focus({ preventScroll: true });
+  const menu = el.closest<HTMLElement>(".context-menu");
+  if (!menu || menu === el) return;
+  // The menu is fixed, so it is its entries' offset parent.
+  const top = el.offsetTop;
+  if (top < menu.scrollTop) menu.scrollTop = top;
+  else if (top + el.offsetHeight > menu.scrollTop + menu.clientHeight)
+    menu.scrollTop = top + el.offsetHeight - menu.clientHeight;
+};
 
 const enabled = (root: HTMLElement | null) => [
   ...(root?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []),
@@ -111,14 +125,29 @@ export function ContextMenu({
       .finally(() => setBusy(false));
   };
 
-  const left = Math.min(x, window.innerWidth - 260);
-  const rows = items?.length ?? 4;
-  const top = Math.min(y, window.innerHeight - 40 - rows * 32);
+  // Placed from its measured size before it is painted: below and right of
+  // the pointer when it fits, else above or left of it, always 4 px inside
+  // the window. Taller than the window, it scrolls (CSS `max-height`). Until
+  // measured it sits in the top-left corner, never painted there; not
+  // hidden, since a hidden menu could not take the focus.
+  const [at, setAt] = useState({ left: EDGE, top: EDGE });
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const { width, height } = el.getBoundingClientRect();
+    const fit = (p: number, size: number, room: number) =>
+      p + size <= room - EDGE ? p : Math.max(EDGE, Math.min(p - size, room - EDGE - size));
+    const next = {
+      left: fit(x, width, window.innerWidth),
+      top: fit(y, height, window.innerHeight),
+    };
+    setAt((a) => (a.left === next.left && a.top === next.top ? a : next));
+  }, [x, y, items, children, ready, busy, problem]);
   return (
     <div
       ref={root}
       className="context-menu"
-      style={{ left: Math.max(4, left), top: Math.max(4, top) }}
+      style={at}
       role="menu"
       aria-label={label}
       tabIndex={-1}
