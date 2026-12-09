@@ -872,6 +872,9 @@ dto! {
         pub keywords: Vec<String>,
         pub gps: Option<GpsItem>,
         pub event: Option<String>,
+        /// An edited copy of a RAW (ADR-069): the RAW's file name
+        /// (`A7405195.ARW`) its keywords, rating, label and comment came from.
+        pub derived_from: Option<String>,
         pub files: Vec<FileItem>,
         pub preview: Option<String>,
         pub proxy: Option<String>,
@@ -1462,6 +1465,9 @@ dto! {
         /// A folder already in the library, or one folder of it, scanned
         /// again from the sidebar (not added).
         pub scanned_again: bool,
+        /// Scanned by itself, because new files came into it (ADR-069):
+        /// nothing to announce, and the views wait for the user.
+        pub auto: bool,
     }
 
     /// `folder://saved`: a folder being added has more of its items in the

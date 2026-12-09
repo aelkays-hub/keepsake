@@ -48,6 +48,9 @@ keyring = { version = "3.6", features = ["windows-native", "apple-native"] }
 # National aircraft registers (Transport Canada, FAA) come as ZIP files:
 # read with the zip crate (MIT), DEFLATE only.
 zip = { version = "9", default-features = false, features = ["deflate"] }
+# New files in catalogued folders (ADR-069): ReadDirectoryChangesW on
+# Windows, FSEvents on macOS. CC0-1.0.
+notify = "8.2"
 
 # Dependencies (SQLite, image decoding, BLAKE3) optimised even in debug
 # builds: the debug app stays usable on large libraries and in UI tests;

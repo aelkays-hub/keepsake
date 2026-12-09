@@ -26,6 +26,13 @@ pub struct MaintState {
     cancel: Mutex<Option<Arc<AtomicBool>>>,
 }
 
+impl MaintState {
+    /// A backup, verification or folder scan is running.
+    pub(crate) fn busy(&self) -> bool {
+        self.running.load(Ordering::SeqCst)
+    }
+}
+
 pub fn run_dto(r: &Run) -> HistoryRun {
     HistoryRun {
         kind: match r.kind {

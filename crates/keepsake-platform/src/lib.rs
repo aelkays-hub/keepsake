@@ -5,6 +5,7 @@
 
 pub mod devices;
 pub mod fake;
+pub mod folder_watch;
 pub mod power;
 pub mod reveal;
 pub mod running;
@@ -21,6 +22,9 @@ pub use devices::{
     identify_volume, system_devices, volume_root, DeviceEvents, PlatformError, SystemDevices,
 };
 pub use fake::FakeDevices;
+pub use folder_watch::{
+    system_folder_watcher, FakeFolderWatcher, FolderWatcher, SystemFolderWatcher,
+};
 pub use keepsake_core::devices::{DeviceEvent, VolumeIdentity};
 pub use power::{on_battery, power_source, PowerSource};
 pub use reveal::{file_manager_name, FakeReveal, FileReveal, SystemReveal};

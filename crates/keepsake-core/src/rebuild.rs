@@ -30,9 +30,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde::Serialize;
 
 use crate::catalog::{
-    Asset, AssetId, AssetTag, Blake3Hash, CaptureSource, Catalog, Confidence, EditRecipe, Event,
-    EventId, File, FileHash, FileId, FileRole, MediaKind, NewFile, SequenceId, SequenceKind,
-    SidecarLocation, SidecarRecord, StillSequence, TagSource, VolumeId, VolumeKind, WriteTx,
+    Asset, AssetId, AssetTag, Blake3Hash, CaptureSource, Catalog, Confidence, Derivation,
+    EditRecipe, Event, EventId, File, FileHash, FileId, FileRole, MediaKind, NewFile, SequenceId,
+    SequenceKind, SidecarLocation, SidecarRecord, StillSequence, TagSource, VolumeId, VolumeKind,
+    WriteTx, FROM_RAW,
 };
 use crate::corpus::scanner::skip_reason;
 use crate::grouping::sequences::{self, Frame};
@@ -40,6 +41,7 @@ use crate::grouping::{self, Grouping, VIDEO_EXT};
 use crate::library::{
     case_of, is_library_dir, is_library_entry, probe_volume, Library, LibraryError, VolumeRecord,
 };
+use crate::metadata::MetadataService;
 use crate::probe::{ProbedAsset, Prober};
 use crate::relpath::{path_key, CaseSensitivity, RelPath};
 use crate::xmp::{sidecar, AssetXmp};
@@ -69,6 +71,25 @@ pub struct RebuildReport {
     pub resumed: u64,
     pub skipped: Vec<SkippedPath>,
     pub problems: Vec<String>,
+    /// Edited stills found beside a RAW already in the library, each made
+    /// an asset of its own (ADR-069), for [`inherit_derived`].
+    #[serde(skip)]
+    pub derived: Vec<DerivedAsset>,
+    /// Of those, how many took the RAW's keywords, rating, label and
+    /// comment in this scan.
+    pub inherited: u64,
+}
+
+/// An edited still (`A7405195.jpg`) saved beside a RAW (`A7405195.ARW`)
+/// that was already in the library: its own asset, a derivative of the
+/// RAW's (ADR-069).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DerivedAsset {
+    pub asset: AssetId,
+    /// The RAW's asset.
+    pub source: AssetId,
+    /// The RAW's file name.
+    pub source_name: String,
 }
 
 /// What a rebuild is doing, for progress displays.
@@ -183,6 +204,8 @@ struct Discovered {
     /// Its group in the grouping of the remaining files (3b), for probing
     /// a batch.
     group: Option<usize>,
+    /// An edited still beside a RAW already in the library (ADR-069).
+    derived: Option<(AssetId, String)>,
 }
 
 fn ext_of(name: &str) -> String {
@@ -328,6 +351,85 @@ pub fn list_media_files(root: &Path) -> (Vec<RelPath>, RebuildReport) {
         .filter(|r| !sidecar::is_sidecar_name(r.file_name()))
         .collect();
     (files, report)
+}
+
+/// Give each edited still the scan found beside a RAW (`report.derived`)
+/// the RAW's keywords, rating, label and comment, once, through
+/// [`MetadataService`] so its sidecar is written too (ADR-069). A failure
+/// is a problem in the report; the scan itself stands.
+pub fn inherit_derived(cat: &mut Catalog, lib: &Library, report: &mut RebuildReport) {
+    let mut svc = MetadataService::new(lib, cat);
+    for d in &report.derived {
+        match svc.inherit_from_raw(d.asset, d.source, &d.source_name) {
+            Ok(true) => report.inherited += 1,
+            Ok(false) => {}
+            Err(e) => report
+                .problems
+                .push(format!("keywords from {}: {e}", d.source_name)),
+        }
+    }
+}
+
+/// Upper-cased `folder/stem` of a path, for matching a RAW with the still
+/// an editor saved beside it.
+fn stem_key(rel: &RelPath) -> String {
+    let stem = grouping::stem_of(rel.file_name());
+    match rel.parent() {
+        Some(p) => format!("{p}/{stem}"),
+        None => stem.to_owned(),
+    }
+    .to_uppercase()
+}
+
+/// The edited stills among `rest` (indices into it), with the RAW each was
+/// saved beside: a JPEG, HEIF, PNG or TIFF with the same stem as a RAW in
+/// the same folder that the library already has, and that is not already
+/// in the RAW's asset (ADR-069). A RAW and JPEG that are both new are the
+/// camera's pair and grouped as before.
+fn edited_beside_raw(
+    cat: &Catalog,
+    volume: VolumeId,
+    case: CaseSensitivity,
+    rest: &[RelPath],
+    listed: &HashMap<String, usize>,
+) -> Result<HashMap<usize, (AssetId, String)>, LibraryError> {
+    let mut out = HashMap::new();
+    if !rest
+        .iter()
+        .any(|r| grouping::is_edited_still_name(r.file_name()))
+    {
+        return Ok(out);
+    }
+    let rows = cat.read(|tx| -> Result<_, LibraryError> { Ok(tx.files().for_volume(volume)?) })?;
+    let asset_of: HashMap<String, AssetId> = rows
+        .iter()
+        .map(|f| (f.rel_path.key(case), f.asset_id))
+        .collect();
+    let raws: HashMap<String, (AssetId, String)> = rows
+        .iter()
+        .filter(|f| grouping::is_raw_name(f.rel_path.file_name()))
+        // The RAW is still there.
+        .filter(|f| listed.contains_key(&f.rel_path.key(case)))
+        .map(|f| {
+            (
+                stem_key(&f.rel_path),
+                (f.asset_id, f.rel_path.file_name().to_owned()),
+            )
+        })
+        .collect();
+    for (i, rel) in rest.iter().enumerate() {
+        if !grouping::is_edited_still_name(rel.file_name()) {
+            continue;
+        }
+        let Some((raw_asset, raw_name)) = raws.get(&stem_key(rel)) else {
+            continue;
+        };
+        if asset_of.get(&rel.key(case)) == Some(raw_asset) {
+            continue; // the camera's own RAW+JPEG pair
+        }
+        out.insert(i, (*raw_asset, raw_name.clone()));
+    }
+    Ok(out)
 }
 
 /// Group (and optionally probe) the media under `root` without touching any catalog.
@@ -662,6 +764,7 @@ fn rebuild_record(
             media_kind: None,
             probed: None,
             group: None,
+            derived: None,
         });
     }
 
@@ -675,7 +778,13 @@ fn rebuild_record(
         ms = started.elapsed().as_millis() as u64,
         "read AVCHD playlists"
     );
-    let grouped = grouping::group(&rest_rels, layout.as_ref());
+    let mut grouped = grouping::group(&rest_rels, layout.as_ref());
+    // An edited still saved later beside a RAW already in the library is
+    // an asset of its own, not the RAW's pair (ADR-069).
+    let derived = edited_beside_raw(cat, volume, case, &rest_rels, &by_key)?;
+    for &ri in derived.keys() {
+        grouping::split_off(&mut grouped, &rest_rels, ri);
+    }
     tracing::debug!(
         groups = grouped.groups.len(),
         ms = started.elapsed().as_millis() as u64,
@@ -737,6 +846,7 @@ fn rebuild_record(
                 .as_ref()
                 .and_then(|r| r.assets.get(gi).cloned()),
             group: Some(gi),
+            derived: derived.get(&g.original()).cloned(),
         });
     }
 
@@ -829,6 +939,17 @@ fn rebuild_record(
         }
     }
 
+    report.derived = discovered
+        .iter()
+        .filter_map(|d| {
+            let (source, name) = d.derived.clone()?;
+            Some(DerivedAsset {
+                asset: d.asset_id,
+                source,
+                source_name: name,
+            })
+        })
+        .collect();
     tracing::debug!(ms = started.elapsed().as_millis() as u64, "ready to save");
     if let Some(batch) = opts.batch_files {
         let mut b = Batcher {
@@ -857,6 +978,7 @@ fn rebuild_record(
             &events,
             &mut report,
         )?;
+        inherit_derived(cat, lib, &mut report);
         return Ok(report);
     }
 
@@ -1035,6 +1157,18 @@ fn save_asset(
         }
         tx.ai()
             .set_choice(d.asset_id, x.duplicate_choice, x.metadata_ms.unwrap_or(0))?;
+        // An edited copy of a RAW keeps saying so (ADR-069).
+        if let Some(name) = &x.derived_from {
+            if tx.derivations().get(d.asset_id)?.is_none() {
+                tx.derivations().put(&Derivation {
+                    asset_id: d.asset_id,
+                    kind: FROM_RAW.to_owned(),
+                    source_name: name.clone(),
+                    source_id: None,
+                    made_ms: x.metadata_ms.unwrap_or(0),
+                })?;
+            }
+        }
         for old in tx.recipes().for_asset(d.asset_id)? {
             tx.recipes().delete(old.id)?;
         }

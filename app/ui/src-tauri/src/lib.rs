@@ -12,6 +12,7 @@ mod edit;
 mod faces;
 mod fins;
 mod flickr;
+mod folder_watch;
 mod folders;
 mod import;
 mod maintenance;

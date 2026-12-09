@@ -37,6 +37,7 @@ The CLI (`keepsake-cli`, manual in `docs/CLI.md`) parses arguments, picks the li
 - **App state** holds the open library, one read connection (writes get their own), the view snapshots, and handles to the background work:
   - the render service (`render://thumbs` when a thumbnail is made);
   - the device watcher (`device://card`, which opens the `import` window);
+  - the folder watcher (ADR-069): new files in the library's folders are scanned again by themselves, as the maintenance job (`folder://saved`, `folder://done` with `auto`);
   - a running import (`import://progress`, `import://done`).
 - **Grid and details** show a *view*: `view_open(query, sort)` keeps the sorted ids (`Browse::ordered_ids`), and `view_rows` pages through them.
   - The UI virtualizes with TanStack Virtual and keeps about 30 pages of 200 rows.
@@ -54,6 +55,8 @@ The CLI (`keepsake-cli`, manual in `docs/CLI.md`) parses arguments, picks the li
 
 ### DeviceWatcher
 Split in two (ADR-020):
+
+**`keepsake-platform`: folder events (ADR-069).** `FolderWatcher` sends the path of each file created or written under the watched folders: `SystemFolderWatcher` through the `notify` crate (`ReadDirectoryChangesW` on Windows, FSEvents on macOS), `FakeFolderWatcher` for tests. `folder_watch::pump` feeds them to `keepsake-core::folder_watch::Debouncer`, which gives a folder once its new files' sizes have settled.
 
 **`keepsake-platform`: device events.** `DeviceEvents` sends `DeviceEvent::Arrived { mount, identity }` and `Removed { mount }`, including an arrival for each volume already mounted at start.
 - Both OS backends run one scanner thread. It lists mounted volumes and sends the differences.

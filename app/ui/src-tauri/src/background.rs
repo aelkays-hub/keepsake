@@ -23,6 +23,7 @@ pub fn start(app: &AppHandle, state: &AppState) {
     if !state.watcher_started.swap(true, Ordering::SeqCst) {
         start_watcher(app.clone());
     }
+    crate::folder_watch::start(app, state);
 }
 
 /// Open (or focus) the import window for the card at `mount`. With `auto`

@@ -93,6 +93,20 @@
 | — | A photo's right-click menu acts on that photo even when the list is opened again under it (Read aircraft showed an older photo's saved reading) | ✅ Done (CI green on Windows and macOS, PR #127) |
 | — | Right-click menus stay inside the window: the photo menu on the last row was cut off at the bottom | ✅ Done (CI green on Windows and macOS, PR #128) |
 | — | Upload to Flickr: a Description box; aircraft photos titled `Airline - Registration` and described from their flight keywords; a `processed by Keepsake` tag (ADR-046 addition) | ✅ Done (CI green on Windows and macOS, PR #129) |
+| — | An edited JPG saved beside its RAW shows up by itself (folder watcher), as its own item with the RAW's keywords, rating, label and comment (ADR-069) | 🟡 Built and tested on Windows; CI not run yet |
+
+---
+
+## An edited JPG shows up by itself and takes its RAW's keywords (ADR-069) (2026-12-09)
+
+- **Asked:** a JPG saved by Photoshop or Topaz Photo beside its RAW (`A7405195.ARW` → `A7405195.jpg`) appeared only after Scan again, and should take the RAW's keywords.
+- **Found:** scanning again grouped the JPG with the RAW as if the camera had shot the pair: the JPG became the original of a new asset, the RAW its `raw_pair`, and the RAW's own asset (with any keywords not in a Keepsake sidecar listing its files) was dropped.
+- **Built:**
+  - Folder watcher: `keepsake-platform::folder_watch` (the `notify` crate, approved by the product owner; CC0-1.0; 8.2 for the workspace's Rust 1.90) watches the library's volumes; `keepsake-core::folder_watch::Debouncer` waits until a new file's size settles (2 s); the app's `folder-watcher` thread scans the folder again as the maintenance job (the same `rescan_folder` as Scan again), waiting while an import or another job runs. `folder://done` carries `auto`.
+  - Derivatives: `rebuild::edited_beside_raw` + `grouping::split_off` make a still beside a RAW already catalogued (and not in its asset) an asset of its own; a camera's new RAW+JPEG pair is grouped as before.
+  - Keywords: `MetadataService::inherit_from_raw` copies every keyword (user and AI, AI sources and rejections), and the rating, label and comment where the JPG has none, once, writing its sidecar. Schema v25 `asset_derivations` and sidecar `keepsake:DerivedFrom` record `from-raw`; the inspector shows "Keywords from A7405195.ARW".
+  - UI: an automatic scan is not announced on the Folders screen; the grid waits while something is selected, the viewer is open or a right-click menu is open (`menuOpen.ts`), then catches up.
+- **Tests, run here (Windows):** `edited_jpg_tests.rs` (3), `folder_watch` unit tests (4), `grouping` split test, keepsake-platform `folder_watch_tests.rs` (3, one with the real OS watcher), the existing add-folder, rebuild, xmp, batch-edit and migration tests; mocked Playwright `edited-jpg.spec.ts` (2), and the whole mocked suite (224 passed). fmt, clippy `-D warnings`, tsc, ESLint, Prettier clean. CI (Windows and macOS) not run yet.
 
 ---
 

@@ -5,6 +5,7 @@ mod ai;
 mod aircraft_report;
 mod assets;
 mod browse;
+mod derivations;
 mod events;
 mod face_tree;
 mod faces;
@@ -38,6 +39,7 @@ pub use browse::{
     Browse, BrowseRow, CalendarBucket, CalendarLevel, EditFields, Facet, FacetColumn, Shared, Sort,
     SortField,
 };
+pub use derivations::{Derivation, Derivations, FROM_RAW};
 pub use events::{EventSpan, Events};
 pub use faces::{
     box_iou, name_key, FaceCounts, FaceRow, FaceScan, FaceState, Faces, NewFace, Person,

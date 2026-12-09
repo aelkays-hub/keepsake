@@ -123,6 +123,12 @@ export interface MockState {
   hide: (items: number[]) => void;
   /** Send an event as the backend would (tests). */
   emit: (event: string, payload: unknown) => void;
+  /** An editor saved `<stem>.jpg` beside RAW item `raw` and the folder
+   * watcher catalogued it (ADR-069): a new photo with the RAW's keywords,
+   * rating and label, listed from the next view. Returns its item number. */
+  addEdited: (raw: number) => number;
+  /** Edited copies: item to the RAW's file name its keywords came from. */
+  derived: Map<number, string>;
   rating: Map<number, number>;
   label: Map<number, string | null>;
   comment: Map<number, string | null>;
@@ -663,6 +669,8 @@ export function installMock(): void {
     shown: () => [],
     hide: () => undefined,
     emit: () => undefined,
+    addEdited: () => -1,
+    derived: new Map(),
     rating: new Map(),
     label: new Map(),
     comment: new Map(),
@@ -810,6 +818,22 @@ export function installMock(): void {
   const hidden = new Set<number>();
   st.hide = (items) => items.forEach((i) => hidden.add(i));
   st.emit = (event, payload) => void emit(event, payload);
+  st.addEdited = (raw) => {
+    const from = all[raw];
+    const i = all.length;
+    all.push({
+      ...from,
+      i,
+      kind: "photo",
+      size: 9e6,
+      name: from.name.replace(/\.\w+$/, ".jpg"),
+    });
+    st.keywords.set(i, [...(st.keywords.get(raw) ?? [])]);
+    st.rating.set(i, rating(from));
+    st.label.set(i, label(from));
+    st.derived.set(i, from.name);
+    return i;
+  };
 
   const rating = (it: Item) =>
     st.rating.get(it.i) ?? ((it.i * 7) % 10 > 6 ? ((it.i * 7) % 10) - 4 : 0);
@@ -1116,6 +1140,7 @@ export function installMock(): void {
             keywords: st.keywords.get(it.i) ?? [],
             gps: null,
             event: it.event ? "Lake 2024" : null,
+            derivedFrom: st.derived.get(it.i) ?? null,
             files: [
               {
                 path: `F:\\Photos\\${it.name}`,
@@ -1689,6 +1714,7 @@ export function installMock(): void {
               cancelled: false,
               error: null,
               scannedAgain: true,
+              auto: false,
             });
           }, 300);
           return null;
@@ -1736,6 +1762,7 @@ export function installMock(): void {
                 cancelled: false,
                 error: "the network drive stopped answering",
                 scannedAgain: false,
+                auto: false,
               });
               return;
             }
@@ -1760,6 +1787,7 @@ export function installMock(): void {
                 cancelled: false,
                 error: null,
                 scannedAgain: false,
+                auto: false,
               });
             }
           }, 100);

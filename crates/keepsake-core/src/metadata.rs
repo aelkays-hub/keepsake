@@ -9,8 +9,9 @@
 use std::path::{Path, PathBuf};
 
 use crate::catalog::{
-    now_ms, Asset, AssetId, AssetTag, Blake3Hash, Catalog, EditRecipe, Event, NewFile, Rating,
-    RecipeId, SidecarLocation, SidecarRecord, TagPath, TagSource, Volume, WriteTx,
+    now_ms, Asset, AssetId, AssetTag, Blake3Hash, Catalog, Derivation, EditRecipe, Event, NewFile,
+    Rating, RecipeId, SidecarLocation, SidecarRecord, TagPath, TagSource, Volume, WriteTx,
+    FROM_RAW,
 };
 use crate::library::{write_bytes_atomic, Library, LibraryError, VolumeRecord};
 use crate::relpath::RelPath;
@@ -139,6 +140,7 @@ pub(crate) fn project(
         capture_confidence: asset.capture_confidence,
         gps: asset.gps,
         sequence,
+        derived_from: tx.derivations().get(asset.id)?.map(|d| d.source_name),
     })
 }
 
@@ -531,6 +533,72 @@ impl<'a> MetadataService<'a> {
             .filter(|t| t.source == crate::catalog::TagSource::User)
             .map(|t| t.path)
             .collect())
+    }
+
+    /// An edited still `id` saved beside the RAW `source` (named
+    /// `source_name`) takes the RAW's keywords: every tag of every source
+    /// (with which AI gave which, and AI tags turned down), and its rating,
+    /// label and comment where it has none (ADR-069). Done once: the
+    /// derivation is recorded (`from-raw`) and written to the sidecar.
+    /// Returns whether it was done now (`false`: done before, or either
+    /// asset is gone).
+    pub fn inherit_from_raw(
+        &mut self,
+        id: AssetId,
+        source: AssetId,
+        source_name: &str,
+    ) -> Result<bool, LibraryError> {
+        let ready = self.cat.read(|tx| -> Result<bool, LibraryError> {
+            Ok(tx.derivations().get(id)?.is_none()
+                && tx.assets().get(id)?.is_some()
+                && tx.assets().get(source)?.is_some())
+        })?;
+        if !ready {
+            return Ok(false);
+        }
+        self.edit(id, |tx, a| {
+            let raw = tx.assets().require(source)?;
+            let mine = tx.tags().for_asset(id)?;
+            let theirs = tx.tags().for_asset(source)?;
+            for kind in [TagSource::User, TagSource::Ai] {
+                let mut tags: Vec<AssetTag> =
+                    mine.iter().filter(|t| t.source == kind).cloned().collect();
+                for t in theirs.iter().filter(|t| t.source == kind) {
+                    if !tags.iter().any(|m| m.path == t.path) {
+                        tags.push(t.clone());
+                    }
+                }
+                tx.tags().set_for_asset(id, kind, &tags)?;
+            }
+            let mut sources = tx.ai().tag_sources(id)?;
+            sources.extend(tx.ai().tag_sources(source)?);
+            sources.sort();
+            sources.dedup();
+            tx.ai().set_tag_sources(id, &sources)?;
+            let mut rejected = tx.ai().rejections(id)?;
+            rejected.extend(tx.ai().rejections(source)?);
+            rejected.sort();
+            rejected.dedup();
+            tx.ai().set_rejections(id, &rejected)?;
+            if a.rating == Rating::default() {
+                a.rating = raw.rating;
+            }
+            if a.label.is_none() {
+                a.label = raw.label.clone();
+            }
+            if a.comment.is_none() {
+                a.comment = raw.comment.clone();
+            }
+            tx.derivations().put(&Derivation {
+                asset_id: id,
+                kind: FROM_RAW.to_owned(),
+                source_name: source_name.to_owned(),
+                source_id: Some(source),
+                made_ms: now_ms(),
+            })?;
+            Ok(())
+        })?;
+        Ok(true)
     }
 
     /// Replace the asset's keywords. A keyword removed also loses its
