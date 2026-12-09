@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 
 import { api } from "../api";
+import { menuOpened } from "../menuOpen";
 import { useUi } from "../state";
 import type { MenuItem } from "./ContextMenu";
 import { ItemMenu } from "./ItemMenu";
@@ -77,6 +78,10 @@ export function useItemMenu(
     const b = el?.getBoundingClientRect();
     open(i, b ? b.left + Math.min(24, b.width / 2) : 0, b ? b.top + b.height / 2 : 0);
   };
+  // Counted as open, so a scan that started by itself does not open the
+  // view again under it (ADR-069).
+  const isOpen = menu !== null;
+  useEffect(() => (isOpen ? menuOpened() : undefined), [isOpen]);
   // Hidden until its row in the new view is known.
   const element = menu && staleId === null && (
     <ItemMenu

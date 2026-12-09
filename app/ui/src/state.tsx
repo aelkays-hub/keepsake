@@ -14,6 +14,7 @@ import {
 
 import { api, events, type ViewInfo } from "./api";
 import { leavingOf, mustReopen, type Leaving } from "./leaving";
+import { anyMenuOpen } from "./menuOpen";
 import * as sel from "./selection";
 import { keepTree, rememberedTree } from "./treeMemory";
 import { effectiveQuery, initial, reduce, type Msg, type UiState } from "./uiModel";
@@ -22,6 +23,8 @@ export type { CalPos, Mode, Section, UiState } from "./uiModel";
 
 /** Shortest time between re-opening the view while a folder is added. */
 const FOLDER_REFRESH_MS = 3000;
+/** How often a refresh a folder scan owes is tried again (ADR-069). */
+const OWED_CHECK_MS = 1000;
 
 interface Ctx {
   s: UiState;
@@ -133,35 +136,51 @@ export function UiProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const bump = () => setRefreshes((n) => n + 1);
     const a = events.importDone(bump);
-    const b = events.folderDone(bump);
     return () => {
       a.then((f) => f());
-      b.then((f) => f());
     };
   }, []);
   // A folder being added fills in as it is read: the tree and counts follow
   // every saved batch; the view is opened again at most every few seconds,
   // and not while something is selected or in the viewer (that would lose
   // the selection), so it catches up when the scan finishes.
+  // A folder scanned by itself because new files came in (ADR-069) also
+  // waits for a right-click menu to close, and opens the view once the
+  // user is done.
   const busy = useRef(false);
   busy.current = s.viewer || sel.size(s.sel) > 0;
   useEffect(() => {
     let last = 0;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const reopen = () => {
-      timer = null;
-      if (busy.current) return;
+    let owed = false;
+    const isBusy = () => busy.current || anyMenuOpen();
+    const bump = () => {
+      owed = false;
       last = Date.now();
       setRefreshes((n) => n + 1);
+    };
+    const reopen = () => {
+      timer = null;
+      if (isBusy()) return;
+      bump();
     };
     const un = events.folderSaved(() => {
       dispatch({ t: "edited" });
       if (timer) return;
       timer = setTimeout(reopen, Math.max(0, last + FOLDER_REFRESH_MS - Date.now()));
     });
+    const done = events.folderDone((d) => {
+      if (!d.auto || !isBusy()) bump();
+      else owed = true;
+    });
+    const later = setInterval(() => {
+      if (owed && !isBusy()) bump();
+    }, OWED_CHECK_MS);
     return () => {
       if (timer) clearTimeout(timer);
+      clearInterval(later);
       un.then((f) => f());
+      done.then((f) => f());
     };
   }, []);
   const ctx: Ctx = {

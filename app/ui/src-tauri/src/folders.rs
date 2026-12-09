@@ -32,7 +32,7 @@ pub fn folder_add(app: AppHandle, state: State<'_, AppState>, path: String) -> C
         return Err(format!("{} is not a folder", path.trim()));
     }
     let shown = convert::path_text(&folder);
-    scan(app, &state, shown, false, move |cat, lib, opts| {
+    scan(app, &state, shown, false, false, move |cat, lib, opts| {
         add_folder(cat, lib, &folder, opts)
     })
 }
@@ -48,19 +48,40 @@ pub fn folder_rescan(
     volume: String,
     path: Option<String>,
 ) -> CmdResult<()> {
-    let open = state.open()?;
     let id: VolumeId = convert::id(&volume, "volume")?;
     let rel = match path.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
         Some(p) => Some(RelPath::parse(p).map_err(err)?),
         None => None,
     };
+    rescan(app, &state, id, rel, false)
+}
+
+/// Scan again a folder new files came into (ADR-069), as
+/// [`folder_rescan`] does; its `folder://done` says `auto`.
+pub(crate) fn rescan_auto(
+    app: AppHandle,
+    state: &AppState,
+    volume: VolumeId,
+    path: Option<RelPath>,
+) -> CmdResult<()> {
+    rescan(app, state, volume, path, true)
+}
+
+fn rescan(
+    app: AppHandle,
+    state: &AppState,
+    id: VolumeId,
+    rel: Option<RelPath>,
+    auto: bool,
+) -> CmdResult<()> {
+    let open = state.open()?;
     let rec = open.lib.volume(id).map_err(err)?;
     let shown = match (&rec.last_mount, &rel) {
         (Some(m), Some(r)) => convert::path_text(&r.to_fs_path(m)),
         (Some(m), None) => convert::path_text(m),
         (None, _) => rec.label.clone(),
     };
-    scan(app, &state, shown, true, move |cat, lib, opts| {
+    scan(app, state, shown, true, auto, move |cat, lib, opts| {
         rescan_folder(cat, lib, id, rel.as_ref(), opts)
     })
 }
@@ -70,12 +91,13 @@ type ScanResult = Result<(VolumeRecord, RebuildReport), LibraryError>;
 /// Run a folder scan as the maintenance job: progress as `maint://progress`
 /// (kind `folder`), `folder://saved` per batch, `folder://done` at the end.
 /// `shown` names the folder in the events; `again` marks a scan of a folder
-/// already in the library.
+/// already in the library; `auto` one the folder watcher started.
 fn scan(
     app: AppHandle,
     state: &AppState,
     shown: String,
     again: bool,
+    auto: bool,
     run: impl FnOnce(&mut Catalog, &Library, &mut RebuildOptions<'_>) -> ScanResult + Send + 'static,
 ) -> CmdResult<()> {
     let open = state.open()?;
@@ -93,6 +115,7 @@ fn scan(
             cancelled: false,
             error: None,
             scanned_again: again,
+            auto,
         };
         let result = (|| -> Result<(), String> {
             let mut cat = open.writer()?;

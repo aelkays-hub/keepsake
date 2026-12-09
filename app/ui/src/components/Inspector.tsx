@@ -195,6 +195,13 @@ export function Inspector() {
       </label>
       <div className="block">
         Keywords
+        {/* An edited JPG took its RAW's keywords (ADR-069). */}
+        {!multi && d.derivedFrom && (
+          <span className="muted" data-testid="derived-from">
+            {" "}
+            from {d.derivedFrom}
+          </span>
+        )}
         <ul className="chips" aria-label="Keywords">
           {keywordChips(multi, d.keywords, summary).map(({ k, of }) => (
             <li

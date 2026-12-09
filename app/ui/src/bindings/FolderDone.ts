@@ -28,4 +28,9 @@ problems: Array<string>, cancelled: boolean, error: string | null,
  * A folder already in the library, or one folder of it, scanned
  * again from the sidebar (not added).
  */
-scannedAgain: boolean, };
+scannedAgain: boolean, 
+/**
+ * Scanned by itself, because new files came into it (ADR-069):
+ * nothing to announce, and the views wait for the user.
+ */
+auto: boolean, };

@@ -10,4 +10,9 @@ export type Details = { id: string, name: string | null, kind: ItemKind, capture
 /**
  * Lightroom-style paths (`Places|Lake`).
  */
-keywords: Array<string>, gps: GpsItem | null, event: string | null, files: Array<FileItem>, preview: string | null, proxy: string | null, online: boolean, };
+keywords: Array<string>, gps: GpsItem | null, event: string | null, 
+/**
+ * An edited copy of a RAW (ADR-069): the RAW's file name
+ * (`A7405195.ARW`) its keywords, rating, label and comment came from.
+ */
+derivedFrom: string | null, files: Array<FileItem>, preview: string | null, proxy: string | null, online: boolean, };

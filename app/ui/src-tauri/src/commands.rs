@@ -379,6 +379,10 @@ pub fn details(state: State<'_, AppState>, id: String) -> CmdResult<Details> {
     let a = cat.read(|tx| tx.assets().require(a_id)).map_err(err)?;
     let files = cat.read(|tx| tx.files().for_asset(a_id)).map_err(err)?;
     let tags = cat.read(|tx| tx.tags().for_asset(a_id)).map_err(err)?;
+    let derived_from = cat
+        .read(|tx| tx.derivations().get(a_id))
+        .map_err(err)?
+        .map(|d| d.source_name);
     let event = match a.event_id {
         Some(e) => cat
             .read(|tx| tx.events().get(e))
@@ -460,6 +464,7 @@ pub fn details(state: State<'_, AppState>, id: String) -> CmdResult<Details> {
             lon: g.lon,
         }),
         event,
+        derived_from,
         online: files
             .iter()
             .any(|f| f.role == FileRole::Original && online.contains(&f.volume_id)),

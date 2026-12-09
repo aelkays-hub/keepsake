@@ -57,7 +57,9 @@ export function FoldersScreen() {
       setRunning(false);
       setProgress(null);
       setSaved(null);
-      setDone(d);
+      // A scan that started by itself (new files came in, ADR-069) is not
+      // announced.
+      if (!d.auto) setDone(d);
       load();
     });
     // Saved as it is read: the list shows the folder and its count growing.

@@ -117,6 +117,8 @@ pub struct AppState {
     pub import_running: AtomicBool,
     /// The device watcher has been started for this process.
     pub watcher_started: AtomicBool,
+    /// The folder watcher (ADR-069) has been started for this process.
+    pub folder_watch_started: AtomicBool,
     pub render: crate::render::RenderState,
     /// The running backup or verify.
     pub maint: crate::maintenance::MaintState,
