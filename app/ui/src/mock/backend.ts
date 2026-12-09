@@ -1268,6 +1268,24 @@ export function installMock(): void {
           const needed = (a.sizes as number[]).reduce((x, y) => x + y, 0);
           if (r.destinations.length === 0)
             return { ok: false, problem: "choose a destination", space: [], example: null };
+          // A destination on S: answers slowly and is refused (a check that
+          // comes back after a newer one).
+          const slow = r.destinations.find((d) => d.startsWith("S:"));
+          if (slow)
+            return new Promise((res) =>
+              setTimeout(
+                () =>
+                  res({
+                    ok: false,
+                    problem: `destination ${slow} is on the same disk as the source`,
+                    space: [],
+                    example: null,
+                  }),
+                1500,
+              ),
+            );
+          // ?checkWait=1: the check never answers (a destination that hangs).
+          if (params.get("checkWait") === "1") return new Promise(() => undefined);
           const gone = r.destinations.find((d) => d.startsWith("Z:"));
           if (gone)
             return {
@@ -2440,12 +2458,32 @@ export function installMock(): void {
                   );
               }
               if (camera) tags.push("Sony", "Sony ILCE-1", "FE 200-600mm F5.6-6.3 G OSS");
+              tags.push("processed by Keepsake");
+              // As flickr::text does: `Airline - Registration`, and a
+              // sentence about the aircraft and its flight.
+              const of = (kind: string) =>
+                kw.find((k) => k.startsWith(`Aircraft|${kind}|`))?.split("|")[2];
+              const [reg, airline, type] = [of("Registration"), of("Airline"), of("Type")];
+              const flight = [
+                of("Flight") && `Flight ${of("Flight")}`,
+                of("From") && `from ${of("From")}`,
+                of("To") && `to ${of("To")}`,
+              ]
+                .filter(Boolean)
+                .join(" ");
+              const description = flight
+                ? `${flight}${airline ? ` on ${airline}` : ""}${type ? ` using ${type}` : ""}${reg ? ` with registration ${reg}` : ""}.`
+                : [airline, type].filter(Boolean).length
+                  ? `${[airline, type].filter(Boolean).join(" ")}${reg ? `, registration ${reg}` : ""}.`
+                  : reg
+                    ? `Registration ${reg}.`
+                    : "";
               return {
                 id,
                 name: `${id}.ARW`,
                 thumb: null,
-                title: id,
-                description: "",
+                title: reg ? (airline ? `${airline} - ${reg}` : reg) : id,
+                description,
                 tags: [...new Set(tags)],
                 video: it?.kind === "video",
                 uploads: st.flickr.uploads.get(id) ?? [],

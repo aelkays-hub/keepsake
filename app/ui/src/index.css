@@ -1588,6 +1588,12 @@ pre.licence-text {
   border: 1px solid var(--border);
   border-radius: 6px;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
+  /* Taller than the window: it scrolls (placed 4 px inside each edge). */
+  max-height: calc(100vh - 8px);
+  overflow-y: auto;
+}
+.context-menu > * {
+  flex-shrink: 0;
 }
 .context-menu button {
   border: 0;
@@ -2340,6 +2346,18 @@ button.danger {
 .flickr-window .fl-title input {
   flex: 1;
   min-width: 0;
+}
+.flickr-window .fl-description {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+}
+.flickr-window .fl-description textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font: inherit;
 }
 .flickr-window .chips .fl-machine {
   font-family: var(--mono, monospace);

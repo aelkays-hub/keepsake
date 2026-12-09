@@ -1823,7 +1823,19 @@ Nothing GPL is linked. Tried and not kept: PP-OCRv4 mobile detector (`SWHL/Rapid
 - **Report → Flickr** (`flickr::account`): what is on the Flickr account, read from Flickr itself, so photos uploaded outside Keepsake are included. It is a tree by Flickr upload date in this computer's time zone: year › month › day, each with its count, newest first, with the newest year, month and day open. A day shows Flickr's own 150-pixel thumbnails (`url_q`, loaded from Flickr; nothing is downloaded), each opening its Flickr page, and those uploaded with Keepsake carry a small K (matched by photo id in `flickr_uploads`). The account is read with `flickr.people.getPhotos` (`user_id=me`, `extras=date_upload,date_taken,url_q`, 500 photos a page, every page) on a background thread, never a command thread. The signed-in token (`perms=write`) sees private photos too. 10,000 photos is 20 requests, against Flickr's limit of 3,600 an hour. Owner's choices: **memory only**, with no catalog cache. The account is read on the first open after start and on **Refresh from Flickr**, and forgotten on sign-out or a new key. No "under way" list: the upload window shows progress.
 - **Catalog** (migration 0022). `flickr_uploads` has one row per upload: asset, account, photo id, page, privacy, tags and time. `flickr_queue` holds the waiting uploads: asset, privacy, title, description, tags and time. The original is never changed, and nothing is written to the sidecars.
 
-**Not done.** Albums (photosets), groups, a description field in the window (the photo's comment is sent), videos, replacing a photo on Flickr, and Flickr's asynchronous upload. If the connection drops after Flickr has received a photo, trying again uploads it a second time, because Flickr gives no way to ask whether it arrived. In that case the window still shows the photo as already on Flickr.
+**Not done.** Albums (photosets), groups, videos, replacing a photo on Flickr, and Flickr's asynchronous upload. If the connection drops after Flickr has received a photo, trying again uploads it a second time, because Flickr gives no way to ask whether it arrived. In that case the window still shows the photo as already on Flickr.
+
+**Addition (2026-12-08): aircraft title and description, and the Keepsake tag.** The product owner asked for a description field, a description "flight XXX from Z to Y on Airline using Aircraft Type with registration ZZZZ", the title "airline - registration" for aircraft photos, and a tag "processed by Keepsake" on every picture.
+- **Description field.** Each photo in the window has an editable **Description** box under its title. What the user leaves there is sent as Flickr's `description`.
+- **Suggested description** (`flickr::text`). It is built from the photo's own aircraft keywords (`Aircraft|Flight`, `From`, `To`, `Airline`, `Type`, `Registration`), leaving out what the photo lacks:
+  - `Flight AC409 from YUL to YYZ on Air Canada using Airbus A220-300 with registration C-FDUY.`
+  - without a flight: `Air Canada Airbus A220-300, registration C-FDUY.`
+  - with a registration alone: `Registration C-FDUY.`
+
+  The photo's comment follows after a blank line. Airports stay as their codes, as the keywords hold them: `airports.tsv` has full airport names, not cities, which would make the sentence long.
+- **Suggested title.** For a photo with a registration keyword it is `Air Canada - C-FDUY`, or the registration alone without an airline. Other photos keep their file name. A registration keyword means the photo is of an aircraft, so the `Airplane` tag is not checked as well.
+- **What counts.** As for the tags, only the user's own keywords are used (typed, imported or accepted), not suggestions. Where a photo has two keywords of a kind, the first is used.
+- **`processed by Keepsake`.** It is added to every photo's suggested tags, quoted when sent because it has spaces. It is kept even when the photo already has Flickr's 75 tags, taking the last one's place. The user can remove it for a photo (×) like any tag. There is no Settings switch.
 
 ## ADR-047 — Third-party notices in the installer
 

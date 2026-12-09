@@ -184,7 +184,12 @@ pub fn dedupe(tags: impl IntoIterator<Item = String>) -> Vec<String> {
     out
 }
 
-/// The tags suggested for a photo: its keywords, then its camera.
+/// The tag every upload is suggested with (the user can remove it in the
+/// upload window).
+pub const KEEPSAKE_TAG: &str = "processed by Keepsake";
+
+/// The tags suggested for a photo: its keywords, then its camera, then
+/// [`KEEPSAKE_TAG`] (kept even when the photo has [`MAX_TAGS`] already).
 pub fn suggested(asset: &Asset, keywords: &[AssetTag], opts: TagOptions) -> Vec<String> {
     let mut all: Vec<String> = keywords
         .iter()
@@ -198,7 +203,14 @@ pub fn suggested(asset: &Asset, keywords: &[AssetTag], opts: TagOptions) -> Vec<
             asset.lens_model.as_deref(),
         ));
     }
-    dedupe(all)
+    let mut out = dedupe(all);
+    if !out.iter().any(|t| t.eq_ignore_ascii_case(KEEPSAKE_TAG)) {
+        if out.len() == MAX_TAGS {
+            out.pop();
+        }
+        out.push(KEEPSAKE_TAG.to_owned());
+    }
+    out
 }
 
 /// Tags as Flickr's `tags` argument takes them: separated by spaces, one
@@ -316,12 +328,33 @@ mod tests {
         ];
         assert_eq!(
             suggested(&a, &kw, TagOptions::default()),
-            ["C-FEJC", "Sony", "Sony ILCE-1"]
+            ["C-FEJC", "Sony", "Sony ILCE-1", KEEPSAKE_TAG]
         );
         let none = TagOptions {
             camera: false,
             ..TagOptions::default()
         };
-        assert_eq!(suggested(&a, &kw, none), ["C-FEJC"]);
+        assert_eq!(suggested(&a, &kw, none), ["C-FEJC", KEEPSAKE_TAG]);
+    }
+
+    #[test]
+    fn processed_by_keepsake_is_on_every_upload_once_and_quoted() {
+        let a = Asset::new(AssetId::new_random(), MediaKind::Photo, 0);
+        let none = TagOptions {
+            camera: false,
+            ..TagOptions::default()
+        };
+        assert_eq!(suggested(&a, &[], none), [KEEPSAKE_TAG]);
+        // A keyword of the same name gives it once.
+        let kw = vec![AssetTag::user(p("Processed by Keepsake"))];
+        assert_eq!(suggested(&a, &kw, none), ["Processed by Keepsake"]);
+        // With Flickr's 75 already, it takes the last one's place.
+        let many: Vec<AssetTag> = (0..100)
+            .map(|i| AssetTag::user(p(&format!("t{i}"))))
+            .collect();
+        let t = suggested(&a, &many, none);
+        assert_eq!(t.len(), MAX_TAGS);
+        assert_eq!(t.last().map(String::as_str), Some(KEEPSAKE_TAG));
+        assert_eq!(to_argument(&t[MAX_TAGS - 1..]), "\"processed by Keepsake\"");
     }
 }
