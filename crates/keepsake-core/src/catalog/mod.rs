@@ -37,6 +37,7 @@ pub use repo::{
     RegisterRow, RegisterSource, Renditions, Report, ReportRow, Search, SearchQuery, Sequences,
     Shared, Sidecars, Sort, SortField, Tags, Volumes, UNKNOWN,
 };
+pub use repo::{Derivation, Derivations, FROM_RAW};
 pub use repo::{FlickrQueued, FlickrRepo, FlickrUpload};
 pub use repo::{FlightReport, FlightReportRepo, FlightRow};
 pub use repo::{NameTreeMonth, NameTreeNode, NameTreeYear};
@@ -89,6 +90,7 @@ impl<M> Tx<'_, M> {
     repo_accessor!(ai, Ai);
     repo_accessor!(faces, Faces);
     repo_accessor!(flickr, FlickrRepo);
+    repo_accessor!(derivations, Derivations);
 
     /// The raw connection, for bulk paths inside the crate (seeding).
     pub(crate) fn conn(&self) -> &rusqlite::Connection {

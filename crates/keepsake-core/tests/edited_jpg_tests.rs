@@ -1,0 +1,205 @@
+//! An edited JPG saved beside its RAW (ADR-069): Photoshop or Topaz Photo
+//! saves `A7405195.jpg` next to a catalogued `A7405195.ARW`. Scanning the
+//! folder again makes the JPG an asset of its own (a derivative, not the
+//! RAW's pair) with the RAW's keywords, rating, label and comment, written
+//! to its sidecar, and never touches the RAW or the JPG.
+
+mod common;
+
+use std::path::Path;
+
+use keepsake_core::catalog::{AssetId, Catalog, Rating, TagPath, VolumeId, FROM_RAW};
+use keepsake_core::library::Library;
+use keepsake_core::metadata::MetadataService;
+use keepsake_core::rebuild::{add_folder, rebuild_catalog, rescan_folder, RebuildOptions};
+use keepsake_core::xmp::{sidecar, AssetXmp};
+
+fn tag(s: &str) -> TagPath {
+    TagPath::parse_lightroom(s).unwrap()
+}
+
+/// The asset holding the file `name`, and how many files that asset has.
+fn asset_of(cat: &Catalog, vol: VolumeId, name: &str) -> (AssetId, usize) {
+    let files = cat.read(|tx| tx.files().for_volume(vol)).unwrap();
+    let f = files
+        .iter()
+        .find(|f| f.rel_path.file_name() == name)
+        .unwrap_or_else(|| panic!("{name} is not catalogued"));
+    let n = files.iter().filter(|g| g.asset_id == f.asset_id).count();
+    (f.asset_id, n)
+}
+
+fn keywords(cat: &Catalog, id: AssetId) -> Vec<String> {
+    let mut k: Vec<String> = cat
+        .read(|tx| tx.tags().for_asset(id))
+        .unwrap()
+        .into_iter()
+        .map(|t| format!("{}:{}", t.source.as_str(), t.path.to_lightroom()))
+        .collect();
+    k.sort();
+    k
+}
+
+/// The asset's sidecar in the library's mirror tree (a folder added in
+/// place is never written to).
+fn sidecar_of(lib: &Library, cat: &Catalog, vol: VolumeId, id: AssetId) -> AssetXmp {
+    let rec = cat
+        .read(|tx| tx.sidecars().for_asset(id))
+        .unwrap()
+        .into_iter()
+        .find(|s| s.volume_id == vol)
+        .expect("a sidecar");
+    let path = rec
+        .rel_path
+        .to_fs_path(&sidecar::mirror_root(&lib.sidecars_dir(), vol));
+    AssetXmp::read(&sidecar::read(&path).unwrap().unwrap().packet)
+}
+
+/// A folder with a RAW, added to the library and given keywords, a
+/// rating, a label and a comment.
+fn raw_with_keywords(root: &Path) -> (Library, Catalog, std::path::PathBuf, VolumeId, AssetId) {
+    let dir = root.join("Pictures");
+    common::write_file(&dir, "2025/A7405195.ARW", b"raw bytes");
+    common::write_file(&dir, "2025/B.JPG", b"another photo");
+    let lib = Library::create(&root.join("lib")).unwrap();
+    let mut cat = lib.open_catalog().unwrap();
+    let (rec, _) = add_folder(&mut cat, &lib, &dir, &mut RebuildOptions::default()).unwrap();
+    let (raw, n) = asset_of(&cat, rec.id, "A7405195.ARW");
+    assert_eq!(n, 1);
+    {
+        let mut svc = MetadataService::new(&lib, &mut cat);
+        svc.set_user_tags(
+            raw,
+            &[
+                tag("Aircraft|Boeing 787"),
+                tag("People|Sara"),
+                tag("Route|LHR-DXB"),
+            ],
+        )
+        .unwrap();
+        svc.set_ai_tags(raw, &[(tag("Sky"), 0.9)]).unwrap();
+        svc.set_rating(raw, Rating::new(2).unwrap()).unwrap();
+        svc.set_label(raw, Some("Green")).unwrap();
+        svc.set_comment(raw, Some("Landing at dusk")).unwrap();
+    }
+    (lib, cat, dir, rec.id, raw)
+}
+
+#[test]
+fn an_edited_jpg_beside_a_raw_is_its_own_asset_with_the_raws_keywords() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (lib, mut cat, dir, vol, raw) = raw_with_keywords(tmp.path());
+    let raw_before = keywords(&cat, raw);
+
+    // Photoshop saves the edit next to the RAW, same stem.
+    common::write_file(&dir, "2025/A7405195.jpg", b"edited jpeg");
+    let before = common::tree_hashes(&dir);
+
+    // What the watcher runs: the one folder scanned again.
+    let folder = keepsake_core::relpath::RelPath::parse("2025").unwrap();
+    let (_, report) = rescan_folder(
+        &mut cat,
+        &lib,
+        vol,
+        Some(&folder),
+        &mut RebuildOptions::default(),
+    )
+    .unwrap();
+    assert!(report.problems.is_empty(), "{:?}", report.problems);
+    assert_eq!(report.inherited, 1);
+
+    // Its own asset (a derivative), not a member of the RAW's.
+    let (jpg, n) = asset_of(&cat, vol, "A7405195.jpg");
+    assert_eq!(n, 1, "the JPG is alone in its asset");
+    assert_ne!(jpg, raw);
+    assert_eq!(
+        asset_of(&cat, vol, "A7405195.ARW"),
+        (raw, 1),
+        "the RAW keeps its asset"
+    );
+
+    // Every keyword of the RAW, AI ones too, and its rating, label, comment.
+    assert_eq!(keywords(&cat, jpg), raw_before);
+    assert!(raw_before.contains(&"user:Aircraft|Boeing 787".to_owned()));
+    assert!(raw_before.contains(&"ai:Sky".to_owned()));
+    let a = cat.read(|tx| tx.assets().require(jpg)).unwrap();
+    assert_eq!(a.rating.get(), 2);
+    assert_eq!(a.label.as_deref(), Some("Green"));
+    assert_eq!(a.comment.as_deref(), Some("Landing at dusk"));
+
+    // Where they came from, in the catalog and the sidecar.
+    let d = cat
+        .read(|tx| tx.derivations().get(jpg))
+        .unwrap()
+        .expect("a derivation");
+    assert_eq!(d.kind, FROM_RAW);
+    assert_eq!(d.source_name, "A7405195.ARW");
+    assert_eq!(d.source_id, Some(raw));
+    let x = sidecar_of(&lib, &cat, vol, jpg);
+    assert_eq!(x.asset_id, Some(jpg));
+    assert_eq!(x.derived_from.as_deref(), Some("A7405195.ARW"));
+    assert!(x.user_tags.contains(&tag("Route|LHR-DXB")));
+    assert_eq!(x.rating, Some(Rating::new(2).unwrap()));
+
+    // Nothing in the folder was changed, moved or added.
+    assert_eq!(common::tree_hashes(&dir), before);
+
+    // Scanning again changes nothing, and the keywords are not copied again
+    // (a keyword taken off the JPG stays off).
+    MetadataService::new(&lib, &mut cat)
+        .set_user_tags(jpg, &[tag("Aircraft|Boeing 787")])
+        .unwrap();
+    let (_, again) =
+        rescan_folder(&mut cat, &lib, vol, None, &mut RebuildOptions::default()).unwrap();
+    assert_eq!(again.inherited, 0);
+    assert_eq!(asset_of(&cat, vol, "A7405195.jpg"), (jpg, 1));
+    assert_eq!(keywords(&cat, jpg), ["ai:Sky", "user:Aircraft|Boeing 787"]);
+
+    // A rebuild of the catalog from the files keeps the two apart, and the
+    // derivation (from the JPG's sidecar).
+    let mount = lib.volume(vol).unwrap().last_mount.unwrap();
+    rebuild_catalog(&mut cat, &lib, vol, &mount).unwrap();
+    assert_eq!(asset_of(&cat, vol, "A7405195.jpg").1, 1);
+    assert_eq!(asset_of(&cat, vol, "A7405195.ARW").1, 1);
+    let (jpg2, _) = asset_of(&cat, vol, "A7405195.jpg");
+    assert_eq!(
+        cat.read(|tx| tx.derivations().get(jpg2))
+            .unwrap()
+            .map(|d| d.source_name),
+        Some("A7405195.ARW".to_owned())
+    );
+}
+
+#[test]
+fn a_jpg_that_has_its_own_rating_keeps_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (lib, mut cat, dir, vol, _) = raw_with_keywords(tmp.path());
+    // The editor wrote a Lightroom-style sidecar for the JPG with a rating.
+    let lr = std::fs::read(common::fixture("xmp/lightroom.xmp")).unwrap();
+    common::write_file(&dir, "2025/A7405195.jpg", b"edited jpeg");
+    common::write_file(&dir, "2025/A7405195.jpg.xmp", &lr);
+    rescan_folder(&mut cat, &lib, vol, None, &mut RebuildOptions::default()).unwrap();
+    let (jpg, _) = asset_of(&cat, vol, "A7405195.jpg");
+    let a = cat.read(|tx| tx.assets().require(jpg)).unwrap();
+    // The fixture's 4 stars, not the RAW's 2; the keywords still come.
+    assert_eq!(a.rating.get(), 4, "its own rating wins");
+    assert!(keywords(&cat, jpg).contains(&"user:Route|LHR-DXB".to_owned()));
+}
+
+#[test]
+fn a_raw_and_jpeg_from_the_camera_stay_one_asset() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("Card copy");
+    common::write_file(&dir, "DSC00001.ARW", b"raw");
+    common::write_file(&dir, "DSC00001.JPG", b"jpeg");
+    let lib = Library::create(&tmp.path().join("lib")).unwrap();
+    let mut cat = lib.open_catalog().unwrap();
+    let (rec, report) = add_folder(&mut cat, &lib, &dir, &mut RebuildOptions::default()).unwrap();
+    assert_eq!(report.assets, 1);
+    assert!(report.derived.is_empty());
+    // And scanning again keeps them together.
+    let (_, again) =
+        rescan_folder(&mut cat, &lib, rec.id, None, &mut RebuildOptions::default()).unwrap();
+    assert!(again.derived.is_empty());
+    assert_eq!(asset_of(&cat, rec.id, "DSC00001.ARW").1, 2);
+}

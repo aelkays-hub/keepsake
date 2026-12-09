@@ -115,6 +115,7 @@ fn full_sample() -> AssetXmp {
             kind: SequenceKind::Burst,
             position: 3,
         }),
+        derived_from: Some("A7405195.ARW".into()),
     }
 }
 

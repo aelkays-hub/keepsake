@@ -198,6 +198,10 @@ pub struct AssetXmp {
     pub capture_confidence: Option<Confidence>,
     pub gps: Option<GpsPoint>,
     pub sequence: Option<SequenceRef>,
+    /// An edited copy of a RAW (ADR-069): the RAW's file name
+    /// (`A7405195.ARW`) its keywords, rating, label and comment were copied
+    /// from (`keepsake:DerivedFrom`).
+    pub derived_from: Option<String>,
 }
 
 const DIGIKAM_COLORS: &[(i64, &str)] = &[
@@ -486,6 +490,7 @@ impl AssetXmp {
             camera_make: non_empty(p.simple(ns::TIFF, "Make")),
             camera_model: non_empty(p.simple(ns::TIFF, "Model")),
             lens_model: non_empty(p.simple(ns::EXIF_EX, "LensModel")),
+            derived_from: non_empty(p.simple(ns::KEEPSAKE, "DerivedFrom")),
             ..Default::default()
         };
 
@@ -638,6 +643,7 @@ impl AssetXmp {
             self.media_kind.map(|m| m.as_str().to_owned()),
         );
         set_opt(p, ns::KEEPSAKE, "Added", self.added_ms.map(format_utc));
+        set_opt(p, ns::KEEPSAKE, "DerivedFrom", self.derived_from.clone());
         set_opt(p, ns::XMP, "MetadataDate", self.metadata_ms.map(format_utc));
         set_opt(
             p,

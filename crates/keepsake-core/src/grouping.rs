@@ -378,6 +378,59 @@ pub fn group(files: &[RelPath], avchd: Option<&AvchdLayout>) -> Grouping {
     out
 }
 
+/// Is `name` a camera RAW (`.ARW`, `.DNG`, …)?
+pub fn is_raw_name(name: &str) -> bool {
+    RAW_EXT.contains(&split_name(name).1.as_str())
+}
+
+/// Is `name` a still an editor saves from a RAW (JPEG, HEIF, PNG, TIFF)?
+pub fn is_edited_still_name(name: &str) -> bool {
+    let ext = split_name(name).1;
+    JPEG_EXT.contains(&ext.as_str())
+        || HEIF_EXT.contains(&ext.as_str())
+        || OTHER_IMAGE_EXT.contains(&ext.as_str())
+}
+
+/// The part of `name` before its extension (`A7405195` for `A7405195.ARW`).
+pub fn stem_of(name: &str) -> &str {
+    split_name(name).0
+}
+
+/// Take file `idx` out of the group it is in and make it an asset of its
+/// own (ADR-069: an edited JPG saved beside a RAW already in the library is
+/// a derivative, not the RAW's pair). The rest of its group is grouped
+/// again without it. Nothing changes if the file is in no group or alone.
+pub fn split_off(g: &mut Grouping, files: &[RelPath], idx: usize) {
+    let Some(gi) = g
+        .groups
+        .iter()
+        .position(|gr| gr.members.iter().any(|m| m.index == idx))
+    else {
+        return;
+    };
+    if g.groups[gi].members.len() < 2 {
+        return;
+    }
+    let old = g.groups.remove(gi);
+    let rest: Vec<usize> = old
+        .members
+        .iter()
+        .map(|m| m.index)
+        .filter(|i| *i != idx)
+        .collect();
+    match assign(files, &rest) {
+        Some(r) => g.groups.push(r),
+        None => g.ungrouped.extend(rest),
+    }
+    match assign(files, &[idx]) {
+        Some(one) => g.groups.push(one),
+        None => g.ungrouped.push(idx),
+    }
+    g.ungrouped.sort();
+    g.groups
+        .sort_by(|a, b| files[a.original()].cmp(&files[b.original()]));
+}
+
 /// Rank a file as a candidate original (lower is better).
 fn original_rank(rel: &RelPath) -> Option<(u8, String)> {
     let parts = upper_parts(rel);
@@ -462,6 +515,31 @@ mod tests {
 
     fn rels(paths: &[&str]) -> Vec<RelPath> {
         paths.iter().map(|p| RelPath::parse(p).unwrap()).collect()
+    }
+
+    #[test]
+    fn an_edited_jpg_split_off_its_raw_is_an_asset_of_its_own() {
+        let files = rels(&["2025/A7405195.ARW", "2025/A7405195.jpg", "2025/B.JPG"]);
+        let mut g = group(&files, None);
+        // Grouped by the scan as a camera pair: the JPG first, the RAW its pair.
+        assert_eq!(g.groups.len(), 2);
+        split_off(&mut g, &files, 1);
+        assert_eq!(g.groups.len(), 3);
+        let shown: Vec<_> = g.groups.iter().map(|gr| roles(&files, gr)).collect();
+        assert_eq!(
+            shown,
+            vec![
+                vec![("2025/A7405195.ARW".to_owned(), FileRole::Original)],
+                vec![("2025/A7405195.jpg".to_owned(), FileRole::Original)],
+                vec![("2025/B.JPG".to_owned(), FileRole::Original)],
+            ]
+        );
+        // A file alone already is left as it is.
+        split_off(&mut g, &files, 1);
+        assert_eq!(g.groups.len(), 3);
+        assert!(is_raw_name("x.arw") && !is_raw_name("x.jpg"));
+        assert!(is_edited_still_name("x.TIF") && !is_edited_still_name("x.mp4"));
+        assert_eq!(stem_of("A7405195.ARW"), "A7405195");
     }
 
     fn roles(files: &[RelPath], g: &Group) -> Vec<(String, FileRole)> {
