@@ -59,7 +59,7 @@
 | — | Read aircraft with AI: the picture is cropped to the aircraft the photo is of, not a surer small one behind it (ADR-060 addition) | ✅ Done (CI green on Windows and macOS, PR #108; shipped in 0.13.9) |
 | — | Show its day: from a photo in the aircraft tree to its day in the date tree, and Back to aircraft as it was (right-click menu, Ctrl+D) (ADR-062) | ✅ Done (CI green on Windows and macOS, PR #109; shipped in 0.13.9) |
 | — | Read aircraft: a fin at two airlines is told apart by the type the photo shows (ADR-052 addition) | ✅ Done (CI green on Windows and macOS, PR #110; shipped in 0.13.10) |
-| — | Aircraft report: the Waiting for review tile opens the review window on every photo waiting (ADR-043 addition) | 🟡 Built and tested on Windows; CI not run yet |
+| — | Aircraft report: the Waiting for review tile opens the review window on every photo waiting (ADR-043 addition) | ✅ Done (CI green on Windows and macOS, PR #112; shipped in 0.14.0) |
 | — | Report → Aircraft, To fill in: Nothing named and No flight (registrations from 2023 on) tiles open their photos; Show its day and Back from any aircraft report grid (ADR-063) | ✅ Done (CI green on Windows and macOS, PR #113; shipped in 0.13.11) |
 | — | Ask in plain English: a question in the search bar becomes a catalogue search, understood on this computer first and by the user's AI for words left over; its photos in the grid with Show its day and Back (ADR-064) | ✅ Done (CI green on Windows and macOS, PRs #115 and #118; shipped in 0.13.12) |
 | — | Report grids follow tagging: a tagged photo is counted out at once, marked done, and leaves when you move on; the To fill in tiles count again (ADR-065) | ✅ Done (CI green on Windows and macOS, PR #116; shipped in 0.13.12) |
@@ -89,11 +89,11 @@
 | 21 | On-device AI: tagging, face clustering, semantic search | 🟡 Tagging and same-day duplicates done (ADR-035); faces and semantic search pending |
 | 22 | Multi-view player and time-lapse | ⬜ Pending |
 | — | The grid fills the window after an empty view (it stayed at two or three columns until restarted) | ✅ Done (CI green on Windows and macOS, PR #124; shipped in 0.13.15) |
-| — | The card Import window says why Import is greyed out (beside the button and as its tooltip), and an older, slower destination check no longer overwrites a newer one | ✅ Done (CI green on Windows and macOS, PR #126) |
-| — | A photo's right-click menu acts on that photo even when the list is opened again under it (Read aircraft showed an older photo's saved reading) | ✅ Done (CI green on Windows and macOS, PR #127) |
-| — | Right-click menus stay inside the window: the photo menu on the last row was cut off at the bottom | ✅ Done (CI green on Windows and macOS, PR #128) |
-| — | Upload to Flickr: a Description box; aircraft photos titled `Airline - Registration` and described from their flight keywords; a `processed by Keepsake` tag (ADR-046 addition) | ✅ Done (CI green on Windows and macOS, PR #129) |
-| — | An edited JPG saved beside its RAW shows up by itself (folder watcher), as its own item with the RAW's keywords, rating, label and comment (ADR-069) | 🟡 Built and tested on Windows; CI not run yet |
+| — | The card Import window says why Import is greyed out (beside the button and as its tooltip), and an older, slower destination check no longer overwrites a newer one | ✅ Done (CI green on Windows and macOS, PR #126; shipped in 0.14.0) |
+| — | A photo's right-click menu acts on that photo even when the list is opened again under it (Read aircraft showed an older photo's saved reading) | ✅ Done (CI green on Windows and macOS, PR #127; shipped in 0.14.0) |
+| — | Right-click menus stay inside the window: the photo menu on the last row was cut off at the bottom | ✅ Done (CI green on Windows and macOS, PR #128; shipped in 0.14.0) |
+| — | Upload to Flickr: a Description box; aircraft photos titled `Airline - Registration` and described from their flight keywords; a `processed by Keepsake` tag (ADR-046 addition) | ✅ Done (CI green on Windows and macOS, PR #129; shipped in 0.14.0) |
+| — | An edited JPG saved beside its RAW shows up by itself (folder watcher), as its own item with the RAW's keywords, rating, label and comment (ADR-069) | ✅ Done (CI green on Windows and macOS, PR #130; shipped in 0.14.0) |
 
 ---
 
@@ -2667,3 +2667,8 @@ Created the full repository skeleton:
 - Bug fixed in the same place: checks run as you type, and an older check that answered late overwrote the newer answer, so Import could stay greyed out for a destination already corrected (or open for one no longer chosen). Only the answer to the latest request now counts.
 - Mock: a destination on `S:` answers after 1.5 s and is refused; `?checkWait=1` makes the check never answer.
 - Tests: `e2e/mocked/import.spec.ts` (the button says why; while checking; an old slow check does not overwrite a newer one); the old-check test failed before the fix. No Rust change, no schema change.
+
+## Version 0.14.0 (2026-12-09)
+
+- Version 0.14.0 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: an edited JPG shows up by itself with its RAW's keywords (PR #130, ADR-069), Flickr titles and descriptions for aircraft photos (PR #129), the Waiting for review tile (PR #112), and three fixes: the Import button says why it is greyed out (PR #126), the photo menu acts on the photo right-clicked (PR #127), right-click menus stay inside the window (PR #128).
+- **Schema change:** catalog schema v25 (`asset_derivations`). A minor version, not a patch, because the library is upgraded on first open and 0.13.x cannot open it after that; the release notes say so.
