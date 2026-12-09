@@ -11,7 +11,7 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 On **Windows** and **macOS**. You need a folder already in the library (Folders screen, or an import destination such as `E:\Pictures`; on macOS `~/Pictures/2025`) with a RAW in it, say `A7405195.ARW`, and Photoshop or Topaz Photo set up in **Settings → Open in** for `.arw`.
 
 1. Give the RAW a few keywords (one aircraft and one `People|` name if you have them), 3 stars, a Green label and a comment.
-2. Select the RAW and press **Ctrl+O** (macOS: **Cmd+O**) to open it in Photoshop. Save it as a JPEG **in the same folder with the same name**: `A7405195.jpg`. Do not touch Keepsake.
+2. Wait at least 15 seconds after Keepsake opens the library (the watcher starts then, to keep start-up fast). Select the RAW and press **Ctrl+O** (macOS: **Cmd+O**) to open it in Photoshop. Save it as a JPEG **in the same folder with the same name**: `A7405195.jpg`. Do not touch Keepsake.
    - **Expected:** within a few seconds of the save finishing, the grid shows `A7405195.jpg` next to the RAW, without **Scan again**. The Folders screen does not pop up a "Scanned …" message.
 3. Click the JPG.
    - **Expected:** it is its own item (its file list in the inspector shows only the `.jpg`), with the RAW's keywords, 3 stars, Green and the comment. Next to **Keywords** it says "from A7405195.ARW".

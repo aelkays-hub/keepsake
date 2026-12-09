@@ -29,6 +29,9 @@ use crate::state::AppState;
 const ROOTS_EVERY: Duration = Duration::from_secs(30);
 /// How long the loop waits for an event before it looks at sizes again.
 const TICK: Duration = Duration::from_millis(500);
+/// Watching starts this long after the library opens, so it takes nothing
+/// from start-up (the 300,000-item first launch was slower with it).
+const START_AFTER: Duration = Duration::from_secs(15);
 
 /// Start the watcher thread, once per process.
 pub fn start(app: &AppHandle, state: &AppState) {
@@ -44,16 +47,20 @@ pub fn start(app: &AppHandle, state: &AppState) {
     }
 }
 
-/// The volumes to watch: online, and not camera cards (an import source).
+/// The volumes to watch: online, not camera cards (an import source), and
+/// not inside the library's own folder (Keepsake's storage, not where an
+/// editor saves).
 fn mounts(state: &AppState) -> Vec<(VolumeId, PathBuf)> {
     let Some(open) = state.try_open() else {
         return Vec::new();
     };
+    let root = open.lib.root().to_path_buf();
     match open.lib.volumes() {
         Ok(v) => v
             .into_iter()
             .filter(|v| v.kind != VolumeKind::Card)
             .filter_map(|v| Some((v.id, v.last_mount.filter(|m| m.is_dir())?)))
+            .filter(|(_, m)| !m.starts_with(&root))
             .collect(),
         Err(e) => {
             tracing::warn!("folder watcher: {e}");
@@ -63,6 +70,7 @@ fn mounts(state: &AppState) -> Vec<(VolumeId, PathBuf)> {
 }
 
 fn run(app: AppHandle) {
+    std::thread::sleep(START_AFTER);
     let (tx, rx) = channel();
     let mut watcher = match system_folder_watcher(tx) {
         Ok(w) => w,
