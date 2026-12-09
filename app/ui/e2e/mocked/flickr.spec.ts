@@ -79,6 +79,29 @@ test("Settings: save the key and secret, sign in with Flickr's code, test, sign 
   );
 });
 
+test("Upload: an aircraft photo's title, description and the Keepsake tag are suggested and can be edited", async ({
+  page,
+}) => {
+  await open(page, "&flickr=signed");
+  const win = await uploadWindow(page);
+  const item = win.getByTestId("fl-item").first();
+  // Titled `Airline - Registration` (here the registration alone: no airline).
+  await expect(item.getByTestId("fl-item-title")).toHaveValue("C-FEJC");
+  const description = item.getByTestId("fl-item-description");
+  await expect(description).toHaveValue("Registration C-FEJC.");
+  await expect(item.getByTestId("fl-tags")).toContainText("processed by Keepsake");
+
+  await item.getByTestId("fl-item-title").fill("Air Canada - C-FEJC");
+  await description.fill("Flight AC409 from YUL to YYZ.\n\nEvening light");
+  await win.getByTestId("fl-upload").click();
+  const sent = (await calls(page, "flickr_upload")) as {
+    items: { title: string; description: string; tags: string[] }[];
+  }[];
+  expect(sent[0].items[0].title).toBe("Air Canada - C-FEJC");
+  expect(sent[0].items[0].description).toBe("Flight AC409 from YUL to YYZ.\n\nEvening light");
+  expect(sent[0].items[0].tags).toContain("processed by Keepsake");
+});
+
 test("Upload: not signed in, the window says so and uploads nothing", async ({ page }) => {
   await open(page, "&flickr=app");
   const win = await uploadWindow(page);
@@ -125,6 +148,7 @@ test("Upload: choose public, adjust the tags, see each photo uploaded", async ({
     "aircraft:registration=C-FEJC",
     "Sony",
     "Sony ILCE-1",
+    "processed by Keepsake",
     "Air Canada",
     "YYZ",
   ]);

@@ -89,8 +89,20 @@
 | 21 | On-device AI: tagging, face clustering, semantic search | 🟡 Tagging and same-day duplicates done (ADR-035); faces and semantic search pending |
 | 22 | Multi-view player and time-lapse | ⬜ Pending |
 | — | The grid fills the window after an empty view (it stayed at two or three columns until restarted) | ✅ Done (CI green on Windows and macOS, PR #124; shipped in 0.13.15) |
+| — | The card Import window says why Import is greyed out (beside the button and as its tooltip), and an older, slower destination check no longer overwrites a newer one | ✅ Done (CI green on Windows and macOS, PR #126) |
 | — | A photo's right-click menu acts on that photo even when the list is opened again under it (Read aircraft showed an older photo's saved reading) | ✅ Done (CI green on Windows and macOS, PR #127) |
-| — | Right-click menus stay inside the window: the photo menu on the last row was cut off at the bottom | 🟡 Built and tested on Windows; CI not run yet |
+| — | Right-click menus stay inside the window: the photo menu on the last row was cut off at the bottom | ✅ Done (CI green on Windows and macOS, PR #128) |
+| — | Upload to Flickr: a Description box; aircraft photos titled `Airline - Registration` and described from their flight keywords; a `processed by Keepsake` tag (ADR-046 addition) | ✅ Done (CI green on Windows and macOS, PR #129) |
+
+---
+
+## Upload to Flickr: aircraft title and description, and the Keepsake tag (ADR-046 addition) (2026-12-08)
+
+- **Asked:** a description field in the upload window; a generated description "flight XXX from Z to Y on Airline using Aircraft Type with registration ZZZZ"; the title "airline - registration" for aircraft photos; a tag "processed by Keepsake" on every picture.
+- **Core:** new `flickr::text` (`Aircraft::of`, `title`, `description`) builds both from the photo's own aircraft keywords and leaves out what it lacks. `flickr::prepare` now suggests them; the photo's comment follows the sentence. `flickr::tags::KEEPSAKE_TAG` is added to every suggestion, kept even at Flickr's 75 tags.
+- **UI:** `FlickrWindow` has an editable Description box per photo; the edited text is what is sent. The mock backend suggests the same.
+- **Choices made (ADR):** airports stay as codes (the airport table has full airport names, not cities); a registration keyword is what makes a photo an aircraft photo; no Settings switch for the tag (it can be removed per photo).
+- **Tests:** unit tests in `flickr::text` and `flickr::tags`; `flickr_tests.rs` checks the suggested title, description and tag and that the description is sent to Flickr; Playwright (mocked) `flickr.spec.ts`: the suggestions show and edits are sent as typed.
 
 ---
 
@@ -2633,3 +2645,11 @@ Created the full repository skeleton:
 ## Version 0.13.15 (2026-12-07)
 
 - Version 0.13.15 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: the grid fills the window after an empty view (PR #124). No schema change.
+
+## The Import button says why it is greyed out (2026-12-07)
+
+- Reported: "the import button is disabled" in the card Import window. Import is enabled only when the latest destination check passes. The reason (no destination, nothing selected, same disk, destination missing, not enough space) was a small line in the settings, easy to miss, and nothing at all was said while a check was still running.
+- `app/ui/src/import/ImportWindow.tsx`: the reason now stands beside the button and is its tooltip ("Can't import yet: …", "Checking the destination…", "Importing…"). The space line shows only when the check passes.
+- Bug fixed in the same place: checks run as you type, and an older check that answered late overwrote the newer answer, so Import could stay greyed out for a destination already corrected (or open for one no longer chosen). Only the answer to the latest request now counts.
+- Mock: a destination on `S:` answers after 1.5 s and is refused; `?checkWait=1` makes the check never answer.
+- Tests: `e2e/mocked/import.spec.ts` (the button says why; while checking; an old slow check does not overwrite a newer one); the old-check test failed before the fix. No Rust change, no schema change.

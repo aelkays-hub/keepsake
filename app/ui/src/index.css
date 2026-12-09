@@ -2347,6 +2347,18 @@ button.danger {
   flex: 1;
   min-width: 0;
 }
+.flickr-window .fl-description {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+}
+.flickr-window .fl-description textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font: inherit;
+}
 .flickr-window .chips .fl-machine {
   font-family: var(--mono, monospace);
   font-size: 0.9em;
