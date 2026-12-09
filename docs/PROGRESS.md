@@ -89,6 +89,7 @@
 | 21 | On-device AI: tagging, face clustering, semantic search | 🟡 Tagging and same-day duplicates done (ADR-035); faces and semantic search pending |
 | 22 | Multi-view player and time-lapse | ⬜ Pending |
 | — | The grid fills the window after an empty view (it stayed at two or three columns until restarted) | ✅ Done (CI green on Windows and macOS, PR #124; shipped in 0.13.15) |
+| — | A photo's right-click menu acts on that photo even when the list is opened again under it (Read aircraft showed an older photo's saved reading) | ✅ Done (CI green on Windows and macOS, PR #127) |
 | — | Upload to Flickr: a Description box; aircraft photos titled `Airline - Registration` and described from their flight keywords; a `processed by Keepsake` tag (ADR-046 addition) | 🟡 Built and tested on Windows; CI not run yet |
 
 ---
@@ -100,6 +101,17 @@
 - **UI:** `FlickrWindow` has an editable Description box per photo; the edited text is what is sent. The mock backend suggests the same.
 - **Choices made (ADR):** airports stay as codes (the airport table has full airport names, not cities); a registration keyword is what makes a photo an aircraft photo; no Settings switch for the tag (it can be removed per photo).
 - **Tests:** unit tests in `flickr::text` and `flickr::tags`; `flickr_tests.rs` checks the suggested title, description and tag and that the description is sent to Flickr; Playwright (mocked) `flickr.spec.ts`: the suggestions show and edits are sent as typed.
+
+---
+
+## The photo menu acts on the photo right-clicked (2026-12-07)
+
+- **Reported:** Read aircraft on a photo taken today (A7405195.ARW) came back with an old EgyptAir reading, several times over a few days.
+- **Cause:** the grid and details item menu kept the right-clicked **row number** and built its actions (Read aircraft, Tag with AI, Read aircraft with AI, Add route…) from the view open at each render. When the view was opened again while the menu was open, the rows shifted and that row held another photo, so the action went to it. This happens after an import or a folder scan finishes, and in a report grid when the right-click itself moves the selection off photos an edit took out of the report. Read aircraft then listed that other photo, which had been read before, and showed its saved reading at once, reading nothing new. The user's library confirmed it: A7405195's only read (13:40) found an A220 with fin 135 (Air Canada C-FDUY, correct), no read logged since 5 December produced EgyptAir, and the EgyptAir readings belong to photos from 19 and 28 November.
+- **Not the cause (checked):** saved readings are keyed by the photo's own id (random for imports, never by file name); the quick fingerprint covers the first MiB (EXIF date) so it did not match an older file; the same-shot neighbours and the fin table held nothing from EgyptAir.
+- **Fix:** `useItemMenu` keeps the view it was opened in. In a new view it hides, finds its photo's row again by id (`view_index_of`) and shows again there, or closes if the photo is no longer listed.
+- **Saved data:** nothing wrong was saved for the new photo; it simply was not read. Anything accepted in such a window went to the photo it showed, whose own reading it was. To redo a photo, use Read again in the review window.
+- **Tests:** Playwright (mocked) `the photo menu reads the photo right-clicked, even when the list is opened again under it`: fails before (reads `a990` instead of the photo right-clicked), passes after. Mock test hooks `hide` and `emit`.
 
 ---
 

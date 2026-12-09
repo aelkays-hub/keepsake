@@ -140,6 +140,45 @@ test("right-click photos: the review window reads them; only what is accepted is
   );
 });
 
+test("the photo menu reads the photo right-clicked, even when the list is opened again under it", async ({
+  page,
+}) => {
+  // The list is opened again while the menu is open (an import or a folder
+  // finishing, or a report grid dropping photos an edit took out of it):
+  // the rows shift, and the menu's row now holds another, older photo.
+  await open(page, "&aircraft=on");
+  const target = await page.evaluate(() => window.__mock!.shown(5, 6)[0]);
+  await page.getByTestId("tile").nth(5).click({ button: "right" });
+  const menu = page.getByTestId("item-menu");
+  await expect(menu).toBeVisible();
+  const opened = (await calls(page, "view_open")).length;
+  await page.evaluate(() => {
+    const m = window.__mock!;
+    m.hide(m.shown(0, 3));
+    m.emit("folder://done", {
+      folder: "/",
+      volume: "v1",
+      label: "Photos A",
+      items: 0,
+      files: 0,
+      withSidecars: 0,
+      otherFiles: 0,
+      problems: [],
+      cancelled: false,
+      error: null,
+      scannedAgain: true,
+    });
+  });
+  await expect.poll(async () => (await calls(page, "view_open")).length).toBe(opened + 1);
+  // Row 5 now holds the photo that was row 8.
+  expect(await page.evaluate(() => window.__mock!.shown(5, 6)[0])).not.toBe(target);
+  await menu.getByTestId("tile-menu-aircraft").click();
+
+  const win = page.getByTestId("aircraft-review");
+  await expect(win.getByTestId("ar-progress")).toHaveText("1 of 1 photos read.");
+  await expect(win.getByTestId("ar-photo")).toHaveAttribute("data-id", `a${target}`);
+});
+
 test("when it is off, the window says so and opens Settings", async ({ page }) => {
   await open(page);
   await page.getByTestId("tile").first().click({ button: "right" });
