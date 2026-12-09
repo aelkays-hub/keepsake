@@ -89,7 +89,17 @@
 | 21 | On-device AI: tagging, face clustering, semantic search | 🟡 Tagging and same-day duplicates done (ADR-035); faces and semantic search pending |
 | 22 | Multi-view player and time-lapse | ⬜ Pending |
 | — | The grid fills the window after an empty view (it stayed at two or three columns until restarted) | ✅ Done (CI green on Windows and macOS, PR #124; shipped in 0.13.15) |
-| — | A photo's right-click menu acts on that photo even when the list is opened again under it (Read aircraft showed an older photo's saved reading) | 🟡 Built and tested on Windows; CI not run yet |
+| — | A photo's right-click menu acts on that photo even when the list is opened again under it (Read aircraft showed an older photo's saved reading) | ✅ Done (CI green on Windows and macOS, PR #127) |
+| — | Right-click menus stay inside the window: the photo menu on the last row was cut off at the bottom | 🟡 Built and tested on Windows; CI not run yet |
+
+---
+
+## Right-click menus stay inside the window (2026-12-08)
+
+- **Reported:** "Right click menu on last row of pictures is not visible fully and I can not access the options I want."
+- **Cause:** `ContextMenu` guessed its height as 32 px per action (`items.length`), and the item menu's entries are drawn as `children`, so it counted 4. With Read aircraft, an AI per provider, Add route and the rest, the real menu is far taller, and on the bottom rows it ran off the window. Its width was guessed as 260 px.
+- **Fix:** the menu measures itself before it is painted (`useLayoutEffect`). It opens below and right of the pointer when it fits, else above or left, always 4 px inside the window. Taller than the window, it is capped at the window's height and scrolls; arrow keys, Home and End scroll the focused entry into view (the menu, never the grid). Every menu built on `ContextMenu` (photo, sidebar date and folder, viewer) gets this.
+- **Tests:** Playwright (mocked) `menu-edge.spec.ts`: the bottom-right tile's menu lies inside a 700 px window with its last entry visible; in a 330 px window the menu scrolls and End reaches the last entry. Both failed before the fix (the menu ended at 865 px and 509 px).
 
 ---
 
