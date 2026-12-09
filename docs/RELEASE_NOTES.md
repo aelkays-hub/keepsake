@@ -1,3 +1,38 @@
+# Keepsake 0.14.0
+
+Version 0.14.0 shows a JPG you edit from a RAW without scanning the folder again, with the RAW's keywords. It also writes titles and descriptions for aircraft photos sent to Flickr, and fixes the Import button and the right-click menu. It has everything in 0.13.15.
+
+**Upgrading from 0.13.x:** the first time 0.14.0 opens your library it updates the catalog (schema 25). Older versions cannot open it after that, so install 0.14.0 on every computer that opens the library.
+
+## New in 0.14.0
+
+**An edited JPG shows up by itself**
+- Open a RAW in Photoshop or Topaz Photo (right-click → **Open in**) and save a JPG next to it with the same name (`A7405195.ARW` → `A7405195.jpg`). Keepsake notices the new file within a few seconds and shows it, with no **Scan again**.
+- The JPG is its own item, so you can rate, tag and upload it on its own. It gets the RAW's keywords (aircraft, people and route keywords too), and its rating, label and comment if the JPG has none. The inspector says **Keywords from A7405195.ARW**.
+- Keepsake waits while you have photos selected, the viewer open or a right-click menu open, then catches up.
+
+**Upload to Flickr: titles and descriptions for aircraft photos**
+- Aircraft photos are titled `Airline - Registration` and described from their flight keywords, for example "Flight AC409 from YUL to YYZ on Air Canada using Airbus A220-300 with registration C-FDUY.". Only what the photo's keywords say is used.
+- The upload window has a **Description** box for each photo; what you type there is what is sent.
+- Every photo gets the tag `processed by Keepsake`. Remove it from a photo's tags if you don't want it.
+
+**Aircraft report: the Waiting for review tile opens them**
+- Click **Waiting for review** to open the review window on every photo waiting.
+
+## Fixed in 0.14.0
+
+**The Import button says why it is greyed out**
+- In the card Import window, the reason now stands beside **Import** and is its tooltip: no destination, nothing selected, both destinations on the same disk, a missing drive, or not enough space. While the destination is checked it says so.
+- Import could stay greyed out after you corrected the destination, when an older, slower check answered last. Only the latest check counts now.
+
+**The photo menu acts on the photo you right-clicked**
+- If the list was refreshed while a right-click menu was open (an import or scan finishing, or a report grid dropping a photo), **Read aircraft** and the other actions could go to another photo, and showed that photo's old reading. They now act on the photo you right-clicked, or the menu closes if it is gone.
+
+**Right-click menus stay inside the window**
+- On the last row of photos the menu ran off the bottom of the window. Menus now open above or to the left when there is no room, and scroll if taller than the window.
+
+Original photos and videos are never changed.
+
 # Keepsake 0.13.15
 
 Version 0.13.15 fixes the photo grid showing only two or three columns in a full-screen window. It has everything in 0.13.14. No schema change: 0.13.14 and 0.13.15 open the same library.
