@@ -13,6 +13,7 @@ use keepsake_core::rebuild::{
     add_folder, rescan_folder, RebuildOptions, RebuildProgress, RebuildReport, BATCH_FILES,
 };
 use keepsake_core::relpath::RelPath;
+use keepsake_core::settings::Settings;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::api::{FolderDone, FolderSaved};
@@ -35,6 +36,49 @@ pub fn folder_add(app: AppHandle, state: State<'_, AppState>, path: String) -> C
     scan(app, &state, shown, false, false, move |cat, lib, opts| {
         add_folder(cat, lib, &folder, opts)
     })
+}
+
+/// Edited photos folders (ADR-071), as set in Settings.
+#[tauri::command(async)]
+pub fn edited_folders() -> CmdResult<Vec<String>> {
+    let s = Settings::load().map_err(err)?;
+    Ok(s.edited
+        .folders
+        .iter()
+        .map(|f| convert::path_text(f))
+        .collect())
+}
+
+/// Add an edited photos folder, then scan it ([`folder_add`]: added to the
+/// library if it is not in it yet), so the JPGs already there are matched
+/// with their RAWs. Scanning it again later ("Match now") is the same.
+#[tauri::command(async)]
+pub fn edited_folder_add(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+) -> CmdResult<Vec<String>> {
+    let folder = PathBuf::from(path.trim());
+    if !folder.is_dir() {
+        return Err(format!("{} is not a folder", path.trim()));
+    }
+    let mut s = Settings::load().map_err(err)?;
+    if s.edited.add(folder) {
+        s.save().map_err(err)?;
+    }
+    folder_add(app, state, path)?;
+    edited_folders()
+}
+
+/// Stop treating `path` as an edited photos folder. Its photos stay in the
+/// library, with the keywords they took.
+#[tauri::command(async)]
+pub fn edited_folder_remove(path: String) -> CmdResult<Vec<String>> {
+    let mut s = Settings::load().map_err(err)?;
+    if s.edited.remove(std::path::Path::new(path.trim())) {
+        s.save().map_err(err)?;
+    }
+    edited_folders()
 }
 
 /// Scan again one folder of a volume already in the library (`path` on the
@@ -154,6 +198,11 @@ fn scan(
                 progress: Some(&mut progress),
                 batch_files: Some(BATCH_FILES),
                 only: None,
+                // A JPG in an edited photos folder takes its RAW's keywords
+                // (ADR-071).
+                edited_folders: Settings::load()
+                    .map(|s| s.edited.folders)
+                    .unwrap_or_default(),
             };
             match run(&mut cat, &open.lib, &mut opts) {
                 Ok((rec, r)) => {

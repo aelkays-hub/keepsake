@@ -74,6 +74,35 @@ impl<M> Files<'_, M> {
     }
 
     /// The asset's original files, one per volume holding a copy.
+    /// Files named `<stem>.<extension>` in any folder of any volume, case
+    /// ignored (edited photos folders, ADR-071).
+    pub fn named_stem(&self, stem: &str) -> Result<Vec<File>, CatalogError> {
+        let esc: String = stem
+            .chars()
+            .flat_map(|c| match c {
+                '%' | '_' | '\\' => vec!['\\', c],
+                c => vec![c],
+            })
+            .collect();
+        let mut st = self.conn.prepare(&format!(
+            "SELECT {COLS} FROM files \
+             WHERE rel_path LIKE ?1 ESCAPE '\\' OR rel_path LIKE ?2 ESCAPE '\\'"
+        ))?;
+        let rows: Vec<File> = st
+            .query_map(params![format!("%/{esc}.%"), format!("{esc}.%")], map)?
+            .collect::<Result<_, _>>()?;
+        // LIKE also takes `<stem>.x.y`: keep the exact stem only.
+        Ok(rows
+            .into_iter()
+            .filter(|f| {
+                f.rel_path
+                    .file_name()
+                    .rsplit_once('.')
+                    .is_some_and(|(s, _)| s.eq_ignore_ascii_case(stem))
+            })
+            .collect())
+    }
+
     pub fn originals(&self, asset: AssetId) -> Result<Vec<File>, CatalogError> {
         let mut st = self.conn.prepare(&format!(
             "SELECT {COLS} FROM files WHERE asset_id = ?1 AND role = 'original' ORDER BY volume_id"

@@ -19,6 +19,7 @@ import * as fmt from "../format";
 import { AircraftSettings } from "./AircraftSettings";
 import { AiSettings } from "./AiSettings";
 import { CloudSettings } from "./CloudSettings";
+import { EditedFoldersSettings } from "./EditedFoldersSettings";
 import { FlickrSettings } from "./FlickrSettings";
 import { FacesSettings } from "./FacesSettings";
 
@@ -400,6 +401,7 @@ export function SettingsScreen() {
       <AircraftSettings />
       <CloudSettings />
       <FlickrSettings />
+      <EditedFoldersSettings />
       <CardImport value={imp} onChange={setImp} />
 
       <div className="card">

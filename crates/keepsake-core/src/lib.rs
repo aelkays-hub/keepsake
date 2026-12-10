@@ -6,6 +6,7 @@ pub mod catalog;
 pub mod corpus;
 pub mod devices;
 pub mod diag;
+pub mod edited_folder;
 pub mod error;
 pub mod external;
 pub mod fingerprint;

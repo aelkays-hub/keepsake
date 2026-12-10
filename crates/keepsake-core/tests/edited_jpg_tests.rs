@@ -203,3 +203,91 @@ fn a_raw_and_jpeg_from_the_camera_stay_one_asset() {
     assert!(again.derived.is_empty());
     assert_eq!(asset_of(&cat, rec.id, "DSC00001.ARW").1, 2);
 }
+
+/// Edited photos folders (ADR-071): the JPG is saved in another folder
+/// than its RAW, named as Camera Raw (`A7405195.jpg`) or Topaz Photo
+/// (`A7405195-denoise-sharpen.jpg`) names it.
+fn scan_edits(
+    lib: &Library,
+    cat: &mut Catalog,
+    edits: &Path,
+    folders: Vec<std::path::PathBuf>,
+) -> keepsake_core::rebuild::RebuildReport {
+    let mut opts = RebuildOptions {
+        batch_files: Some(keepsake_core::rebuild::BATCH_FILES),
+        edited_folders: folders,
+        ..RebuildOptions::default()
+    };
+    add_folder(cat, lib, edits, &mut opts).unwrap().1
+}
+
+#[test]
+fn a_jpg_in_an_edited_photos_folder_takes_the_keywords_of_its_raw_elsewhere() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (lib, mut cat, dir, _, raw) = raw_with_keywords(tmp.path());
+    let raw_before = keywords(&cat, raw);
+    let edits = tmp.path().join("Edits");
+    common::write_file(&edits, "A7405195-denoise-sharpen.jpg", b"topaz jpeg");
+    common::write_file(&edits, "2026/A7405195.jpg", b"camera raw jpeg");
+    common::write_file(&edits, "Z9999-denoise.jpg", b"no raw has this name");
+    let pictures_before = common::tree_hashes(&dir);
+    let edits_before = common::tree_hashes(&edits);
+
+    let report = scan_edits(&lib, &mut cat, &edits, vec![edits.clone()]);
+    assert!(report.problems.is_empty(), "{:?}", report.problems);
+    assert_eq!(report.inherited, 2);
+
+    let files = cat.read(|tx| tx.files().named_stem("A7405195")).unwrap();
+    assert_eq!(files.len(), 2, "the RAW and the Camera Raw JPG");
+    for name in ["A7405195-denoise-sharpen.jpg", "A7405195.jpg"] {
+        let vol = cat
+            .read(|tx| tx.volumes().list())
+            .unwrap()
+            .into_iter()
+            .find(|v| {
+                v.mount_path
+                    .as_deref()
+                    .is_some_and(|m| m.ends_with("Edits"))
+            })
+            .expect("the edits folder")
+            .id;
+        let (jpg, n) = asset_of(&cat, vol, name);
+        assert_eq!(n, 1);
+        assert_eq!(keywords(&cat, jpg), raw_before, "{name}");
+        let d = cat.read(|tx| tx.derivations().get(jpg)).unwrap().unwrap();
+        assert_eq!(d.source_id, Some(raw));
+        assert_eq!(d.source_name, "A7405195.ARW");
+    }
+
+    // Scanned again ("Match now"): nothing copied twice; nothing on disk
+    // changed in either folder.
+    let again = scan_edits(&lib, &mut cat, &edits, vec![edits.clone()]);
+    assert_eq!(again.inherited, 0);
+    assert_eq!(common::tree_hashes(&dir), pictures_before);
+    assert_eq!(common::tree_hashes(&edits), edits_before);
+}
+
+#[test]
+fn outside_the_edited_photos_folders_or_with_two_raws_nothing_is_copied() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (lib, mut cat, _, _, _) = raw_with_keywords(tmp.path());
+
+    // Not an edited photos folder: left alone.
+    let other = tmp.path().join("Other");
+    common::write_file(&other, "A7405195.jpg", b"a jpeg");
+    let report = scan_edits(&lib, &mut cat, &other, Vec::new());
+    assert_eq!(report.inherited, 0);
+
+    // A second card with the same camera number: which RAW is not guessed.
+    let card2 = tmp.path().join("Card2");
+    common::write_file(&card2, "A7405195.ARW", b"another raw");
+    add_folder(&mut cat, &lib, &card2, &mut RebuildOptions::default()).unwrap();
+    let edits = tmp.path().join("Edits");
+    common::write_file(&edits, "A7405195-denoise.jpg", b"topaz jpeg");
+    let report = scan_edits(&lib, &mut cat, &edits, vec![edits.clone()]);
+    assert_eq!(report.inherited, 0);
+    assert_eq!(
+        report.problems,
+        ["A7405195-denoise.jpg: 2 RAW photos fit it equally; no keywords copied"]
+    );
+}

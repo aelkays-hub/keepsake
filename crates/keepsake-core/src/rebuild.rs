@@ -36,6 +36,7 @@ use crate::catalog::{
     WriteTx, FROM_RAW,
 };
 use crate::corpus::scanner::skip_reason;
+use crate::edited_folder::{self, Outcome};
 use crate::grouping::sequences::{self, Frame};
 use crate::grouping::{self, Grouping, VIDEO_EXT};
 use crate::library::{
@@ -130,6 +131,10 @@ pub struct RebuildOptions<'a> {
     /// `batch_files`). Files elsewhere on the volume are left as they are;
     /// files gone from this folder are removed.
     pub only: Option<RelPath>,
+    /// The user's edited photos folders (ADR-071): a JPG scanned in one of
+    /// them takes the keywords of the RAW it was made from, wherever that
+    /// RAW is in the library (batched scans).
+    pub edited_folders: Vec<PathBuf>,
     pub progress: Option<&'a mut dyn FnMut(&RebuildProgress<'_>)>,
 }
 
@@ -368,6 +373,87 @@ pub fn inherit_derived(cat: &mut Catalog, lib: &Library, report: &mut RebuildRep
                 .push(format!("keywords from {}: {e}", d.source_name)),
         }
     }
+}
+
+/// Edited photos folders (ADR-071): each edited still of the scan that is
+/// in one of `folders`, has no RAW beside it and was not matched before, is
+/// matched with the RAW it was made from anywhere in the library
+/// ([`edited_folder`]) and added to `report.derived` for
+/// [`inherit_derived`]. A name that fits no RAW, or several, is a problem
+/// in the report; nothing is copied for it.
+fn edited_elsewhere(
+    cat: &Catalog,
+    mount: &Path,
+    files: &[Scanned],
+    discovered: &[Discovered],
+    folders: &[PathBuf],
+    report: &mut RebuildReport,
+) {
+    for d in discovered {
+        if d.derived.is_some() {
+            continue;
+        }
+        let [(i, _, _)] = d.members.as_slice() else {
+            continue;
+        };
+        let Some(file) = files.get(*i) else {
+            continue;
+        };
+        let name = file.rel.file_name();
+        if !grouping::is_edited_still_name(name)
+            || !edited_folder::is_within(&file.rel.to_fs_path(mount), folders)
+        {
+            continue;
+        }
+        match raw_made_from(cat, d.asset_id, name) {
+            Ok(Some(Outcome::Found(source, source_name))) => report.derived.push(DerivedAsset {
+                asset: d.asset_id,
+                source,
+                source_name,
+            }),
+            Ok(Some(Outcome::None)) => report.problems.push(format!(
+                "{name}: a RAW has its name but was taken at another moment or by another camera; no keywords copied"
+            )),
+            Ok(Some(Outcome::Ambiguous(n))) => report.problems.push(format!(
+                "{name}: {n} RAW photos fit it equally; no keywords copied"
+            )),
+            Ok(None) => {}
+            Err(e) => report.problems.push(format!("{name}: {e}")),
+        }
+    }
+}
+
+/// The RAWs an edited still named `name` may be made from, decided
+/// ([`edited_folder::choose`]); `None` when it was matched before, or no
+/// RAW in the library has its name.
+fn raw_made_from(
+    cat: &Catalog,
+    still: AssetId,
+    name: &str,
+) -> Result<Option<Outcome>, LibraryError> {
+    cat.read(|tx| -> Result<_, LibraryError> {
+        if tx.derivations().get(still)?.is_some() {
+            return Ok(None);
+        }
+        let Some(me) = tx.assets().get(still)? else {
+            return Ok(None);
+        };
+        for stem in edited_folder::candidate_stems(name) {
+            let mut raws = Vec::new();
+            for f in tx.files().named_stem(&stem)? {
+                if f.asset_id == still || !grouping::is_raw_name(f.rel_path.file_name()) {
+                    continue;
+                }
+                if let Some(a) = tx.assets().get(f.asset_id)? {
+                    raws.push((a, f.rel_path.file_name().to_owned()));
+                }
+            }
+            if !raws.is_empty() {
+                return Ok(Some(edited_folder::choose(&me, &raws)));
+            }
+        }
+        Ok(None)
+    })
 }
 
 /// Upper-cased `folder/stem` of a path, for matching a RAW with the still
@@ -978,6 +1064,16 @@ fn rebuild_record(
             &events,
             &mut report,
         )?;
+        if !opts.edited_folders.is_empty() {
+            edited_elsewhere(
+                cat,
+                mount,
+                &files,
+                &discovered,
+                &opts.edited_folders,
+                &mut report,
+            );
+        }
         inherit_derived(cat, lib, &mut report);
         return Ok(report);
     }

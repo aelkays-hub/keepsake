@@ -58,6 +58,7 @@ pub fn run(ctx: &Ctx, a: AddFolderArgs) -> Result<u8> {
         progress: Some(&mut progress),
         batch_files: Some(BATCH_FILES),
         only: None,
+        edited_folders: Vec::new(),
     };
     let result = add_folder(&mut cat, &lib, &a.folder, &mut opts);
     bar.finish_and_clear();
