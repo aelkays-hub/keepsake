@@ -3,7 +3,9 @@
 // the user asks) what Claude, ChatGPT or Gemini suggest on seeing it. The
 // suggestions are kept, so opening this again is instant and costs
 // nothing. Open in Photoshop / Topaz Photo opens the original, which
-// Keepsake never changes.
+// Keepsake never changes. Send to Camera Raw (ADR-070) writes the sliders
+// of the ticked suggestions where Camera Raw reads them, then opens
+// Photoshop.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -19,6 +21,8 @@ import {
   askingLine,
   askLine,
   choiceFor,
+  pickedCameraRaw,
+  pickKey,
   PROGRAM_NAME,
   type Program,
 } from "../editAdvice";
@@ -27,7 +31,19 @@ import { useUi } from "../state";
 /** How often to look again while the preview is made or an AI answers. */
 const POLL_MS = 1500;
 
-function SuggestionList({ list, testId }: { list: EditSuggestionDto[]; testId: string }) {
+function SuggestionList({
+  list,
+  testId,
+  name,
+  picked,
+  toggle,
+}: {
+  list: EditSuggestionDto[];
+  testId: string;
+  name: "rules" | "ai";
+  picked: Set<string>;
+  toggle: (key: string) => void;
+}) {
   return (
     <ol className="advice-list" data-testid={testId}>
       {list.map((s, i) => (
@@ -43,6 +59,16 @@ function SuggestionList({ list, testId }: { list: EditSuggestionDto[]; testId: s
             <p>
               <span className="advice-app">Topaz Photo:</span> {s.topaz}
             </p>
+          )}
+          {s.cameraRaw && (
+            <label className="advice-pick" data-testid="advice-pick">
+              <input
+                type="checkbox"
+                checked={picked.has(pickKey(name, i))}
+                onChange={() => toggle(pickKey(name, i))}
+              />{" "}
+              Send to Camera Raw: {s.cameraRawText}
+            </label>
           )}
         </li>
       ))}
@@ -60,6 +86,17 @@ export function EditAdviceWindow() {
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const toggle = useCallback(
+    (key: string) =>
+      setPicked((p) => {
+        const n = new Set(p);
+        if (n.has(key)) n.delete(key);
+        else n.add(key);
+        return n;
+      }),
+    [],
+  );
   const close = useCallback(() => dispatch({ t: "editAdvice", photo: null }), [dispatch]);
   const id = job?.photo ?? null;
   const box = useRef<HTMLDivElement>(null);
@@ -73,6 +110,7 @@ export function EditAdviceWindow() {
       if (!id) return;
       setProblem(null);
       setBusy(true);
+      if (again) setPicked(new Set());
       api
         .editSuggestions(id, again)
         .then(setAdvice)
@@ -87,6 +125,7 @@ export function EditAdviceWindow() {
     setAdvice(null);
     setChoices([]);
     setNote(null);
+    setPicked(new Set());
     if (!id) return;
     load(false);
     let live = true;
@@ -148,6 +187,17 @@ export function EditAdviceWindow() {
       .catch((e) => setProblem(String(e)));
   };
 
+  const picks = pickedCameraRaw(advice, picked);
+  const sendToCameraRaw = () => {
+    if (!id || picks.length === 0) return;
+    setProblem(null);
+    setNote(null);
+    api
+      .editSuggestionsCameraRaw(id, picks)
+      .then((line) => setNote(line))
+      .catch((e) => setProblem(String(e)));
+  };
+
   const programs: { program: Program; choice: OpenChoice | null }[] = (
     ["photoshop", "topaz"] as Program[]
   ).map((program) => ({ program, choice: choiceFor(choices, program) }));
@@ -183,7 +233,13 @@ export function EditAdviceWindow() {
           <>
             <p data-testid="ea-summary">{advice.summary}</p>
             {advice.suggestions.length > 0 && (
-              <SuggestionList list={advice.suggestions} testId="ea-rules" />
+              <SuggestionList
+                list={advice.suggestions}
+                testId="ea-rules"
+                name="rules"
+                picked={picked}
+                toggle={toggle}
+              />
             )}
             <details className="advice-measured">
               <summary>What Keepsake measured</summary>
@@ -211,7 +267,13 @@ export function EditAdviceWindow() {
                   </h3>
                   {ai.summary && <p data-testid="ea-ai-summary">{ai.summary}</p>}
                   {ai.suggestions.length > 0 ? (
-                    <SuggestionList list={ai.suggestions} testId="ea-ai" />
+                    <SuggestionList
+                      list={ai.suggestions}
+                      testId="ea-ai"
+                      name="ai"
+                      picked={picked}
+                      toggle={toggle}
+                    />
                   ) : (
                     <p className="muted">{ai.providerName} suggested no edits.</p>
                   )}
@@ -294,6 +356,18 @@ export function EditAdviceWindow() {
               Open in {PROGRAM_NAME[program]}
             </button>
           ))}
+          <button
+            onClick={sendToCameraRaw}
+            disabled={picks.length === 0}
+            title={
+              picks.length === 0
+                ? "Tick the suggestions to send first"
+                : "Save the ticked sliders for Camera Raw and open the photo in Photoshop (the original is not changed)"
+            }
+            data-testid="ea-camera-raw"
+          >
+            Send to Camera Raw
+          </button>
           <button
             onClick={() => load(true)}
             disabled={busy || !advice || advice.waiting}

@@ -1,24 +1,61 @@
 //! Edit suggestions for the UI (ADR-042): one photo's suggestions (kept,
 //! or measured now from its thumbnail), asking an AI (a job on the render
-//! service's cloud worker), and stopping that. The work is in
-//! `keepsake_core::ai::suggest`; the original is not read or changed.
+//! service's cloud worker), stopping that, and Send to Camera Raw
+//! (ADR-070). The work is in `keepsake_core::ai::suggest`; the original is
+//! not read or changed.
 
 use keepsake_core::ai::cloud::Provider;
-use keepsake_core::ai::suggest::{self, Advice, AiAdvice, Asking, Suggestion};
+use keepsake_core::ai::suggest::camera_raw;
+use keepsake_core::ai::suggest::{self, Advice, AiAdvice, Asking, CameraRaw, Suggestion};
 use keepsake_core::ai::AiError;
 use keepsake_core::catalog::{AssetId, Priority};
 use tauri::{AppHandle, State};
 
-use crate::api::{AiAdviceDto, AskingDto, EditAdviceDto, EditSuggestionDto, MeasuredDto};
+use crate::api::{
+    AiAdviceDto, AskingDto, CameraRawDto, EditAdviceDto, EditSuggestionDto, MeasuredDto,
+};
 use crate::convert;
 use crate::state::{err, AppState, CmdResult};
 
+fn camera_raw_dto(c: CameraRaw) -> CameraRawDto {
+    CameraRawDto {
+        exposure: c.exposure,
+        contrast: c.contrast,
+        highlights: c.highlights,
+        shadows: c.shadows,
+        whites: c.whites,
+        blacks: c.blacks,
+        dehaze: c.dehaze,
+        vibrance: c.vibrance,
+        luminance_nr: c.luminance_nr,
+        color_nr: c.color_nr,
+    }
+}
+
+fn camera_raw_of(d: &CameraRawDto) -> CameraRaw {
+    CameraRaw {
+        exposure: d.exposure,
+        contrast: d.contrast,
+        highlights: d.highlights,
+        shadows: d.shadows,
+        whites: d.whites,
+        blacks: d.blacks,
+        dehaze: d.dehaze,
+        vibrance: d.vibrance,
+        luminance_nr: d.luminance_nr,
+        color_nr: d.color_nr,
+    }
+}
+
 fn suggestion(s: Suggestion) -> EditSuggestionDto {
+    let c = s.camera_raw.clamped();
     EditSuggestionDto {
         title: s.title,
         why: s.why,
         photoshop: s.photoshop,
         topaz: s.topaz,
+        camera_raw: (!c.is_empty()).then(|| camera_raw_dto(c)),
+        camera_raw_text: c.describe(),
     }
 }
 
@@ -159,4 +196,62 @@ pub fn edit_suggestions_stop(state: State<'_, AppState>, id: String) -> CmdResul
     let mut cat = open.writer()?;
     suggest::stop_asking(&mut cat, asset).map_err(err)?;
     Ok(())
+}
+
+/// Send to Camera Raw (ADR-070): the sliders of the suggestions ticked
+/// (`picks`), together, written where Camera Raw reads them for this photo
+/// (its RAW, if it has one), then the photo opened in Photoshop when
+/// Photoshop is set up for its type. Returns what was done, for the window.
+#[tauri::command(async)]
+pub fn edit_suggestions_camera_raw(
+    state: State<'_, AppState>,
+    id: String,
+    picks: Vec<CameraRawDto>,
+) -> CmdResult<String> {
+    let asset: AssetId = convert::id(&id, "asset")?;
+    let picked: Vec<CameraRaw> = picks.iter().map(camera_raw_of).collect();
+    let settings = CameraRaw::merge(&picked);
+    if settings.is_empty() {
+        return Err("Tick a suggestion with Camera Raw values first.".into());
+    }
+    is_photo(&state, asset)?;
+    let open = state.open()?;
+    let src = keepsake_core::render::source::locate(&*open.cat()?, &open.lib, asset).map_err(
+        |e| match e {
+            keepsake_core::render::RenderError::Offline => {
+                "the drive with this photo is not connected".to_owned()
+            }
+            other => other.to_string(),
+        },
+    )?;
+    let (file, is_raw) = match src.raw {
+        Some(r) => (r, true),
+        None => (src.still, false),
+    };
+    let presets = keepsake_core::paths::camera_raw_presets_dir()
+        .ok_or("Camera Raw's presets folder could not be found")?;
+    let sent = camera_raw::send(&settings, &file, is_raw, &presets).map_err(err)?;
+    tracing::info!(asset = %asset, sent = ?sent, "send to camera raw: {}", settings.describe());
+    let mut line = sent.line();
+    let prefs = keepsake_core::settings::Settings::load().map_err(err)?;
+    let photoshop = prefs
+        .open
+        .apps_for(&file)
+        .into_iter()
+        .find(|a| {
+            crate::viewer::app_name(a)
+                .to_lowercase()
+                .contains("photoshop")
+        })
+        .map(str::to_owned);
+    match photoshop {
+        Some(app) => {
+            keepsake_core::external::open(&file, Some(&app)).map_err(err)?;
+            line.push_str(" Opening it in Photoshop.");
+        }
+        None => line.push_str(
+            " Add Photoshop for this file type in Settings → Open in to open it from here.",
+        ),
+    }
+    Ok(line)
 }

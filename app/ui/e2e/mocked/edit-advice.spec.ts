@@ -1,6 +1,6 @@
 // Edit suggestions (ADR-042): the photo menu, the viewer button and the
 // window (measured suggestions, asking an AI, Open in Photoshop / Topaz
-// Photo), against the mock backend.
+// Photo, Send to Camera Raw: ADR-070), against the mock backend.
 
 import { expect, test, type Page } from "@playwright/test";
 
@@ -91,9 +91,9 @@ test("Ask Claude: shows the cost, waits for the answer, keeps it", async ({ page
   await expect(win.getByTestId("ea-ai-title")).toHaveText("From Claude (claude-opus-5-5)");
   await expect(win.getByTestId("ea-asking")).toHaveCount(0);
   const ai = win.getByTestId("ea-ai").getByTestId("advice-item");
-  await expect(ai).toHaveCount(2);
-  await expect(ai.nth(1)).toContainText("Remove the bin on the right");
-  await expect(ai.nth(1)).toContainText("Topaz Photo: Remove: brush over the bin");
+  await expect(ai).toHaveCount(3);
+  await expect(ai.nth(2)).toContainText("Remove the bin on the right");
+  await expect(ai.nth(2)).toContainText("Topaz Photo: Remove: brush over the bin");
   await expect(win.getByTestId("ea-ask")).toHaveText("Ask Claude again");
 
   // Kept: shown at once next time.
@@ -130,4 +130,44 @@ test("the viewer has an Edit suggestions button", async ({ page }) => {
   await expect(page.getByTestId("edit-advice")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("edit-advice")).toHaveCount(0);
+});
+
+test("Send to Camera Raw sends the sliders of the ticked suggestions", async ({ page }) => {
+  await open(page, "&apps=ps&claude=key");
+  const win = await fromMenu(page);
+  const send = win.getByTestId("ea-camera-raw");
+  await expect(send).toBeDisabled();
+  await expect(send).toHaveAttribute("title", "Tick the suggestions to send first");
+  const rules = win.getByTestId("ea-rules").getByTestId("advice-item");
+  await expect(rules.nth(0).getByTestId("advice-pick")).toHaveText(
+    "Send to Camera Raw: Exposure +1.80",
+  );
+  await expect(rules.nth(1).getByTestId("advice-pick")).toContainText("Luminance noise 25");
+
+  // An AI's slider edit can be ticked too; its other edits have no box.
+  await win.getByTestId("ea-ask").click();
+  const ai = win.getByTestId("ea-ai").getByTestId("advice-item");
+  await expect(ai).toHaveCount(3);
+  await expect(ai.nth(0).getByTestId("advice-pick")).toHaveCount(0);
+  await expect(ai.nth(2).getByTestId("advice-pick")).toHaveCount(0);
+
+  await rules.nth(0).getByRole("checkbox").check();
+  await ai.nth(1).getByRole("checkbox").check();
+  await expect(send).toBeEnabled();
+  await send.click();
+  await expect(win.getByTestId("ea-note")).toContainText("Camera Raw settings saved as");
+  await expect(win.getByTestId("ea-note")).toContainText("Opening it in Photoshop.");
+  const sent = (await calls(page, "edit_suggestions_camera_raw")) as {
+    picks: { exposure: number | null; shadows: number | null }[];
+  }[];
+  expect(sent).toHaveLength(1);
+  expect(sent[0].picks.map((p) => [p.exposure, p.shadows])).toEqual([
+    [1.8, null],
+    [null, 45],
+  ]);
+
+  // Unticked again: nothing to send.
+  await rules.nth(0).getByRole("checkbox").uncheck();
+  await ai.nth(1).getByRole("checkbox").uncheck();
+  await expect(send).toBeDisabled();
 });
