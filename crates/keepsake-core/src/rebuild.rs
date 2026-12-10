@@ -389,25 +389,55 @@ fn edited_elsewhere(
     folders: &[PathBuf],
     report: &mut RebuildReport,
 ) {
-    for d in discovered {
-        if d.derived.is_some() {
-            continue;
+    let roots = edited_folder::Roots::new(folders);
+    let stills: Vec<(AssetId, &str)> = discovered
+        .iter()
+        .filter(|d| d.derived.is_none())
+        .filter_map(|d| {
+            let [(i, _, _)] = d.members.as_slice() else {
+                return None;
+            };
+            let file = files.get(*i)?;
+            let name = file.rel.file_name();
+            (grouping::is_edited_still_name(name) && roots.holds(&file.rel.to_fs_path(mount)))
+                .then_some((d.asset_id, name))
+        })
+        .collect();
+    if stills.is_empty() {
+        return;
+    }
+    // One read for the whole folder: the RAWs of the library by name, then
+    // each still looked up in it (a query per still took minutes on a
+    // library of 130,000 files).
+    let outcomes = cat.read(|tx| -> Result<Vec<_>, LibraryError> {
+        let mut raws: HashMap<String, Vec<(AssetId, String)>> = HashMap::new();
+        for (asset, name) in tx.files().names()? {
+            if !grouping::is_raw_name(&name) {
+                continue;
+            }
+            if let Some((stem, _)) = name.rsplit_once('.') {
+                raws.entry(stem.to_uppercase())
+                    .or_default()
+                    .push((asset, name.clone()));
+            }
         }
-        let [(i, _, _)] = d.members.as_slice() else {
-            continue;
-        };
-        let Some(file) = files.get(*i) else {
-            continue;
-        };
-        let name = file.rel.file_name();
-        if !grouping::is_edited_still_name(name)
-            || !edited_folder::is_within(&file.rel.to_fs_path(mount), folders)
-        {
-            continue;
+        let mut out = Vec::new();
+        for (still, name) in &stills {
+            out.push((*still, *name, raw_made_from(tx, &raws, *still, name)));
         }
-        match raw_made_from(cat, d.asset_id, name) {
+        Ok(out)
+    });
+    let outcomes = match outcomes {
+        Ok(o) => o,
+        Err(e) => {
+            report.problems.push(format!("edited photos folders: {e}"));
+            return;
+        }
+    };
+    for (still, name, outcome) in outcomes {
+        match outcome {
             Ok(Some(Outcome::Found(source, source_name))) => report.derived.push(DerivedAsset {
-                asset: d.asset_id,
+                asset: still,
                 source,
                 source_name,
             }),
@@ -423,37 +453,36 @@ fn edited_elsewhere(
     }
 }
 
-/// The RAWs an edited still named `name` may be made from, decided
-/// ([`edited_folder::choose`]); `None` when it was matched before, or no
-/// RAW in the library has its name.
+/// The RAWs (from `raws`, by upper-cased stem) an edited still named
+/// `name` may be made from, decided ([`edited_folder::choose`]); `None`
+/// when it was matched before, or no RAW in the library has its name.
 fn raw_made_from(
-    cat: &Catalog,
+    tx: &crate::catalog::ReadTx<'_>,
+    raws: &HashMap<String, Vec<(AssetId, String)>>,
     still: AssetId,
     name: &str,
 ) -> Result<Option<Outcome>, LibraryError> {
-    cat.read(|tx| -> Result<_, LibraryError> {
-        if tx.derivations().get(still)?.is_some() {
-            return Ok(None);
-        }
-        let Some(me) = tx.assets().get(still)? else {
-            return Ok(None);
-        };
-        for stem in edited_folder::candidate_stems(name) {
-            let mut raws = Vec::new();
-            for f in tx.files().named_stem(&stem)? {
-                if f.asset_id == still || !grouping::is_raw_name(f.rel_path.file_name()) {
-                    continue;
-                }
-                if let Some(a) = tx.assets().get(f.asset_id)? {
-                    raws.push((a, f.rel_path.file_name().to_owned()));
-                }
+    if tx.derivations().get(still)?.is_some() {
+        return Ok(None);
+    }
+    let Some(me) = tx.assets().get(still)? else {
+        return Ok(None);
+    };
+    for stem in edited_folder::candidate_stems(name) {
+        let mut found = Vec::new();
+        for (asset, raw_name) in raws.get(&stem.to_uppercase()).into_iter().flatten() {
+            if *asset == still {
+                continue;
             }
-            if !raws.is_empty() {
-                return Ok(Some(edited_folder::choose(&me, &raws)));
+            if let Some(a) = tx.assets().get(*asset)? {
+                found.push((a, raw_name.clone()));
             }
         }
-        Ok(None)
-    })
+        if !found.is_empty() {
+            return Ok(Some(edited_folder::choose(&me, &found)));
+        }
+    }
+    Ok(None)
 }
 
 /// Upper-cased `folder/stem` of a path, for matching a RAW with the still
@@ -1735,6 +1764,30 @@ fn shown(p: &Path) -> String {
         Some(rest) => format!(r"\\{rest}"),
         None => s.strip_prefix(r"\\?\").map(str::to_owned).unwrap_or(s),
     }
+}
+
+/// The volume already in the library whose folder is or holds `folder`,
+/// and the folder's path on it (`None`: the volume's top), so it can be
+/// scanned in place ([`rescan_folder`]) where [`add_folder`] would refuse
+/// it (edited photos folders, ADR-071). Camera cards are left out; `None`
+/// when no volume holds it.
+pub fn folder_in_library(
+    lib: &Library,
+    folder: &Path,
+) -> Result<Option<(VolumeId, Option<RelPath>)>, LibraryError> {
+    let Ok(folder) = std::fs::canonicalize(folder) else {
+        return Ok(None);
+    };
+    let mounts: Vec<(VolumeId, PathBuf)> = lib
+        .volumes()?
+        .into_iter()
+        .filter(|v| v.kind != VolumeKind::Card)
+        .filter_map(|v| {
+            let m = v.last_mount?;
+            Some((v.id, std::fs::canonicalize(&m).unwrap_or(m)))
+        })
+        .collect();
+    Ok(crate::folder_watch::locate(&mounts, &folder))
 }
 
 /// Add a folder of photos and videos that are already on disk, where they
