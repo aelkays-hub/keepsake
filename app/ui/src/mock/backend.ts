@@ -18,6 +18,7 @@ import type { FinDto } from "../bindings/FinDto";
 import type { AircraftFromFinDto } from "../bindings/AircraftFromFinDto";
 import type { AircraftCloudReadDto } from "../bindings/AircraftCloudReadDto";
 import type { AircraftWorkedOutDto } from "../bindings/AircraftWorkedOutDto";
+import type { AircraftFlightDto } from "../bindings/AircraftFlightDto";
 import type { HistoryRun } from "../bindings/HistoryRun";
 import type { Details } from "../bindings/Details";
 import type { ImportRequest } from "../bindings/ImportRequest";
@@ -227,6 +228,9 @@ export interface MockState {
     /** National registers downloaded (`?registers=tc,faa`). */
     registers: Set<string>;
     fins: FinDto[];
+    /** Read aircraft on one photo (ADR-073): the registration its flight
+     * is asked for, and how often the window has looked since. */
+    readFlight: Map<string, { registration: string; looks: number }>;
     /** Fill in route keywords: how often each photo was looked at. */
     fill: Map<string, number>;
     /** Flight numbers chosen, per photo. */
@@ -755,6 +759,7 @@ export function installMock(): void {
         : []) as FinDto[],
       fill: new Map(),
       chosen: new Map(),
+      readFlight: new Map(),
       lookingUp: false,
       saved: params.get("opensky") === "saved",
       asked: new Map(),
@@ -2734,6 +2739,16 @@ export function installMock(): void {
             },
           };
         }
+        case "aircraft_read_flight": {
+          // Find the route online off: nothing asked. Photos from before
+          // 2023 are not asked about either; the mock's are all later.
+          if (!st.route.enabled) return false;
+          st.route.readFlight.set(String(a.id), {
+            registration: String(a.registration),
+            looks: 0,
+          });
+          return true;
+        }
         case "aircraft_route_stop":
           for (const id of (a.ids ?? []) as string[]) st.route.asked.set(id, -1);
           return null;
@@ -3063,6 +3078,48 @@ export function installMock(): void {
           return pick.map((it) => `a${it.i}`);
         }
         case "aircraft_review": {
+          // The flight asked for a photo read on its own (ADR-073): asked on
+          // the first look, then Air Canada's AC856 leaving Toronto for
+          // London (?flights=two: two as near).
+          const readFlight = (id: string): AircraftFlightDto | null => {
+            const f = st.route.readFlight.get(id);
+            if (!f) return null;
+            f.looks += 1;
+            const base = { registration: f.registration, source: "opensky", error: null };
+            if (f.looks < 2) return { ...base, state: "waiting", choices: [] };
+            const choice = (to: [string, string, string], flight: string, gapMin: number) => ({
+              callsign: `ACA${flight.slice(2)}`,
+              flight,
+              from: "YYZ",
+              fromIcao: "CYYZ",
+              fromCountry: "Canada",
+              to: to[0],
+              toIcao: to[1],
+              toCountry: to[2],
+              departed: "2026-05-31T12:16:00Z",
+              arrived: "2026-05-31T19:25:00Z",
+              at: "departure",
+              gapMin,
+              inferred: false,
+              byCallsign: false,
+              keywords: [
+                "Aircraft|From|YYZ",
+                "Aircraft|From country|Canada",
+                `Aircraft|To|${to[0]}`,
+                `Aircraft|To country|${to[2]}`,
+                `Aircraft|Flight|${flight}`,
+              ],
+            });
+            const LHR: [string, string, string] = ["LHR", "EGLL", "United Kingdom"];
+            const YUL: [string, string, string] = ["YUL", "CYUL", "Canada"];
+            return params.get("flights") === "two"
+              ? {
+                  ...base,
+                  state: "several",
+                  choices: [choice(LHR, "AC856", 15), choice(YUL, "AC404", 15)],
+                }
+              : { ...base, state: "found", choices: [choice(LHR, "AC856", 15)] };
+          };
           const conf =
             (a.confidence as typeof st.aircraftConf | null | undefined) ?? st.aircraftConf;
           const ids = (a.ids ?? []) as string[];
@@ -3166,6 +3223,7 @@ export function installMock(): void {
               fromFin: null as AircraftFromFinDto | null,
               cloud: null as AircraftCloudReadDto | null,
               workedOut: [] as AircraftWorkedOutDto[],
+              flight: readFlight(id),
             });
             // Read aircraft with AI (ADR-060): it read the registration
             // the text reader could not, and says why.
@@ -3346,6 +3404,7 @@ export function installMock(): void {
           if (keep.some((k) => !k.startsWith("Aircraft|")))
             throw "only aircraft keywords can be accepted";
           r.review = keep.length ? "accepted" : "dismissed";
+          st.route.readFlight.delete(String(a.id));
           const near = keep.length ? ((a.neighbours ?? []) as string[]) : [];
           const accepted: string[] = [];
           for (const nid of near) {

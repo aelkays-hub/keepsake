@@ -1647,6 +1647,24 @@ dto! {
         /// Registrations worked out from what an AI read (ADR-061), offered
         /// among the keywords.
         pub worked_out: Vec<AircraftWorkedOutDto>,
+        /// The flight of the registration offered, while it is asked for
+        /// (a photo read on its own, ADR-073); `None`: not asked.
+        pub flight: Option<AircraftFlightDto>,
+    }
+
+    /// The flight of the registration a photo read on its own is offered,
+    /// at its time (ADR-073): Add route's answer, not accepted yet.
+    pub struct AircraftFlightDto {
+        /// The registration asked about.
+        pub registration: String,
+        /// As Add route's: `waiting`, `later`, `failed`, `no-transponder`,
+        /// `nothing`, `none-near`, `found` or `several`.
+        pub state: String,
+        /// `opensky` or `flightradar`.
+        pub source: Option<String>,
+        /// Why asking failed (or will be tried again).
+        pub error: Option<String>,
+        pub choices: Vec<RouteChoiceDto>,
     }
 
     /// A registration worked out from what an AI read (ADR-061).

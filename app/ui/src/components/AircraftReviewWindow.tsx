@@ -35,7 +35,14 @@ import {
   waitingCount,
   belowLevels,
   noneWaitingLine,
+  flightKeywords,
+  flightPicked,
+  flightShown,
+  flightStateLine,
+  flightWaiting,
+  tickedRegistration,
 } from "../aircraftReview";
+import { flightLine, keywordLabel, routeLine, whenLine } from "../aircraftRoute";
 import * as fmt from "../format";
 import { cloudLine, markingLines, onlineLine, sentLine } from "../aircraftCloud";
 import { useUi } from "../state";
@@ -89,6 +96,8 @@ function Photo({
   onReread,
   busy,
   sameShotS,
+  pick,
+  onPick,
 }: {
   item: AircraftReviewItemDto;
   toggled: Set<string> | undefined;
@@ -100,6 +109,8 @@ function Photo({
   onReread: () => void;
   busy: boolean;
   sameShotS: number;
+  pick: number | undefined;
+  onPick: (i: number) => void;
 }) {
   const thumb = fileUrl(item.thumb);
   const also = alsoRead(item);
@@ -107,6 +118,9 @@ function Photo({
   const looked = lookupLine(item);
   const shot = shotLine(item);
   const near = tickedNeighbours(item, toggledNear) ?? [];
+  const flight = done ? null : flightShown(item, toggled);
+  const chosen = flightPicked(flight, pick);
+  const flightSays = flight && flightStateLine(flight);
   return (
     <li className={`ar-photo ${item.review}`} data-testid="ar-photo" data-id={item.id}>
       {thumb ? (
@@ -149,6 +163,59 @@ function Photo({
               );
             })}
           </ul>
+        )}
+        {flight && (
+          <div className="ar-flight" data-testid="ar-flight">
+            <p>
+              <span className="muted">Flight of {flight.registration}: </span>
+              {flight.state === "waiting" && <span className="spinner" aria-hidden />}{" "}
+              {flightSays && <span data-testid="ar-flight-state">{flightSays}</span>}
+            </p>
+            {flight.state === "several" && (
+              <fieldset className="rt-several" data-testid="ar-flight-several">
+                <legend>Two flights are as near the photo&apos;s time: which is it?</legend>
+                {flight.choices.map((ch, i) => (
+                  <label key={i} className="check">
+                    <input
+                      type="radio"
+                      name={`ar-flight-${item.id}`}
+                      checked={pick === i}
+                      disabled={busy}
+                      onChange={() => onPick(i)}
+                      data-testid="ar-flight-choice"
+                    />
+                    {flightLine(ch)}: {routeLine(ch)}. {whenLine(ch)}.
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            {chosen && (
+              <>
+                <p data-testid="ar-flight-route">
+                  <strong>{routeLine(chosen)}</strong> {flightLine(chosen)}
+                </p>
+                <p className="muted" data-testid="ar-flight-when">
+                  {whenLine(chosen)}
+                </p>
+                <ul className="ar-marks">
+                  {chosen.keywords.map((k) => (
+                    <li key={k}>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={!toggled?.has(k)}
+                          disabled={busy}
+                          onChange={() => onToggle(k)}
+                          data-testid="ar-flight-keyword"
+                        />{" "}
+                        {keywordLabel(k)}
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
         )}
         {item.cloud && (
           <div className="ar-cloud" data-testid="ar-cloud">
@@ -279,6 +346,10 @@ export function AircraftReviewWindow() {
   const [conf, setConf] = useState<AircraftConfidenceDto | null>(null);
   const [toggled, setToggled] = useState<Map<string, Set<string>>>(new Map());
   const [toggledNear, setToggledNear] = useState<Map<string, Set<string>>>(new Map());
+  // The flight picked of several, per photo (ADR-073).
+  const [picks, setPicks] = useState<Map<string, number>>(new Map());
+  // The registration each photo's flight was last asked for.
+  const askedFlight = useRef<Map<string, string>>(new Map());
   const [same, setSame] = useState<SamePlane[]>([]);
   const [all, setAll] = useState(false);
   const [shown, setShown] = useState(PAGE);
@@ -296,6 +367,8 @@ export function AircraftReviewWindow() {
     setReview(null);
     setToggled(new Map());
     setToggledNear(new Map());
+    setPicks(new Map());
+    askedFlight.current = new Map();
     setSame([]);
     setStopped(false);
     setShown(PAGE);
@@ -339,12 +412,30 @@ export function AircraftReviewWindow() {
     };
   }, [ids, conf, onScreenKey, tick]);
   const reading = Boolean(review && review.pending > 0 && !stopped);
+
+  // Read aircraft on one photo (ADR-073): once read, find the flight of
+  // the registration ticked, at the photo's time; again when another is
+  // ticked. Folders, dates and several photos ask for none.
+  const single = Boolean(job && ("selection" in job || "cloud" in job) && ids?.length === 1);
+  const one = single ? review?.items[0] : undefined;
+  const oneReg =
+    one && one.review === "waiting" ? tickedRegistration(one, toggled.get(one.id)) : null;
   useEffect(() => {
-    if (!reading) return;
+    if (!one || !oneReg) return;
+    if (one.flight?.registration === oneReg || askedFlight.current.get(one.id) === oneReg) return;
+    askedFlight.current.set(one.id, oneReg);
+    api
+      .aircraftReadFlight(one.id, oneReg)
+      .then((asked) => asked && setTick((n) => n + 1))
+      .catch((e) => setProblem(String(e)));
+  }, [one, oneReg]);
+  const polling = reading || (!stopped && flightWaiting(review));
+  useEffect(() => {
+    if (!polling) return;
     const t = window.setTimeout(() => setTick((n) => n + 1), POLL_MS);
     return () => window.clearTimeout(t);
     // `review` restarts the wait after each answer.
-  }, [reading, review]);
+  }, [polling, review]);
 
   // Remember the sliders (a moment after they stop moving).
   const saved = useRef<string | null>(null);
@@ -383,7 +474,11 @@ export function AircraftReviewWindow() {
   const toggle = flip(setToggled);
   const toggleNear = flip(setToggledNear);
   const accept = async (item: AircraftReviewItemDto) => {
-    const keep = ticked(item, toggled.get(item.id));
+    const marks = ticked(item, toggled.get(item.id));
+    // With the flight found for it (ADR-073), when its registration is kept.
+    const keep = marks.length
+      ? [...marks, ...flightKeywords(item, toggled.get(item.id), picks.get(item.id))]
+      : marks;
     const near = keep.length ? tickedNeighbours(item, toggledNear.get(item.id)) : [];
     const alsoAccepted = await api.aircraftAccept(item.id, keep, near);
     setState(item.id, keep.length ? "accepted" : "dismissed");
@@ -603,6 +698,8 @@ export function AircraftReviewWindow() {
               onReread={() => reread([item.id])}
               busy={busy}
               sameShotS={conf?.sameShotS ?? 10}
+              pick={picks.get(item.id)}
+              onPick={(i) => setPicks((m) => new Map(m).set(item.id, i))}
             />
           ))}
         </ul>

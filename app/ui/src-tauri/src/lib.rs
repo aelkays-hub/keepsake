@@ -247,6 +247,7 @@ pub fn run() {
             route::aircraft_route_fill_choose,
             route::aircraft_route_stop,
             route::aircraft_route_review,
+            route::aircraft_read_flight,
             route::aircraft_route_accept,
             route::aircraft_route_suggest,
             flickr::flickr_status,

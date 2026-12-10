@@ -1084,3 +1084,95 @@ test("Fill in route keywords: what each photo got, a choice of two, and why not"
   await win.getByTestId("rf-close").click();
   await expect(win).toBeHidden();
 });
+
+// ---- The flight of a photo read on its own (ADR-073) ----
+
+async function readOne(page: Page, query: string) {
+  await open(page, `&aircraft=on${query}`);
+  await page.getByTestId("tile").first().click({ button: "right" });
+  await page.getByTestId("tile-menu-aircraft").click();
+  return page.getByTestId("aircraft-review");
+}
+
+test("one photo read: its flight is found and Accept adds it with the aircraft", async ({
+  page,
+}) => {
+  const win = await readOne(page, "&route=on&opensky=saved");
+  const photo = win.getByTestId("ar-photo");
+  const flight = photo.getByTestId("ar-flight");
+  await expect(flight).toContainText("Flight of C-FJZS");
+  await expect(flight.getByTestId("ar-flight-route")).toContainText(
+    "YYZ (Canada) → LHR (United Kingdom)",
+  );
+  await expect(flight.getByTestId("ar-flight-route")).toContainText("Flight AC856");
+  await expect(flight.getByTestId("ar-flight-when")).toContainText("15 min before take-off");
+  expect(await calls(page, "aircraft_read_flight")).toEqual([
+    { id: expect.any(String), registration: "C-FJZS" },
+  ]);
+  const kws = flight.getByTestId("ar-flight-keyword");
+  await expect(kws).toHaveCount(5);
+  // Untick the flight number: the rest of the route is kept.
+  await kws.nth(4).uncheck();
+
+  // Untick the registration: the flight goes; tick it again: it is back.
+  const reg = photo.getByTestId("ar-mark").first();
+  await reg.uncheck();
+  await expect(flight).toHaveCount(0);
+  await reg.check();
+  await expect(photo.getByTestId("ar-flight-route")).toBeVisible();
+  expect(await calls(page, "aircraft_read_flight")).toHaveLength(1);
+
+  await photo.getByTestId("ar-accept").click();
+  await expect(win.getByTestId("ar-none-waiting")).toBeVisible();
+  const [accepted] = await calls(page, "aircraft_accept");
+  const keep = accepted.keywords as string[];
+  expect(keep).toContain("Aircraft|Registration|C-FJZS");
+  expect(keep).toEqual(
+    expect.arrayContaining([
+      "Aircraft|From|YYZ",
+      "Aircraft|From country|Canada",
+      "Aircraft|To|LHR",
+      "Aircraft|To country|United Kingdom",
+    ]),
+  );
+  expect(keep).not.toContain("Aircraft|Flight|AC856");
+});
+
+test("one photo read: of two flights as near, the one picked is added", async ({ page }) => {
+  const win = await readOne(page, "&route=on&opensky=saved&flights=two");
+  const photo = win.getByTestId("ar-photo");
+  const choices = photo.getByTestId("ar-flight-choice");
+  await expect(choices).toHaveCount(2);
+  await expect(photo.getByTestId("ar-flight-keyword")).toHaveCount(0);
+  await choices.nth(1).check();
+  await expect(photo.getByTestId("ar-flight-route")).toContainText("YUL (Canada)");
+  await photo.getByTestId("ar-accept").click();
+  await expect(win.getByTestId("ar-none-waiting")).toBeVisible();
+  const [accepted] = await calls(page, "aircraft_accept");
+  expect(accepted.keywords).toContain("Aircraft|Flight|AC404");
+  expect(accepted.keywords).not.toContain("Aircraft|To|LHR");
+});
+
+test("no flight is asked for with Find the route online off, or for several photos", async ({
+  page,
+}) => {
+  // Off: asked, nothing found to show.
+  let win = await readOne(page, "");
+  await expect(win.getByTestId("ar-mark").first()).toBeVisible();
+  await expect.poll(async () => (await calls(page, "aircraft_read_flight")).length).toBe(1);
+  await expect(win.getByTestId("ar-flight")).toHaveCount(0);
+
+  // Two photos: no flight lookups.
+  await open(page, "&aircraft=on&route=on&opensky=saved");
+  await page.getByTestId("tile").nth(0).click();
+  await page
+    .getByTestId("tile")
+    .nth(1)
+    .click({ modifiers: ["Control"] });
+  await page.getByTestId("tile").nth(1).click({ button: "right" });
+  await page.getByTestId("tile-menu-aircraft").click();
+  win = page.getByTestId("aircraft-review");
+  await expect(win.getByTestId("ar-progress")).toHaveText("2 of 2 photos read.");
+  await expect(win.getByTestId("ar-flight")).toHaveCount(0);
+  expect(await calls(page, "aircraft_read_flight")).toHaveLength(0);
+});

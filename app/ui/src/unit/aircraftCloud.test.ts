@@ -78,6 +78,7 @@ const item = (p: Partial<AircraftReviewItemDto> = {}): AircraftReviewItemDto => 
   near: [],
   fromFin: null,
   workedOut: [],
+  flight: null,
   cloud: read(),
   ...p,
 });

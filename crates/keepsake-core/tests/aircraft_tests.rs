@@ -4038,3 +4038,71 @@ fn a_read_with_only_a_fin_is_set_aside_only_when_the_fin_gives_nothing() {
     );
     assert_eq!(review(&w, c), "waiting");
 }
+
+/// Read aircraft on one photo (ADR-073): the flight of the registration the
+/// review window offers, before it is accepted. The photo has no
+/// registration keyword; the one asked for is used until it is forgotten
+/// (accepted or dismissed). Only photos from 2023 on are asked about.
+#[test]
+fn one_photo_read_finds_the_flight_of_the_registration_offered() {
+    let (mut w, ids) = route_world(&["a.jpg"], &[PHOTO_S]);
+    let a = ids[0];
+    // Not accepted yet: no registration keyword.
+    MetadataService::new(&w.lib, &mut w.cat)
+        .set_user_tags(a, &[])
+        .unwrap();
+    let airports = Airports::builtin();
+    let review = |w: &World| {
+        route::review(&w.cat, &airports, a, Clock::AsRecorded, Source::OpenSky)
+            .unwrap()
+            .state
+    };
+    assert_eq!(review(&w), route::State::NoRegistration);
+    let p = route::photo(&w.cat, a, Clock::AsRecorded).unwrap();
+    assert!(route::flight_wanted(&p), "taken in 2026");
+
+    route::ask_for(&mut w.cat, a, " C-GBIJ ").unwrap();
+    assert_eq!(
+        route::asked_registration(&w.cat, a).unwrap().as_deref(),
+        Some("C-GBIJ")
+    );
+    assert_eq!(review(&w), route::State::Waiting, "queued");
+    let sky = FakeSky {
+        asked: Mutex::new(Vec::new()),
+    };
+    route::run_job(&mut w.cat, &sky, None, a, Clock::AsRecorded).unwrap();
+    assert_eq!(sky.asked.lock().unwrap()[0].0, "c04826");
+    match review(&w) {
+        route::State::Found(Pick::One(c)) => {
+            assert_eq!(c.flight.callsign.as_deref(), Some("ROU2000"));
+        }
+        s => panic!("{s:?}"),
+    }
+
+    // Accepted or dismissed: back to the photo's keyword (none here), and
+    // nothing left queued.
+    route::ask_for(&mut w.cat, a, "C-GBIJ").unwrap();
+    route::forget_asked(&mut w.cat, a).unwrap();
+    assert_eq!(route::asked_registration(&w.cat, a).unwrap(), None);
+    assert_eq!(review(&w), route::State::NoRegistration);
+    assert_eq!(route::status(&w.cat, &[a]).unwrap().0.pending, 0);
+    assert!(route::ask_for(&mut w.cat, a, "  ").is_err());
+
+    // Before 2023 (local date): not asked about.
+    let old = route::Photo {
+        registration: None,
+        taken_s: Some(route::READ_FLIGHT_FROM_S - 3_600),
+        offset_min: Some(-300),
+        gps: None,
+    };
+    assert!(!route::flight_wanted(&old));
+    let new_year_local = route::Photo {
+        taken_s: Some(route::READ_FLIGHT_FROM_S + 5 * 3_600),
+        ..old.clone()
+    };
+    assert!(route::flight_wanted(&new_year_local));
+    assert!(!route::flight_wanted(&route::Photo {
+        taken_s: None,
+        ..old
+    }));
+}

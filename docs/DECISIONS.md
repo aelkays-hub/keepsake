@@ -2556,3 +2556,26 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 **Not done.** Passing on to JPGs whose RAW link was lost by a rebuild from sidecars with the RAW gone (`source_id` empty); copying face regions.
 
 **Tests.** Rust: `edited_jpg_tests::later_edits_of_the_raw_are_passed_on_to_its_jpg` (a keyword added and one taken off on the RAW reach the JPG, the JPG's own kept, one taken off the JPG not put back; rating, label and comment; a selection edit; the JPG's edits not passed back; its sidecar follows; no photo file changed). Existing batch edit, keyword edit, face, safety and source-safety tests pass.
+
+## ADR-073 — Read aircraft on one photo finds its flight too
+
+**Status**: Accepted (2026-12-10, product owner: "for any pictures that are 1-1-2023 and after when I do a read aircraft … we should also display the flight information for the one picture. An accept will add all the tags"; "I do not want this to be a batch operation").
+
+**Context.** After a photo session the owner reads aircraft one photo at a time. Getting the route took a second step: accept the registration, then run Add route on the photo and accept again.
+
+**How it works.**
+1. **Only a read of one photo** (the photo menu, Ctrl+R, the viewer's Read aircraft, Read with AI): once it is read and a registration is ticked, the review window asks for that registration's flight (`aircraft_read_flight`). Reads of a folder, dates or several photos ask for none, so no credits go unexpectedly.
+2. **Only when it can:** Find the route online is on and its source is set up (as Add route), and the photo was taken on or after 1 January 2023 in its own time zone (`route::flight_wanted`; OpenSky's history starts about then). Otherwise nothing is asked and nothing is shown.
+3. **The registration offered, not yet accepted:** it is kept in `library_meta` (`aircraft.route_registration.<asset>`, `route::ask_for`) and Add route's job is queued for the photo. While it is there, `route::photo` uses it instead of the photo's registration keyword, so the lookup, its saved answers per aircraft and day, the choice of OpenSky or Flightradar24 and the review are Add route's own. The HTTP stays on the job queue.
+4. **The review window** shows the flight under the marks: from → to, flight number, when the photo was taken in it, and its route keywords, ticked. Two flights as near: the owner picks one. Unticking the registration hides the flight; ticking another registration asks for that one's.
+5. **Accept** sends the marks and the flight's keywords ticked together (`aircraft_accept`): the route keywords replace those the photo had (as Add route's Accept), and the photos of the same shot ticked get them too. Accept or Dismiss forgets the registration asked for and drops a question not yet sent.
+
+**Decisions.**
+- **No schema change:** one `library_meta` key per photo asked about, removed on Accept or Dismiss.
+- **The cut-off is the photo's local date** (1 January 2023), as the owner said it; a photo with no capture time is not asked about.
+- **The same shot gets the flight** when its photos are ticked, as they get the aircraft's keywords: a burst is one flight.
+- **No new dependency.**
+
+**Not done.** Asking for flights while reading a folder or dates (by choice); asking again from the review window (Add route's window has Ask again).
+
+**Tests.** Rust: `aircraft_tests::one_photo_read_finds_the_flight_of_the_registration_offered` (no keyword yet: no registration; asked for: queued, the fake OpenSky asked with its transponder code, the flight found; forgotten: back to the keyword, nothing queued; the 2023 cut-off in local time). UI unit: the flight shown only for the registration ticked, its keywords left ticked of the one picked, its state line. Browser (mocked): a one-photo read shows the flight and Accept sends its keywords with the aircraft's (one unticked left out); two flights as near, the one picked; none with Find the route online off or for two photos.

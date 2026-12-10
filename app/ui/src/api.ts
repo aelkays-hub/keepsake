@@ -398,6 +398,11 @@ export const api = {
   /** Look registrations up online (adsbdb.com). */
   aircraftSetLookup: (enabled: boolean) => invoke<void>("aircraft_set_lookup", { enabled }),
   aircraftDismiss: (id: string) => invoke<void>("aircraft_dismiss", { id }),
+  /** Find the flight of the registration offered for one photo read on its
+   * own (ADR-073); `false`: not asked (Find the route online off, or the
+   * photo is from before 2023). */
+  aircraftReadFlight: (id: string, registration: string) =>
+    invoke<boolean>("aircraft_read_flight", { id, registration }),
   /** When the aircraft of these registrations were built (ADR-044). */
   aircraftBuilt: (registrations: string[]) =>
     invoke<AircraftBuiltDto[]>("aircraft_built", { registrations }),

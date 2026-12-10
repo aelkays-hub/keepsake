@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use keepsake_core::ai::aircraft::marks::Confidence;
-use keepsake_core::ai::aircraft::{built, cloud_read, install, scan};
+use keepsake_core::ai::aircraft::{built, cloud_read, install, route, scan};
 use keepsake_core::ai::cloud::Provider;
 use keepsake_core::ai::install as ai_install;
 use keepsake_core::catalog::{AssetId, TagPath};
@@ -602,6 +602,7 @@ pub fn aircraft_review(
                 })
                 .collect(),
             cloud: it.candidates.cloud.clone().map(cloud_dto),
+            flight: crate::route::read_flight(&cat, it.asset)?,
         });
     }
     let read = items.len() as u64;
@@ -844,7 +845,18 @@ pub fn aircraft_accept(
     let paths = paths_of(&keywords)?;
     let open = state.open()?;
     let mut cat = open.writer()?;
+    // A flight accepted with it (ADR-073) replaces the route keywords the
+    // photo had, as Add route's Accept does.
+    let route_paths: Vec<TagPath> = paths
+        .iter()
+        .filter(|p| route::is_route_keyword(p))
+        .cloned()
+        .collect();
+    if !route_paths.is_empty() {
+        route::accept(&mut cat, &open.lib, asset, &route_paths).map_err(err)?;
+    }
     scan::accept(&mut cat, &open.lib, asset, &paths).map_err(err)?;
+    route::forget_asked(&mut cat, asset).map_err(err)?;
     // `None`: its neighbours were not shown (Accept all, off screen): the
     // alike ones, as they would have been ticked.
     let others = match neighbours {
@@ -928,5 +940,6 @@ pub fn aircraft_dismiss(state: State<'_, AppState>, id: String) -> CmdResult<()>
     let asset: AssetId = convert::id(&id, "asset")?;
     let open = state.open()?;
     let mut cat = open.writer()?;
+    route::forget_asked(&mut cat, asset).map_err(err)?;
     scan::dismiss(&mut cat, asset).map_err(err)
 }
