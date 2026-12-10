@@ -1,3 +1,30 @@
+# Keepsake 0.14.1
+
+Version 0.14.1 sends edit suggestions to Photoshop's Camera Raw with the sliders already set. It also gives JPGs saved in a separate edits folder their RAW's keywords, and keeps them up to date when you tag the RAW later. It has everything in 0.14.0. No schema change: 0.14.0 and 0.14.1 open the same library.
+
+## New in 0.14.1
+
+**Send to Camera Raw**
+- In **Edit suggestions**, each suggestion that maps to a Camera Raw slider shows its value and a tick box, e.g. "Send to Camera Raw: Highlights −60, Whites −15". This works for Keepsake's own suggestions and the AI's.
+- Tick the ones you want and click **Send to Camera Raw**:
+  - **For a RAW**, Keepsake writes Camera Raw's settings file beside it (`A7405195.xmp`) and opens it in Photoshop with those sliders already moved. Keepsake never overwrites settings you made yourself in Camera Raw or Lightroom.
+  - **For a JPEG, HEIC or TIFF**, Keepsake writes one Camera Raw preset, **Keepsake › Keepsake suggestion**, which you apply with one click.
+- Set up Photoshop in Settings → **Open in** so the photo opens by itself.
+
+**Edited photos folders**
+- In Settings → **Edited photos folders**, add the folder where Camera Raw or Topaz Photo saves your edited JPGs. It can be inside a folder already in your library.
+- A JPG saved there gets the keywords, rating, label and comment of the RAW it was made from, wherever that RAW is in your library. This happens a few seconds after it is saved.
+  - Camera Raw's `A7405195.jpg` and Topaz's `A7405195-denoise-sharpen.jpg` both match `A7405195.ARW`.
+  - The RAW must have been taken at the same moment with the same camera, so repeated camera numbers from another card are not mixed up.
+  - If no RAW fits, or several do, nothing is copied, and the scan says why.
+- **Match now** matches the JPGs already in the folder.
+
+**A RAW's later tags reach its JPG**
+- When you tag the RAW after its JPG was matched, the JPG follows. A keyword added to the RAW is added to the JPG, and one taken off is taken off. This also covers stars, colour labels and comments.
+- Keywords you gave the JPG yourself stay, and edits to the JPG never change the RAW.
+
+Original photos and videos are never changed.
+
 # Keepsake 0.14.0
 
 Version 0.14.0 shows a JPG you edit from a RAW without scanning the folder again, with the RAW's keywords. It also writes titles and descriptions for aircraft photos sent to Flickr, and fixes the Import button and the right-click menu. It has everything in 0.13.15.
