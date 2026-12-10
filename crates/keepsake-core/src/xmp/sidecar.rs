@@ -3,7 +3,8 @@
 //! A sidecar sits beside the asset's original as `<name>.<ext>.xmp`. When the
 //! original's volume is read-only (or offline) it goes to a mirrored tree in
 //! the library instead: `<library>/sidecars/<volume-uuid>/<rel_path>.xmp`.
-//! Lightroom's `<stem>.xmp` naming is read as a fallback but never written.
+//! Lightroom's `<stem>.xmp` naming is read as a fallback but never written
+//! here (Send to Camera Raw writes Camera Raw's own `<stem>.xmp`; ADR-070).
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

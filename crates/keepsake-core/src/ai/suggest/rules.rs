@@ -5,7 +5,7 @@
 //! measured and leaves the choice to the user.
 
 use super::measure::Measures;
-use super::Suggestion;
+use super::{CameraRaw, Suggestion};
 
 /// This much of the photo blown out is worth recovering.
 const HIGHLIGHTS: f32 = 0.01;
@@ -141,14 +141,35 @@ pub fn describe(m: &Measures) -> Vec<Measured> {
     ]
 }
 
-fn suggestion(title: &str, why: String, photoshop: String, topaz: &str) -> Suggestion {
+fn suggestion(
+    title: &str,
+    why: String,
+    photoshop: String,
+    topaz: &str,
+    camera_raw: CameraRaw,
+) -> Suggestion {
     Suggestion {
         title: title.to_owned(),
         why,
         photoshop,
         topaz: topaz.to_owned(),
+        camera_raw,
     }
 }
+
+/// No Camera Raw slider for this edit.
+const NONE: CameraRaw = CameraRaw {
+    exposure: None,
+    contrast: None,
+    highlights: None,
+    shadows: None,
+    whites: None,
+    blacks: None,
+    dehaze: None,
+    vibrance: None,
+    luminance_nr: None,
+    color_nr: None,
+};
 
 /// The exposure change, in stops, that brings the middle tone towards
 /// [`AIM`]: a value to start from, not a correction to trust.
@@ -174,6 +195,10 @@ pub fn suggest(m: &Measures) -> Vec<Suggestion> {
                 stops(m.median).max(0.3)
             ),
             "Adjust Lighting: start at Strength 30 and raise it until the subject looks right.",
+            CameraRaw {
+                exposure: Some(stops(m.median).max(0.3)),
+                ..NONE
+            },
         ));
     } else if is_bright(m) {
         out.push(suggestion(
@@ -187,6 +212,11 @@ pub fn suggest(m: &Measures) -> Vec<Suggestion> {
                 stops(m.median).min(-0.3)
             ),
             "Adjust Lighting: Topaz mostly brightens; do this one in Photoshop.",
+            CameraRaw {
+                exposure: Some(stops(m.median).min(-0.3)),
+                blacks: Some(-10),
+                ..NONE
+            },
         ));
     }
     if m.highlights >= HIGHLIGHTS {
@@ -198,6 +228,11 @@ pub fn suggest(m: &Measures) -> Vec<Suggestion> {
             ),
             "Camera Raw > Light: Highlights -60, Whites -15. A raw file has more to give back than a JPEG; what is truly white stays white.".to_owned(),
             "",
+            CameraRaw {
+                highlights: Some(-60),
+                whites: Some(-15),
+                ..NONE
+            },
         ));
     }
     if m.shadows >= SHADOWS {
@@ -206,6 +241,11 @@ pub fn suggest(m: &Measures) -> Vec<Suggestion> {
             format!("{} of the photo is pure black.", pct(m.shadows)),
             "Camera Raw > Light: Shadows +40, Blacks +10. Lifted shadows show noise, so check them at 100%.".to_owned(),
             "Adjust Lighting: start at Strength 30; add Denoise if the lifted shadows are grainy.",
+            CameraRaw {
+                shadows: Some(40),
+                blacks: Some(10),
+                ..NONE
+            },
         ));
     }
     if m.p95 - m.p5 < FLAT {
@@ -218,6 +258,11 @@ pub fn suggest(m: &Measures) -> Vec<Suggestion> {
             ),
             "Camera Raw > Light: Contrast +20, then Effects: Dehaze +10. Or Image > Adjustments > Levels: drag the black and white sliders in to where the histogram starts and ends.".to_owned(),
             "Adjust Lighting: start at Strength 30.",
+            CameraRaw {
+                contrast: Some(20),
+                dehaze: Some(10),
+                ..NONE
+            },
         ));
     }
     if let (Some(words), Some(c)) = (cast_words(m), m.cast) {
@@ -242,6 +287,7 @@ pub fn suggest(m: &Measures) -> Vec<Suggestion> {
                 ps.join(" and ")
             ),
             "Balance Color: let it set the white balance, then fine-tune Temperature and Tint.",
+            NONE,
         ));
     }
     if m.noise >= NOISE {
@@ -262,6 +308,11 @@ pub fn suggest(m: &Measures) -> Vec<Suggestion> {
             } else {
                 "Denoise: the Standard model on Auto; lower Strength if fine detail turns waxy."
             },
+            CameraRaw {
+                luminance_nr: Some(if strong { 40 } else { 25 }),
+                color_nr: Some(25),
+                ..NONE
+            },
         ));
     }
     if m.sharpness < SOFT {
@@ -271,6 +322,7 @@ pub fn suggest(m: &Measures) -> Vec<Suggestion> {
                 .to_owned(),
             "Filter > Sharpen > Smart Sharpen: Amount 120%, Radius 1.0 px, Reduce Noise 10%, Remove: Lens Blur (or Motion Blur with the angle of the movement).".to_owned(),
             "Sharpen: Standard on Auto; Lens Blur for missed focus, Motion Blur for movement. Super Focus if it is badly out of focus.",
+            NONE,
         ));
     }
     if let Some(t) = m.tilt {
@@ -291,6 +343,7 @@ pub fn suggest(m: &Measures) -> Vec<Suggestion> {
                 t.abs()
             ),
             "",
+            NONE,
         ));
     }
     if m.saturation < DULL && m.saturation >= MONO {
@@ -299,6 +352,10 @@ pub fn suggest(m: &Measures) -> Vec<Suggestion> {
             "Its colours are faint on average.".to_owned(),
             "Camera Raw > Color: Vibrance +20 (it spares skin and colours that are already strong).".to_owned(),
             "",
+            CameraRaw {
+                vibrance: Some(20),
+                ..NONE
+            },
         ));
     }
     out
@@ -439,6 +496,62 @@ pub(crate) mod tests {
             ..fine()
         };
         assert!(suggest(&mono).is_empty());
+    }
+
+    #[test]
+    fn slider_edits_carry_the_values_their_steps_name() {
+        let dark = Measures {
+            median: 0.15,
+            mean: 0.17,
+            p95: 0.55,
+            ..fine()
+        };
+        assert_eq!(suggest(&dark)[0].camera_raw.exposure, Some(2.0));
+        let bright = Measures {
+            median: 0.8,
+            p5: 0.4,
+            shadows: 0.0,
+            ..fine()
+        };
+        let b = suggest(&bright)[0].camera_raw;
+        assert_eq!((b.exposure, b.blacks), (Some(-1.4), Some(-10)));
+        let m = Measures {
+            highlights: 0.034,
+            shadows: 0.12,
+            p5: 0.3,
+            p95: 0.6,
+            noise: 6.0,
+            sharpness: 0.03,
+            saturation: 0.05,
+            ..fine()
+        };
+        let s = suggest(&m);
+        let line: Vec<String> = s.iter().map(|x| x.camera_raw.describe()).collect();
+        assert_eq!(
+            line,
+            [
+                "Highlights -60, Whites -15",
+                "Shadows +40, Blacks +10",
+                "Contrast +20, Dehaze +10",
+                "Luminance noise 40, Color noise 25",
+                "",
+                "Vibrance +20",
+            ]
+        );
+        // Each value is in the Photoshop steps it goes with.
+        for x in &s {
+            for (name, value) in x.camera_raw.properties() {
+                let label = name.trim_end_matches("2012");
+                if label == "LuminanceSmoothing" || label == "ColorNoiseReduction" {
+                    continue;
+                }
+                assert!(
+                    x.photoshop.contains(&format!("{label} {value}")),
+                    "{} lacks {label} {value}",
+                    x.photoshop
+                );
+            }
+        }
     }
 
     #[test]

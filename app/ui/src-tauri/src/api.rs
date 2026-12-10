@@ -1814,6 +1814,25 @@ dto! {
         pub why: String,
         pub photoshop: String,
         pub topaz: String,
+        /// The Camera Raw sliders it moves (ADR-070); null when none.
+        pub camera_raw: Option<CameraRawDto>,
+        /// Those sliders for people: `Exposure +0.40, Shadows +20`.
+        pub camera_raw_text: String,
+    }
+
+    /// Camera Raw slider values (ADR-070); null leaves a slider alone.
+    #[derive(Default)]
+    pub struct CameraRawDto {
+        pub exposure: Option<f32>,
+        pub contrast: Option<i32>,
+        pub highlights: Option<i32>,
+        pub shadows: Option<i32>,
+        pub whites: Option<i32>,
+        pub blacks: Option<i32>,
+        pub dehaze: Option<i32>,
+        pub vibrance: Option<i32>,
+        pub luminance_nr: Option<i32>,
+        pub color_nr: Option<i32>,
     }
 
     /// One line of what Keepsake measured: "Highlights", "3% blown out".

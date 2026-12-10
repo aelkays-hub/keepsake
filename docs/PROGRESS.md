@@ -94,6 +94,7 @@
 | — | Right-click menus stay inside the window: the photo menu on the last row was cut off at the bottom | ✅ Done (CI green on Windows and macOS, PR #128; shipped in 0.14.0) |
 | — | Upload to Flickr: a Description box; aircraft photos titled `Airline - Registration` and described from their flight keywords; a `processed by Keepsake` tag (ADR-046 addition) | ✅ Done (CI green on Windows and macOS, PR #129; shipped in 0.14.0) |
 | — | An edited JPG saved beside its RAW shows up by itself (folder watcher), as its own item with the RAW's keywords, rating, label and comment (ADR-069) | ✅ Done (CI green on Windows and macOS, PR #130; shipped in 0.14.0) |
+| — | Send to Camera Raw: the ticked edit suggestions' sliders set for Photoshop (Camera Raw's `<stem>.xmp` for a RAW, a preset otherwise) (ADR-070) | 🟡 Built and tested on Windows; CI not run yet; not checked in Photoshop yet |
 | — | Edited photos folders: a JPG Camera Raw or Topaz Photo saves in another folder takes the keywords of its RAW, matched by name and capture moment (ADR-071) | 🟡 Built and tested on Windows; CI not run yet |
 
 ---
@@ -2684,3 +2685,15 @@ Created the full repository skeleton:
 
 - Version 0.14.0 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: an edited JPG shows up by itself with its RAW's keywords (PR #130, ADR-069), Flickr titles and descriptions for aircraft photos (PR #129), the Waiting for review tile (PR #112), and three fixes: the Import button says why it is greyed out (PR #126), the photo menu acts on the photo right-clicked (PR #127), right-click menus stay inside the window (PR #128).
 - **Schema change:** catalog schema v25 (`asset_derivations`). A minor version, not a patch, because the library is upgraded on first open and 0.13.x cannot open it after that; the release notes say so.
+
+## Send to Camera Raw (2026-12-10)
+
+Branch `feat/camera-raw-settings`. ADR-070.
+
+- **Core** (`ai::suggest::camera_raw`, new): `CameraRaw` slider values on every `Suggestion` (Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Dehaze, Vibrance, Luminance and Color noise reduction), clamped to Camera Raw's ranges and merged (the bigger move wins). `send` writes Camera Raw's `<stem>.xmp` beside a RAW when it is free or Keepsake's own, else one rolling preset, **Keepsake › Keepsake suggestion**, in Adobe's presets folder (`paths::camera_raw_presets_dir`); the original is never written.
+- **Rules** carry the values their Photoshop steps name (Brighten: Exposure; Darken: Exposure, Blacks -10; Recover highlights: -60 / Whites -15; Open shadows: +40 / Blacks +10; Contrast +20 / Dehaze +10; noise reduction 25 or 40 / 25; Vibrance +20). Colour cast, Sharpen and Straighten have none.
+- **AI:** the schema asks for a `camera_raw` object (null for sliders not moved); a bad value is dropped, not the answer; answers kept before still read.
+- **XMP:** the `crs` namespace and `XmpPacket::property_names`.
+- **App:** command `edit_suggestions_camera_raw` (`CameraRawDto`, `EditSuggestionDto.cameraRaw` / `cameraRawText`); in the window, a tick box per slider edit and **Send to Camera Raw**, which then opens Photoshop when it is set up in Open in.
+- **Tests:** Rust `camera_raw_tests.rs` (4), unit tests in `camera_raw` (6), `rules` (1), `ask` (1); `suggest_tests.rs` updated. Mocked Playwright `edit-advice.spec.ts`: 7 pass (1 new). Vitest 192 pass. `cargo fmt`, `cargo clippy --workspace -D warnings`, ESLint, Prettier and `tsc` clean.
+- **Not done yet:** CI on Windows and macOS; trying it in Photoshop (whether sliders not named stay at their defaults, whether a new preset shows without restarting Photoshop). Topaz Photo is not driven.

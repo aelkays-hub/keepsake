@@ -44,6 +44,8 @@ pub mod ns {
     pub const TIFF: &str = "http://ns.adobe.com/tiff/1.0/";
     pub const XMP_DM: &str = "http://ns.adobe.com/xmp/1.0/DynamicMedia/";
     pub const KEEPSAKE: &str = "http://ns.keepsake.app/xmp/1.0/";
+    /// Adobe Camera Raw settings (Send to Camera Raw; ADR-070).
+    pub const CRS: &str = "http://ns.adobe.com/camera-raw-settings/1.0/";
     /// Metadata Working Group regions (face regions; ADR-040).
     pub const MWG_RS: &str = "http://www.metadataworkinggroup.com/schemas/regions/";
     pub const ST_AREA: &str = "http://ns.adobe.com/xmp/sType/Area#";
@@ -64,6 +66,7 @@ pub mod ns {
             TIFF => "tiff",
             XMP_DM => "xmpDM",
             KEEPSAKE => "keepsake",
+            CRS => "crs",
             MWG_RS => "mwg-rs",
             ST_AREA => "stArea",
             ST_DIM => "stDim",

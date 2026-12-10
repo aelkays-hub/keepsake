@@ -2009,6 +2009,11 @@ button.danger {
 .edit-advice .advice-app {
   font-weight: 600;
 }
+.edit-advice .advice-pick {
+  display: block;
+  margin: 4px 0 2px;
+  cursor: pointer;
+}
 .edit-advice .advice-measured dl {
   margin: 6px 0;
 }

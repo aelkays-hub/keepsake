@@ -47,6 +47,7 @@ import type { AircraftReviewDto } from "./bindings/AircraftReviewDto";
 import type { AircraftReviewItemDto } from "./bindings/AircraftReviewItemDto";
 import type { ScoredMarkDto } from "./bindings/ScoredMarkDto";
 import type { AskingDto } from "./bindings/AskingDto";
+import type { CameraRawDto } from "./bindings/CameraRawDto";
 import type { EditAdviceDto } from "./bindings/EditAdviceDto";
 import type { EditSuggestionDto } from "./bindings/EditSuggestionDto";
 import type { MeasuredDto } from "./bindings/MeasuredDto";
@@ -134,6 +135,7 @@ export type {
   AskingDto,
   EditAdviceDto,
   EditSuggestionDto,
+  CameraRawDto,
   MeasuredDto,
   AssetMembers,
   BackupOverview,
@@ -505,6 +507,8 @@ export const api = {
   editSuggestionsAsk: (id: string, providerId: string) =>
     invoke<EditAdviceDto>("edit_suggestions_ask", { id, providerId }),
   editSuggestionsStop: (id: string) => invoke<void>("edit_suggestions_stop", { id }),
+  editSuggestionsCameraRaw: (id: string, picks: CameraRawDto[]) =>
+    invoke<string>("edit_suggestions_camera_raw", { id, picks }),
   /** Name and find (ADR-040). A photo not searched yet is searched now:
    * `searched` is false until it has been (ask again). */
   facesOfPhoto: (id: string, search = true) =>

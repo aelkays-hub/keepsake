@@ -30,6 +30,17 @@ pub fn config_dir() -> Option<PathBuf> {
     dirs::config_dir().map(|d| d.join("keepsake"))
 }
 
+/// Adobe Camera Raw's presets folder (Send to Camera Raw; ADR-070). Camera
+/// Raw lists every preset under it, in any subfolder.
+///
+/// | Platform | Path |
+/// |---|---|
+/// | Windows | `%APPDATA%\Adobe\CameraRaw\Settings` |
+/// | macOS   | `~/Library/Application Support/Adobe/CameraRaw/Settings` |
+pub fn camera_raw_presets_dir() -> Option<PathBuf> {
+    dirs::config_dir().map(|d| d.join("Adobe").join("CameraRaw").join("Settings"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
