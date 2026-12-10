@@ -325,6 +325,25 @@ impl XmpPacket {
         }
     }
 
+    /// Local names of the properties in namespace `uri`, in attribute or
+    /// element form, from every description.
+    pub fn property_names(&self, uri: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        for d in self.descriptions() {
+            for a in &d.attrs {
+                if !a.is_ns_decl() && a.ns.as_deref() == Some(uri) {
+                    out.push(a.local.clone());
+                }
+            }
+            for e in d.elements() {
+                if e.ns.as_deref() == Some(uri) {
+                    out.push(e.local.clone());
+                }
+            }
+        }
+        out
+    }
+
     /// Remove a property (attribute and element forms) from every description.
     pub fn remove(&mut self, ns: &str, local: &str) {
         if let Some(rdf) = self.rdf_mut() {

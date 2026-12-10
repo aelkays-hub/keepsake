@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::measure::Measures;
-use super::{rules, AiAdvice, Suggestion};
+use super::{rules, AiAdvice, CameraRaw, Suggestion};
 use crate::ai::cloud::{self, Http, KeyFn, ModelFn, Provider, Task};
 use crate::ai::AiError;
 
@@ -30,12 +30,27 @@ Put in `summary` one or two plain sentences on the photo's strengths and what wo
 - `why`: one sentence on what you see in this photo that calls for it.
 - `photoshop`: how to do it in Photoshop, naming the exact tool or menu path and a value to start from (\"Camera Raw > Light: Highlights -50\", \"Remove tool (J): paint over the sign\", \"Crop tool (C): 4:5, cut the empty left third\").
 - `topaz`: how to do it in Topaz Photo, naming its tool (Denoise, Sharpen, Super Focus, Recover Faces, Adjust Lighting, Balance Color, Remove, Upscale) and a setting to start from. Leave it empty when Topaz Photo has no tool for the edit.
+- `camera_raw`: when the edit is done with Camera Raw's Light, Presence (Vibrance), Dehaze or Manual Noise Reduction sliders, the values to start from, matching the `photoshop` steps: `exposure` in stops (-5 to +5, such as 0.4), `contrast`, `highlights`, `shadows`, `whites`, `blacks`, `dehaze` and `vibrance` (-100 to +100), `luminance_nr` and `color_nr` (0 to 100). Use null for every slider the edit does not move, and all null when it is not a Camera Raw slider edit (a crop, the Remove tool, Smart Sharpen, white balance).
 
 Write for someone who knows both programs' basics. Never name or guess who a person is, and never comment on a person's age, ethnicity, religion, health or other personal traits; \"the person on the left\" is enough.";
 
 /// The answer's JSON schema.
 pub(crate) fn schema() -> Value {
     let text = json!({"type": "string"});
+    let stops = json!({"type": ["number", "null"]});
+    let slider = json!({"type": ["integer", "null"]});
+    let camera_raw = json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["exposure", "contrast", "highlights", "shadows", "whites",
+            "blacks", "dehaze", "vibrance", "luminance_nr", "color_nr"],
+        "properties": {
+            "exposure": stops, "contrast": slider, "highlights": slider,
+            "shadows": slider, "whites": slider, "blacks": slider,
+            "dehaze": slider, "vibrance": slider, "luminance_nr": slider,
+            "color_nr": slider,
+        },
+    });
     json!({
         "type": "object",
         "additionalProperties": false,
@@ -45,9 +60,10 @@ pub(crate) fn schema() -> Value {
             "suggestions": {"type": "array", "items": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["title", "why", "photoshop", "topaz"],
+                "required": ["title", "why", "photoshop", "topaz", "camera_raw"],
                 "properties": {
                     "title": text, "why": text, "photoshop": text, "topaz": text,
+                    "camera_raw": camera_raw,
                 },
             }},
         },
@@ -101,6 +117,32 @@ struct AnswerItem {
     photoshop: String,
     #[serde(default)]
     topaz: String,
+    /// A value of the wrong type drops this part only, not the answer.
+    #[serde(default, deserialize_with = "lenient_camera_raw")]
+    camera_raw: CameraRaw,
+}
+
+fn lenient_camera_raw<'de, D: serde::Deserializer<'de>>(d: D) -> Result<CameraRaw, D::Error> {
+    let v = Value::deserialize(d)?;
+    let num = |k: &str| v.get(k).and_then(Value::as_f64);
+    let int = |k: &str| {
+        num(k)
+            .filter(|n| n.is_finite())
+            .map(|n| n.round().clamp(-1000.0, 1000.0) as i32)
+    };
+    Ok(CameraRaw {
+        exposure: num("exposure").map(|n| n as f32),
+        contrast: int("contrast"),
+        highlights: int("highlights"),
+        shadows: int("shadows"),
+        whites: int("whites"),
+        blacks: int("blacks"),
+        dehaze: int("dehaze"),
+        vibrance: int("vibrance"),
+        luminance_nr: int("luminance_nr"),
+        color_nr: int("color_nr"),
+    }
+    .clamped())
 }
 
 /// One line of plain text, at most `max` characters.
@@ -138,6 +180,7 @@ pub(crate) fn tidy(
             why: clean(&s.why, MAX_TEXT),
             photoshop: clean(&s.photoshop, MAX_TEXT),
             topaz: clean(&s.topaz, MAX_TEXT),
+            camera_raw: s.camera_raw,
         })
         .filter(|s| !s.title.is_empty() && !(s.photoshop.is_empty() && s.topaz.is_empty()))
         .take(MAX_SUGGESTIONS)
@@ -237,6 +280,43 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn camera_raw_values_are_read_kept_in_range_and_never_fail_the_answer() {
+        let text = json!({"summary": "s", "suggestions": [
+            {"title": "Lift it", "why": "w", "photoshop": "p", "topaz": "",
+             "camera_raw": {"exposure": 0.45, "contrast": null, "highlights": -250,
+                "shadows": 30.6, "whites": null, "blacks": null, "dehaze": null,
+                "vibrance": null, "luminance_nr": null, "color_nr": null}},
+            {"title": "Crop", "why": "w", "photoshop": "Crop tool", "topaz": "",
+             "camera_raw": {"exposure": "lots", "contrast": "high"}},
+            {"title": "Old answer", "why": "w", "photoshop": "p", "topaz": ""}]})
+        .to_string();
+        let a = tidy(Provider::Claude, &text, "m", 0).unwrap();
+        let c = a.suggestions[0].camera_raw;
+        assert_eq!(c.exposure, Some(0.45));
+        assert_eq!(c.highlights, Some(-100));
+        assert_eq!(c.shadows, Some(31));
+        assert_eq!(c.contrast, None);
+        assert!(a.suggestions[1].camera_raw.is_empty());
+        assert!(a.suggestions[2].camera_raw.is_empty());
+        // Kept JSON without the field (before 0.15) still reads.
+        let old: AiAdvice = serde_json::from_str(
+            r#"{"provider":"claude","model":"m","summary":"s","made_ms":1,
+                "suggestions":[{"title":"t","why":"w","photoshop":"p","topaz":""}]}"#,
+        )
+        .unwrap();
+        assert!(old.suggestions[0].camera_raw.is_empty());
+        let schema = schema();
+        let item = &schema["properties"]["suggestions"]["items"];
+        assert_eq!(item["required"][4], "camera_raw");
+        assert_eq!(
+            item["properties"]["camera_raw"]["required"]
+                .as_array()
+                .map(Vec::len),
+            Some(10)
+        );
     }
 
     #[test]

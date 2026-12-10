@@ -15,6 +15,7 @@
 //! The original is not read, and nothing is written next to it.
 
 pub mod ask;
+pub mod camera_raw;
 pub mod measure;
 pub mod rules;
 
@@ -26,6 +27,7 @@ use crate::catalog::{AssetId, Catalog, CatalogError, JobState, NewJob, Priority}
 use crate::render::Cache;
 
 pub use ask::{Adviser, CloudAdviser};
+pub use camera_raw::CameraRaw;
 pub use measure::{Cast, Measures};
 pub use rules::Measured;
 
@@ -54,16 +56,21 @@ pub fn provider_of_job(kind: &str) -> Option<Provider> {
 
 /// One edit: what to do, why, and how in each program. `topaz` (or
 /// `photoshop`) is empty when that program has no tool for it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Suggestion {
     pub title: String,
     pub why: String,
     pub photoshop: String,
     pub topaz: String,
+    /// The Camera Raw sliders this edit moves, for Send to Camera Raw
+    /// (ADR-070); empty when it is not a Camera Raw slider edit. Absent in
+    /// answers kept before 0.15.
+    #[serde(default, skip_serializing_if = "CameraRaw::is_empty")]
+    pub camera_raw: CameraRaw,
 }
 
 /// What an AI advised.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AiAdvice {
     /// The provider's id (`claude`).
     pub provider: String,
