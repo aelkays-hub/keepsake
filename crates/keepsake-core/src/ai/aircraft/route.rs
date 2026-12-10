@@ -1514,14 +1514,19 @@ pub struct Photo {
 /// The photo's accepted registration, capture time and position.
 pub fn photo(cat: &Catalog, asset: AssetId, clock: Clock) -> Result<Photo, AiError> {
     let a = cat.read(|tx| tx.assets().get(asset))?;
-    let registration = cat
-        .read(|tx| tx.tags().for_asset(asset))?
-        .into_iter()
-        .filter(|t| t.source == TagSource::User)
-        .find_map(|t| {
-            let s = t.path.segments();
-            (s.len() == 3 && s[0] == TAG_PARENT && s[1] == "Registration").then(|| s[2].clone())
-        });
+    // The registration Read aircraft offers, while its flight is asked
+    // for ([`ask_for`]), else the photo's keyword.
+    let registration = match asked_registration(cat, asset)? {
+        Some(r) => Some(r),
+        None => cat
+            .read(|tx| tx.tags().for_asset(asset))?
+            .into_iter()
+            .filter(|t| t.source == TagSource::User)
+            .find_map(|t| {
+                let s = t.path.segments();
+                (s.len() == 3 && s[0] == TAG_PARENT && s[1] == "Registration").then(|| s[2].clone())
+            }),
+    };
     let user_set = a
         .as_ref()
         .is_some_and(|a| a.capture_source == Some(crate::catalog::CaptureSource::Sidecar));
@@ -2012,6 +2017,60 @@ pub fn enqueue(cat: &mut Catalog, ids: &[AssetId]) -> Result<u64, AiError> {
     }
     super::scan::to_front(cat, JOB_AI_ROUTE, ids)?;
     Ok(n)
+}
+
+/// The `library_meta` key prefix of the registration a photo's flight is
+/// asked for before it is accepted (ADR-073).
+const ASKED_PREFIX: &str = "aircraft.route_registration.";
+
+fn asked_key(asset: AssetId) -> String {
+    format!("{ASKED_PREFIX}{asset}")
+}
+
+/// Photos taken (local date) on or after 1 January 2023: Read aircraft on
+/// one photo finds their flight too (ADR-073). OpenSky's history starts
+/// about then.
+pub const READ_FLIGHT_FROM_S: i64 = 1_672_531_200;
+
+/// Whether Read aircraft on one photo finds its flight: it has a capture
+/// time, on or after [`READ_FLIGHT_FROM_S`] in its own time zone.
+pub fn flight_wanted(p: &Photo) -> bool {
+    p.taken_s
+        .is_some_and(|t| t + i64::from(p.offset_min.unwrap_or(0)) * 60 >= READ_FLIGHT_FROM_S)
+}
+
+/// The registration `asset`'s flight is being asked for ([`ask_for`]),
+/// if any.
+pub fn asked_registration(cat: &Catalog, asset: AssetId) -> Result<Option<String>, AiError> {
+    Ok(cat.read(|tx| tx.meta().get(&asked_key(asset)))?)
+}
+
+/// Read aircraft on one photo (ADR-073): find the flight of `registration`
+/// (what the review window offers, not accepted yet) at the photo's time,
+/// as Add route does, in the background. Until [`forget_asked`], Add route
+/// uses this registration for the photo, not its keyword. Nothing becomes
+/// a keyword here.
+pub fn ask_for(cat: &mut Catalog, asset: AssetId, registration: &str) -> Result<(), AiError> {
+    let reg = registration.trim();
+    if reg.is_empty() {
+        return Err(cloud("no registration to find the flight of", false));
+    }
+    cat.write(|tx| tx.meta().set(&asked_key(asset), reg))?;
+    enqueue(cat, &[asset])?;
+    Ok(())
+}
+
+/// The photo's read was accepted or dismissed: Add route goes back to its
+/// keyword, and a question not sent yet is not sent.
+pub fn forget_asked(cat: &mut Catalog, asset: AssetId) -> Result<(), AiError> {
+    if asked_registration(cat, asset)?.is_none() {
+        return Ok(());
+    }
+    cat.write(|tx| {
+        tx.meta().remove(&asked_key(asset))?;
+        tx.jobs().remove_queued_for(JOB_AI_ROUTE, &[asset])
+    })?;
+    Ok(())
 }
 
 /// Ask again (the window's button): forget what OpenSky said about each
