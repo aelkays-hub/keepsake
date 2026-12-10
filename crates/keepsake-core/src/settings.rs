@@ -354,6 +354,54 @@ pub struct Settings {
     pub open: OpenSettings,
     pub import: ImportSettings,
     pub ai: AiSettings,
+    pub edited: EditedSettings,
+}
+
+/// Edited photos folders (ADR-071): where Camera Raw, Photoshop or Topaz
+/// Photo save the JPGs made from RAWs, when that is not beside the RAW.
+/// A JPG there takes the keywords of the RAW it was made from.
+///
+/// ```toml
+/// [edited]
+/// folders = ['D:\Photos\Edits']
+/// ```
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EditedSettings {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub folders: Vec<PathBuf>,
+}
+
+impl EditedSettings {
+    /// Add `folder` unless it is there already (case ignored on Windows and
+    /// macOS). True when added.
+    pub fn add(&mut self, folder: PathBuf) -> bool {
+        if self.folders.iter().any(|f| same_folder(f, &folder)) {
+            return false;
+        }
+        self.folders.push(folder);
+        true
+    }
+
+    /// Remove `folder`. True when it was there.
+    pub fn remove(&mut self, folder: &Path) -> bool {
+        let before = self.folders.len();
+        self.folders.retain(|f| !same_folder(f, folder));
+        self.folders.len() != before
+    }
+}
+
+fn same_folder(a: &Path, b: &Path) -> bool {
+    let text = |p: &Path| {
+        let t = p.to_string_lossy().replace('\\', "/");
+        let t = t.trim_end_matches('/').to_owned();
+        if cfg!(any(windows, target_os = "macos")) {
+            t.to_lowercase()
+        } else {
+            t
+        }
+    };
+    text(a) == text(b)
 }
 
 impl Settings {
@@ -398,6 +446,19 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn edited_folders_are_kept_once_and_round_trip() {
+        let mut s = Settings::default();
+        assert!(s.edited.add(PathBuf::from("D:/Photos/Edits")));
+        assert!(!s.edited.add(PathBuf::from("D:/Photos/Edits/")));
+        let text = toml::to_string(&s).unwrap();
+        assert!(text.contains("[edited]"), "{text}");
+        let back: Settings = toml::from_str(&text).unwrap();
+        assert_eq!(back.edited.folders, [PathBuf::from("D:/Photos/Edits")]);
+        assert!(s.edited.remove(Path::new("D:/Photos/Edits")));
+        assert!(s.edited.folders.is_empty());
+    }
     use crate::ai::{CloudModel, Provider};
 
     #[test]

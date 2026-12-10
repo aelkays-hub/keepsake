@@ -315,6 +315,9 @@ export const api = {
   verifyRun: (volume: string) => invoke<void>("verify_run", { volume }),
   maintCancel: () => invoke<void>("maint_cancel"),
   folderAdd: (path: string) => invoke<void>("folder_add", { path }),
+  editedFolders: () => invoke<string[]>("edited_folders"),
+  editedFolderAdd: (path: string) => invoke<string[]>("edited_folder_add", { path }),
+  editedFolderRemove: (path: string) => invoke<string[]>("edited_folder_remove", { path }),
   /** Scan again one folder of a volume (`path` on it; `null` the whole volume). */
   folderRescan: (volume: string, path: string | null) =>
     invoke<void>("folder_rescan", { volume, path }),

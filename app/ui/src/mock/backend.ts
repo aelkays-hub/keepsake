@@ -115,6 +115,8 @@ const MOCK_NOTICES = (() => {
 
 export interface MockState {
   items: number;
+  /** Edited photos folders (ADR-071). */
+  editedFolders: string[];
   /** Upload to Flickr (ADR-046): `?flickr=app` (key saved) or
    * `?flickr=signed` (signed in); `?flickrFail=a1` fails that photo. */
   flickr: {
@@ -776,6 +778,7 @@ export function installMock(): void {
       def: params.get("ai-default") ?? "claude",
       asked: new Map(),
     },
+    editedFolders: [],
     suggest: new Map(),
     suggestWait: params.get("suggestWait") === "1" ? 1 : 0,
     history: [],
@@ -1502,8 +1505,25 @@ export function installMock(): void {
         // Only the fin import's file is answered here (ADR-052).
         case "plugin:dialog|open": {
           const title = String((a.options as { title?: string } | undefined)?.title ?? "");
+          if (title.startsWith("Folder where your edited JPGs")) return "D:\\Photos\\Edits";
           if (!title.startsWith("Import fin numbers")) throw new Error(`mock: ${cmd}`);
           return "C:\\Users\\me\\Documents\\fins.csv";
+        }
+        case "edited_folders":
+          return [...st.editedFolders];
+        case "edited_folder_add": {
+          const path = String(a.path ?? "").trim();
+          if (!path || path.toLowerCase().includes("missing")) throw `${path} is not a folder`;
+          if (!st.editedFolders.some((f) => f.toLowerCase() === path.toLowerCase()))
+            st.editedFolders.push(path);
+          return [...st.editedFolders];
+        }
+        case "edited_folder_remove": {
+          const path = String(a.path ?? "")
+            .trim()
+            .toLowerCase();
+          st.editedFolders = st.editedFolders.filter((f) => f.toLowerCase() !== path);
+          return [...st.editedFolders];
         }
         case "ask": {
           // A stand-in for keepsake-core's rules (ADR-064): enough for the

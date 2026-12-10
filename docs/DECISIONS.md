@@ -2469,7 +2469,7 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 - **"Already in the library" tells an edit from the camera's pair**, not file times: a card copied with its RAW+JPEG pairs has both new at once; an edit always comes after the RAW was catalogued. File times would misjudge cards copied later or clocks set wrong.
 - **Stable after.** The JPG's sidecar has its own asset id and file list, so a later scan or a rebuild of the catalog claims it as its own asset before grouping; a rebuild restores `from-raw` from `keepsake:DerivedFrom`. A RAW with no sidecar is grouped alone.
 - **Once, not kept in step.** Keywords added to the RAW later are not copied again, and a keyword taken off the JPG stays off: after the first copy they are two photos.
-- **Same stem only.** `A7405195-Edit.jpg` (Lightroom's naming) is a photo of its own with no keywords copied; it still shows up by itself.
+- **Same stem only.** `A7405195-Edit.jpg` (Lightroom's naming) is a photo of its own with no keywords copied; it still shows up by itself. (In an edited photos folder, ADR-071, such a suffix is matched.)
 - **Never modifies the RAW or the JPG** (CLAUDE.md rule a): only catalog rows and sidecars are written.
 
 **Dependencies.**
@@ -2508,3 +2508,27 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 **To check by hand** (TEST_ME.md): that Camera Raw leaves the sliders not named at their defaults when it reads Keepsake's `<stem>.xmp`, and whether a new preset is listed without restarting Photoshop (the window says to restart it if not).
 
 **Tests.** Rust: `camera_raw` unit tests (6: values as Camera Raw writes them, clamped, merged, own sidecar recognised until Camera Raw saves into it, the preset names only the sliders set, the path), `camera_raw_tests.rs` (4: a RAW gets `<stem>.xmp`, replaced when Keepsake's, the RAW's bytes unchanged; Camera Raw's or Lightroom's file, Keepsake's after Camera Raw saved into it, and a file that is not XMP are left alone and the preset used; a JPEG gets the preset and nothing beside it; a read-only folder gets the preset), `rules` (the values match the Photoshop steps), `ask` (values read, clamped, a bad value or an old answer leaves none, the schema). Mocked Playwright (`edit-advice.spec.ts`, 1 new): tick boxes only on slider edits, Keepsake's and the AI's ticked together, the values sent, the button greyed out with nothing ticked.
+
+## ADR-071 — Edited photos folders: a JPG saved away from its RAW takes the RAW's keywords
+
+**Status**: Accepted (2026-12-10, product owner: "my jpg get produced in a different folder than the raw. What we can do is add a setting that tells keepsake what is the folder to monitor … and cross check the file name/date with the raw and apply the tags to the jpg"; "camera raw is the file name .jpg, topaz adds the treatment it applied to the file name").
+
+**Context.** ADR-069 links an edited JPG to its RAW only when the editor saves it **beside** the RAW. The owner's Camera Raw and Topaz Photo save into a separate folder, so the JPG either was not noticed (not in the library) or was scanned with no RAW beside it, and took no keywords.
+
+**How it works.**
+1. **Settings → Edited photos folders** (`[edited] folders` in `config.toml`, `settings::EditedSettings`). **Add folder…** saves the folder and scans it (`folder_add`: added to the library in place if it is not in it yet), so the folder watcher (ADR-069) watches it from then on and the JPGs already there are matched at once. **Match now** scans it again; **Remove** stops matching (its photos stay, with the keywords they took).
+2. **Matched during the scan.** `RebuildOptions::edited_folders` carries the folders into every batched scan the app runs (Add folder, Scan again, the watcher). After the scan saves its batches, `rebuild::edited_elsewhere` takes each edited still (JPEG, HEIF, PNG, TIFF) that is alone in its asset, lies in one of the folders, has no RAW beside it and has no `from-raw` derivation yet, and looks for the RAW it was made from **anywhere in the library**, every volume (`Files::named_stem`).
+3. **By name** (`edited_folder::candidate_stems`): the JPG's stem, then that stem cut at each `-`, `_`, space or `(` from the right, longest first: `A7405195.jpg` (Camera Raw) and `A7405195-denoise-sharpen.jpg` (Topaz Photo) both find `A7405195.ARW`. The first, longest name that some RAW has is the one used; cuts shorter than 4 characters are not tried.
+4. **By moment and camera** (`edited_folder::choose`): camera file numbers repeat (a new card, a second body), so when the JPG has a capture time (the editors keep EXIF) only RAWs taken within **2 s** of it (the RAW's camera time: its capture less any time-shift the user gave it) by the **same camera model** when both name one are kept. A JPG with no capture time matches only a name exactly one RAW in the library has.
+5. **One RAW left:** it is added to `report.derived` and `inherit_derived` copies the keywords, rating, label and comment exactly as for ADR-069 (`MetadataService::inherit_from_raw`, `asset_derivations` `from-raw`, sidecar `keepsake:DerivedFrom`, "Keywords from A7405195.ARW" in the inspector). **None or several:** nothing is copied and the scan's problems say why ("2 RAW photos fit it equally"; "a RAW has its name but was taken at another moment or by another camera").
+
+**Decisions.**
+- **Only in the folders the user names.** Matching every stray JPG in the library by name would also tie camera JPGs and other people's photos with the same number to the user's RAWs. The folder is the user saying "these are my edits".
+- **Name and moment, not name alone.** Sony numbers wrap at 9999 and restart on a new card; the capture time and camera tell two `A7405195.ARW` apart. When they cannot, Keepsake does not guess.
+- **The longest name wins.** `A7405195-2.jpg` matches a RAW `A7405195-2.ARW` before `A7405195.ARW`.
+- **Once, not kept in step**, as ADR-069: later keyword edits on the RAW are not copied again.
+- **Never modifies a RAW or a JPG** (CLAUDE.md rule a): catalog rows and sidecars only. No new dependency.
+
+**Not done.** Matching by picture content (a JPG with its EXIF stripped and a renamed file); names an editor puts **before** the camera's (`Edited_A7405195.jpg`).
+
+**Tests.** Rust: `edited_folder` unit tests (4: the names tried, the moment and camera, a shifted RAW, two RAWs not guessed, no capture time, inside a folder), `settings` (edited folders kept once and saved), `edited_jpg_tests.rs` (2 more: a Topaz and a Camera Raw JPG in another folder take the RAW's keywords, not twice, nothing on disk changed; outside the folders nothing, two RAWs with the name nothing and the reason). Mocked Playwright `edited-folders.spec.ts` (add, Match now, Remove).

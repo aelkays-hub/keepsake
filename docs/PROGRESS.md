@@ -95,6 +95,18 @@
 | — | Upload to Flickr: a Description box; aircraft photos titled `Airline - Registration` and described from their flight keywords; a `processed by Keepsake` tag (ADR-046 addition) | ✅ Done (CI green on Windows and macOS, PR #129; shipped in 0.14.0) |
 | — | An edited JPG saved beside its RAW shows up by itself (folder watcher), as its own item with the RAW's keywords, rating, label and comment (ADR-069) | ✅ Done (CI green on Windows and macOS, PR #130; shipped in 0.14.0) |
 | — | Send to Camera Raw: the ticked edit suggestions' sliders set for Photoshop (Camera Raw's `<stem>.xmp` for a RAW, a preset otherwise) (ADR-070) | 🟡 Built and tested on Windows; CI not run yet; not checked in Photoshop yet |
+| — | Edited photos folders: a JPG Camera Raw or Topaz Photo saves in another folder takes the keywords of its RAW, matched by name and capture moment (ADR-071) | 🟡 Built and tested on Windows; CI not run yet |
+
+---
+
+## Edited photos folders (ADR-071) (2026-12-10)
+
+- **Asked:** the edited JPGs are saved in another folder than the RAW, so ADR-069 did not copy their keywords. A setting naming the folder to watch, and matching by file name and date. Camera Raw saves `A7405195.jpg`; Topaz Photo adds what it applied (`A7405195-denoise.jpg`).
+- **Built:**
+  - Setting `[edited] folders` (`settings::EditedSettings`); commands `edited_folders`, `edited_folder_add` (saves it and scans it with `folder_add`), `edited_folder_remove`; Settings → **Edited photos folders** with Add folder…, Match now and Remove.
+  - `RebuildOptions::edited_folders`, filled by the app for every folder scan; `rebuild::edited_elsewhere` matches each edited still in those folders with its RAW anywhere in the library (`Files::named_stem`, `edited_folder::candidate_stems` and `choose`: same name or name plus a suffix, taken within 2 s by the same camera model), then ADR-069's `inherit_derived` copies the keywords once. None or several RAWs: nothing copied, and the scan's problems say why.
+- **Tests, run here (Windows):** `edited_folder` unit tests (4), `settings` (10 in the filter), `edited_jpg_tests.rs` (5, 2 new); mocked Playwright `edited-folders.spec.ts` (1) and `a11y.spec.ts` (2). fmt, clippy `-D warnings` (workspace, all targets), tsc, ESLint, Prettier clean. CI not run yet.
+- **Not checked:** with real Topaz Photo and Camera Raw exports (that the JPGs keep the capture time and camera model) — see TEST_ME.md.
 
 ---
 
