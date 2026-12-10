@@ -21,6 +21,12 @@ import {
   belowLevels,
   nothingFound,
   noneWaitingLine,
+  flightKeywords,
+  flightPicked,
+  flightShown,
+  flightStateLine,
+  flightWaiting,
+  tickedRegistration,
 } from "../aircraftReview";
 
 const item = (p: Partial<AircraftReviewItemDto> = {}): AircraftReviewItemDto => ({
@@ -44,6 +50,7 @@ const item = (p: Partial<AircraftReviewItemDto> = {}): AircraftReviewItemDto => 
   near: [],
   fromFin: null,
   workedOut: [],
+  flight: null,
   cloud: null,
   ...p,
 });
@@ -295,5 +302,72 @@ describe("Read aircraft review", () => {
     // No shot, or nothing read on it: no line.
     expect(shotLine(item())).toBe("");
     expect(shotLine(item({ shotPhotos: 4 }))).toBe("");
+  });
+});
+
+describe("the flight of a photo read on its own (ADR-073)", () => {
+  const choice = (flight: string, to: string) => ({
+    callsign: null,
+    flight,
+    from: "YYZ",
+    fromIcao: "CYYZ",
+    fromCountry: "Canada",
+    to,
+    toIcao: null,
+    toCountry: null,
+    departed: "2026-05-31T12:16:00Z",
+    arrived: "2026-05-31T19:25:00Z",
+    at: "departure",
+    gapMin: 15,
+    inferred: false,
+    byCallsign: false,
+    keywords: ["Aircraft|From|YYZ", `Aircraft|To|${to}`, `Aircraft|Flight|${flight}`],
+  });
+  const flight = (state: string, choices = [choice("AC856", "LHR")]) => ({
+    registration: "VT-JEX",
+    state,
+    source: "opensky",
+    error: null,
+    choices,
+  });
+
+  it("shows the flight of the registration ticked only", () => {
+    const it1 = item({ flight: flight("found") });
+    expect(tickedRegistration(it1, undefined)).toBe("VT-JEX");
+    expect(flightShown(it1, undefined)?.registration).toBe("VT-JEX");
+    const off = new Set(["Aircraft|Registration|VT-JEX"]);
+    expect(tickedRegistration(it1, off)).toBeNull();
+    expect(flightShown(it1, off)).toBeNull();
+    expect(flightKeywords(it1, off, undefined)).toEqual([]);
+  });
+
+  it("adds the flight's keywords left ticked, of the one picked", () => {
+    const one = item({ flight: flight("found") });
+    expect(flightKeywords(one, undefined, undefined)).toEqual([
+      "Aircraft|From|YYZ",
+      "Aircraft|To|LHR",
+      "Aircraft|Flight|AC856",
+    ]);
+    expect(flightKeywords(one, new Set(["Aircraft|Flight|AC856"]), undefined)).toEqual([
+      "Aircraft|From|YYZ",
+      "Aircraft|To|LHR",
+    ]);
+    const two = item({
+      flight: flight("several", [choice("AC856", "LHR"), choice("AC404", "YUL")]),
+    });
+    expect(flightKeywords(two, undefined, undefined)).toEqual([]);
+    expect(flightPicked(two.flight, 1)?.flight).toBe("AC404");
+    expect(flightKeywords(two, undefined, 1)).toContain("Aircraft|To|YUL");
+  });
+
+  it("says where asking stands, and whether to look again", () => {
+    expect(flightStateLine(flight("waiting"))).toBe("Asking OpenSky…");
+    expect(flightStateLine(flight("found"))).toBeNull();
+    expect(flightStateLine(flight("none-near"))).toContain("No flight within three hours");
+    const r = (f: ReturnType<typeof flight> | null) =>
+      ({ items: [item({ flight: f })] }) as unknown as AircraftReviewDto;
+    expect(flightWaiting(r(flight("waiting")))).toBe(true);
+    expect(flightWaiting(r(flight("found")))).toBe(false);
+    expect(flightWaiting(r(null))).toBe(false);
   });
 });

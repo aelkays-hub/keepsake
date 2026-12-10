@@ -81,7 +81,10 @@ export function fr24ReachLine(days: number, fr24: boolean, opensky: boolean): st
 }
 
 /** What the window says for a photo without a flight to offer. */
-export function stateLine(item: RouteItemDto, setting?: string): string | null {
+export function stateLine(
+  item: Pick<RouteItemDto, "state" | "source" | "error" | "registration">,
+  setting?: string,
+): string | null {
   // The photo's own source (chosen by its date when automatic).
   const source = item.source ?? setting;
   const name = serviceName(source);

@@ -2,7 +2,10 @@
 // window's confidence, which of it is ticked, and what the window says.
 
 import type { AircraftReviewDto, AircraftReviewItemDto } from "./api";
+import type { AircraftFlightDto } from "./bindings/AircraftFlightDto";
+import type { RouteChoiceDto } from "./bindings/RouteChoiceDto";
 import { workedOutLabel } from "./aircraftCloud";
+import { stateLine } from "./aircraftRoute";
 import * as fmt from "./format";
 
 /** The three kinds of mark, as the sliders and the keywords name them. */
@@ -250,4 +253,58 @@ export function noneWaitingLine(r: AircraftReviewDto): string {
  * is lowered enough). */
 export function belowLevels(r: AircraftReviewDto): number {
   return r.items.filter((i) => i.review === "waiting" && i.offered.length === 0).length;
+}
+
+// ---- The flight of a photo read on its own (ADR-073) ----
+
+/** The registration left ticked, if any. */
+export function tickedRegistration(
+  item: AircraftReviewItemDto,
+  toggled: Set<string> | undefined,
+): string | null {
+  const k = ticked(item, toggled).find((x) => parts(x)[0] === "Registration");
+  return k ? parts(k)[1] : null;
+}
+
+/** The flight shown: the one of the registration ticked (unticking it, or
+ * ticking another, drops it). */
+export function flightShown(
+  item: AircraftReviewItemDto,
+  toggled: Set<string> | undefined,
+): AircraftFlightDto | null {
+  const f = item.flight;
+  return f && f.registration === tickedRegistration(item, toggled) ? f : null;
+}
+
+/** The flight picked: the one found, or the one chosen of several. */
+export function flightPicked(
+  f: AircraftFlightDto | null,
+  pick: number | undefined,
+): RouteChoiceDto | null {
+  if (!f) return null;
+  if (f.state === "found") return f.choices[0] ?? null;
+  if (f.state === "several" && pick !== undefined) return f.choices[pick] ?? null;
+  return null;
+}
+
+/** The flight's keywords left ticked (all at first; `toggled` holds those
+ * clicked, as for the marks). */
+export function flightKeywords(
+  item: AircraftReviewItemDto,
+  toggled: Set<string> | undefined,
+  pick: number | undefined,
+): string[] {
+  const c = flightPicked(flightShown(item, toggled), pick);
+  return (c?.keywords ?? []).filter((k) => !toggled?.has(k));
+}
+
+/** What the window says while there is no flight to show. */
+export function flightStateLine(f: AircraftFlightDto): string | null {
+  if (f.state === "found" || f.state === "several") return null;
+  return stateLine(f);
+}
+
+/** A flight is still being asked for. */
+export function flightWaiting(review: AircraftReviewDto | null): boolean {
+  return Boolean(review?.items.some((i) => i.flight?.state === "waiting"));
 }

@@ -15,8 +15,8 @@ use keepsake_core::settings::Settings;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::api::{
-    CloudStarted, CloudStatusDto, Fr24AircraftDto, Fr24AircraftStatusDto, RouteChoiceDto,
-    RouteFillDto, RouteFillItemDto, RouteItemDto, RouteReviewDto, RouteStatusDto,
+    AircraftFlightDto, CloudStarted, CloudStatusDto, Fr24AircraftDto, Fr24AircraftStatusDto,
+    RouteChoiceDto, RouteFillDto, RouteFillItemDto, RouteItemDto, RouteReviewDto, RouteStatusDto,
     RouteSuggestionDto, Selection,
 };
 use crate::convert;
@@ -471,6 +471,109 @@ fn choice_dto(c: &Choice, airports: &Airports) -> CmdResult<RouteChoiceDto> {
     })
 }
 
+/// Where a photo's route stands for the windows: its state's name, why
+/// asking failed, and the flights offered.
+fn state_of(
+    cat: &keepsake_core::catalog::Catalog,
+    airports: &Airports,
+    id: AssetId,
+    it: &route::RouteItem,
+) -> CmdResult<(String, Option<String>, Vec<RouteChoiceDto>)> {
+    let job = cat
+        .read(|tx| tx.jobs().find(route::JOB_AI_ROUTE, id))
+        .map_err(err)?;
+    let error = job.as_ref().and_then(|j| j.error.clone());
+    let failed = job.as_ref().is_some_and(|j| j.state == JobState::Failed);
+    // Queued, waiting until a source allows more (its error says when).
+    let later = job.as_ref().is_some_and(|j| {
+        j.state == JobState::Queued
+            && j.error.is_some()
+            && j.not_before_ms > keepsake_core::jobs::now_ms()
+    });
+    let mut choices = Vec::new();
+    let state = match &it.state {
+        RouteState::NoRegistration => "no-registration",
+        RouteState::NoCaptureTime => "no-time",
+        RouteState::NoTransponder if failed => "failed",
+        RouteState::NoTransponder => "no-transponder",
+        RouteState::Waiting if failed => "failed",
+        RouteState::Waiting if later => "later",
+        RouteState::Waiting => "waiting",
+        RouteState::Found(Pick::Nothing) => "nothing",
+        RouteState::Found(Pick::NoneNear) => "none-near",
+        RouteState::Found(Pick::One(c)) => {
+            choices.push(choice_dto(c, airports)?);
+            "found"
+        }
+        RouteState::Found(Pick::Several(v)) => {
+            for c in v {
+                choices.push(choice_dto(c, airports)?);
+            }
+            "several"
+        }
+    };
+    Ok((state.to_owned(), error, choices))
+}
+
+/// The flight of the registration `id`'s read is offered, while it is
+/// asked for (Read aircraft on one photo, ADR-073); `None`: not asked.
+pub(crate) fn read_flight(
+    cat: &keepsake_core::catalog::Catalog,
+    id: AssetId,
+) -> CmdResult<Option<AircraftFlightDto>> {
+    let Some(registration) = route::asked_registration(cat, id).map_err(err)? else {
+        return Ok(None);
+    };
+    let settings = Settings::load().map_err(err)?;
+    let airports = Airports::builtin();
+    let it = route::review_with(cat, &airports, id, clock(&settings), &choose(&settings)?)
+        .map_err(err)?;
+    let (state, error, choices) = state_of(cat, &airports, id, &it)?;
+    Ok(Some(AircraftFlightDto {
+        registration,
+        state,
+        source: it.source.map(|s| s.id().to_owned()),
+        error,
+        choices,
+    }))
+}
+
+/// Read aircraft on one photo (ADR-073): find the flight of `registration`,
+/// the one its review offers, in the background, as Add route does.
+/// Returns `false`, asking nothing, when Find the route online is off or
+/// not set up, or the photo was taken before 2023 or has no time.
+#[tauri::command(async)]
+pub fn aircraft_read_flight(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    registration: String,
+) -> CmdResult<bool> {
+    let asset: AssetId = convert::id(&id, "asset")?;
+    let s = Settings::load().map_err(err)?;
+    if !s.ai.aircraft_route || !ready(&s)? {
+        return Ok(false);
+    }
+    let open = state.open()?;
+    {
+        let mut cat = open.writer()?;
+        let p = route::photo(&cat, asset, clock(&s)).map_err(err)?;
+        if !route::flight_wanted(&p) {
+            return Ok(false);
+        }
+        if route::asked_registration(&cat, asset)
+            .map_err(err)?
+            .as_deref()
+            == Some(registration.trim())
+        {
+            return Ok(true);
+        }
+        route::ask_for(&mut cat, asset, &registration).map_err(err)?;
+    }
+    crate::render::start_service(&app)?;
+    Ok(true)
+}
+
 /// The Add route window: each photo, and the flights offered for it.
 #[tauri::command(async)]
 pub fn aircraft_route_review(
@@ -486,39 +589,7 @@ pub fn aircraft_route_review(
     let mut items = Vec::new();
     for id in &ids {
         let it = route::review_with(&cat, &airports, *id, clock, &choose).map_err(err)?;
-        let job = cat
-            .read(|tx| tx.jobs().find(route::JOB_AI_ROUTE, *id))
-            .map_err(err)?;
-        let error = job.as_ref().and_then(|j| j.error.clone());
-        let failed = job.as_ref().is_some_and(|j| j.state == JobState::Failed);
-        // Queued, waiting until a source allows more (its error says when).
-        let later = job.as_ref().is_some_and(|j| {
-            j.state == JobState::Queued
-                && j.error.is_some()
-                && j.not_before_ms > keepsake_core::jobs::now_ms()
-        });
-        let mut choices = Vec::new();
-        let state = match &it.state {
-            RouteState::NoRegistration => "no-registration",
-            RouteState::NoCaptureTime => "no-time",
-            RouteState::NoTransponder if failed => "failed",
-            RouteState::NoTransponder => "no-transponder",
-            RouteState::Waiting if failed => "failed",
-            RouteState::Waiting if later => "later",
-            RouteState::Waiting => "waiting",
-            RouteState::Found(Pick::Nothing) => "nothing",
-            RouteState::Found(Pick::NoneNear) => "none-near",
-            RouteState::Found(Pick::One(c)) => {
-                choices.push(choice_dto(c, &airports)?);
-                "found"
-            }
-            RouteState::Found(Pick::Several(v)) => {
-                for c in v {
-                    choices.push(choice_dto(c, &airports)?);
-                }
-                "several"
-            }
-        };
+        let (state, error, choices) = state_of(&cat, &airports, *id, &it)?;
         let (name, thumb) = crate::aircraft::photo_of(&cat, &open.cache, *id)?;
         let kept = match it.registration.as_deref() {
             Some(r) => keepsake_core::ai::aircraft::lookup::kept(&cat, r).map_err(err)?,
@@ -548,7 +619,7 @@ pub fn aircraft_route_review(
             zone_set,
             code,
             code_typed,
-            state: state.to_owned(),
+            state,
             source: it.source.map(|s| s.id().to_owned()),
             error,
             choices,
