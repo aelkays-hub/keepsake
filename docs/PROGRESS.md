@@ -96,9 +96,16 @@
 | — | An edited JPG saved beside its RAW shows up by itself (folder watcher), as its own item with the RAW's keywords, rating, label and comment (ADR-069) | ✅ Done (CI green on Windows and macOS, PR #130; shipped in 0.14.0) |
 | — | Send to Camera Raw: the ticked edit suggestions' sliders set for Photoshop (Camera Raw's `<stem>.xmp` for a RAW, a preset otherwise) (ADR-070) | 🟡 Built and tested on Windows; CI not run yet; not checked in Photoshop yet |
 | — | Edited photos folders: a JPG Camera Raw or Topaz Photo saves in another folder takes the keywords of its RAW, matched by name and capture moment (ADR-071) | ✅ Done (Windows; macOS via CI) |
-| — | Edited photos folders inside a library folder are scanned in place; JPGs matched with one RAW index per scan, not a query each (ADR-071 fix) | 🟡 Built and tested on Windows; CI not run yet |
+| — | Edited photos folders inside a library folder are scanned in place; JPGs matched with one RAW index per scan, not a query each (ADR-071 fix) | ✅ Done (Windows; macOS via CI) |
+| — | A RAW's later edits (keywords, rating, label, comment) are passed on to the JPGs made from it (ADR-072) | 🟡 Built and tested on Windows; CI not run yet |
 
 ---
+
+## A RAW's later edits are passed on to its JPGs (ADR-072) (2026-12-10)
+
+- The owner asked for an edited JPG to stay in step with later edits of its RAW (it took the RAW's keywords only once, ADR-069/071).
+- `MetadataService::edit` and `edit_many` note the RAW's keywords, rating, label and comment before an edit and pass the change on to every asset made from it (`Derivations::made_from`), in the same write: keywords added or taken off, the JPG's own kept; rating, label, comment set when changed; the JPG's sidecar rewritten. One way; each JPG in its own savepoint, so one that fails leaves the RAW's edit standing.
+- Tests: `edited_jpg_tests.rs` +1 (7 in all). Batch edit, keyword edit, face, safety audit and source-safety tests pass; clippy and fmt clean.
 
 ## Edited photos folders inside a library folder (ADR-071 fix) (2026-12-10)
 
