@@ -95,9 +95,17 @@
 | — | Upload to Flickr: a Description box; aircraft photos titled `Airline - Registration` and described from their flight keywords; a `processed by Keepsake` tag (ADR-046 addition) | ✅ Done (CI green on Windows and macOS, PR #129; shipped in 0.14.0) |
 | — | An edited JPG saved beside its RAW shows up by itself (folder watcher), as its own item with the RAW's keywords, rating, label and comment (ADR-069) | ✅ Done (CI green on Windows and macOS, PR #130; shipped in 0.14.0) |
 | — | Send to Camera Raw: the ticked edit suggestions' sliders set for Photoshop (Camera Raw's `<stem>.xmp` for a RAW, a preset otherwise) (ADR-070) | 🟡 Built and tested on Windows; CI not run yet; not checked in Photoshop yet |
-| — | Edited photos folders: a JPG Camera Raw or Topaz Photo saves in another folder takes the keywords of its RAW, matched by name and capture moment (ADR-071) | 🟡 Built and tested on Windows; CI not run yet |
+| — | Edited photos folders: a JPG Camera Raw or Topaz Photo saves in another folder takes the keywords of its RAW, matched by name and capture moment (ADR-071) | ✅ Done (Windows; macOS via CI) |
+| — | Edited photos folders inside a library folder are scanned in place; JPGs matched with one RAW index per scan, not a query each (ADR-071 fix) | 🟡 Built and tested on Windows; CI not run yet |
 
 ---
+
+## Edited photos folders inside a library folder (ADR-071 fix) (2026-12-10)
+
+- **Found in the owner's first try:** the edits folder `E:\Pictures\Edited JPEG\JPEG\JPEG` is inside `E:\Pictures`, already in the library, so **Add folder…** and **Match now** were refused ("already in the library") and none of its 2,103 JPGs were matched. The first JPG saved there then matched them all in one scan, with a catalog query per JPG over 130,000 files: about 100 s before the new JPG had its keywords and the grid caught up.
+- `rebuild::folder_in_library` finds the volume holding a folder and its path on it; `edited_folder_add` (Add folder…, Match now) scans such a folder in place with `rescan_folder`, and adds it with `folder_add` only when no volume holds it.
+- `rebuild::edited_elsewhere` reads the library's RAW names once (`Files::names`) into an index and looks every JPG up in it, in one read; `edited_folder::Roots` resolves the folders once instead of per file.
+- Tests: `edited_jpg_tests.rs` +1 (an edits folder inside a library folder: found in place, the JPG there and a new Topaz JPG matched). The 6 edited-JPG tests and the 5 `edited_folder` unit tests pass; clippy and fmt clean.
 
 ## Edited photos folders (ADR-071) (2026-12-10)
 

@@ -73,6 +73,17 @@ impl<M> Files<'_, M> {
         Ok(rows)
     }
 
+    /// Every file's asset and file name, for an index built once in place
+    /// of a [`named_stem`](Self::named_stem) query per photo (edited photos
+    /// folders, ADR-071).
+    pub fn names(&self) -> Result<Vec<(AssetId, String)>, CatalogError> {
+        let mut st = self.conn.prepare("SELECT asset_id, file_name FROM files")?;
+        let rows = st
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        Ok(rows)
+    }
+
     /// The asset's original files, one per volume holding a copy.
     /// Files named `<stem>.<extension>` in any folder of any volume, case
     /// ignored (edited photos folders, ADR-071).

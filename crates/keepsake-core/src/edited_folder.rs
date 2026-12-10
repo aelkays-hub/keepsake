@@ -51,19 +51,34 @@ pub fn candidate_stems(file_name: &str) -> Vec<String> {
 /// `path` is one of `folders` or below one. Both are compared as given and
 /// after resolving links, ignoring case on Windows and macOS.
 pub fn is_within(path: &Path, folders: &[PathBuf]) -> bool {
-    let resolved = std::fs::canonicalize(path).ok();
-    folders.iter().any(|f| {
-        let froot = std::fs::canonicalize(f).ok();
-        [Some(path), resolved.as_deref()]
-            .into_iter()
-            .flatten()
-            .any(|p| {
-                [Some(f.as_path()), froot.as_deref()]
-                    .into_iter()
-                    .flatten()
-                    .any(|root| starts_with(p, root))
-            })
-    })
+    Roots::new(folders).holds(path)
+}
+
+/// Edited photos folders, as given and with links resolved once, to test
+/// many paths against ([`is_within`] for one).
+#[derive(Debug, Clone)]
+pub struct Roots {
+    roots: Vec<PathBuf>,
+}
+
+impl Roots {
+    pub fn new(folders: &[PathBuf]) -> Self {
+        let mut roots = Vec::new();
+        for f in folders {
+            roots.push(f.clone());
+            if let Ok(r) = std::fs::canonicalize(f) {
+                roots.push(r);
+            }
+        }
+        Self { roots }
+    }
+
+    /// `path` is one of the folders or below one. The path's links are
+    /// resolved only when it is not below one as given.
+    pub fn holds(&self, path: &Path) -> bool {
+        let below = |p: &Path| self.roots.iter().any(|r| starts_with(p, r));
+        below(path) || std::fs::canonicalize(path).is_ok_and(|r| below(&r))
+    }
 }
 
 fn starts_with(p: &Path, root: &Path) -> bool {

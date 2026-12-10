@@ -10,7 +10,8 @@ use std::path::PathBuf;
 use keepsake_core::catalog::{Catalog, VolumeId};
 use keepsake_core::library::{Library, LibraryError, VolumeRecord};
 use keepsake_core::rebuild::{
-    add_folder, rescan_folder, RebuildOptions, RebuildProgress, RebuildReport, BATCH_FILES,
+    add_folder, folder_in_library, rescan_folder, RebuildOptions, RebuildProgress, RebuildReport,
+    BATCH_FILES,
 };
 use keepsake_core::relpath::RelPath;
 use keepsake_core::settings::Settings;
@@ -49,9 +50,11 @@ pub fn edited_folders() -> CmdResult<Vec<String>> {
         .collect())
 }
 
-/// Add an edited photos folder, then scan it ([`folder_add`]: added to the
-/// library if it is not in it yet), so the JPGs already there are matched
-/// with their RAWs. Scanning it again later ("Match now") is the same.
+/// Add an edited photos folder, then scan it, so the JPGs already there are
+/// matched with their RAWs: in place when it is inside a folder already in
+/// the library (`E:\Pictures\Edited` in `E:\Pictures`), which
+/// [`folder_add`] would refuse; otherwise added with [`folder_add`].
+/// Scanning it again later ("Match now") is the same.
 #[tauri::command(async)]
 pub fn edited_folder_add(
     app: AppHandle,
@@ -63,10 +66,14 @@ pub fn edited_folder_add(
         return Err(format!("{} is not a folder", path.trim()));
     }
     let mut s = Settings::load().map_err(err)?;
-    if s.edited.add(folder) {
+    if s.edited.add(folder.clone()) {
         s.save().map_err(err)?;
     }
-    folder_add(app, state, path)?;
+    let held = folder_in_library(&state.open()?.lib, &folder).map_err(err)?;
+    match held {
+        Some((id, rel)) => rescan(app, &state, id, rel, false)?,
+        None => folder_add(app, state, path)?,
+    }
     edited_folders()
 }
 

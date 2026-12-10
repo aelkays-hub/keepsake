@@ -291,3 +291,54 @@ fn outside_the_edited_photos_folders_or_with_two_raws_nothing_is_copied() {
         ["A7405195-denoise.jpg: 2 RAW photos fit it equally; no keywords copied"]
     );
 }
+
+/// The owner's layout: the edited photos folder is inside a folder already
+/// in the library (`Pictures/Edited JPEG`), so it is scanned in place
+/// (`folder_in_library` and `rescan_folder`) rather than added, which
+/// `add_folder` refuses. The JPGs already there and a new one are matched.
+#[test]
+fn an_edited_photos_folder_inside_a_library_folder_is_scanned_in_place() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (lib, mut cat, dir, vol, raw) = raw_with_keywords(tmp.path());
+    let raw_before = keywords(&cat, raw);
+    let edits = dir.join("Edited JPEG");
+    common::write_file(&edits, "A7405195.jpg", b"camera raw jpeg");
+    assert!(
+        add_folder(&mut cat, &lib, &edits, &mut RebuildOptions::default()).is_err(),
+        "adding a folder inside one in the library is refused"
+    );
+
+    let (held, rel) = keepsake_core::rebuild::folder_in_library(&lib, &edits)
+        .unwrap()
+        .expect("inside Pictures");
+    assert_eq!(held, vol);
+    assert_eq!(rel.as_ref().map(|r| r.as_str()), Some("Edited JPEG"));
+    assert_eq!(
+        keepsake_core::rebuild::folder_in_library(&lib, &tmp.path().join("lib")).unwrap(),
+        None,
+        "the library's own folder is no volume"
+    );
+
+    let scan = |cat: &mut Catalog| {
+        let mut opts = RebuildOptions {
+            edited_folders: vec![edits.clone()],
+            ..RebuildOptions::default()
+        };
+        rescan_folder(cat, &lib, vol, rel.as_ref(), &mut opts)
+            .unwrap()
+            .1
+    };
+    let report = scan(&mut cat);
+    assert!(report.problems.is_empty(), "{:?}", report.problems);
+    assert_eq!(report.inherited, 1);
+    let (jpg, _) = asset_of(&cat, vol, "A7405195.jpg");
+    assert_eq!(keywords(&cat, jpg), raw_before);
+
+    // A new Topaz JPG saved later: matched by the next scan, the first one
+    // not again.
+    common::write_file(&edits, "A7405195-denoise.jpg", b"topaz jpeg");
+    let report = scan(&mut cat);
+    assert_eq!(report.inherited, 1);
+    let (topaz, _) = asset_of(&cat, vol, "A7405195-denoise.jpg");
+    assert_eq!(keywords(&cat, topaz), raw_before);
+}
