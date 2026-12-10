@@ -342,3 +342,99 @@ fn an_edited_photos_folder_inside_a_library_folder_is_scanned_in_place() {
     let (topaz, _) = asset_of(&cat, vol, "A7405195-denoise.jpg");
     assert_eq!(keywords(&cat, topaz), raw_before);
 }
+
+/// Later edits of the RAW are passed on to the JPG made from it (ADR-072):
+/// keywords added and taken off (the JPG's own stay), the rating, label and
+/// comment, one at a time or for a selection; the JPG's own edits never go
+/// back to the RAW; the JPG's sidecar follows; no photo file changes.
+#[test]
+fn later_edits_of_the_raw_are_passed_on_to_its_jpg() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (lib, mut cat, dir, vol, raw) = raw_with_keywords(tmp.path());
+    common::write_file(&dir, "2025/A7405195.jpg", b"edited jpeg");
+    let folder = keepsake_core::relpath::RelPath::parse("2025").unwrap();
+    rescan_folder(
+        &mut cat,
+        &lib,
+        vol,
+        Some(&folder),
+        &mut RebuildOptions::default(),
+    )
+    .unwrap();
+    let (jpg, _) = asset_of(&cat, vol, "A7405195.jpg");
+    let on_disk = common::tree_hashes(&dir);
+    let mut svc = MetadataService::new(&lib, &mut cat);
+    // The JPG's own keyword, and one it no longer has.
+    svc.set_user_tags(
+        jpg,
+        &[
+            tag("Aircraft|Boeing 787"),
+            tag("People|Sara"),
+            tag("Edit|Night"),
+        ],
+    )
+    .unwrap();
+
+    // Keywords on the RAW: one added, one taken off.
+    svc.set_user_tags(
+        raw,
+        &[
+            tag("Aircraft|Boeing 787"),
+            tag("Route|LHR-DXB"),
+            tag("Place|Dubai"),
+        ],
+    )
+    .unwrap();
+    let mut jpg_tags = svc.user_tags(jpg).unwrap();
+    jpg_tags.sort();
+    let mut want = vec![
+        tag("Aircraft|Boeing 787"),
+        tag("Edit|Night"),
+        tag("Place|Dubai"),
+    ];
+    want.sort();
+    assert_eq!(
+        jpg_tags, want,
+        "Place added, Sara taken off, the JPG's own Night kept, Route (taken off the JPG before) not put back"
+    );
+
+    // Rating, label and comment.
+    svc.set_rating(raw, Rating::new(5).unwrap()).unwrap();
+    svc.set_label(raw, None).unwrap();
+    svc.set_comment(raw, Some("Night landing")).unwrap();
+    let a = cat.read(|tx| tx.assets().require(jpg)).unwrap();
+    assert_eq!(a.rating.get(), 5);
+    assert_eq!(a.label, None);
+    assert_eq!(a.comment.as_deref(), Some("Night landing"));
+
+    // A selection edited at once (the RAW among others).
+    let mut svc = MetadataService::new(&lib, &mut cat);
+    let failed = svc.edit_many(
+        &[raw],
+        &keepsake_core::metadata::Change::Keywords {
+            add: vec![tag("Aircraft|Airline|Emirates")],
+            remove: vec![tag("Place|Dubai")],
+        },
+    );
+    assert!(failed.is_empty(), "{failed:?}");
+    let jpg_tags = svc.user_tags(jpg).unwrap();
+    assert!(jpg_tags.contains(&tag("Aircraft|Airline|Emirates")));
+    assert!(!jpg_tags.contains(&tag("Place|Dubai")));
+
+    // The JPG's own edits stay its own.
+    svc.set_rating(jpg, Rating::new(1).unwrap()).unwrap();
+    svc.set_user_tags(jpg, &[tag("Edit|Only the JPG")]).unwrap();
+    assert!(!svc
+        .user_tags(raw)
+        .unwrap()
+        .contains(&tag("Edit|Only the JPG")));
+    let r = cat.read(|tx| tx.assets().require(raw)).unwrap();
+    assert_eq!(r.rating.get(), 5);
+
+    // The JPG's sidecar follows; no photo file changed.
+    let x = sidecar_of(&lib, &cat, vol, jpg);
+    assert_eq!(x.user_tags, vec![tag("Edit|Only the JPG")]);
+    assert_eq!(x.rating, Some(Rating::new(1).unwrap()));
+    assert_eq!(x.comment.as_deref(), Some("Night landing"));
+    assert_eq!(common::tree_hashes(&dir), on_disk);
+}

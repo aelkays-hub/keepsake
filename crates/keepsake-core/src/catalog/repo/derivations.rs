@@ -49,6 +49,19 @@ impl<M> Derivations<'_, M> {
             )
             .optional()?)
     }
+
+    /// The assets made from `source` (`from-raw`): the edited JPGs its
+    /// later edits are passed on to (ADR-072).
+    pub fn made_from(&self, source: AssetId) -> Result<Vec<AssetId>, CatalogError> {
+        let mut st = self.conn.prepare(
+            "SELECT asset_id FROM asset_derivations
+              WHERE source_id = ?1 AND kind = ?2 ORDER BY asset_id",
+        )?;
+        let rows = st
+            .query_map(params![source, FROM_RAW], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        Ok(rows)
+    }
 }
 
 impl Derivations<'_, Rw> {

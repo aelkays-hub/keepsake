@@ -224,13 +224,160 @@ fn plan(
 ) -> Result<Vec<SidecarJob>, LibraryError> {
     let before = tx.assets().require(id)?;
     let mut a = before.clone();
+    let carry = Carry::start(tx, &a)?;
     let rows = change.apply(tx, &mut a)?;
     if !rows && a == before {
         return Ok(Vec::new());
     }
     a.metadata_ms = now_ms().max(a.metadata_ms + 1);
     tx.assets().update(&a)?;
-    sidecar_jobs(tx, lib, &a)
+    let mut jobs = sidecar_jobs(tx, lib, &a)?;
+    carry.finish(tx, &a, |child| {
+        jobs.extend(sidecar_jobs(tx, lib, child)?);
+        Ok(())
+    })?;
+    Ok(jobs)
+}
+
+/// A RAW's edit passed on to the edited JPGs made from it (ADR-072): the
+/// keywords added to the RAW are added to each, those taken off are taken
+/// off (a JPG's own keywords stay), and a rating, label or comment the edit
+/// changed is set. One way only: a JPG's edits stay its own. Started before
+/// the edit with the RAW as it was; nothing to do for an asset no JPG was
+/// made from.
+struct Carry {
+    source: AssetId,
+    children: Vec<AssetId>,
+    before: Option<Carried>,
+}
+
+/// What a RAW passes on.
+struct Carried {
+    keywords: Vec<TagPath>,
+    rating: Rating,
+    label: Option<String>,
+    comment: Option<String>,
+}
+
+impl Carried {
+    fn of(tx: &WriteTx<'_>, a: &Asset) -> Result<Self, LibraryError> {
+        Ok(Self {
+            keywords: user_tags_of(tx, a.id)?,
+            rating: a.rating,
+            label: a.label.clone(),
+            comment: a.comment.clone(),
+        })
+    }
+}
+
+impl Carry {
+    fn start(tx: &WriteTx<'_>, a: &Asset) -> Result<Self, LibraryError> {
+        let children = tx.derivations().made_from(a.id)?;
+        let before = if children.is_empty() {
+            None
+        } else {
+            Some(Carried::of(tx, a)?)
+        };
+        Ok(Self {
+            source: a.id,
+            children,
+            before,
+        })
+    }
+
+    /// Pass the edit of `a` (the RAW as it is now) on, saving each JPG it
+    /// changes and giving it to `saved` (its sidecars). A JPG it fails
+    /// for, `saved` included, is left as it was and the RAW's edit stands.
+    fn finish(
+        self,
+        tx: &WriteTx<'_>,
+        a: &Asset,
+        mut saved: impl FnMut(&Asset) -> Result<(), LibraryError>,
+    ) -> Result<(), LibraryError> {
+        let Some(before) = self.before else {
+            return Ok(());
+        };
+        let after = Carried::of(tx, a)?;
+        for id in self.children {
+            exec(tx, "SAVEPOINT carry")?;
+            let done = pass_on(tx, self.source, id, &before, &after)
+                .and_then(|child| child.map_or(Ok(()), |c| saved(&c)));
+            match done {
+                Ok(()) => exec(tx, "RELEASE carry")?,
+                Err(e) => {
+                    exec(tx, "ROLLBACK TO carry; RELEASE carry")?;
+                    tracing::warn!(raw = %self.source, jpg = %id, error = %e, "edit not passed on to the JPG");
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Pass the RAW `source`'s edit (`before` to `after`) on to the asset
+/// `id` made from it, and save it; `None` when it is gone or already as
+/// the edit leaves it.
+fn pass_on(
+    tx: &WriteTx<'_>,
+    source: AssetId,
+    id: AssetId,
+    before: &Carried,
+    after: &Carried,
+) -> Result<Option<Asset>, LibraryError> {
+    let Some(mut child) = tx.assets().get(id)? else {
+        return Ok(None);
+    };
+    let was = child.clone();
+    let added: Vec<&TagPath> = after
+        .keywords
+        .iter()
+        .filter(|t| !before.keywords.contains(t))
+        .collect();
+    let removed: Vec<&TagPath> = before
+        .keywords
+        .iter()
+        .filter(|t| !after.keywords.contains(t))
+        .collect();
+    let mut tags_changed = false;
+    if !added.is_empty() || !removed.is_empty() {
+        let mine = user_tags_of(tx, id)?;
+        let mut next: Vec<TagPath> = mine
+            .iter()
+            .filter(|t| !removed.contains(t))
+            .cloned()
+            .collect();
+        for t in &added {
+            if !next.contains(t) {
+                next.push((*t).clone());
+            }
+        }
+        if !same_set(&next, &mine) {
+            put_user_tags(tx, id, &next)?;
+            // Which AI gave the keywords added, as on the RAW.
+            for (provider, p) in tx.ai().tag_sources(source)? {
+                if added.contains(&&p) {
+                    tx.ai()
+                        .add_tag_sources(id, &provider, std::slice::from_ref(&p))?;
+                }
+            }
+            tags_changed = true;
+        }
+    }
+    if before.rating != after.rating {
+        child.rating = after.rating;
+    }
+    if before.label != after.label {
+        child.label = after.label.clone();
+    }
+    if before.comment != after.comment {
+        child.comment = after.comment.clone();
+    }
+    if !tags_changed && child == was {
+        return Ok(None);
+    }
+    child.metadata_ms = now_ms().max(child.metadata_ms + 1);
+    tx.assets().update(&child)?;
+    Ok(Some(child))
 }
 
 /// Sidecars written at once by [`MetadataService::edit_many`]. Each one on
@@ -500,10 +647,13 @@ impl<'a> MetadataService<'a> {
         let lib = self.lib;
         self.cat.write(|tx| -> Result<Asset, LibraryError> {
             let mut a = tx.assets().require(id)?;
+            let carry = Carry::start(tx, &a)?;
             f(tx, &mut a)?;
             a.metadata_ms = now_ms().max(a.metadata_ms + 1);
             tx.assets().update(&a)?;
             sync_sidecars(tx, lib, id)?;
+            // Passed on to the JPGs made from it (ADR-072).
+            carry.finish(tx, &a, |child| sync_sidecars(tx, lib, child.id))?;
             Ok(a)
         })
     }

@@ -2468,7 +2468,7 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 - **A derivative, not a pair member.** A member of the RAW's asset could not be rated, uploaded to Flickr or exported apart from the RAW, and Photoshop's JPG is a different picture (cropped, toned). As its own asset it is.
 - **"Already in the library" tells an edit from the camera's pair**, not file times: a card copied with its RAW+JPEG pairs has both new at once; an edit always comes after the RAW was catalogued. File times would misjudge cards copied later or clocks set wrong.
 - **Stable after.** The JPG's sidecar has its own asset id and file list, so a later scan or a rebuild of the catalog claims it as its own asset before grouping; a rebuild restores `from-raw` from `keepsake:DerivedFrom`. A RAW with no sidecar is grouped alone.
-- **Once, not kept in step.** Keywords added to the RAW later are not copied again, and a keyword taken off the JPG stays off: after the first copy they are two photos.
+- **Once, not kept in step.** Keywords added to the RAW later are not copied again, and a keyword taken off the JPG stays off: after the first copy they are two photos. *(Superseded by ADR-072: the RAW's later edits are passed on.)*
 - **Same stem only.** `A7405195-Edit.jpg` (Lightroom's naming) is a photo of its own with no keywords copied; it still shows up by itself. (In an edited photos folder, ADR-071, such a suffix is matched.)
 - **Never modifies the RAW or the JPG** (CLAUDE.md rule a): only catalog rows and sidecars are written.
 
@@ -2478,7 +2478,7 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 |---|---|---|---|---|
 | `notify` (default features: `macos_fsevent`) | 8.2 | CC0-1.0 | runtime, keepsake-platform | The OS's file notifications. Pulls in `notify-types` (MIT OR Apache-2.0), `objc2-core-services` (Zlib OR Apache-2.0 OR MIT, macOS), `windows-sys` (already in the tree), and on Linux/BSD only `inotify`, `inotify-sys` (ISC), `kqueue`, `kqueue-sys` (MIT). None GPL. 8.2 rather than 9.0: 9.0 needs Rust 1.91, above the workspace's 1.90. |
 
-**Not done.** Watching folders on network drives that do not send notifications (they still need Scan again); copying face regions (the names come as `People|` keywords); keeping the RAW's later keyword edits in step with its JPG.
+**Not done.** Watching folders on network drives that do not send notifications (they still need Scan again); copying face regions (the names come as `People|` keywords). (The RAW's later edits are passed on since ADR-072.)
 
 **Tests.** Rust: `edited_jpg_tests.rs` (3: an edited JPG beside a catalogued RAW is its own asset with every keyword, the rating, label and comment, `from-raw` in the catalog and the sidecar, the folder untouched, not copied twice, kept apart by a rebuild; a JPG's own rating wins; a camera RAW+JPEG stays one asset), `grouping` (split_off), `folder_watch` unit tests (4), `folder_watch_tests.rs` in keepsake-platform (3: a created file leads to one catalogue job after the debounce, behind the fake; a job that cannot start is tried again; the OS watcher reports a new file). Mocked Playwright (`edited-jpg.spec.ts`, 2): a `folder://saved` for a new JPG shows it in the grid without Scan again, with the RAW's keywords and "from …ARW"; the grid waits while a right-click menu is open and while the photo is selected, then catches up.
 
@@ -2526,10 +2526,33 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 - **Only in the folders the user names.** Matching every stray JPG in the library by name would also tie camera JPGs and other people's photos with the same number to the user's RAWs. The folder is the user saying "these are my edits".
 - **Name and moment, not name alone.** Sony numbers wrap at 9999 and restart on a new card; the capture time and camera tell two `A7405195.ARW` apart. When they cannot, Keepsake does not guess.
 - **The longest name wins.** `A7405195-2.jpg` matches a RAW `A7405195-2.ARW` before `A7405195.ARW`.
-- **Once, not kept in step**, as ADR-069: later keyword edits on the RAW are not copied again.
+- **Once, not kept in step**, as ADR-069: later keyword edits on the RAW are not copied again. *(Superseded by ADR-072.)*
 - **Never modifies a RAW or a JPG** (CLAUDE.md rule a): catalog rows and sidecars only. No new dependency.
 - **Fix (2026-12-10, after the owner's first try).** The owner's edits folder is inside `E:\Pictures`, already in the library, so **Add folder…** and **Match now** were refused ("already in the library") and matched nothing; the first JPG saved there then matched the 2,097 JPGs already in it at once, with one catalog query per JPG over 130,000 files: about 100 s before the new JPG took its keywords and the grid caught up. Now a folder inside a library folder is scanned in place, and the RAWs are looked up in an index built once.
 
 **Not done.** Matching by picture content (a JPG with its EXIF stripped and a renamed file); names an editor puts **before** the camera's (`Edited_A7405195.jpg`).
 
 **Tests.** Rust: `edited_folder` unit tests (4: the names tried, the moment and camera, a shifted RAW, two RAWs not guessed, no capture time, inside a folder), `settings` (edited folders kept once and saved), `edited_jpg_tests.rs` (2 more: a Topaz and a Camera Raw JPG in another folder take the RAW's keywords, not twice, nothing on disk changed; outside the folders nothing, two RAWs with the name nothing and the reason; and an edits folder inside a library folder found by `folder_in_library` and scanned in place, the JPG already there and a new Topaz one matched). Mocked Playwright `edited-folders.spec.ts` (add, Match now, Remove).
+
+## ADR-072 — A RAW's later edits are passed on to the JPGs made from it
+
+**Status**: Accepted (2026-12-10, product owner: "yes, keep the jpg in sync with later raw edits"). Supersedes "Once, not kept in step" in ADR-069 and ADR-071.
+
+**Context.** ADR-069 and ADR-071 copy a RAW's keywords, rating, label and comment to an edited JPG once, when the JPG is matched. After that, a keyword the owner added to the RAW (an aircraft read, a person named, a route) did not reach the JPG, which is the photo they share.
+
+**How it works.** `MetadataService` passes every edit of an asset on to the assets made from it (`asset_derivations` `from-raw` with this `source_id`; `Derivations::made_from`), inside the same catalog write:
+1. Before the edit, the RAW's user keywords, rating, label and comment are noted (`metadata::Carry::start`); nothing is read when no JPG was made from it.
+2. After it, each JPG gets the **same change**, not a copy (`pass_on`): the keywords added to the RAW are added; those taken off the RAW are taken off; the JPG's own keywords stay; a rating, label or comment the edit changed is set. Which AI gave a keyword added (ADR-039) comes along. The JPG's `metadata_ms` is bumped and its sidecar rewritten.
+3. Both edit paths do it: one item (`edit`: keywords, faces' `People|` keywords, Tag with AI, keep an AI tag, rating, label, comment) and a selection (`edit_many`). Rebuilds from sidecars, the background AI analysis (the JPG has its own) and time shifts are not edits of keywords and are not passed on.
+4. Each JPG is done in its own savepoint with its sidecar: one that fails (its sidecar cannot be written) is left as it was, with a warning in the log, and the RAW's edit stands.
+
+**Decisions.**
+- **The change, not the RAW's whole set.** A keyword the user added to the JPG alone stays, and one they took off the JPG is not put back by an unrelated edit of the RAW.
+- **One way.** The JPG's own edits are never passed back to the RAW: the RAW is the source the owner tags.
+- **Not on-device AI tags.** The JPG is analysed itself; its AI tags are its own.
+- **No index on `source_id`.** Finding a RAW's JPGs reads `asset_derivations`, a few thousand rows; no schema change.
+- **Never modifies a RAW or a JPG** (CLAUDE.md rule a): catalog rows and sidecars only. No new dependency.
+
+**Not done.** Passing on to JPGs whose RAW link was lost by a rebuild from sidecars with the RAW gone (`source_id` empty); copying face regions.
+
+**Tests.** Rust: `edited_jpg_tests::later_edits_of_the_raw_are_passed_on_to_its_jpg` (a keyword added and one taken off on the RAW reach the JPG, the JPG's own kept, one taken off the JPG not put back; rating, label and comment; a selection edit; the JPG's edits not passed back; its sidecar follows; no photo file changed). Existing batch edit, keyword edit, face, safety and source-safety tests pass.
