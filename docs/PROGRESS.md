@@ -94,10 +94,10 @@
 | — | Right-click menus stay inside the window: the photo menu on the last row was cut off at the bottom | ✅ Done (CI green on Windows and macOS, PR #128; shipped in 0.14.0) |
 | — | Upload to Flickr: a Description box; aircraft photos titled `Airline - Registration` and described from their flight keywords; a `processed by Keepsake` tag (ADR-046 addition) | ✅ Done (CI green on Windows and macOS, PR #129; shipped in 0.14.0) |
 | — | An edited JPG saved beside its RAW shows up by itself (folder watcher), as its own item with the RAW's keywords, rating, label and comment (ADR-069) | ✅ Done (CI green on Windows and macOS, PR #130; shipped in 0.14.0) |
-| — | Send to Camera Raw: the ticked edit suggestions' sliders set for Photoshop (Camera Raw's `<stem>.xmp` for a RAW, a preset otherwise) (ADR-070) | 🟡 Built and tested on Windows; CI not run yet; not checked in Photoshop yet |
-| — | Edited photos folders: a JPG Camera Raw or Topaz Photo saves in another folder takes the keywords of its RAW, matched by name and capture moment (ADR-071) | ✅ Done (Windows; macOS via CI) |
-| — | Edited photos folders inside a library folder are scanned in place; JPGs matched with one RAW index per scan, not a query each (ADR-071 fix) | ✅ Done (Windows; macOS via CI) |
-| — | A RAW's later edits (keywords, rating, label, comment) are passed on to the JPGs made from it (ADR-072) | 🟡 Built and tested on Windows; CI not run yet |
+| — | Send to Camera Raw: the ticked edit suggestions' sliders set for Photoshop (Camera Raw's `<stem>.xmp` for a RAW, a preset otherwise) (ADR-070) | ✅ Done (CI green on Windows and macOS, PR #132; checked in Photoshop by the owner; shipped in 0.14.1) |
+| — | Edited photos folders: a JPG Camera Raw or Topaz Photo saves in another folder takes the keywords of its RAW, matched by name and capture moment (ADR-071) | ✅ Done (CI green on Windows and macOS, PR #133; shipped in 0.14.1) |
+| — | Edited photos folders inside a library folder are scanned in place; JPGs matched with one RAW index per scan, not a query each (ADR-071 fix) | ✅ Done (CI green on Windows and macOS, PR #134; checked by the owner; shipped in 0.14.1) |
+| — | A RAW's later edits (keywords, rating, label, comment) are passed on to the JPGs made from it (ADR-072) | ✅ Done (CI green on Windows and macOS, PR #135; shipped in 0.14.1) |
 
 ---
 
@@ -2695,6 +2695,11 @@ Created the full repository skeleton:
 - Bug fixed in the same place: checks run as you type, and an older check that answered late overwrote the newer answer, so Import could stay greyed out for a destination already corrected (or open for one no longer chosen). Only the answer to the latest request now counts.
 - Mock: a destination on `S:` answers after 1.5 s and is refused; `?checkWait=1` makes the check never answer.
 - Tests: `e2e/mocked/import.spec.ts` (the button says why; while checking; an old slow check does not overwrite a newer one); the old-check test failed before the fix. No Rust change, no schema change.
+
+## Version 0.14.1 (2026-12-10)
+
+- Version 0.14.1 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: Send to Camera Raw (PR #132, ADR-070), edited photos folders (PR #133 and #134, ADR-071), and a RAW's later edits passed on to its JPGs (PR #135, ADR-072).
+- No schema change (still v25): a patch version; 0.14.0 and 0.14.1 open the same library.
 
 ## Version 0.14.0 (2026-12-09)
 
