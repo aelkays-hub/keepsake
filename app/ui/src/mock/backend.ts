@@ -33,6 +33,20 @@ import type { SettingsInfo } from "../bindings/SettingsInfo";
 import type { SettingsUpdate } from "../bindings/SettingsUpdate";
 import type { SortSpec } from "../bindings/SortSpec";
 
+/** Camera Raw sliders, none set (Send to Camera Raw, ADR-070). */
+const NO_SLIDERS = {
+  exposure: null,
+  contrast: null,
+  highlights: null,
+  shadows: null,
+  whites: null,
+  blacks: null,
+  dehaze: null,
+  vibrance: null,
+  luminanceNr: null,
+  colorNr: null,
+};
+
 const CAMERAS = ["ILCE-7M4", "ILCE-6000", "ZV-E10", "ILCE-1"];
 const LENSES = [
   "FE 24-70mm F2.8 GM II",
@@ -3538,12 +3552,24 @@ export function installMock(): void {
                       why: "The clouds at the top are nearly white.",
                       photoshop: "Camera Raw > Masking > Select Sky, then Highlights -50",
                       topaz: "",
+                      cameraRaw: null,
+                      cameraRawText: "",
+                    },
+                    {
+                      title: "Lift the foreground",
+                      why: "The people are in shadow.",
+                      photoshop: "Camera Raw > Light: Shadows +45",
+                      topaz: "Adjust Lighting: Strength 30",
+                      cameraRaw: { ...NO_SLIDERS, shadows: 45 },
+                      cameraRawText: "Shadows +45",
                     },
                     {
                       title: "Remove the bin on the right",
                       why: "It pulls the eye away from the people.",
                       photoshop: "Remove tool (J): paint over the bin",
                       topaz: "Remove: brush over the bin",
+                      cameraRaw: null,
+                      cameraRawText: "",
                     },
                   ],
                   madeMs: Date.now(),
@@ -3584,6 +3610,8 @@ export function installMock(): void {
                       "Camera Raw > Light: Exposure +1.8, then Shadows +20 if the dark parts are still heavy.",
                     topaz:
                       "Adjust Lighting: start at Strength 30 and raise it until the subject looks right.",
+                    cameraRaw: { ...NO_SLIDERS, exposure: 1.8 },
+                    cameraRawText: "Exposure +1.80",
                   },
                   {
                     title: "Reduce the noise",
@@ -3592,6 +3620,8 @@ export function installMock(): void {
                       "Camera Raw > Detail: Denoise (for a raw file) at 40, or Manual Noise Reduction: Luminance 25, Color 25.",
                     topaz:
                       "Denoise: the Standard model on Auto; lower Strength if fine detail turns waxy.",
+                    cameraRaw: { ...NO_SLIDERS, luminanceNr: 25, colorNr: 25 },
+                    cameraRawText: "Luminance noise 25, Color noise 25",
                   },
                 ]
               : [],
@@ -3607,6 +3637,20 @@ export function installMock(): void {
                   }
                 : null,
           };
+        }
+        case "edit_suggestions_camera_raw": {
+          const it = all[Number(String(a.id).slice(1))];
+          if (!it) throw `no item ${String(a.id)}`;
+          const picks = (a.picks ?? []) as unknown[];
+          if (picks.length === 0) throw "Tick a suggestion with Camera Raw values first.";
+          const stem = it.name.replace(/\.[^.]+$/, "");
+          const ps = st.settings.openApps.some((x) => /photoshop/i.test(x.app));
+          return (
+            `Camera Raw settings saved as ${stem}.xmp: Photoshop opens the photo with them.` +
+            (ps
+              ? " Opening it in Photoshop."
+              : " Add Photoshop for this file type in Settings → Open in to open it from here.")
+          );
         }
         case "ai_cloud_info":
         case "ai_cloud_set_key":

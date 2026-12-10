@@ -9,7 +9,8 @@ use std::sync::{Arc, Mutex};
 use image::{DynamicImage, Rgb, RgbImage};
 use keepsake_core::ai::cloud::Provider;
 use keepsake_core::ai::suggest::{
-    self, Adviser, AiAdvice, Measures, Suggestion, JOB_SUGGEST_CLAUDE, JOB_SUGGEST_GEMINI,
+    self, Adviser, AiAdvice, CameraRaw, Measures, Suggestion, JOB_SUGGEST_CLAUDE,
+    JOB_SUGGEST_GEMINI,
 };
 use keepsake_core::ai::AiError;
 use keepsake_core::catalog::{AssetId, Catalog, JobState, VolumeKind};
@@ -159,6 +160,10 @@ impl Adviser for Fake {
                 why: "The top left is white.".to_owned(),
                 photoshop: "Camera Raw > Light: Highlights -60".to_owned(),
                 topaz: String::new(),
+                camera_raw: CameraRaw {
+                    highlights: Some(-60),
+                    ..CameraRaw::default()
+                },
             }],
             made_ms: 1,
         })

@@ -1,7 +1,8 @@
 // Edit suggestions (ADR-042): which Open in choice is Photoshop or Topaz
-// Photo, what asking an AI costs, and what the window says while it asks.
+// Photo, what asking an AI costs, what the window says while it asks, and
+// which ticked suggestions go to Camera Raw (ADR-070).
 
-import type { AskingDto, CloudInfo, OpenChoice } from "./api";
+import type { AskingDto, CameraRawDto, CloudInfo, EditAdviceDto, OpenChoice } from "./api";
 import { costPerPhoto } from "./cloud";
 
 export type Program = "photoshop" | "topaz";
@@ -44,4 +45,23 @@ export function askingLine(a: AskingDto): string {
       ? `Asking ${a.providerName}… (${a.problem}; trying again)`
       : `Asking ${a.providerName}…`;
   return `${a.providerName} could not answer: ${a.problem ?? "it failed"}.`;
+}
+
+/** A suggestion's key for ticking it: its list and place (`rules:0`, `ai:1`). */
+export const pickKey = (list: "rules" | "ai", i: number) => `${list}:${i}`;
+
+/** The Camera Raw values of the ticked suggestions that have any, in the
+ * order shown. */
+export function pickedCameraRaw(advice: EditAdviceDto | null, picked: Set<string>): CameraRawDto[] {
+  if (!advice) return [];
+  const lists: ["rules" | "ai", EditAdviceDto["suggestions"]][] = [
+    ["rules", advice.suggestions],
+    ["ai", advice.ai?.suggestions ?? []],
+  ];
+  const out: CameraRawDto[] = [];
+  for (const [name, list] of lists)
+    list.forEach((s, i) => {
+      if (s.cameraRaw && picked.has(pickKey(name, i))) out.push(s.cameraRaw);
+    });
+  return out;
 }

@@ -179,6 +179,7 @@ On-device inference (`keepsake_core::ai`, ADR-035). One extra worker in the rend
 - Storage: `edit_suggestions` (schema v15), through `Ai::{edit_advice, put_edit_measures, put_edit_ai}`. `suggest::{stored, advice, measure_asset}` read and measure; `ask_asset` is one job; `enqueue_ask`, `stop_asking` and `asking` queue, stop and follow the `ai.suggest.<provider>` jobs.
 - The render service's cloud worker (`JOB_AI_CLAUDE`, started when it has a tagger or an adviser) claims `CLOUD_JOBS` and `SUGGEST_JOBS`; `with_adviser` gives it the `Adviser` (tests use a stand-in).
 - The app's `edit_suggestions*` commands (`src-tauri/src/suggest.rs`) are thin; the UI is `EditAdviceWindow`, opened from the grid's item menu and the viewer (`editAdvice` in the UI state). Open in uses `open_choices` and `open_external`.
+- Send to Camera Raw (ADR-070): `camera_raw::CameraRaw` (the sliders a `Suggestion` moves; `merge`, `clamped`, `properties`) and `camera_raw::send(settings, file, is_raw, presets_dir)`, which writes Camera Raw's `<stem>.xmp` beside a RAW when it is free or Keepsake's own (`is_ours`: the `keepsake:CameraRawFrom` mark and no other `crs:` property), else the one preset under `paths::camera_raw_presets_dir()`. The command `edit_suggestions_camera_raw` locates the file and opens it with the Photoshop set up in Open in.
 
 ### Faces (ADR-040)
 `keepsake_core::ai::faces`, on this computer only. Steps 1 (models and pipeline), 2 (searching and storing), 3 (Name and find), 4 (sidecars and search) and 5 (Inspector and viewer) are built; the People screen comes next.
