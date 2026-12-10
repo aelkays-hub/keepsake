@@ -98,6 +98,7 @@
 | — | Edited photos folders: a JPG Camera Raw or Topaz Photo saves in another folder takes the keywords of its RAW, matched by name and capture moment (ADR-071) | ✅ Done (CI green on Windows and macOS, PR #133; shipped in 0.14.1) |
 | — | Edited photos folders inside a library folder are scanned in place; JPGs matched with one RAW index per scan, not a query each (ADR-071 fix) | ✅ Done (CI green on Windows and macOS, PR #134; checked by the owner; shipped in 0.14.1) |
 | — | A RAW's later edits (keywords, rating, label, comment) are passed on to the JPGs made from it (ADR-072) | ✅ Done (CI green on Windows and macOS, PR #135; shipped in 0.14.1) |
+| — | Read aircraft on one photo finds its flight too; Accept adds the route keywords with the aircraft's (ADR-073) | 🔄 In review (tests pass locally; CI pending) |
 
 ---
 
@@ -2717,3 +2718,10 @@ Branch `feat/camera-raw-settings`. ADR-070.
 - **App:** command `edit_suggestions_camera_raw` (`CameraRawDto`, `EditSuggestionDto.cameraRaw` / `cameraRawText`); in the window, a tick box per slider edit and **Send to Camera Raw**, which then opens Photoshop when it is set up in Open in.
 - **Tests:** Rust `camera_raw_tests.rs` (4), unit tests in `camera_raw` (6), `rules` (1), `ask` (1); `suggest_tests.rs` updated. Mocked Playwright `edit-advice.spec.ts`: 7 pass (1 new). Vitest 192 pass. `cargo fmt`, `cargo clippy --workspace -D warnings`, ESLint, Prettier and `tsc` clean.
 - **Not done yet:** CI on Windows and macOS; trying it in Photoshop (whether sliders not named stay at their defaults, whether a new preset shows without restarting Photoshop). Topaz Photo is not driven.
+
+## Read aircraft on one photo finds its flight (ADR-073) (2026-12-10)
+
+- Reading one photo's aircraft (photo menu, Ctrl+R, the viewer, Read with AI) now also asks for its flight once a registration is ticked, when Find the route online is set up and the photo is from 2023 on. The review window shows from → to, the flight number and when the photo was taken in it; Accept adds the route keywords with the aircraft's. Folder, date and several-photo reads ask for no flights.
+- Core: `route::ask_for`, `forget_asked`, `asked_registration`, `flight_wanted`; `route::photo` uses the registration asked for while it is there. App: `aircraft_read_flight`; `aircraft_review` items carry `flight`; Accept and Dismiss forget it; Add route's state mapping shared (`state_of`).
+- Tests: 1 Rust (aircraft_tests 56 passed), 3 UI unit (195 passed), 3 browser (aircraft and a11y specs, 48 passed). fmt, clippy, ESLint, Prettier and tsc clean.
+
