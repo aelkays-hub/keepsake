@@ -98,7 +98,7 @@
 | — | Edited photos folders: a JPG Camera Raw or Topaz Photo saves in another folder takes the keywords of its RAW, matched by name and capture moment (ADR-071) | ✅ Done (CI green on Windows and macOS, PR #133; shipped in 0.14.1) |
 | — | Edited photos folders inside a library folder are scanned in place; JPGs matched with one RAW index per scan, not a query each (ADR-071 fix) | ✅ Done (CI green on Windows and macOS, PR #134; checked by the owner; shipped in 0.14.1) |
 | — | A RAW's later edits (keywords, rating, label, comment) are passed on to the JPGs made from it (ADR-072) | ✅ Done (CI green on Windows and macOS, PR #135; shipped in 0.14.1) |
-| — | Read aircraft on one photo finds its flight too; Accept adds the route keywords with the aircraft's (ADR-073) | 🔄 In review (tests pass locally; CI pending) |
+| — | Read aircraft on one photo finds its flight too; Accept adds the route keywords with the aircraft's (ADR-073) | ✅ Done (CI green on Windows and macOS, PR #137; checked by the owner; shipped in 0.14.2) |
 
 ---
 
@@ -2696,6 +2696,11 @@ Created the full repository skeleton:
 - Bug fixed in the same place: checks run as you type, and an older check that answered late overwrote the newer answer, so Import could stay greyed out for a destination already corrected (or open for one no longer chosen). Only the answer to the latest request now counts.
 - Mock: a destination on `S:` answers after 1.5 s and is refused; `?checkWait=1` makes the check never answer.
 - Tests: `e2e/mocked/import.spec.ts` (the button says why; while checking; an old slow check does not overwrite a newer one); the old-check test failed before the fix. No Rust change, no schema change.
+
+## Version 0.14.2 (2026-12-10)
+
+- Version 0.14.2 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: Read aircraft on one photo finds its flight too (PR #137, ADR-073).
+- No schema change (still v25): a patch version; 0.14.0, 0.14.1 and 0.14.2 open the same library.
 
 ## Version 0.14.1 (2026-12-10)
 
