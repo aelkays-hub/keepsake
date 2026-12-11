@@ -35,6 +35,9 @@ export function useEdits() {
     keywords: (add: string[], remove: string[]) => {
       if (!empty) api.editKeywords(payload, add, remove).then(done).catch(console.error);
     },
+    rejectAiTags: (tags: string[]) => {
+      if (!empty && tags.length) api.rejectAiTags(payload, tags).then(done).catch(console.error);
+    },
     comment: (text: string | null) => {
       if (!empty) api.editComment(payload, text).then(done).catch(console.error);
     },

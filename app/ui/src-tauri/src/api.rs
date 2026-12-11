@@ -912,6 +912,8 @@ dto! {
         /// Every keyword on any of them; on all of them when `count` equals
         /// the summary's `count`.
         pub keywords: Vec<KeywordCount>,
+        /// Every on-device AI tag on any of them, with how many carry it.
+        pub ai_tags: Vec<KeywordCount>,
     }
 
     pub struct KeywordCount {

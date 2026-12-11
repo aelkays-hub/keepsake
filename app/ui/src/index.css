@@ -1769,6 +1769,32 @@ pre.licence-text {
   border-style: dotted;
   background: transparent;
 }
+/* Picking several AI tags to remove at once (ADR-074) */
+.chips.ai button.pick {
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+}
+.chips.ai li.picked {
+  border-style: solid;
+  border-color: var(--bad);
+  background: var(--panel-2);
+}
+.ai-pick-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.ai-pick-bar button.link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}
 /* Name and find (ADR-040) */
 .name-find .face-row {
   display: flex;

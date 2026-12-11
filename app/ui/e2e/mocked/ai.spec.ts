@@ -214,11 +214,58 @@ test("AI tags in the inspector: remove one, keep one as a keyword", async ({ pag
   // None left: the section says so instead of vanishing.
   await expect(page.getByTestId("ai-tags-none")).toHaveText(/None/);
   await expect(page.getByRole("list", { name: "Keywords" })).toContainText(second);
+  // ✕ removes it the way picking several does; ✓ keeps it.
+  const removed = (await calls(page, "edit_reject_ai_tags")) as { tags: string[] }[];
+  expect(removed.map((r) => r.tags)).toEqual([[first]]);
   const decided = (await calls(page, "ai_tag_decide")) as { tag: string; keep: boolean }[];
-  expect(decided.map((d) => [d.tag, d.keep])).toEqual([
-    [first, false],
-    [second, true],
-  ]);
+  expect(decided.map((d) => [d.tag, d.keep])).toEqual([[second, true]]);
+});
+
+test("AI tags in the inspector: pick several and remove them at once", async ({ page }) => {
+  await open(page);
+  await page.getByTestId("tile").first().click();
+  const tags = page.getByTestId("ai-tags");
+  const chips = tags.getByRole("listitem");
+  await expect(chips).toHaveCount(2);
+  const names = (await chips.allInnerTexts()).map((t) => t.replace(/[✓✕\s]+$/u, ""));
+  await expect(tags.getByTestId("ai-remove-picked")).toHaveCount(0);
+  await tags.getByRole("button", { name: "Pick all" }).click();
+  await expect(tags.getByTestId("ai-remove-picked")).toHaveText("Remove 2 AI tags");
+  await tags.getByTestId("ai-remove-picked").click();
+  await expect(page.getByTestId("ai-tags-none")).toHaveText(/None/);
+  const sent = (await calls(page, "edit_reject_ai_tags")) as {
+    selection: { ids: string[] };
+    tags: string[];
+  }[];
+  expect(sent).toHaveLength(1);
+  expect(sent[0].selection.ids).toHaveLength(1);
+  expect([...sent[0].tags].sort()).toEqual([...names].sort());
+});
+
+test("AI tags of several items: remove a wrong one from all of them", async ({ page }) => {
+  await open(page);
+  const tiles = page.getByTestId("tile");
+  await tiles.nth(0).click();
+  await tiles.nth(5).click({ modifiers: ["Shift"] });
+  await expect(page.getByTestId("multi")).toContainText("6 items selected");
+  const many = page.getByTestId("ai-tags-many");
+  // Each of the 6 mock AI tags is on 2 of these 6 items.
+  await expect(many.getByRole("listitem")).toHaveCount(6);
+  await expect(many.getByRole("button", { name: "Pick Dog" })).toHaveText("Dog (2 of 6)");
+  await many.getByRole("button", { name: "Pick Dog" }).click();
+  await many.getByRole("button", { name: "Pick Beach" }).click();
+  await expect(many.getByRole("button", { name: "Pick Dog" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await many.getByTestId("ai-remove-picked").click();
+  await expect(many.getByRole("listitem")).toHaveCount(4);
+  await expect(many.getByRole("button", { name: "Pick Dog" })).toHaveCount(0);
+  const sent = (await calls(page, "edit_reject_ai_tags")) as { tags: string[] }[];
+  expect(sent.map((x) => [...x.tags].sort())).toEqual([["Beach", "Dog"]]);
+  // One ✕ removes a single tag from all of them.
+  await many.getByRole("button", { name: "Remove AI tag Food from all" }).click();
+  await expect(many.getByRole("listitem")).toHaveCount(3);
 });
 
 test("tags in the search bar: suggested as you type, every chip must match", async ({ page }) => {

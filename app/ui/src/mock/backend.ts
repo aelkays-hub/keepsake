@@ -1215,6 +1215,11 @@ export function installMock(): void {
           const counts = new Map<string, number>();
           for (const i of ids)
             for (const k of st.keywords.get(i) ?? []) counts.set(k, (counts.get(k) ?? 0) + 1);
+          // AI tags as the inspector shows them: less those made keywords.
+          const ai = new Map<string, number>();
+          for (const i of ids)
+            for (const t of aiTagsOf(i))
+              if (!(st.keywords.get(i) ?? []).includes(t)) ai.set(t, (ai.get(t) ?? 0) + 1);
           return {
             count: ids.length,
             rating: r.v,
@@ -1225,7 +1230,18 @@ export function installMock(): void {
             keywords: [...counts.entries()]
               .sort(([x], [y]) => x.localeCompare(y))
               .map(([keyword, count]) => ({ keyword, count })),
+            aiTags: [...ai.entries()]
+              .sort(([x], [y]) => x.localeCompare(y))
+              .map(([keyword, count]) => ({ keyword, count })),
           };
+        }
+        case "edit_reject_ai_tags": {
+          const ids = resolve(a.selection as Selection);
+          for (const i of ids) {
+            const has = aiTagsOf(i).filter((t) => (a.tags as string[]).includes(t));
+            if (has.length) st.aiRejected.set(i, [...(st.aiRejected.get(i) ?? []), ...has]);
+          }
+          return { changed: ids.length, background: false };
         }
         case "edit_keywords":
           for (const i of resolve(a.selection as Selection)) {
