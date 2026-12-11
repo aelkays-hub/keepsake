@@ -22,7 +22,7 @@ use keepsake_core::catalog::{
     VolumeKind,
 };
 use keepsake_core::library::Library;
-use keepsake_core::metadata::MetadataService;
+use keepsake_core::metadata::{Change, MetadataService};
 use keepsake_core::rebuild::{add_volume, rebuild_catalog};
 use keepsake_core::render::{
     Cache, RenderEvent, RenderOptions, RenderService, RenderTools, JOB_STILLS,
@@ -247,6 +247,79 @@ fn a_removed_ai_tag_is_never_given_again() {
     assert_eq!(xmp.len(), 1);
     let text = std::fs::read_to_string(&xmp[0]).unwrap();
     assert!(text.contains("AITagsRejected"), "{text}");
+}
+
+/// Removing AI tags from many items at once (ADR-074): only the items that
+/// carry them change, each is rejected for good, and keywords stay.
+#[test]
+fn ai_tags_are_removed_from_many_items_at_once() {
+    let mut w = World::new(&[
+        ("a.jpg", scene(1, 64, 48)),
+        ("b.jpg", scene(2, 64, 48)),
+        ("c.jpg", scene(3, 64, 48)),
+    ]);
+    let before = common::tree_hashes(&w.media);
+    let (a, b, c) = (w.asset("a.jpg"), w.asset("b.jpg"), w.asset("c.jpg"));
+    let labels = LabelSet::builtin().unwrap();
+    let dog = label_vector(&labels, "Dog");
+    analyze::store_results(&mut w.cat, Some(&labels), a, &dog, 1).unwrap();
+    analyze::store_results(&mut w.cat, Some(&labels), b, &dog, 1).unwrap();
+    let beach = label_vector(&labels, "Beach");
+    analyze::store_results(&mut w.cat, Some(&labels), c, &beach, 1).unwrap();
+    let c_tags = w.ai_tags(c);
+    assert!(c_tags.contains(&"Beach".to_owned()));
+    assert!(!c_tags.contains(&"Dog".to_owned()));
+    let ids = [a, b, c];
+
+    // The selection summary counts each AI tag.
+    let s = keepsake_core::metadata::selection_summary(&w.cat, &ids).unwrap();
+    let count = |name: &str| {
+        s.ai_tags
+            .iter()
+            .find(|(t, _)| t == &tag(name))
+            .map(|(_, n)| *n)
+    };
+    assert_eq!(count("Dog"), Some(2));
+    assert!(count("Beach").is_some());
+
+    // Dog is also a keyword of a: the keyword stays.
+    let mut svc = MetadataService::new(&w.lib, &mut w.cat);
+    let failed = svc.edit_many(
+        &ids,
+        &Change::Keywords {
+            add: vec![tag("Dog")],
+            remove: vec![],
+        },
+    );
+    assert!(failed.is_empty());
+    let failed = svc.edit_many(&ids, &Change::RejectAiTags(vec![tag("Dog"), tag("Nope")]));
+    assert!(failed.is_empty(), "{failed:?}");
+
+    for id in [a, b] {
+        assert!(!w.ai_tags(id).contains(&"Dog".to_owned()));
+        assert_eq!(
+            w.cat.read(|tx| tx.ai().rejections(id)).unwrap(),
+            vec![tag("Dog")]
+        );
+    }
+    // c did not carry it: untouched, nothing rejected.
+    assert_eq!(w.ai_tags(c), c_tags);
+    assert!(w.cat.read(|tx| tx.ai().rejections(c)).unwrap().is_empty());
+    let user = w
+        .cat
+        .read(|tx| tx.tags().for_asset(a))
+        .unwrap()
+        .into_iter()
+        .any(|t| t.source == TagSource::User && t.path == tag("Dog"));
+    assert!(user, "the keyword Dog stays");
+    let s = keepsake_core::metadata::selection_summary(&w.cat, &ids).unwrap();
+    assert!(s.ai_tags.iter().all(|(t, _)| t != &tag("Dog")));
+
+    // Not given again.
+    analyze::retag_all(&mut w.cat, &labels).unwrap();
+    assert!(!w.ai_tags(a).contains(&"Dog".to_owned()));
+    assert!(!w.ai_tags(b).contains(&"Dog".to_owned()));
+    assert_eq!(common::tree_hashes(&w.media), before);
 }
 
 #[test]

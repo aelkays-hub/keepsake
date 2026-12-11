@@ -117,6 +117,7 @@ pub fn run() {
             edit::edit_comment,
             edit::edit_keywords,
             edit::edit_replace_keywords,
+            edit::edit_reject_ai_tags,
             edit::selection_summary,
             edit::keywords,
             render::render_status,

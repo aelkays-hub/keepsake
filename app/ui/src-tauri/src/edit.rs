@@ -149,15 +149,18 @@ pub fn selection_summary(
         label_mixed,
         comment,
         comment_mixed,
-        keywords: s
-            .keywords
-            .into_iter()
-            .map(|(k, count)| KeywordCount {
-                keyword: k.to_lightroom(),
-                count,
-            })
-            .collect(),
+        keywords: counts(s.keywords),
+        ai_tags: counts(s.ai_tags),
     })
+}
+
+fn counts(v: Vec<(TagPath, u64)>) -> Vec<KeywordCount> {
+    v.into_iter()
+        .map(|(k, count)| KeywordCount {
+            keyword: k.to_lightroom(),
+            count,
+        })
+        .collect()
 }
 
 /// A shared optional value as (value, mixed).
@@ -212,6 +215,28 @@ pub fn edit_replace_keywords(
     }
     let ids = resolve(&state, &selection)?;
     apply(&app, state.open()?, ids, Change::ReplaceKind(set))
+}
+
+/// Remove on-device AI tags (Lightroom-style paths) from every selected item
+/// that carries them, for good: the next analysis does not give them again.
+#[tauri::command(async)]
+pub fn edit_reject_ai_tags(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    selection: Selection,
+    tags: Vec<String>,
+) -> CmdResult<EditResult> {
+    let tags: Vec<TagPath> = tags
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(|s| TagPath::parse_lightroom(s).map_err(err))
+        .collect::<CmdResult<_>>()?;
+    if tags.is_empty() {
+        return Err("no AI tag to remove".into());
+    }
+    let ids = resolve(&state, &selection)?;
+    apply(&app, state.open()?, ids, Change::RejectAiTags(tags))
 }
 
 /// Every keyword in the library (for suggestions).

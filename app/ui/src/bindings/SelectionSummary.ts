@@ -14,4 +14,8 @@ rating: number | null, label: string | null, labelMixed: boolean, comment: strin
  * Every keyword on any of them; on all of them when `count` equals
  * the summary's `count`.
  */
-keywords: Array<KeywordCount>, };
+keywords: Array<KeywordCount>, 
+/**
+ * Every on-device AI tag on any of them, with how many carry it.
+ */
+aiTags: Array<KeywordCount>, };

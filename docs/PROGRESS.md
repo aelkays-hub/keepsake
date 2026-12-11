@@ -99,6 +99,7 @@
 | — | Edited photos folders inside a library folder are scanned in place; JPGs matched with one RAW index per scan, not a query each (ADR-071 fix) | ✅ Done (CI green on Windows and macOS, PR #134; checked by the owner; shipped in 0.14.1) |
 | — | A RAW's later edits (keywords, rating, label, comment) are passed on to the JPGs made from it (ADR-072) | ✅ Done (CI green on Windows and macOS, PR #135; shipped in 0.14.1) |
 | — | Read aircraft on one photo finds its flight too; Accept adds the route keywords with the aircraft's (ADR-073) | ✅ Done (CI green on Windows and macOS, PR #137; checked by the owner; shipped in 0.14.2) |
+| — | Remove several on-device AI tags at once: pick them on one item, or remove them from every selected item (ADR-074) | 🔄 In review (tests pass locally; CI pending, PR #139) |
 
 ---
 
@@ -2730,3 +2731,8 @@ Branch `feat/camera-raw-settings`. ADR-070.
 - Core: `route::ask_for`, `forget_asked`, `asked_registration`, `flight_wanted`; `route::photo` uses the registration asked for while it is there. App: `aircraft_read_flight`; `aircraft_review` items carry `flight`; Accept and Dismiss forget it; Add route's state mapping shared (`state_of`).
 - Tests: 1 Rust (aircraft_tests 56 passed), 3 UI unit (195 passed), 3 browser (aircraft and a11y specs, 48 passed). fmt, clippy, ESLint, Prettier and tsc clean.
 
+## Remove several AI tags at once (ADR-074) (2026-12-11)
+
+- Wrong on-device AI tags no longer have to be removed one ✕ at a time. On one item, click tags to pick them (or **Pick all**) and **Remove N AI tags**. With several items selected the inspector now shows an **AI tags** block: every AI tag on the selection with how many carry it; pick any and **Remove … from all**, or ✕ one. Removed tags are rejected for good, as the single ✕ was.
+- Core: `Change::RejectAiTags` (runs through `edit_many`: one write per batch, sidecars updated, only items carrying a tag change); `tags().ai_counts`; `SelectionSummary::ai_tags`. App: `edit_reject_ai_tags` (background over 50 items like other edits); `SelectionSummary.aiTags`.
+- Tests: 1 Rust (`ai_tests::ai_tags_are_removed_from_many_items_at_once`), 2 browser (mocked `ai.spec.ts`).

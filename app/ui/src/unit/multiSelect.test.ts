@@ -69,6 +69,7 @@ describe("keyword chips", () => {
       { keyword: "People|Ann", count: 1 },
       { keyword: "Places|Lake", count: 3 },
     ],
+    aiTags: [],
   };
 
   it("lists one item's own keywords", () => {

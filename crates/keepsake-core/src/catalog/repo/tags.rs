@@ -64,15 +64,31 @@ impl<M> Tags<'_, M> {
     /// Each user keyword on any of `ids`, with how many of them carry it,
     /// sorted by path. Duplicate ids must be removed first.
     pub fn user_counts(&self, ids: &[AssetId]) -> Result<Vec<(TagPath, u64)>, CatalogError> {
+        self.counts_by_source(ids, TagSource::User)
+    }
+
+    /// Each on-device AI tag on any of `ids`, with how many of them carry
+    /// it, sorted by path. Duplicate ids must be removed first.
+    pub fn ai_counts(&self, ids: &[AssetId]) -> Result<Vec<(TagPath, u64)>, CatalogError> {
+        self.counts_by_source(ids, TagSource::Ai)
+    }
+
+    fn counts_by_source(
+        &self,
+        ids: &[AssetId],
+        source: TagSource,
+    ) -> Result<Vec<(TagPath, u64)>, CatalogError> {
         let mut by_tag: std::collections::HashMap<i64, u64> = std::collections::HashMap::new();
         for chunk in ids.chunks(500) {
             let sql = format!(
                 "SELECT tag_id, count(*) FROM asset_tags
-                  WHERE source = 'user' AND asset_id IN ({}) GROUP BY tag_id",
+                  WHERE source = ? AND asset_id IN ({}) GROUP BY tag_id",
                 vec!["?"; chunk.len()].join(",")
             );
             let mut st = self.conn.prepare(&sql)?;
-            let rows = st.query_map(rusqlite::params_from_iter(chunk.iter()), |r| {
+            let params = std::iter::once(&source as &dyn rusqlite::ToSql)
+                .chain(chunk.iter().map(|id| id as &dyn rusqlite::ToSql));
+            let rows = st.query_map(rusqlite::params_from_iter(params), |r| {
                 Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
             })?;
             for row in rows {

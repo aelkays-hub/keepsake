@@ -251,6 +251,9 @@ export const api = {
     invoke<SelectionSummary>("selection_summary", { selection }),
   editKeywords: (selection: Selection, add: string[], remove: string[]) =>
     invoke<EditResult>("edit_keywords", { selection, add, remove }),
+  /** Remove these on-device AI tags from every selected item, for good. */
+  rejectAiTags: (selection: Selection, tags: string[]) =>
+    invoke<EditResult>("edit_reject_ai_tags", { selection, tags }),
   /** Each keyword replaces the items' others of its kind (`Aircraft|Airline|…`). */
   replaceKeywords: (selection: Selection, keywords: string[]) =>
     invoke<EditResult>("edit_replace_keywords", { selection, keywords }),
