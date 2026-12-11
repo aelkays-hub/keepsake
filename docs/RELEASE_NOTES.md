@@ -1,3 +1,20 @@
+# Keepsake 0.14.2
+
+Version 0.14.2 finds a photo's flight when you read its aircraft, so one Accept adds both the aircraft and its route. It has everything in 0.14.1. No schema change: 0.14.0, 0.14.1 and 0.14.2 open the same library.
+
+## New in 0.14.2
+
+**Read aircraft on one photo finds its flight**
+- Read one photo's aircraft: right-click → **Read aircraft**, Ctrl+R, the viewer's **Read aircraft**, or **Read with AI**.
+- Once a registration is ticked, the review window asks for that aircraft's flight at the photo's time. It then shows the route (e.g. **YYZ (Canada) → LHR (United Kingdom)**), the flight number, when the photo was taken in it, and the route keywords, ticked.
+  - If two flights are about equally close to the photo's time, you pick one.
+  - Untick any route keyword you don't want. Untick the registration and the flight is dropped.
+- **Accept** adds the aircraft and route keywords together. Ticked photos of the same burst get them too.
+- This needs **Find the route online** on, with your OpenSky or Flightradar24 details saved, and a photo taken on or after 1 January 2023.
+- Reading a folder, dates or several photos looks up no flights, so no credits are used unexpectedly. **Add route** is still the way to do many photos.
+
+Original photos and videos are never changed.
+
 # Keepsake 0.14.1
 
 Version 0.14.1 sends edit suggestions to Photoshop's Camera Raw with the sliders already set. It also gives JPGs saved in a separate edits folder their RAW's keywords, and keeps them up to date when you tag the RAW later. It has everything in 0.14.0. No schema change: 0.14.0 and 0.14.1 open the same library.
