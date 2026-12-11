@@ -2579,3 +2579,22 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 **Not done.** Asking for flights while reading a folder or dates (by choice); asking again from the review window (Add route's window has Ask again).
 
 **Tests.** Rust: `aircraft_tests::one_photo_read_finds_the_flight_of_the_registration_offered` (no keyword yet: no registration; asked for: queued, the fake OpenSky asked with its transponder code, the flight found; forgotten: back to the keyword, nothing queued; the 2023 cut-off in local time). UI unit: the flight shown only for the registration ticked, its keywords left ticked of the one picked, its state line. Browser (mocked): a one-photo read shows the flight and Accept sends its keywords with the aircraft's (one unticked left out); two flights as near, the one picked; none with Find the route online off or for two photos.
+
+## ADR-074 — Remove several on-device AI tags at once
+
+**Status**: Accepted (2026-12-11, product owner: "if I have tags that are AI generated on device and they are wrong I do not have a way to do a multi select delete of the tag, have to do it one by 1").
+
+**Context.** Each on-device AI tag in the inspector had its own ✕ for one item only. A wrong tag (a Dog on 40 photos of a runway) meant 40 clicks, and the inspector showed no AI tags at all with several items selected.
+
+**How it works.**
+1. **One item:** clicking a tag's name picks it (click again to unpick; **Pick all**, **Clear**). **Remove N AI tags** removes the picked ones in one edit. ✓ and ✕ per tag stay.
+2. **Several items:** the inspector shows **AI tags** for the selection, each with how many items carry it ("Dog (12 of 40)"), most common first. Pick and **Remove … from all**, or ✕ one tag from all.
+3. **One edit path:** `Change::RejectAiTags(paths)` in `MetadataService::edit_many`, called by `edit_reject_ai_tags` like the other batch edits (inline up to 50 items, else in the background with `edit://progress`). For each item it takes off only the AI tags it carries, adds them to its rejections (so re-tagging does not give them again, as with the single ✕) and rewrites its sidecar. Items that carry none are not touched.
+
+**Decisions.**
+- **Keywords stay:** only AI tags go; a keyword of the same name is the user's.
+- **No undo, no confirm:** the same as the single ✕; the tags can be added back as keywords.
+- **No schema change, no new dependency.**
+
+**Tests.** Rust: `ai_tests::ai_tags_are_removed_from_many_items_at_once` (summary counts; only carriers changed and rejected; keyword kept; not given again by re-tagging; originals unchanged). Browser (mocked): pick all on one item and remove; on six items, pick two tags and remove from all, then ✕ one more.
+
