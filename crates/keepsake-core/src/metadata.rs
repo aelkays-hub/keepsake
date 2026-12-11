@@ -452,6 +452,9 @@ pub enum Change {
     ShiftCapture(i64),
     /// Set the time zone, minutes from UTC (items need a capture time).
     CaptureOffset(i16),
+    /// Remove these on-device AI tags for good: each is taken off the items
+    /// that carry it and is not given to them again. Keywords stay.
+    RejectAiTags(Vec<TagPath>),
 }
 
 impl Change {
@@ -512,6 +515,7 @@ impl Change {
                 put_user_tags(tx, id, &after)?;
                 return Ok(true);
             }
+            Change::RejectAiTags(paths) => return reject_ai_tags(tx, id, paths),
             Change::ShiftCapture(delta_s) => {
                 let c = a.capture.as_mut().ok_or_else(needs_time)?;
                 c.utc_ms += delta_s * 1000;
@@ -533,6 +537,31 @@ impl Change {
         }
         Ok(false)
     }
+}
+
+/// Take `paths` off the AI tags of `id` and remember them as rejected, so
+/// the next analysis does not give them again. Only the ones it carries;
+/// returns whether it carried any.
+fn reject_ai_tags(tx: &WriteTx<'_>, id: AssetId, paths: &[TagPath]) -> Result<bool, LibraryError> {
+    let (gone, keep): (Vec<AssetTag>, Vec<AssetTag>) = tx
+        .tags()
+        .for_asset(id)?
+        .into_iter()
+        .filter(|t| t.source == TagSource::Ai)
+        .partition(|t| paths.contains(&t.path));
+    if gone.is_empty() {
+        return Ok(false);
+    }
+    let mut rejected = tx.ai().rejections(id)?;
+    for t in gone {
+        if !rejected.contains(&t.path) {
+            rejected.push(t.path);
+        }
+    }
+    tx.ai().set_rejections(id, &rejected)?;
+    tx.tags().set_for_asset(id, TagSource::Ai, &keep)?;
+    tx.tags().prune_unused()?;
+    Ok(true)
 }
 
 /// Whether `a` and `b` are of the same kind: the same parent (names
@@ -591,6 +620,8 @@ pub struct SelectionSummary {
     /// Every user keyword on the selection with how many items carry it.
     /// A keyword on all of them has a count of `fields.count`.
     pub keywords: Vec<(TagPath, u64)>,
+    /// Every on-device AI tag on the selection with how many items carry it.
+    pub ai_tags: Vec<(TagPath, u64)>,
 }
 
 /// Summarise the editable metadata of `ids` (any order, duplicates allowed).
@@ -603,6 +634,7 @@ pub fn selection_summary(cat: &Catalog, ids: &[AssetId]) -> Result<SelectionSumm
             Ok(SelectionSummary {
                 fields: tx.browse().edit_fields(&ids)?,
                 keywords: tx.tags().user_counts(&ids)?,
+                ai_tags: tx.tags().ai_counts(&ids)?,
             })
         },
     )?)
