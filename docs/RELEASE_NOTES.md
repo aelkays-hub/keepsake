@@ -1,3 +1,17 @@
+# Keepsake 0.14.3
+
+Version 0.14.3 lets you remove wrong on-device AI tags several at a time, on one photo or on many photos at once. It has everything in 0.14.2. No schema change: 0.14.0 to 0.14.3 all open the same library.
+
+## New in 0.14.3
+
+**Remove several AI tags at once**
+- **One photo:** in the inspector's **AI tags**, click tag names to pick them (or **Pick all**), then **Remove N AI tags**. ✓ (keep as a keyword) and ✕ (remove one) still work on each tag.
+- **Many photos:** select several (Shift-click or drag a rectangle). The inspector now shows **AI tags** for the whole selection, each with how many photos have it, e.g. **Dog (12 of 40)**, most common first. Pick the wrong ones and click **Remove … from all**, or ✕ one tag to remove it from all of them.
+- Removed tags are gone for good: tagging the photos again doesn't bring them back. A keyword of the same name that you added yourself stays. Photos that didn't have the tag are not touched.
+- More than 50 photos are done in the background with progress, like other edits to many photos.
+
+Original photos and videos are never changed.
+
 # Keepsake 0.14.2
 
 Version 0.14.2 finds a photo's flight when you read its aircraft, so one Accept adds both the aircraft and its route. It has everything in 0.14.1. No schema change: 0.14.0, 0.14.1 and 0.14.2 open the same library.

@@ -1,7 +1,7 @@
 {
   "name": "ui",
   "private": true,
-  "version": "0.14.2",
+  "version": "0.14.3",
   "license": "FSL-1.1-ALv2",
   "type": "module",
   "scripts": {
