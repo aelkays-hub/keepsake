@@ -1,0 +1,757 @@
+//! Flight matching (ADR-075): the export, the import (dry run, backup,
+//! conflicts, importing again) and the review, on a real library with
+//! recorded ExifTool answers: always run, also in CI.
+//!
+//! One more test reads a real Sony `.ARW` with ExifTool. It is ignored by
+//! default and needs `KEEPSAKE_CORPUS` and `vendor/exiftool`:
+//!
+//! ```text
+//! cargo test -p keepsake-core --test flight_match_tests -- --include-ignored corpus
+//! ```
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::Mutex;
+
+use keepsake_core::catalog::{AssetId, Catalog, MatchFilter, TagPath, VolumeKind};
+use keepsake_core::flights::exif::{CaptureExif, ExifReader};
+use keepsake_core::flights::export::{self, ExportOptions, ExportRow, HEADER};
+use keepsake_core::flights::import::{self, COLUMNS};
+use keepsake_core::flights::{csv, review, FlightsError};
+use keepsake_core::library::Library;
+use keepsake_core::metadata::MetadataService;
+use keepsake_core::rebuild::add_volume;
+use serde_json::{Map, Value};
+
+struct World {
+    tmp: tempfile::TempDir,
+    lib: Library,
+    cat: Catalog,
+    media: PathBuf,
+}
+
+impl World {
+    /// A library with the folder `media` holding `names` (tiny stand-in
+    /// files: ExifTool is replaced by [`Recorded`]).
+    fn new(names: &[&str]) -> Self {
+        let tmp = tempfile::tempdir().unwrap();
+        let media = tmp.path().join("media");
+        std::fs::create_dir_all(&media).unwrap();
+        for (i, name) in names.iter().enumerate() {
+            std::fs::write(media.join(name), format!("not a real photo {i} {name}")).unwrap();
+        }
+        let lib = Library::create(&tmp.path().join("lib")).unwrap();
+        let mut cat = lib.open_catalog().unwrap();
+        add_volume(
+            &mut cat,
+            &lib,
+            "Media",
+            VolumeKind::External,
+            &media,
+            true,
+            None,
+        )
+        .unwrap();
+        Self {
+            tmp,
+            lib,
+            cat,
+            media,
+        }
+    }
+
+    fn asset(&self, name: &str) -> AssetId {
+        let path = std::fs::canonicalize(self.media.join(name)).unwrap();
+        self.lib.locate(&self.cat, &path).unwrap().unwrap().asset_id
+    }
+
+    /// Set a capture time (UTC seconds) and offset, as a probe would.
+    fn taken(&self, id: AssetId, utc_s: i64, offset_min: Option<i64>) {
+        let db = rusqlite::Connection::open(self.lib.catalog_path()).unwrap();
+        db.execute(
+            "UPDATE assets SET capture_ts_ms = ?2, capture_utc_offset_min = ?3,
+                               camera_model = 'catalog model' WHERE id = ?1",
+            rusqlite::params![id, utc_s * 1000, offset_min],
+        )
+        .unwrap();
+    }
+
+    fn keywords(&mut self, id: AssetId, paths: &[&str]) {
+        let tags: Vec<TagPath> = paths
+            .iter()
+            .map(|p| TagPath::parse_lightroom(p).unwrap())
+            .collect();
+        MetadataService::new(&self.lib, &mut self.cat)
+            .set_user_tags(id, &tags)
+            .unwrap();
+    }
+
+    fn user_tags(&mut self, id: AssetId) -> Vec<String> {
+        let mut t: Vec<String> = MetadataService::new(&self.lib, &mut self.cat)
+            .user_tags(id)
+            .unwrap()
+            .iter()
+            .map(TagPath::to_lightroom)
+            .collect();
+        t.sort();
+        t
+    }
+
+    fn comment(&mut self, id: AssetId, text: &str) {
+        MetadataService::new(&self.lib, &mut self.cat)
+            .set_comment(id, Some(text))
+            .unwrap();
+    }
+
+    fn media_hashes(&self) -> Vec<(String, blake3::Hash)> {
+        let mut out: Vec<(String, blake3::Hash)> = std::fs::read_dir(&self.media)
+            .unwrap()
+            .map(|e| {
+                let p = e.unwrap().path();
+                (
+                    p.file_name().unwrap().to_string_lossy().into_owned(),
+                    blake3::hash(&std::fs::read(&p).unwrap()),
+                )
+            })
+            .collect();
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out
+    }
+}
+
+/// ExifTool's answers, by file name; remembers what was read.
+struct Recorded {
+    answers: HashMap<String, Map<String, Value>>,
+    read: Mutex<Vec<String>>,
+}
+
+impl Recorded {
+    fn new(answers: &[(&str, &str)]) -> Self {
+        Self {
+            answers: answers
+                .iter()
+                .map(|(name, json)| match serde_json::from_str(json).unwrap() {
+                    Value::Object(m) => (name.to_string(), m),
+                    _ => panic!("not an object"),
+                })
+                .collect(),
+            read: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+impl ExifReader for Recorded {
+    fn read(&self, paths: &[&Path]) -> Vec<Option<Map<String, Value>>> {
+        paths
+            .iter()
+            .map(|p| {
+                let name = p.file_name().unwrap().to_string_lossy().into_owned();
+                self.read.lock().unwrap().push(name.clone());
+                self.answers.get(&name).cloned()
+            })
+            .collect()
+    }
+}
+
+/// What ExifTool gives for a Sony ILCE-7M3 `.ARW` (values made up).
+const ARW: &str = r#"{"DateTimeOriginal":"2019:06:01 14:02:33","SubSecTimeOriginal":"05",
+    "OffsetTimeOriginal":"-04:00","Make":"SONY","Model":"ILCE-7M3","SerialNumber":"03712345",
+    "LensModel":"FE 100-400mm F4.5-5.6 GM OSS","FocalLength":400.0,
+    "GPSLatitude":43.6777,"GPSLongitude":-79.6248}"#;
+/// Its JPEG: the camera's, without the serial and focal length.
+const JPG: &str = r#"{"Make":"SONY","Model":"ILCE-7M3"}"#;
+/// An ILCE-6000 JPEG: no offset, no serial number.
+const A6000: &str = r#"{"DateTimeOriginal":"2016:08:20 09:15:00","Make":"SONY",
+    "Model":"ILCE-6000","FocalLength":210.0}"#;
+
+/// 2019-06-01 18:02:33 UTC.
+const T_2019: i64 = 1_559_412_153;
+/// 2009-07-01 00:00:00 UTC.
+const T_2009: i64 = 1_246_406_400;
+/// 2016-08-20 13:15:00 UTC.
+const T_2016: i64 = 1_471_698_900;
+
+fn export_world() -> (World, Recorded) {
+    let mut w = World::new(&[
+        "DSC01234.JPG",
+        "DSC01234.ARW",
+        "a6000.JPG",
+        "old.JPG",
+        "landscape.JPG",
+        "undated.JPG",
+    ]);
+    let pair = w.asset("DSC01234.JPG");
+    assert_eq!(
+        pair,
+        w.asset("DSC01234.ARW"),
+        "the RAW and its JPEG are one photo"
+    );
+    let a6000 = w.asset("a6000.JPG");
+    let old = w.asset("old.JPG");
+    let landscape = w.asset("landscape.JPG");
+    let undated = w.asset("undated.JPG");
+    w.taken(pair, T_2019, Some(-240));
+    w.taken(a6000, T_2016, Some(-240));
+    w.taken(old, T_2009, Some(0));
+    w.taken(landscape, T_2019, Some(-240));
+    w.keywords(
+        pair,
+        &[
+            "Aircraft|Registration|c-gkkn",
+            "Aircraft|Airline|Air Canada",
+            "Aircraft|Type|Boeing 787-9",
+            "Trip|Toronto",
+        ],
+    );
+    w.comment(pair, "Rotate, \"heavy\" departure");
+    w.keywords(a6000, &["Airplane"]);
+    w.keywords(old, &["Airplane"]);
+    w.keywords(undated, &["Aircraft|Airline|KLM"]);
+    w.keywords(landscape, &["Landscape"]);
+    let exif = Recorded::new(&[
+        ("DSC01234.JPG", JPG),
+        ("DSC01234.ARW", ARW),
+        ("a6000.JPG", A6000),
+        ("landscape.JPG", A6000),
+    ]);
+    (w, exif)
+}
+
+fn build(w: &World, exif: &Recorded, aviation_only: bool) -> Vec<ExportRow> {
+    let opts = ExportOptions {
+        aviation_only,
+        ..Default::default()
+    };
+    let mut seen = Vec::new();
+    let (rows, summary) = export::build(
+        &w.cat,
+        &w.lib,
+        exif,
+        &opts,
+        &mut |d, t| seen.push((d, t)),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    assert_eq!(summary, export::summarise(&rows));
+    assert_eq!(seen.last().map(|s| s.0), Some(rows.len() as u64));
+    rows
+}
+
+#[test]
+fn export_reads_the_capture_time_as_the_camera_wrote_it() {
+    let (w, exif) = export_world();
+    let before = w.media_hashes();
+    let rows = build(&w, &exif, true);
+
+    // Aviation only: not the landscape; not 2009; the undated one last.
+    let names: Vec<&str> = rows.iter().map(|r| r.file_name.as_str()).collect();
+    assert_eq!(names.len(), 3, "{names:?}");
+    assert_eq!(names[2], "undated.JPG");
+    assert!(!names.contains(&"old.JPG"));
+    assert!(!names.contains(&"landscape.JPG"));
+
+    let a6000 = rows.iter().find(|r| r.file_name == "a6000.JPG").unwrap();
+    assert_eq!(a6000.capture_datetime_raw, "2016-08-20 09:15:00");
+    assert_eq!(a6000.offset_time_exif, "");
+    assert_eq!(a6000.camera_serial, "");
+    assert_eq!(a6000.focal_length_mm, "210");
+
+    let pair = rows
+        .iter()
+        .find(|r| r.photo_id == w.asset("DSC01234.ARW").to_string())
+        .unwrap();
+    // The JPEG has no date: the RAW's, untouched (no offset applied).
+    assert_eq!(pair.capture_datetime_raw, "2019-06-01 14:02:33");
+    assert_eq!(pair.subsec, "05");
+    assert_eq!(pair.offset_time_exif, "-04:00");
+    assert_eq!(pair.camera_make, "SONY");
+    assert_eq!(pair.camera_model, "ILCE-7M3");
+    assert_eq!(pair.camera_serial, "03712345");
+    assert_eq!(pair.lens_model, "FE 100-400mm F4.5-5.6 GM OSS");
+    assert_eq!(pair.focal_length_mm, "400");
+    assert_eq!(pair.gps_lat, "43.677700");
+    assert_eq!(pair.gps_lon, "-79.624800");
+    assert_eq!(pair.registration, "C-GKKN", "uppercase");
+    assert_eq!(pair.airline_tag, "Air Canada");
+    assert_eq!(pair.aircraft_type_tag, "Boeing 787-9");
+    assert!(pair.keywords.contains("Aircraft/Registration/c-gkkn"));
+    assert!(pair.keywords.contains("|Trip/Toronto") || pair.keywords.starts_with("Trip/Toronto"));
+    assert_eq!(pair.caption, "Rotate, \"heavy\" departure");
+    assert_eq!(pair.metadata_source, "exif");
+    let path = PathBuf::from(&pair.file_path);
+    assert!(path.is_absolute() && path.exists(), "{}", pair.file_path);
+
+    // The file the undated photo is has no EXIF answer: blank, noted.
+    let undated = &rows[2];
+    assert_eq!(undated.capture_datetime_raw, "");
+    assert_eq!(undated.metadata_source, "catalog");
+
+    // Everything off: the landscape too.
+    let all = build(&w, &exif, false);
+    assert_eq!(all.len(), 4);
+
+    // The originals were only read.
+    assert_eq!(w.media_hashes(), before);
+    let read = exif.read.lock().unwrap();
+    assert!(
+        read.contains(&"DSC01234.ARW".to_owned()),
+        "the RAW filled the gaps"
+    );
+}
+
+#[test]
+fn an_offline_drive_gives_the_catalog_s_camera_time() {
+    let (w, exif) = export_world();
+    // The drive is unplugged: its folder is not there.
+    let db = rusqlite::Connection::open(w.lib.catalog_path()).unwrap();
+    db.execute("UPDATE volumes SET online = 0", []).unwrap();
+    drop(db);
+    std::fs::rename(&w.media, w.tmp.path().join("unplugged")).unwrap();
+    let rows = build(&w, &exif, true);
+    let pair = rows
+        .iter()
+        .find(|r| r.camera_model == "catalog model")
+        .unwrap();
+    assert_eq!(pair.file_path, "");
+    assert_eq!(pair.metadata_source, "catalog");
+    // 18:02:33 UTC at -04:00: the camera read 14:02:33.
+    assert!(rows
+        .iter()
+        .any(|r| r.capture_datetime_raw == "2019-06-01 14:02:33"));
+    assert!(
+        exif.read.lock().unwrap().is_empty(),
+        "nothing could be read"
+    );
+}
+
+#[test]
+fn export_csv_round_trips_with_its_summary() {
+    let (w, exif) = export_world();
+    let rows = build(&w, &exif, true);
+    let out = w.tmp.path().join(export::default_file_name(
+        chrono::NaiveDate::from_ymd_opt(2026, 12, 13).unwrap(),
+    ));
+    assert!(out.ends_with("keepsake_flight_export_20261213.csv"));
+    export::write_csv(&rows, &out).unwrap();
+    let text = std::fs::read_to_string(&out).unwrap();
+    let back = csv::parse(&text).unwrap();
+    assert_eq!(back[0].fields, HEADER);
+    assert_eq!(back.len(), rows.len() + 1);
+    for (rec, row) in back[1..].iter().zip(&rows) {
+        assert_eq!(rec.fields, row.fields());
+    }
+
+    let s = export::summarise(&rows);
+    assert_eq!(s.rows, 3);
+    assert_eq!(s.with_registration, 1);
+    assert_eq!(s.missing_capture_time, 1);
+    assert_eq!(s.first_date.as_deref(), Some("2016-08-20"));
+    assert_eq!(s.last_date.as_deref(), Some("2019-06-01"));
+    assert!(s
+        .by_camera
+        .contains(&("SONY ILCE-7M3 #03712345".to_owned(), 1)));
+    assert!(s.by_camera.contains(&("SONY ILCE-6000".to_owned(), 1)));
+}
+
+// ── Import ──────────────────────────────────────────────────────────────
+
+fn import_world() -> (World, AssetId, AssetId, AssetId) {
+    let mut w = World::new(&["mine.JPG", "free.JPG", "other.JPG"]);
+    let mine = w.asset("mine.JPG");
+    let free = w.asset("free.JPG");
+    let other = w.asset("other.JPG");
+    w.keywords(mine, &["Aircraft|Registration|C-GKKN"]);
+    w.comment(mine, "my caption");
+    (w, mine, free, other)
+}
+
+fn csv_of(rows: &[[&str; 15]]) -> Vec<u8> {
+    let mut text = String::new();
+    csv::push_record(&mut text, &COLUMNS);
+    for r in rows {
+        csv::push_record(&mut text, r);
+    }
+    text.into_bytes()
+}
+
+const CANDIDATES: &str = r#"[{"registration":"C-FRSA","flight_number":"AC870","origin_icao":"CYUL","destination_icao":"LFPG","event":"departure","confidence":0.55},{"registration":"C-FRSB","flight_number":"AC872","origin_icao":"CYUL","destination_icao":"LFPG","confidence":0.35}]"#;
+
+fn first_file(_w: &World, mine: AssetId, free: AssetId, other: AssetId) -> Vec<u8> {
+    let (m, f, o) = (mine.to_string(), free.to_string(), other.to_string());
+    csv_of(&[
+        // Says C-GKKM where the user entered C-GKKN.
+        [
+            &m,
+            "confirmed",
+            "C-GKKM",
+            "AC856",
+            "ACA856",
+            "Air Canada",
+            "B789",
+            "CYYZ",
+            "LFPG",
+            "departure",
+            "2019-06-01T18:02:33Z",
+            "-3",
+            "0.9",
+            "",
+            "",
+        ],
+        [
+            &f,
+            "candidate",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "0",
+            "0.4",
+            CANDIDATES,
+            "two",
+        ],
+        [
+            &o,
+            "confirmed",
+            "C-FTJP",
+            "AC101",
+            "",
+            "Air Canada",
+            "A320",
+            "CYYZ",
+            "CYVR",
+            "overflight",
+            "2019-06-01T18:10:00Z",
+            "0",
+            "0.95",
+            "",
+            "",
+        ],
+        [
+            "9a9a9a9a-0000-4000-8000-000000000001",
+            "none",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+        ],
+        [
+            "bad-id", "none", "", "", "", "", "", "", "", "", "", "", "", "", "",
+        ],
+    ])
+}
+
+fn backup(lib: &Library, name: &str) -> PathBuf {
+    lib.root().join("backups").join(name)
+}
+
+#[test]
+fn the_dry_run_writes_nothing_and_counts_everything() {
+    let (w, mine, free, other) = import_world();
+    let bytes = first_file(&w, mine, free, other);
+    let p = import::preview(&w.cat, &bytes).unwrap();
+    assert_eq!(p.rows_in_file, 5);
+    assert_eq!(p.to_write, 3);
+    assert_eq!(p.by_status.get("confirmed"), Some(&2));
+    assert_eq!(p.by_status.get("candidate"), Some(&1));
+    assert_eq!(p.new, 3);
+    assert_eq!(p.unknown_ids, ["9a9a9a9a-0000-4000-8000-000000000001"]);
+    assert_eq!(p.problems.len(), 1, "{:?}", p.problems);
+    assert_eq!(p.conflicts.len(), 1);
+    assert_eq!(p.conflicts[0].asset_id, mine);
+    assert_eq!(
+        p.conflicts[0].why,
+        "registration: yours C-GKKN, matched C-GKKM"
+    );
+    assert_eq!(p.conflicts[0].file_name.as_deref(), Some("mine.JPG"));
+    let none = w
+        .cat
+        .read(|tx| tx.flight_match().list(&MatchFilter::default()))
+        .unwrap();
+    assert!(none.is_empty(), "a dry run writes nothing");
+    assert!(!w.lib.root().join("backups").exists());
+}
+
+#[test]
+fn importing_backs_up_first_and_never_touches_the_user_s_entries() {
+    let (mut w, mine, free, other) = import_world();
+    let bytes = first_file(&w, mine, free, other);
+    let p = import::preview(&w.cat, &bytes).unwrap();
+    let to = backup(&w.lib, "first.db");
+    let done = import::apply(&mut w.cat, &bytes, "matches.csv", &p.file_blake3, &to).unwrap();
+    assert_eq!(done.preview, p);
+
+    // The copy is a whole catalog, from before the import.
+    let copy = rusqlite::Connection::open(&to).unwrap();
+    let n: i64 = copy
+        .query_row("SELECT count(*) FROM flight_matches", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(n, 0);
+    let assets: i64 = copy
+        .query_row("SELECT count(*) FROM assets", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(assets, 3);
+
+    let get = |w: &World, id| w.cat.read(|tx| tx.flight_match().get(id)).unwrap().unwrap();
+    let m = get(&w, mine);
+    assert_eq!(m.fields.registration.as_deref(), Some("C-GKKM"));
+    assert!(m.conflict.is_some());
+    assert_eq!(m.review, "pending", "a conflict waits for review");
+    assert!(m.confirmed.is_empty());
+    let o = get(&w, other);
+    assert_eq!(o.review, "accepted", "confirmed without conflict");
+    assert_eq!(o.confirmed.flight_number.as_deref(), Some("AC101"));
+    assert_eq!(o.camera_offset_applied_minutes, Some(0.0));
+
+    // The user's keyword and comment are as they were.
+    assert_eq!(w.user_tags(mine), ["Aircraft|Registration|C-GKKN"]);
+    let a = w.cat.read(|tx| tx.assets().get(mine)).unwrap().unwrap();
+    assert_eq!(a.comment.as_deref(), Some("my caption"));
+
+    // A file other than the one previewed is refused.
+    let mut changed = bytes.clone();
+    changed.extend_from_slice(b"\r\n");
+    let e = import::apply(
+        &mut w.cat,
+        &changed,
+        "x.csv",
+        &p.file_blake3,
+        &backup(&w.lib, "x.db"),
+    );
+    assert!(matches!(e, Err(FlightsError::Changed)));
+}
+
+#[test]
+fn importing_again_replaces_only_the_photos_in_the_file() {
+    let (mut w, mine, free, other) = import_world();
+    let bytes = first_file(&w, mine, free, other);
+    let p = import::preview(&w.cat, &bytes).unwrap();
+    import::apply(
+        &mut w.cat,
+        &bytes,
+        "a.csv",
+        &p.file_blake3,
+        &backup(&w.lib, "1.db"),
+    )
+    .unwrap();
+    review::accept(&mut w.cat, free, Some(1)).unwrap();
+    let get = |w: &World, id| w.cat.read(|tx| tx.flight_match().get(id)).unwrap().unwrap();
+    let before_mine = get(&w, mine);
+
+    // The same file again: nothing changes, the review is kept.
+    let p2 = import::preview(&w.cat, &bytes).unwrap();
+    assert_eq!((p2.new, p2.changed, p2.unchanged), (0, 0, 3));
+    import::apply(
+        &mut w.cat,
+        &bytes,
+        "a.csv",
+        &p2.file_blake3,
+        &backup(&w.lib, "2.db"),
+    )
+    .unwrap();
+    let f = get(&w, free);
+    assert_eq!(f.review, "accepted");
+    assert_eq!(f.accepted_index, Some(1));
+    assert_eq!(f.confirmed.flight_number.as_deref(), Some("AC872"));
+    let mut again = get(&w, mine);
+    again.import_id = before_mine.import_id;
+    again.imported_ms = before_mine.imported_ms;
+    assert_eq!(again, before_mine);
+
+    // An updated file with only the free photo, now likely.
+    let updated = csv_of(&[[
+        &free.to_string(),
+        "likely",
+        "C-FRSA",
+        "AC870",
+        "",
+        "Air Canada",
+        "B77W",
+        "CYUL",
+        "LFPG",
+        "departure",
+        "2019-06-01T18:30:00Z",
+        "2",
+        "0.7",
+        CANDIDATES,
+        "",
+    ]]);
+    let p3 = import::preview(&w.cat, &updated).unwrap();
+    assert_eq!((p3.new, p3.changed, p3.unchanged), (0, 1, 0));
+    import::apply(
+        &mut w.cat,
+        &updated,
+        "b.csv",
+        &p3.file_blake3,
+        &backup(&w.lib, "3.db"),
+    )
+    .unwrap();
+    let f = get(&w, free);
+    assert_eq!(f.match_status, "likely");
+    assert_eq!(f.review, "pending", "a changed row is reviewed again");
+    assert_eq!(f.camera_offset_applied_minutes, Some(2.0));
+    // The others are as they were.
+    assert_eq!(
+        get(&w, other).fields.flight_number.as_deref(),
+        Some("AC101")
+    );
+    assert_eq!(get(&w, mine).fields.registration.as_deref(), Some("C-GKKM"));
+    let counts = w.cat.read(|tx| tx.flight_match().counts()).unwrap();
+    assert_eq!(counts.conflicts, 1);
+}
+
+// ── Review ──────────────────────────────────────────────────────────────
+
+#[test]
+fn review_accepts_one_candidate_or_rejects_them_all() {
+    let (mut w, mine, free, other) = import_world();
+    let bytes = first_file(&w, mine, free, other);
+    let p = import::preview(&w.cat, &bytes).unwrap();
+    import::apply(
+        &mut w.cat,
+        &bytes,
+        "a.csv",
+        &p.file_blake3,
+        &backup(&w.lib, "1.db"),
+    )
+    .unwrap();
+
+    let waiting = w
+        .cat
+        .read(|tx| {
+            tx.flight_match().list(&MatchFilter {
+                statuses: vec!["likely".into(), "candidate".into()],
+                reviews: vec!["pending".into()],
+                conflicts_only: false,
+            })
+        })
+        .unwrap();
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(review::candidates_of(&waiting[0].m).len(), 2);
+
+    let m = review::accept(&mut w.cat, free, Some(0)).unwrap();
+    assert_eq!(m.confirmed.registration.as_deref(), Some("C-FRSA"));
+    assert_eq!(m.confirmed.origin_icao.as_deref(), Some("CYUL"));
+    assert!(review::accept(&mut w.cat, free, Some(5)).is_err());
+
+    let m = review::reject(&mut w.cat, free).unwrap();
+    assert_eq!(m.review, "rejected");
+    assert!(m.confirmed.is_empty());
+    let m = review::reopen(&mut w.cat, free).unwrap();
+    assert_eq!(m.review, "pending");
+
+    // Accepting the conflicting row's own flight keeps the conflict shown.
+    let m = review::accept(&mut w.cat, mine, None).unwrap();
+    assert!(m.conflict.is_some());
+    assert_eq!(w.user_tags(mine), ["Aircraft|Registration|C-GKKN"]);
+}
+
+#[test]
+fn route_keywords_are_added_without_replacing_the_user_s() {
+    let (mut w, mine, free, other) = import_world();
+    let bytes = first_file(&w, mine, free, other);
+    let p = import::preview(&w.cat, &bytes).unwrap();
+    import::apply(
+        &mut w.cat,
+        &bytes,
+        "a.csv",
+        &p.file_blake3,
+        &backup(&w.lib, "1.db"),
+    )
+    .unwrap();
+    review::accept(&mut w.cat, free, Some(0)).unwrap();
+    // The user gave `mine` a route of their own; then accepted the match.
+    w.keywords(
+        mine,
+        &["Aircraft|Registration|C-GKKN", "Aircraft|Flight|AC999"],
+    );
+    review::accept(&mut w.cat, mine, None).unwrap();
+
+    let r = review::add_route_keywords(&mut w.cat, &w.lib.clone(), None).unwrap();
+    assert_eq!(r.added, 2, "{r:?}");
+    assert_eq!(r.other_route, vec![mine]);
+    let tags = w.user_tags(other);
+    assert!(
+        tags.contains(&"Aircraft|Flight|AC101".to_owned()),
+        "{tags:?}"
+    );
+    assert!(tags.contains(&"Aircraft|From|YYZ".to_owned()), "{tags:?}");
+    assert!(tags.contains(&"Aircraft|To|YVR".to_owned()), "{tags:?}");
+    assert_eq!(
+        w.user_tags(mine),
+        ["Aircraft|Flight|AC999", "Aircraft|Registration|C-GKKN"],
+        "the user's route stays"
+    );
+    // Again: nothing new.
+    let r = review::add_route_keywords(&mut w.cat, &w.lib.clone(), None).unwrap();
+    assert_eq!((r.added, r.already), (0, 2));
+
+    // The registration: added where there is none, refused where there is.
+    let k = review::add_registration(&mut w.cat, &w.lib.clone(), free).unwrap();
+    assert_eq!(k.to_lightroom(), "Aircraft|Registration|C-FRSA");
+    assert!(review::add_registration(&mut w.cat, &w.lib.clone(), mine).is_err());
+    assert_eq!(
+        w.user_tags(mine),
+        ["Aircraft|Flight|AC999", "Aircraft|Registration|C-GKKN"]
+    );
+}
+
+// ── Real files ──────────────────────────────────────────────────────────
+
+/// The first `.ARW` under `dir`.
+fn find_arw(dir: &Path) -> Option<PathBuf> {
+    for e in std::fs::read_dir(dir).ok()?.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            if let Some(f) = find_arw(&p) {
+                return Some(f);
+            }
+        } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("arw")) {
+            return Some(p);
+        }
+    }
+    None
+}
+
+#[test]
+#[ignore = "needs KEEPSAKE_CORPUS and vendor/exiftool"]
+fn corpus_arw_exif_is_read_without_changing_the_file() {
+    let Ok(corpus) = std::env::var("KEEPSAKE_CORPUS") else {
+        eprintln!("KEEPSAKE_CORPUS is not set: skipped");
+        return;
+    };
+    let Some(arw) = find_arw(&PathBuf::from(corpus).join("cards")) else {
+        eprintln!("no .ARW in the corpus: skipped");
+        return;
+    };
+    let tools = keepsake_core::probe::ToolPaths::discover();
+    let et =
+        keepsake_core::probe::ExifTool::start(&tools.exiftool, std::time::Duration::from_secs(60))
+            .expect("ExifTool (run scripts/setup)");
+    let before = blake3::hash(&std::fs::read(&arw).unwrap());
+    let got = ExifReader::read(&et, &[arw.as_path()]);
+    let e = CaptureExif::from_json(got[0].as_ref().expect("ExifTool read the ARW"));
+    eprintln!("{}: {e:?}", arw.display());
+    let dt = e.datetime_raw.expect("DateTimeOriginal");
+    assert_eq!(dt.len(), 19);
+    assert_eq!(&dt[4..5], "-");
+    assert!(e
+        .model
+        .is_some_and(|m| m.starts_with("ILCE") || m.starts_with("DSC")));
+    assert!(e.focal_length_mm.is_some());
+    assert_eq!(blake3::hash(&std::fs::read(&arw).unwrap()), before);
+}

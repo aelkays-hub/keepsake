@@ -357,11 +357,23 @@ impl ExifTool {
     /// Read [`DEFAULT_TAGS`] from several files in one request. Returns one
     /// JSON object per file, in the order given.
     pub fn read_tags(&self, paths: &[&Path]) -> Result<Vec<Map<String, Value>>, ProbeError> {
+        self.read_tag_list(paths, DEFAULT_TAGS)
+    }
+
+    /// Read `tags` (ExifTool arguments: `-Model`, `-FocalLength#`) from
+    /// several files in one request. Returns one JSON object per file, in
+    /// the order given (empty for a file ExifTool gave nothing for). Only
+    /// reads the files.
+    pub fn read_tag_list(
+        &self,
+        paths: &[&Path],
+        tags: &[&str],
+    ) -> Result<Vec<Map<String, Value>>, ProbeError> {
         if paths.is_empty() {
             return Ok(Vec::new());
         }
         let mut args: Vec<String> = vec!["-j".into(), "-q".into(), "-q".into()];
-        args.extend(DEFAULT_TAGS.iter().map(|s| s.to_string()));
+        args.extend(tags.iter().map(|s| s.to_string()));
         for p in paths {
             args.push(path_arg(p)?);
         }

@@ -53,7 +53,7 @@ fn accepted_pair(paths: &[TagPath]) -> Option<(String, String)> {
 
 /// The one fin read at least [`LEARN_MIN`] surely (`None`: none, or two
 /// different ones).
-fn sure_fin(c: &Candidates) -> Option<&str> {
+pub(crate) fn sure_fin(c: &Candidates) -> Option<&str> {
     let mut sure = c
         .fins
         .iter()
