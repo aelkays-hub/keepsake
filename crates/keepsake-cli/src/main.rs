@@ -82,6 +82,11 @@ enum Commands {
     },
     /// Test-corpus tools for developers.
     #[command(hide = true)]
+    /// Flight matching: export photos for matching, import the matches (ADR-075).
+    Flights {
+        #[command(subcommand)]
+        action: commands::flights::FlightsAction,
+    },
     Corpus {
         #[command(subcommand)]
         action: commands::corpus::CorpusAction,
@@ -120,6 +125,7 @@ fn main() -> ExitCode {
         Commands::Renders { action } => commands::renders::run(&ctx, action),
         Commands::Card { action } => commands::card::run(&ctx, action),
         Commands::Preset { action } => commands::preset::run(&ctx, action),
+        Commands::Flights { action } => commands::flights::run(&ctx, action),
         Commands::Corpus { action } => commands::corpus::run(action).map(|()| 0),
     };
     match result {

@@ -5,6 +5,7 @@ pub mod card;
 pub mod common;
 pub mod corpus;
 pub mod dev;
+pub mod flights;
 pub mod ingest;
 pub mod init;
 pub mod preset;
