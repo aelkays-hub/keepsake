@@ -20,6 +20,7 @@ keepsake search [QUERY] [--from DAY] [--to DAY] [--camera TEXT] [--type photo|vi
 keepsake shift-time [PATH…] --by ±H:MM[:SS] [--query Q] [--from DAY] [--to DAY] [--camera TEXT] [--type T] [--dry-run]
 keepsake backup <dest> [--label L]
 keepsake report [--by year|month|day|camera|lens|type|drive] [--csv PATH]
+keepsake flights export [--out PATH] [--all-photos] [--since DAY] | preview <file> | import <file> [--yes] | status
 keepsake rebuild-catalog [--fresh] [--no-probe]
 keepsake probe <folder>
 keepsake watch [--auto-ingest] [--no-probe]
@@ -190,6 +191,25 @@ A RAW+JPEG pair is one photo; its files and size count both halves. A file on se
 : Also write every breakdown to `PATH` (columns `Breakdown,Group,Photos,Videos,Items,Files,Bytes,Size`).
 
 JSON: `report` (`totals`, `years`, `months`, `days`, `cameras`, `lenses`, `file_types`: rows of `group`, `items`, `photos`, `videos`, `files`, `bytes`; `drives[]`: `volume_id`, `online`, `row`) and `csv`.
+
+### flights
+
+`keepsake flights export [--out PATH] [--all-photos] [--since YYYY-MM-DD]`
+`keepsake flights preview FILE`
+`keepsake flights import FILE [--yes]`
+`keepsake flights status`
+
+Flight matching (ADR-075), as in Tools → Flight matching.
+
+`export` writes one CSV row per photo taken on or after `--since` (default `2010-01-01`) or undated: aviation photos only unless `--all-photos`. The capture time, sub-seconds, offset, camera serial, lens, focal length and GPS are read from the original file with ExifTool (only read); on an unplugged drive the catalog's values are used. Default file: `keepsake_flight_export_YYYYMMDD.csv` in the current folder. Prints the summary (rows, with a registration, missing a capture time, from the catalog, dates, rows by camera).
+
+`preview` is the dry run of an import: counts by status, new / changed / unchanged, conflicts with your own registration and flight keywords, photo_ids not in the library, rows refused. Writes nothing; exit status 2 when rows were refused.
+
+`import` shows the dry run and, with `--yes`, copies the catalog to `<library>/backups/catalog-before-flight-import-<time>.db` and imports. Without `--yes` it writes nothing.
+
+`status` prints the kept matches by status and review, and the conflicts.
+
+JSON: `export`: `path`, `rows`, `with_registration`, `missing_capture_time`, `from_catalog`, `first_date`, `last_date`, `by_camera`; `preview`: the dry run's counts and lists; `import`: `imported`, `backup`; `status`: `by_status`, `by_review`, `conflicts`.
 
 ### shift-time
 

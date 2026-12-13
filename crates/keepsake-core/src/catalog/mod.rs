@@ -38,6 +38,10 @@ pub use repo::{
     Shared, Sidecars, Sort, SortField, Tags, Volumes, UNKNOWN,
 };
 pub use repo::{Derivation, Derivations, FROM_RAW};
+pub use repo::{
+    ExportAsset, ExportFile, FlightFields, FlightMatch, FlightMatchListed, FlightMatchRepo,
+    MatchCounts, MatchFilter,
+};
 pub use repo::{FlickrQueued, FlickrRepo, FlickrUpload};
 pub use repo::{FlightReport, FlightReportRepo, FlightRow};
 pub use repo::{NameTreeMonth, NameTreeNode, NameTreeYear};
@@ -87,6 +91,7 @@ impl<M> Tx<'_, M> {
     repo_accessor!(report, Report);
     repo_accessor!(aircraft_report, AircraftReportRepo);
     repo_accessor!(flight_report, FlightReportRepo);
+    repo_accessor!(flight_match, FlightMatchRepo);
     repo_accessor!(ai, Ai);
     repo_accessor!(faces, Faces);
     repo_accessor!(flickr, FlickrRepo);

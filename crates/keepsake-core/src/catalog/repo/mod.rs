@@ -11,6 +11,7 @@ mod face_tree;
 mod faces;
 mod files;
 mod flickr;
+mod flight_match;
 mod flight_report;
 mod imports;
 mod jobs;
@@ -47,6 +48,10 @@ pub use faces::{
 };
 pub use files::Files;
 pub use flickr::{FlickrQueued, FlickrRepo, FlickrUpload};
+pub use flight_match::{
+    ExportAsset, ExportFile, FlightFields, FlightMatch, FlightMatchListed, FlightMatchRepo,
+    MatchCounts, MatchFilter,
+};
 pub use flight_report::{FlightReport, FlightReportRepo, FlightRow};
 pub use imports::Imports;
 pub use jobs::{Job, JobCounts, JobState, Jobs, NewJob, Priority};

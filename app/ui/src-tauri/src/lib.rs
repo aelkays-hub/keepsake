@@ -12,6 +12,7 @@ mod edit;
 mod faces;
 mod fins;
 mod flickr;
+mod flight_match;
 mod folder_watch;
 mod folders;
 mod import;
@@ -237,6 +238,19 @@ pub fn run() {
             fins::aircraft_fins_csv,
             fins::aircraft_fins_learn,
             fins::aircraft_fin_forget,
+            flight_match::flight_export_default_name,
+            flight_match::flight_export_start,
+            flight_match::flight_export_status,
+            flight_match::flight_export_cancel,
+            flight_match::flight_import_preview,
+            flight_match::flight_import_apply,
+            flight_match::flight_matches,
+            flight_match::flight_match_counts,
+            flight_match::flight_match_accept,
+            flight_match::flight_match_reject,
+            flight_match::flight_match_reopen,
+            flight_match::flight_match_add_route_keywords,
+            flight_match::flight_match_add_registration,
             registers::aircraft_register,
             route::fr24_aircraft_start,
             route::fr24_aircraft_stop,

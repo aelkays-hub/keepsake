@@ -2051,3 +2051,129 @@ dto! {
         pub keepsake: bool,
     }
 }
+
+dto! {
+    /// Flight matching (ADR-075): an export's progress and, when done, its
+    /// summary.
+    pub struct FlightExportStatusDto {
+        pub running: bool,
+        pub done: u32,
+        pub total: u32,
+        /// Where the file was written (once done).
+        pub path: Option<String>,
+        pub error: Option<String>,
+        pub summary: Option<FlightExportSummaryDto>,
+    }
+
+    /// What an export wrote.
+    pub struct FlightExportSummaryDto {
+        pub rows: u32,
+        pub with_registration: u32,
+        pub missing_capture_time: u32,
+        /// Rows whose file could not be read (drive unplugged): the
+        /// catalog's values.
+        pub from_catalog: u32,
+        pub first_date: Option<String>,
+        pub last_date: Option<String>,
+        /// Most rows first.
+        pub by_camera: Vec<CameraCountDto>,
+    }
+
+    pub struct CameraCountDto {
+        /// `SONY ILCE-7M3 #03712345`.
+        pub camera: String,
+        pub count: u32,
+    }
+
+    pub struct StatusCountDto {
+        pub status: String,
+        pub count: u32,
+    }
+
+    /// A row that disagrees with what the user entered.
+    pub struct FlightConflictDto {
+        pub id: String,
+        pub line: u32,
+        pub file_name: Option<String>,
+        pub why: String,
+    }
+
+    /// The dry run of an import: nothing is written.
+    pub struct FlightImportPreviewDto {
+        /// The file's BLAKE3 (hex): the import writes only this file.
+        pub file_blake3: String,
+        pub rows_in_file: u32,
+        pub to_write: u32,
+        pub by_status: Vec<StatusCountDto>,
+        pub new: u32,
+        pub changed: u32,
+        pub unchanged: u32,
+        pub conflicts: Vec<FlightConflictDto>,
+        pub unknown_ids: Vec<String>,
+        pub problems: Vec<String>,
+        pub warnings: Vec<String>,
+    }
+
+    /// What an import wrote.
+    pub struct FlightImportResultDto {
+        pub preview: FlightImportPreviewDto,
+        /// The catalog copy made first.
+        pub backup: String,
+    }
+
+    /// A flight: as imported, a candidate, or the one confirmed.
+    pub struct FlightFieldsDto {
+        pub registration: Option<String>,
+        pub flight_number: Option<String>,
+        pub callsign: Option<String>,
+        pub airline: Option<String>,
+        pub aircraft_type: Option<String>,
+        pub origin_icao: Option<String>,
+        pub destination_icao: Option<String>,
+        pub event: Option<String>,
+        pub event_time_utc: Option<String>,
+    }
+
+    pub struct FlightCandidateDto {
+        pub flight: FlightFieldsDto,
+        pub confidence: Option<f64>,
+    }
+
+    /// One photo's kept flight match (the review list).
+    pub struct FlightMatchDto {
+        pub id: String,
+        pub file_name: Option<String>,
+        /// The camera's date and time (`2019-06-01 14:02`).
+        pub taken: Option<String>,
+        /// `confirmed`, `likely`, `candidate` or `none`.
+        pub status: String,
+        /// `pending`, `accepted` or `rejected`.
+        pub review: String,
+        pub conflict: Option<String>,
+        pub flight: FlightFieldsDto,
+        pub confidence: Option<f64>,
+        pub camera_offset_minutes: Option<f64>,
+        pub notes: Option<String>,
+        pub candidates: Vec<FlightCandidateDto>,
+        pub accepted_index: Option<u32>,
+        /// Set once accepted.
+        pub confirmed: Option<FlightFieldsDto>,
+        pub keywords_added: bool,
+    }
+
+    /// Kept matches by status and review.
+    pub struct FlightMatchCountsDto {
+        pub by_status: Vec<StatusCountDto>,
+        pub by_review: Vec<StatusCountDto>,
+        pub conflicts: u32,
+    }
+
+    /// What adding route keywords did.
+    pub struct FlightKeywordsDto {
+        pub added: u32,
+        pub already: u32,
+        /// Photos left alone: they have route keywords of another flight.
+        pub other_route: u32,
+        pub nothing_to_add: u32,
+    }
+}

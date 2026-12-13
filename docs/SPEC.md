@@ -122,6 +122,12 @@ The MVP ships a working camera-card ingest and a browsable, searchable library. 
 - Every column sorts when its heading is clicked, as in the library report (Undated stays last).
 - **Export to CSV…** writes the totals and all three tables.
 
+### Flight matching
+
+- **Export for flight matching** (Tools → Flight matching): one CSV row per photo from 2010 on (aviation photos only by default) with its capture time exactly as the camera wrote it, sub-seconds, offset, camera serial, lens, focal length, GPS, registration, fin, airline, type, keywords and caption, for a process outside Keepsake to match against historical flight data. Originals are only read; a summary at the end.
+- **Import flight matches**: a CSV keyed by photo id; a dry run first, a catalog copy before writing; results kept in fields of their own, never over the user's registration, keywords or caption (a disagreement is a conflict for review); importing again replaces only the photos in the file.
+- **Review**: filter by status and decision; accept one candidate or reject all; on request, add the route keywords of accepted matches (they flow to Flickr).
+
 ### Face report
 - Tools → **Report** → **Faces** (ADR-068): everyone named in a `People|<name>` keyword (by Name and find, by dropping photos on a name, or by another app), A to Z, with the **photos** they are in (counted as the face tree counts them) and their **faces named** (confirmed). Every column sorts when its heading is clicked. A name opens exactly that person's photos; **Report** goes back to the face report.
 - **Faces with no name**: how many, in how many photos (found, or only suggested for someone; "not a face" left out). **Show these photos** opens them, as the face tree's Unnamed faces does; a photo named there leaves the grid when you move on (ADR-065).

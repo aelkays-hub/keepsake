@@ -2535,3 +2535,29 @@ button.link {
 .ask-note {
   font-style: italic;
 }
+
+/* Tools → Flight matching (ADR-075). */
+.fm-filters {
+  flex-wrap: wrap;
+}
+.fm-filters label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.fm-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+}
+.fm-item {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.fm-item .row {
+  margin: 4px 0;
+}
+.fm-candidates {
+  margin: 4px 0 4px 1.5em;
+  padding: 0;
+}

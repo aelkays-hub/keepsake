@@ -11,6 +11,7 @@ pub mod error;
 pub mod external;
 pub mod fingerprint;
 pub mod flickr;
+pub mod flights;
 pub mod folder_watch;
 pub mod grouping;
 pub mod history;

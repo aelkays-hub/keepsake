@@ -46,7 +46,15 @@ export interface DayJump {
 
 /** The library, or one of the full-window screens. */
 export type Screen =
-  "library" | "folders" | "backup" | "report" | "settings" | "help" | "duplicates" | "about";
+  | "library"
+  | "folders"
+  | "backup"
+  | "report"
+  | "flights"
+  | "settings"
+  | "help"
+  | "duplicates"
+  | "about";
 
 export type Dialog = "timeShift" | null;
 

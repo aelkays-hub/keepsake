@@ -51,6 +51,12 @@ import type { CameraRawDto } from "./bindings/CameraRawDto";
 import type { EditAdviceDto } from "./bindings/EditAdviceDto";
 import type { EditSuggestionDto } from "./bindings/EditSuggestionDto";
 import type { MeasuredDto } from "./bindings/MeasuredDto";
+import type { FlightExportStatusDto } from "./bindings/FlightExportStatusDto";
+import type { FlightImportPreviewDto } from "./bindings/FlightImportPreviewDto";
+import type { FlightImportResultDto } from "./bindings/FlightImportResultDto";
+import type { FlightKeywordsDto } from "./bindings/FlightKeywordsDto";
+import type { FlightMatchCountsDto } from "./bindings/FlightMatchCountsDto";
+import type { FlightMatchDto } from "./bindings/FlightMatchDto";
 import type { AppInfo } from "./bindings/AppInfo";
 import type { AssetMembers } from "./bindings/AssetMembers";
 import type { BackupOverview } from "./bindings/BackupOverview";
@@ -439,6 +445,26 @@ export const api = {
   aircraftRegisterUpdate: (id: string) => invoke<void>("aircraft_register_update", { id }),
   aircraftRegisterCancel: (id: string) => invoke<void>("aircraft_register_cancel", { id }),
   aircraftRegisterRemove: (id: string) => invoke<void>("aircraft_register_remove", { id }),
+  flightExportDefaultName: () => invoke<string>("flight_export_default_name"),
+  flightExportStart: (path: string, aviationOnly: boolean) =>
+    invoke<FlightExportStatusDto>("flight_export_start", { path, aviationOnly }),
+  flightExportStatus: () => invoke<FlightExportStatusDto>("flight_export_status"),
+  flightExportCancel: () => invoke<void>("flight_export_cancel"),
+  flightImportPreview: (path: string) =>
+    invoke<FlightImportPreviewDto>("flight_import_preview", { path }),
+  flightImportApply: (path: string, fileBlake3: string) =>
+    invoke<FlightImportResultDto>("flight_import_apply", { path, fileBlake3 }),
+  flightMatches: (statuses: string[], reviews: string[], conflictsOnly: boolean) =>
+    invoke<FlightMatchDto[]>("flight_matches", { statuses, reviews, conflictsOnly }),
+  flightMatchCounts: () => invoke<FlightMatchCountsDto>("flight_match_counts"),
+  flightMatchAccept: (id: string, index: number | null) =>
+    invoke<FlightMatchDto>("flight_match_accept", { id, index }),
+  flightMatchReject: (id: string) => invoke<FlightMatchDto>("flight_match_reject", { id }),
+  flightMatchReopen: (id: string) => invoke<FlightMatchDto>("flight_match_reopen", { id }),
+  flightMatchAddRouteKeywords: (ids: string[] | null) =>
+    invoke<FlightKeywordsDto>("flight_match_add_route_keywords", { ids }),
+  flightMatchAddRegistration: (id: string) =>
+    invoke<string>("flight_match_add_registration", { id }),
   aircraftFins: () => invoke<FinDto[]>("aircraft_fins"),
   aircraftFinsImport: (path: string) => invoke<FinImportDto>("aircraft_fins_import", { path }),
   aircraftFinsCsv: (path: string) => invoke<string>("aircraft_fins_csv", { path }),
