@@ -30,6 +30,9 @@ import type { Query } from "../bindings/Query";
 import type { ReportGroup } from "../bindings/ReportGroup";
 import type { Row } from "../bindings/Row";
 import type { Selection } from "../bindings/Selection";
+import type { FlightFieldsDto } from "../bindings/FlightFieldsDto";
+import type { FlightImportPreviewDto } from "../bindings/FlightImportPreviewDto";
+import type { FlightMatchDto } from "../bindings/FlightMatchDto";
 import type { SettingsInfo } from "../bindings/SettingsInfo";
 import type { SettingsUpdate } from "../bindings/SettingsUpdate";
 import type { SortSpec } from "../bindings/SortSpec";
@@ -116,6 +119,9 @@ const MOCK_NOTICES = (() => {
 
 export interface MockState {
   items: number;
+  /** Flight matching (ADR-075): an export in progress (polls left), and
+   * the matches imported. */
+  flights: { exportPolls: number | null; matches: FlightMatchDto[] };
   /** Edited photos folders (ADR-071). */
   editedFolders: string[];
   /** Upload to Flickr (ADR-046): `?flickr=app` (key saved) or
@@ -584,6 +590,158 @@ function mockAircraftReport(): AircraftReport {
   };
 }
 
+/** Flight matching (ADR-075): an export with `left` polls to go. */
+function mockExportStatus(left: number | null) {
+  const running = left !== null && left > 0;
+  return {
+    running,
+    done: running ? 1 : 3,
+    total: 3,
+    path: left === null || running ? null : "C:\\Users\\me\\Documents\\Keepsake report.csv",
+    error: null,
+    summary:
+      left === null || running
+        ? null
+        : {
+            rows: 3,
+            withRegistration: 2,
+            missingCaptureTime: 1,
+            fromCatalog: 0,
+            firstDate: "2016-08-20",
+            lastDate: "2019-06-01",
+            byCamera: [
+              { camera: "SONY ILCE-7M3 #03712345", count: 2 },
+              { camera: "SONY ILCE-6000", count: 1 },
+            ],
+          },
+  };
+}
+
+function mockFlightPreview(): FlightImportPreviewDto {
+  return {
+    fileBlake3: "ab".repeat(32),
+    rowsInFile: 5,
+    toWrite: 3,
+    byStatus: [
+      { status: "candidate", count: 1 },
+      { status: "confirmed", count: 1 },
+      { status: "likely", count: 1 },
+    ],
+    new: 3,
+    changed: 0,
+    unchanged: 0,
+    conflicts: [
+      {
+        id: "m-a",
+        line: 2,
+        fileName: "DSC01234.ARW",
+        why: "registration: yours C-GKKN, matched C-GKKM",
+      },
+    ],
+    unknownIds: ["9a9a9a9a-0000-4000-8000-000000000001"],
+    problems: ['line 6: match_status "maybe" is not one of confirmed, likely, candidate, none'],
+    warnings: [],
+  };
+}
+
+function mockFlight(f: Partial<FlightFieldsDto>): FlightFieldsDto {
+  return {
+    registration: null,
+    flightNumber: null,
+    callsign: null,
+    airline: null,
+    aircraftType: null,
+    originIcao: null,
+    destinationIcao: null,
+    event: null,
+    eventTimeUtc: null,
+    ...f,
+  };
+}
+
+function mockFlightMatches(): FlightMatchDto[] {
+  const base = {
+    notes: null,
+    acceptedIndex: null,
+    confirmed: null,
+    keywordsAdded: false,
+    cameraOffsetMinutes: 0,
+  };
+  return [
+    {
+      ...base,
+      id: "m-a",
+      fileName: "DSC01234.ARW",
+      taken: "2019-06-01 14:02",
+      status: "likely",
+      review: "pending",
+      conflict: "registration: yours C-GKKN, matched C-GKKM",
+      flight: mockFlight({
+        registration: "C-GKKM",
+        flightNumber: "AC856",
+        originIcao: "CYYZ",
+        destinationIcao: "LFPG",
+      }),
+      confidence: 0.8,
+      candidates: [],
+    },
+    {
+      ...base,
+      id: "m-b",
+      fileName: "DSC01300.ARW",
+      taken: "2019-06-01 15:20",
+      status: "candidate",
+      review: "pending",
+      conflict: null,
+      flight: mockFlight({}),
+      confidence: 0.4,
+      candidates: [
+        {
+          flight: mockFlight({
+            registration: "C-FRSA",
+            flightNumber: "AC870",
+            originIcao: "CYUL",
+            destinationIcao: "LFPG",
+          }),
+          confidence: 0.55,
+        },
+        {
+          flight: mockFlight({
+            registration: "C-FRSB",
+            flightNumber: "AC872",
+            originIcao: "CYUL",
+            destinationIcao: "LFPG",
+          }),
+          confidence: 0.35,
+        },
+      ],
+    },
+    {
+      ...base,
+      id: "m-c",
+      fileName: "a6000.JPG",
+      taken: "2016-08-20 09:15",
+      status: "confirmed",
+      review: "accepted",
+      conflict: null,
+      flight: mockFlight({
+        registration: "C-FTJP",
+        flightNumber: "AC101",
+        originIcao: "CYYZ",
+        destinationIcao: "CYVR",
+      }),
+      confidence: 0.95,
+      candidates: [],
+      confirmed: mockFlight({
+        registration: "C-FTJP",
+        flightNumber: "AC101",
+        originIcao: "CYYZ",
+        destinationIcao: "CYVR",
+      }),
+    },
+  ];
+}
+
 function mockReport(all: Item[]): LibraryReport {
   type Acc = Map<string | null, ReportGroup>;
   const blank = (g: string | null, split: boolean): ReportGroup => ({
@@ -784,6 +942,7 @@ export function installMock(): void {
       asked: new Map(),
     },
     editedFolders: [],
+    flights: { exportPolls: null, matches: [] },
     suggest: new Map(),
     suggestWait: params.get("suggestWait") === "1" ? 1 : 0,
     history: [],
@@ -1527,8 +1686,84 @@ export function installMock(): void {
         case "plugin:dialog|open": {
           const title = String((a.options as { title?: string } | undefined)?.title ?? "");
           if (title.startsWith("Folder where your edited JPGs")) return "D:\\Photos\\Edits";
+          if (title.startsWith("Import flight matches"))
+            return "C:\\Users\\me\\Documents\\matches.csv";
           if (!title.startsWith("Import fin numbers")) throw new Error(`mock: ${cmd}`);
           return "C:\\Users\\me\\Documents\\fins.csv";
+        }
+        case "flight_export_default_name":
+          return "keepsake_flight_export_20261213.csv";
+        case "flight_export_start":
+          st.flights.exportPolls = 1;
+          return mockExportStatus(st.flights.exportPolls);
+        case "flight_export_status": {
+          const left = st.flights.exportPolls;
+          if (left !== null && left > 0) st.flights.exportPolls = left - 1;
+          return mockExportStatus(left);
+        }
+        case "flight_export_cancel":
+          st.flights.exportPolls = null;
+          return null;
+        case "flight_import_preview":
+          return mockFlightPreview();
+        case "flight_import_apply":
+          if (String(a.fileBlake3) !== mockFlightPreview().fileBlake3)
+            throw "the file changed after the preview; preview it again";
+          st.flights.matches = mockFlightMatches();
+          return {
+            preview: mockFlightPreview(),
+            backup:
+              "C:\\Users\\me\\Pictures\\Keepsake\\backups\\catalog-before-flight-import-20261213-101500.db",
+          };
+        case "flight_matches": {
+          const statuses = (a.statuses as string[]) ?? [];
+          const reviews = (a.reviews as string[]) ?? [];
+          return st.flights.matches.filter(
+            (m) =>
+              (statuses.length === 0 || statuses.includes(m.status)) &&
+              (reviews.length === 0 || reviews.includes(m.review)) &&
+              (!a.conflictsOnly || m.conflict !== null),
+          );
+        }
+        case "flight_match_counts": {
+          const tally = (key: "status" | "review") => {
+            const n = new Map<string, number>();
+            for (const m of st.flights.matches) n.set(m[key], (n.get(m[key]) ?? 0) + 1);
+            return [...n].sort().map(([status, count]) => ({ status, count }));
+          };
+          return {
+            byStatus: tally("status"),
+            byReview: tally("review"),
+            conflicts: st.flights.matches.filter((m) => m.conflict !== null).length,
+          };
+        }
+        case "flight_match_accept":
+        case "flight_match_reject":
+        case "flight_match_reopen": {
+          const m = st.flights.matches.find((x) => x.id === a.id);
+          if (!m) throw `photo ${String(a.id)} has no flight match`;
+          if (cmd === "flight_match_accept") {
+            const i = (a.index as number | null) ?? null;
+            const f = i === null ? m.flight : m.candidates[i]?.flight;
+            if (!f) throw `no candidate ${(i ?? 0) + 1}`;
+            Object.assign(m, { review: "accepted", acceptedIndex: i, confirmed: { ...f } });
+          } else {
+            const review = cmd === "flight_match_reject" ? "rejected" : "pending";
+            Object.assign(m, { review, acceptedIndex: null, confirmed: null });
+          }
+          m.keywordsAdded = false;
+          return m;
+        }
+        case "flight_match_add_route_keywords": {
+          const accepted = st.flights.matches.filter((m) => m.review === "accepted");
+          const added = accepted.filter((m) => !m.keywordsAdded).length;
+          for (const m of accepted) m.keywordsAdded = true;
+          return { added, already: accepted.length - added, otherRoute: 0, nothingToAdd: 0 };
+        }
+        case "flight_match_add_registration": {
+          const m = st.flights.matches.find((x) => x.id === a.id);
+          if (!m?.confirmed?.registration) throw "the accepted flight has no registration";
+          return `Aircraft|Registration|${m.confirmed.registration}`;
         }
         case "edited_folders":
           return [...st.editedFolders];

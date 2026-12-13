@@ -107,6 +107,19 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(page.getByTestId("report-table").locator("tbody tr").first()).toBeVisible();
     all.push(...(await check(page, "report")));
 
+    await page
+      .getByTestId("sidebar")
+      .getByRole("button", { name: "Flight matching", exact: true })
+      .click();
+    await page.getByTestId("fm-tab-import").click();
+    await page.getByTestId("fm-import-choose").click();
+    await expect(page.getByTestId("fm-preview")).toBeVisible();
+    all.push(...(await check(page, "flight matching import")));
+    await page.getByTestId("fm-import-apply").click();
+    await page.getByTestId("fm-go-review").click();
+    await expect(page.getByTestId("fm-item").first()).toBeVisible();
+    all.push(...(await check(page, "flight matching review")));
+
     await page.getByTestId("sidebar").getByRole("button", { name: "Folders" }).click();
     await page.getByTestId("folder-path").fill("E:\\Pictures\\2025");
     await page.getByTestId("folder-add").click();

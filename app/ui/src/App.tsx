@@ -22,6 +22,7 @@ import { FirstRun } from "./components/FirstRun";
 import { FoldersScreen } from "./components/FoldersScreen";
 import { GridView } from "./components/GridView";
 import { Inspector } from "./components/Inspector";
+import { FlightMatchingScreen } from "./components/FlightMatchingScreen";
 import { ReportScreen } from "./components/ReportScreen";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { Sidebar } from "./components/Sidebar";
@@ -123,6 +124,12 @@ function Main() {
     return (
       <main className="main screen-main" aria-label="Report">
         <ReportScreen />
+      </main>
+    );
+  if (s.screen === "flights")
+    return (
+      <main className="main screen-main" aria-label="Flight matching">
+        <FlightMatchingScreen />
       </main>
     );
   if (s.screen === "settings")

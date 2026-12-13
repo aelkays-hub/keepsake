@@ -1,0 +1,79 @@
+// Tools → Flight matching (ADR-075): export with its summary, the import's
+// dry run then import, and the review (accept a candidate, reject, add
+// route keywords).
+
+import { expect, test, type Page } from "@playwright/test";
+
+const calls = (page: Page, cmd: string) =>
+  page.evaluate(
+    (c) => (window.__mock?.calls ?? []).filter((x) => x.cmd === c).map((x) => x.args),
+    cmd,
+  );
+
+async function open(page: Page) {
+  await page.goto("/?items=50");
+  await page
+    .getByTestId("sidebar")
+    .getByRole("button", { name: "Flight matching", exact: true })
+    .click();
+  const screen = page.getByTestId("flight-matching-screen");
+  await expect(screen).toBeVisible();
+  return screen;
+}
+
+test("export: aviation only by default, then the summary", async ({ page }) => {
+  const screen = await open(page);
+  await expect(screen.getByTestId("fm-aviation-only")).toBeChecked();
+  await screen.getByTestId("fm-export-start").click();
+  const summary = screen.getByTestId("fm-export-summary");
+  await expect(summary).toContainText("3 rows exported.");
+  await expect(summary).toContainText("1 missing a capture time.");
+  await expect(summary).toContainText("Dates: 2016-08-20 to 2019-06-01.");
+  await expect(screen.getByTestId("fm-export-cameras")).toContainText("SONY ILCE-7M3 #03712345");
+  const started = await calls(page, "flight_export_start");
+  expect(started).toHaveLength(1);
+  expect(started[0]).toMatchObject({ aviationOnly: true });
+});
+
+test("import: a dry run first, then import, then review", async ({ page }) => {
+  const screen = await open(page);
+  await screen.getByTestId("fm-tab-import").click();
+  await screen.getByTestId("fm-import-choose").click();
+  await expect(screen.getByTestId("fm-preview-headline")).toHaveText(
+    "5 rows in the file; 3 to import; 3 new, 0 changed, 0 unchanged.",
+  );
+  await expect(screen.getByTestId("fm-preview-conflicts")).toContainText("1 conflict");
+  await expect(screen.getByTestId("fm-preview-unknown")).toContainText("1 photo_id");
+  await expect(screen.getByTestId("fm-preview-problems")).toContainText("line 6");
+  expect(await calls(page, "flight_import_apply")).toHaveLength(0);
+
+  await screen.getByTestId("fm-import-apply").click();
+  await expect(screen.getByTestId("fm-import-result")).toContainText(
+    "catalog-before-flight-import",
+  );
+  await screen.getByTestId("fm-go-review").click();
+
+  // Likely and candidate, waiting: two.
+  const items = screen.getByTestId("fm-item");
+  await expect(items).toHaveCount(2);
+  await expect(items.first().getByTestId("fm-conflict")).toContainText("yours C-GKKN");
+
+  // Accept the second candidate: it leaves the waiting list.
+  await items.nth(1).getByTestId("fm-accept-candidate").nth(1).click();
+  await expect(items).toHaveCount(1);
+  expect(await calls(page, "flight_match_accept")).toEqual([{ id: "m-b", index: 1 }]);
+
+  // Reject the other.
+  await items.first().getByTestId("fm-reject").click();
+  await expect(screen.getByText("No matches here.")).toBeVisible();
+
+  // Accepted, any status: the candidate and the confirmed one.
+  await screen.getByTestId("fm-status-all").click();
+  await screen.getByTestId("fm-review-filter").selectOption("accepted");
+  await expect(items).toHaveCount(2);
+  await expect(items.nth(0).getByTestId("fm-confirmed")).toContainText("AC872");
+  await expect(items.nth(1).getByTestId("fm-confirmed")).toContainText("AC101");
+
+  await screen.getByTestId("fm-add-keywords").click();
+  await expect(screen.getByText("Route keywords added to 2 photos.")).toBeVisible();
+});

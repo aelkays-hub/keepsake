@@ -1,0 +1,544 @@
+// Tools → Flight matching (ADR-075): export the photos for a process that
+// matches them against historical flight data, import what it sends back
+// (a dry run first, a catalog copy before writing), and review the
+// matches. Imports never change your own keywords or comments; route
+// keywords are added only when you ask.
+
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { api, pickFile, pickSaveCsv } from "../api";
+import type { FlightExportStatusDto } from "../bindings/FlightExportStatusDto";
+import type { FlightImportPreviewDto } from "../bindings/FlightImportPreviewDto";
+import type { FlightImportResultDto } from "../bindings/FlightImportResultDto";
+import type { FlightMatchCountsDto } from "../bindings/FlightMatchCountsDto";
+import type { FlightMatchDto } from "../bindings/FlightMatchDto";
+import {
+  confidenceText,
+  dayOf,
+  exportSummaryLines,
+  flightLine,
+  hasFlight,
+  keywordsLine,
+  matchState,
+  previewHeadline,
+  REVIEW_FILTERS,
+  reviewsOf,
+  STATUS_FILTERS,
+  statusesOf,
+  type ReviewFilter,
+  type StatusFilter,
+  type Tab,
+} from "../flightMatching";
+import * as fmt from "../format";
+import { useUi } from "../state";
+
+/** Run a command; then show `line` of its answer and reload. */
+type Act = <T>(p: Promise<T>, line?: (x: T) => string | null) => void;
+
+/** The tab shown last (kept while the app runs). */
+let lastTab: Tab = "export";
+
+export function FlightMatchingScreen() {
+  const [tab, setTabState] = useState<Tab>(lastTab);
+  const setTab = (t: Tab) => {
+    lastTab = t;
+    setTabState(t);
+  };
+  const tabs: { key: Tab; label: string }[] = [
+    { key: "export", label: "Export" },
+    { key: "import", label: "Import" },
+    { key: "review", label: "Review" },
+  ];
+  return (
+    <section className="screen" aria-label="Flight matching" data-testid="flight-matching-screen">
+      <h1 className="heading">Flight matching</h1>
+      <div className="segmented" role="group" aria-label="Flight matching">
+        {tabs.map((t) => (
+          <button
+            key={t.key}
+            aria-pressed={tab === t.key}
+            onClick={() => setTab(t.key)}
+            data-testid={`fm-tab-${t.key}`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {tab === "export" && <ExportTab />}
+      {tab === "import" && <ImportTab onReview={() => setTab("review")} />}
+      {tab === "review" && <ReviewTab />}
+    </section>
+  );
+}
+
+function ExportTab() {
+  const [aviationOnly, setAviationOnly] = useState(true);
+  const [st, setSt] = useState<FlightExportStatusDto | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const timer = useRef<number | null>(null);
+
+  const poll = useCallback(() => {
+    api
+      .flightExportStatus()
+      .then((s) => {
+        setSt(s);
+        if (s.running) timer.current = window.setTimeout(poll, 500);
+      })
+      .catch((e) => setProblem(String(e)));
+  }, []);
+  useEffect(() => {
+    poll();
+    return () => {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+    };
+  }, [poll]);
+
+  const start = () => {
+    setProblem(null);
+    api
+      .flightExportDefaultName()
+      .then((name) => pickSaveCsv("Export for flight matching", name))
+      .then((path) => {
+        if (!path) return;
+        return api.flightExportStart(path, aviationOnly).then((s) => {
+          setSt(s);
+          if (s.running) timer.current = window.setTimeout(poll, 500);
+        });
+      })
+      .catch((e) => setProblem(String(e)));
+  };
+
+  const running = st?.running ?? false;
+  return (
+    <div className="card" data-testid="fm-export">
+      <p className="muted">
+        One row per photo taken on or after 1 January 2010, for a process outside Keepsake that
+        finds each photo&apos;s flight. The capture time is read from the original file exactly as
+        the camera wrote it (no time zone or offset applied), with the sub-seconds, the
+        camera&apos;s offset and serial number. Your originals are only read.
+      </p>
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={aviationOnly}
+          onChange={(e) => setAviationOnly(e.target.checked)}
+          disabled={running}
+          data-testid="fm-aviation-only"
+        />
+        Only aviation photos (tagged Airplane, or with an Aircraft keyword)
+      </label>
+      <div className="actions">
+        <button
+          className="primary"
+          onClick={start}
+          disabled={running}
+          data-testid="fm-export-start"
+        >
+          Export…
+        </button>
+        {running && (
+          <button onClick={() => void api.flightExportCancel()} data-testid="fm-export-stop">
+            Stop
+          </button>
+        )}
+      </div>
+      {running && st && (
+        <p data-testid="fm-export-progress">
+          Reading {fmt.count(st.done)} of {fmt.count(st.total)} photos…
+        </p>
+      )}
+      {!running && st?.error && <p className="error">{st.error}</p>}
+      {problem && <p className="error">{problem}</p>}
+      {!running && st?.summary && st.path && (
+        <div data-testid="fm-export-summary">
+          <p className="ok">Saved to {st.path}.</p>
+          <ul>
+            {exportSummaryLines(st.summary).map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+          </ul>
+          {st.summary.byCamera.length > 0 && (
+            <table className="report" data-testid="fm-export-cameras">
+              <thead>
+                <tr>
+                  <th>Camera</th>
+                  <th className="num">Rows</th>
+                </tr>
+              </thead>
+              <tbody>
+                {st.summary.byCamera.map((c) => (
+                  <tr key={c.camera}>
+                    <th>{c.camera}</th>
+                    <td className="num">{fmt.count(c.count)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ImportTab({ onReview }: { onReview: () => void }) {
+  const [path, setPath] = useState<string | null>(null);
+  const [preview, setPreview] = useState<FlightImportPreviewDto | null>(null);
+  const [result, setResult] = useState<FlightImportResultDto | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const choose = () => {
+    setProblem(null);
+    setResult(null);
+    pickFile("Import flight matches (CSV keyed by photo_id)")
+      .then((p) => {
+        if (!p) return;
+        setPath(p);
+        setPreview(null);
+        setBusy(true);
+        return api.flightImportPreview(p).then(setPreview);
+      })
+      .catch((e) => setProblem(String(e)))
+      .finally(() => setBusy(false));
+  };
+  const write = () => {
+    if (!path || !preview) return;
+    setProblem(null);
+    setBusy(true);
+    api
+      .flightImportApply(path, preview.fileBlake3)
+      .then((r) => {
+        setResult(r);
+        setPreview(null);
+      })
+      .catch((e) => setProblem(String(e)))
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <div className="card" data-testid="fm-import">
+      <p className="muted">
+        Choose the file the matching sent back. You first see what it would do; nothing is written
+        until you import. Before writing, Keepsake copies the catalog to the library&apos;s backups
+        folder. Results are kept in fields of their own: your registrations, keywords and captions
+        are never changed. Importing a file again replaces the matches of the photos in it only.
+      </p>
+      <div className="actions">
+        <button onClick={choose} disabled={busy} data-testid="fm-import-choose">
+          Choose file…
+        </button>
+      </div>
+      {path && <p className="muted">{path}</p>}
+      {problem && <p className="error">{problem}</p>}
+      {preview && (
+        <div data-testid="fm-preview">
+          <p data-testid="fm-preview-headline">{previewHeadline(preview)}</p>
+          <table className="report">
+            <thead>
+              <tr>
+                <th>Match status</th>
+                <th className="num">Rows</th>
+              </tr>
+            </thead>
+            <tbody>
+              {preview.byStatus.map((s) => (
+                <tr key={s.status}>
+                  <th>{s.status}</th>
+                  <td className="num">{fmt.count(s.count)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p data-testid="fm-preview-conflicts">
+            {preview.conflicts.length === 0
+              ? "No conflicts with what you entered."
+              : `${fmt.plural(preview.conflicts.length, "conflict")} with what you entered (kept for review, nothing of yours is changed):`}
+          </p>
+          {preview.conflicts.length > 0 && (
+            <ul className="problems">
+              {preview.conflicts.map((c) => (
+                <li key={c.id}>
+                  Line {c.line}: {c.fileName ?? c.id} — {c.why}
+                </li>
+              ))}
+            </ul>
+          )}
+          {preview.unknownIds.length > 0 && (
+            <>
+              <p data-testid="fm-preview-unknown">
+                {fmt.plural(preview.unknownIds.length, "photo_id")} not in this library (left out):
+              </p>
+              <ul className="problems">
+                {preview.unknownIds.slice(0, 50).map((u) => (
+                  <li key={u}>{u}</li>
+                ))}
+                {preview.unknownIds.length > 50 && (
+                  <li>and {fmt.count(preview.unknownIds.length - 50)} more</li>
+                )}
+              </ul>
+            </>
+          )}
+          {preview.problems.length + preview.warnings.length > 0 && (
+            <ul className="problems" data-testid="fm-preview-problems">
+              {[...preview.problems, ...preview.warnings].map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          )}
+          <div className="actions">
+            <button
+              className="primary"
+              onClick={write}
+              disabled={busy || preview.toWrite === 0}
+              data-testid="fm-import-apply"
+            >
+              Import {fmt.plural(preview.toWrite, "match", "matches")}
+            </button>
+            <button onClick={() => setPreview(null)} disabled={busy}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+      {result && (
+        <div data-testid="fm-import-result">
+          <p className="ok">
+            Imported {fmt.plural(result.preview.toWrite, "match", "matches")}. The catalog was
+            copied first to {result.backup}.
+          </p>
+          <button onClick={onReview} data-testid="fm-go-review">
+            Review the matches
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** How many matches the list shows before Show more. */
+const PAGE = 100;
+
+function ReviewTab() {
+  const { dispatch } = useUi();
+  const [status, setStatus] = useState<StatusFilter>("open");
+  const [review, setReview] = useState<ReviewFilter>("pending");
+  const [conflictsOnly, setConflictsOnly] = useState(false);
+  const [rows, setRows] = useState<FlightMatchDto[] | null>(null);
+  const [counts, setCounts] = useState<FlightMatchCountsDto | null>(null);
+  const [shown, setShown] = useState(PAGE);
+  const [note, setNote] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    api
+      .flightMatches(statusesOf(status), reviewsOf(review), conflictsOnly)
+      .then(setRows)
+      .catch((e) => setProblem(String(e)));
+    api
+      .flightMatchCounts()
+      .then(setCounts)
+      .catch((e) => setProblem(String(e)));
+  }, [status, review, conflictsOnly]);
+  useEffect(() => {
+    setShown(PAGE);
+    load();
+  }, [load]);
+
+  const act: Act = (p, line) => {
+    setProblem(null);
+    setNote(null);
+    p.then((x) => {
+      if (line) setNote(line(x));
+      load();
+    }).catch((e) => setProblem(String(e)));
+  };
+  const showDay = (m: FlightMatchDto) => {
+    const day = dayOf(m);
+    if (!day) return;
+    dispatch({
+      t: "open",
+      section: {
+        kind: "report",
+        title: `${m.fileName ?? "Photo"} · ${day}`,
+        query: { from: day, to: day },
+      },
+    });
+  };
+
+  const total = counts?.byStatus.reduce((n, s) => n + s.count, 0) ?? 0;
+  return (
+    <div className="card" data-testid="fm-review">
+      {counts && (
+        <p className="muted" data-testid="fm-counts">
+          {total === 0
+            ? "No flight matches imported yet."
+            : `${fmt.plural(total, "match", "matches")}: ${counts.byStatus
+                .map((s) => `${fmt.count(s.count)} ${s.status}`)
+                .join(", ")}; ${fmt.plural(counts.conflicts, "conflict")}.`}
+        </p>
+      )}
+      <div className="row fm-filters">
+        <div className="segmented" role="group" aria-label="Match status">
+          {STATUS_FILTERS.map((f) => (
+            <button
+              key={f.key}
+              aria-pressed={status === f.key}
+              onClick={() => setStatus(f.key)}
+              data-testid={`fm-status-${f.key}`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <label>
+          Decision{" "}
+          <select
+            value={review}
+            onChange={(e) => setReview(e.target.value as ReviewFilter)}
+            data-testid="fm-review-filter"
+          >
+            {REVIEW_FILTERS.map((f) => (
+              <option key={f.key} value={f.key}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={conflictsOnly}
+            onChange={(e) => setConflictsOnly(e.target.checked)}
+            data-testid="fm-conflicts-only"
+          />{" "}
+          Conflicts only
+        </label>
+        <span className="grow" />
+        <button
+          onClick={() => act(api.flightMatchAddRouteKeywords(null), keywordsLine)}
+          title="Add Aircraft|Flight, From and To keywords to every accepted match (they flow to Flickr). Photos with a route of their own are left alone."
+          data-testid="fm-add-keywords"
+        >
+          Add route keywords to accepted
+        </button>
+      </div>
+      {note && <p className="ok">{note}</p>}
+      {problem && <p className="error">{problem}</p>}
+      {rows && rows.length === 0 && <p className="muted">No matches here.</p>}
+      {rows && rows.length > 0 && (
+        <ul className="fm-list" data-testid="fm-list">
+          {rows.slice(0, shown).map((m) => (
+            <MatchItem key={m.id} m={m} act={act} showDay={showDay} />
+          ))}
+        </ul>
+      )}
+      {rows && rows.length > shown && (
+        <button onClick={() => setShown((n) => n + PAGE)} data-testid="fm-more">
+          Show {fmt.count(Math.min(PAGE, rows.length - shown))} more of{" "}
+          {fmt.count(rows.length - shown)}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function MatchItem({
+  m,
+  act,
+  showDay,
+}: {
+  m: FlightMatchDto;
+  act: Act;
+  showDay: (m: FlightMatchDto) => void;
+}) {
+  const waiting = m.review === "pending";
+  return (
+    <li className="fm-item" data-testid="fm-item">
+      <div className="row">
+        <strong className="grow">
+          {m.fileName ?? m.id}
+          {m.taken && <span className="muted"> · {m.taken}</span>}
+        </strong>
+        <span className="muted" data-testid="fm-state">
+          {matchState(m)}
+          {m.confidence !== null && ` · ${confidenceText(m.confidence)}`}
+          {m.cameraOffsetMinutes !== null && ` · camera offset ${m.cameraOffsetMinutes} min`}
+        </span>
+      </div>
+      {m.conflict && (
+        <p className="error" data-testid="fm-conflict">
+          Conflict: {m.conflict}
+        </p>
+      )}
+      {hasFlight(m.flight) && (
+        <div className="row">
+          <span className="grow">{flightLine(m.flight)}</span>
+          {waiting && (
+            <button onClick={() => act(api.flightMatchAccept(m.id, null))} data-testid="fm-accept">
+              Accept
+            </button>
+          )}
+        </div>
+      )}
+      {m.candidates.length > 0 && (
+        <ol className="fm-candidates">
+          {m.candidates.map((c, i) => (
+            <li key={i} className="row">
+              <span className="grow">
+                {flightLine(c.flight)}
+                {c.confidence !== null && (
+                  <span className="muted"> · {confidenceText(c.confidence)}</span>
+                )}
+                {m.acceptedIndex === i && <strong> · accepted</strong>}
+              </span>
+              {waiting && (
+                <button
+                  onClick={() => act(api.flightMatchAccept(m.id, i))}
+                  data-testid="fm-accept-candidate"
+                >
+                  Accept
+                </button>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+      {m.notes && <p className="muted">{m.notes}</p>}
+      {m.confirmed && (
+        <p data-testid="fm-confirmed">
+          Confirmed: {flightLine(m.confirmed)}
+          {m.keywordsAdded && <span className="muted"> · route keywords added</span>}
+        </p>
+      )}
+      <div className="actions">
+        {waiting && (
+          <button onClick={() => act(api.flightMatchReject(m.id))} data-testid="fm-reject">
+            Reject all
+          </button>
+        )}
+        {!waiting && (
+          <button onClick={() => act(api.flightMatchReopen(m.id))} data-testid="fm-reopen">
+            Review again
+          </button>
+        )}
+        {m.confirmed?.registration && (
+          <button
+            onClick={() =>
+              act(api.flightMatchAddRegistration(m.id), (k) => `Added the keyword ${k}.`)
+            }
+            title="Only when the photo has no registration keyword: yours is never replaced."
+            data-testid="fm-add-registration"
+          >
+            Add registration keyword
+          </button>
+        )}
+        {m.taken && (
+          <button className="link" onClick={() => showDay(m)} data-testid="fm-show-day">
+            Show its day
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}
