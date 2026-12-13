@@ -1,3 +1,19 @@
+# Keepsake 0.15.0
+
+Version 0.15.0 adds **Flight matching**: export your aviation photos with the time exactly as the camera recorded it, so a separate process can find the flight behind each photo, then bring the matches back and review them. It has everything in 0.14.3.
+
+**Upgrading from 0.14.x:** the first time 0.15.0 opens your library it updates the catalog (schema 26). Older versions cannot open it after that, so install 0.15.0 on every computer that opens the library.
+
+## New in 0.15.0
+
+**Flight matching** (sidebar → Tools → **Flight matching**)
+- **Export:** one CSV row per photo taken from 2010 on, aviation photos only unless you untick the box. The capture time is read from the original file exactly as the camera wrote it (no time-zone change), with sub-seconds, the camera's offset, camera serial number, lens, focal length, GPS, and your registration, fin, airline, type, keywords and caption. A RAW+JPEG pair is one row. Photos on an unplugged drive use what the library knows, and the file says so. A summary at the end counts the rows, those with a registration or missing a time, the dates and the rows per camera.
+- **Import:** choose a matches file (one row per photo id). You first see what it would do: counts by status, new and changed matches, photo ids not in this library, rows that cannot be read, and any match that disagrees with a registration or flight you entered yourself. Nothing is written until you click **Import**, and the catalog is copied to the library's `backups` folder first. Importing an updated file again replaces only the photos in it.
+- **Review:** filter by status, decision and conflicts; accept the match or one of its candidates, reject all, or review again. **Add route keywords to accepted** adds the flight, from and to keywords (as Add route does), so Flickr descriptions and Report → Flights use them. Your own registration, keywords and captions are never overwritten.
+- From the command line: `keepsake flights export | preview | import --yes | status`.
+
+Original photos and videos are never changed, and capture times are never changed.
+
 # Keepsake 0.14.3
 
 Version 0.14.3 lets you remove wrong on-device AI tags several at a time, on one photo or on many photos at once. It has everything in 0.14.2. No schema change: 0.14.0 to 0.14.3 all open the same library.
