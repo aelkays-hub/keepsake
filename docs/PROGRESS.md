@@ -100,6 +100,7 @@
 | — | A RAW's later edits (keywords, rating, label, comment) are passed on to the JPGs made from it (ADR-072) | ✅ Done (CI green on Windows and macOS, PR #135; shipped in 0.14.1) |
 | — | Read aircraft on one photo finds its flight too; Accept adds the route keywords with the aircraft's (ADR-073) | ✅ Done (CI green on Windows and macOS, PR #137; checked by the owner; shipped in 0.14.2) |
 | — | Remove several on-device AI tags at once: pick them on one item, or remove them from every selected item (ADR-074) | ✅ Done (CI green on Windows and macOS, PR #139; checked by the owner; shipped in 0.14.3) |
+| — | Flight matching: export aviation photos with the camera's own capture time for matching outside Keepsake, import the matches with a dry run and a catalog backup, review them (ADR-075) | ✅ Done (CI green on Windows and macOS, PR #141; shipped in 0.15.0) |
 
 ---
 
@@ -2697,6 +2698,11 @@ Created the full repository skeleton:
 - Bug fixed in the same place: checks run as you type, and an older check that answered late overwrote the newer answer, so Import could stay greyed out for a destination already corrected (or open for one no longer chosen). Only the answer to the latest request now counts.
 - Mock: a destination on `S:` answers after 1.5 s and is refused; `?checkWait=1` makes the check never answer.
 - Tests: `e2e/mocked/import.spec.ts` (the button says why; while checking; an old slow check does not overwrite a newer one); the old-check test failed before the fix. No Rust change, no schema change.
+
+## Version 0.15.0 (2026-12-13)
+
+- Version 0.15.0 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: flight matching (PR #141, ADR-075).
+- **Schema change:** catalog schema v26 (`flight_matches`, `flight_match_imports`). A minor version, not a patch, because the library is upgraded on first open and 0.14.x cannot open it after that; the release notes say so.
 
 ## Version 0.14.3 (2026-12-11)
 
