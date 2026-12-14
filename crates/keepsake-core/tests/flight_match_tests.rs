@@ -868,7 +868,7 @@ fn corpus_arw_exif_is_read_without_changing_the_file() {
     assert_eq!(blake3::hash(&std::fs::read(&arw).unwrap()), before);
 }
 
-/// "On the ground at …: arrived … as …": the aircraft was parked; the
+/// "On the ground at …: arrived … as …": no movement at the photo's time; the
 /// row's flight is the one before the photo (the owner, 2026-12-14: "a
 /// departure to DXB not an arrival from DXB"). Accepting tags the aircraft,
 /// never that flight's route.
@@ -920,7 +920,7 @@ fn a_match_on_the_ground_tags_the_aircraft_not_the_flight_before() {
     assert_eq!(done, plan);
     assert!(!m.keywords_added);
     assert_eq!(w.user_tags(free), ["Aircraft|Registration|A6-EUT"]);
-    // The bulk button: nothing more (no route for a parked aircraft).
+    // The bulk button: nothing more (no route for a flight that is not the photo's).
     let r = review::add_route_keywords(&mut w.cat, &w.lib.clone(), None).unwrap();
     assert_eq!((r.added, r.nothing_to_add), (0, 1));
     assert_eq!(w.user_tags(free), ["Aircraft|Registration|A6-EUT"]);

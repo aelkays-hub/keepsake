@@ -178,8 +178,23 @@ describe("flight matching words", () => {
       event: "arrival",
       eventTimeUtc: "2022-12-04T14:09:29Z",
     };
-    expect(flightLine(f, notes)).toBe(
-      "A6-EUT · Emirates · A388 · on the ground at Toronto Pearson, not flying in this photo (its flight from OMDB had landed at 14:09 UTC)",
+    expect(flightLine(f, notes, { taken: "2022-12-04 14:19", cameraOffsetMinutes: 300 })).toBe(
+      "A6-EUT · Emirates · A388 · not this flight: the flight data has only its landing at Toronto Pearson from OMDB at 14:09 UTC, about 5 h 10 min before this photo. The photo is most likely its departure after that, which the data does not have",
+    );
+    const out = {
+      ...f,
+      event: "departure",
+      originIcao: "CYYZ",
+      destinationIcao: "KLGA",
+      eventTimeUtc: "2019-01-01T19:51:00Z",
+    };
+    expect(
+      flightLine(out, "On the ground at Toronto Pearson: departed 2019-01-01 19:51Z as WJA1208", {
+        taken: "2019-01-01 13:24",
+        cameraOffsetMinutes: 301.7,
+      }),
+    ).toContain(
+      "only its take-off from Toronto Pearson to KLGA at 19:51 UTC, about 1 h 25 min after this photo. The photo is most likely its arrival before that",
     );
     expect(flightLine(f)).toContain("landing at 14:09 UTC");
     expect(caveatChecks(notes)).toEqual([]);

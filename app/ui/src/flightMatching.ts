@@ -95,18 +95,53 @@ export function caveatChecks(notes: string | null | undefined): Check[] {
   return out;
 }
 
-/** A match's flight in words; parked (the notes say "On the ground"), the
- * aircraft and where it was, with its flight before or after as such. */
-export function flightLine(f: FlightFieldsDto, notes?: string | null): string {
+/** How long before or after the photo (its camera time, corrected by the
+ * file's offset) `utc` is: "about 1 h 25 min after this photo". */
+export function fromPhoto(
+  utc: string,
+  photo: { taken: string | null; cameraOffsetMinutes: number | null },
+): string {
+  const t = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/.exec(photo.taken ?? "");
+  const at = Date.parse(utc);
+  if (!t || Number.isNaN(at)) return "";
+  const shot = Date.parse(`${t[1]}T${t[2]}:00Z`) + (photo.cameraOffsetMinutes ?? 0) * 60_000;
+  const min = Math.round((at - shot) / 60_000);
+  const n = Math.abs(min);
+  if (n < 2) return "at the time of this photo";
+  const len = n < 60 ? `${n} min` : `${Math.floor(n / 60)} h${n % 60 ? ` ${n % 60} min` : ""}`;
+  return `about ${len} ${min > 0 ? "after" : "before"} this photo`;
+}
+
+/** Whether a candidate is the row's own flight again. */
+export function sameFlight(a: FlightFieldsDto, b: FlightFieldsDto): boolean {
+  return (
+    sameMark(a.registration ?? "", b.registration ?? "") &&
+    (a.callsign ?? "") === (b.callsign ?? "") &&
+    (a.eventTimeUtc ?? "") === (b.eventTimeUtc ?? "") &&
+    (a.event ?? "") === (b.event ?? "")
+  );
+}
+
+/** A match's flight in words. "On the ground" in the notes: the file found
+ * no movement at the photo's time, only the plane's flight before or after;
+ * that flight is named as not the photo's (the owner, 2026-12-14). */
+export function flightLine(
+  f: FlightFieldsDto,
+  notes?: string | null,
+  photo?: { taken: string | null; cameraOffsetMinutes: number | null },
+): string {
   const place = caveats(notes).onTheGround;
   if (place) {
     const plane = [f.registration, f.airline, f.aircraftType].filter(Boolean).join(" · ");
     const time = f.eventTimeUtc ? ` at ${timeOf(f.eventTimeUtc)}` : "";
-    const other =
-      f.event === "departure"
-        ? `its flight${f.destinationIcao ? ` to ${f.destinationIcao}` : ""} took off later${time}`
-        : `its flight${f.originIcao ? ` from ${f.originIcao}` : ""} had landed${time}`;
-    return `${plane} · on the ground at ${place}, not flying in this photo (${other})`;
+    const gap = f.eventTimeUtc && photo ? fromPhoto(f.eventTimeUtc, photo) : "";
+    const when = `${time}${gap ? `, ${gap}` : ""}`;
+    // The file had no movement at the photo's time, only the plane's
+    // flight after (or before) it: the photo is most likely the one
+    // between, which the flight data does not have.
+    return f.event === "departure"
+      ? `${plane} · not this flight: the flight data has only its take-off from ${place}${f.destinationIcao ? ` to ${f.destinationIcao}` : ""}${when}. The photo is most likely its arrival before that, which the data does not have`
+      : `${plane} · not this flight: the flight data has only its landing at ${place}${f.originIcao ? ` from ${f.originIcao}` : ""}${when}. The photo is most likely its departure after that, which the data does not have`;
   }
   const number = f.flightNumber ?? f.callsign;
   const route = [

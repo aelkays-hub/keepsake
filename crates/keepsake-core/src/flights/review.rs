@@ -127,8 +127,8 @@ fn fields_of(m: &FlightMatch, index: Option<u32>) -> Result<FlightFields, Flight
     Ok(fields)
 }
 
-/// Whether the file says the aircraft was parked at the airport when the
-/// photo was taken ("On the ground at Toronto Pearson: arrived 2022-12-04
+/// Whether the file says "On the ground" for the photo: no movement at the
+/// time it was taken ("On the ground at Toronto Pearson: arrived 2022-12-04
 /// 14:09Z as UAE30Y"). Its flight in the row is then the one before (or
 /// after) the photo, hours away, not the one photographed (the owner,
 /// 2026-12-14: "a departure to DXB not an arrival from DXB").
@@ -140,8 +140,9 @@ pub fn on_the_ground(notes: Option<&str>) -> bool {
 /// writes them; ADR-075 update 2026-12-14).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Caveats {
-    /// "On the ground at ...": the aircraft was parked; the row's flight is
-    /// the one before or after the photo.
+    /// "On the ground at ...": the file found no movement at the photo's
+    /// time; the row's flight is the plane's one before or after the photo,
+    /// and the photo most likely the one in between (not in the data).
     pub on_the_ground: bool,
     /// "... don't fit a Toronto timeline - photos may be from elsewhere".
     pub maybe_elsewhere: bool,
@@ -179,7 +180,7 @@ impl Caveats {
 }
 
 /// What of `f` describes the photo: on the ground, the aircraft only (the
-/// flight, its callsign and its route are another moment's); an airport
+/// flight, its callsign and its route are another flight's); an airport
 /// the file calls mis-assigned is left out.
 fn photographed(m: &FlightMatch, mut f: FlightFields) -> FlightFields {
     let c = Caveats::of(m.notes.as_deref());

@@ -16,6 +16,7 @@ import type { FlightFieldsDto } from "../bindings/FlightFieldsDto";
 import type { FlightMatchDto } from "../bindings/FlightMatchDto";
 import type { FlightReplacementDto } from "../bindings/FlightReplacementDto";
 import {
+  sameFlight,
   acceptedLine,
   caveatChecks,
   checks,
@@ -798,6 +799,10 @@ function MatchItem({
     act(api.flightMatchAccept(m.id, index, replace), acceptedLine);
   };
   const mine = shownFlight(m);
+  // Options other than the row's own flight (the file often repeats it).
+  const options = m.candidates
+    .map((c, i) => ({ c, i }))
+    .filter(({ c }) => !(hasFlight(m.flight) && sameFlight(c.flight, m.flight)));
   return (
     <li
       className={`fm-item${marked ? " fm-marked" : ""}${current ? " fm-current" : ""}`}
@@ -826,13 +831,13 @@ function MatchItem({
       )}
       {m.confirmed && (
         <p data-testid="fm-confirmed">
-          <strong>Your choice:</strong> {flightLine(m.confirmed, m.notes)}
+          <strong>Your choice:</strong> {flightLine(m.confirmed, m.notes, m)}
           {m.keywordsAdded && <span className="muted"> · route keywords added</span>}
         </p>
       )}
       {!m.confirmed && hasFlight(m.flight) && (
         <div className="row">
-          <span className="grow">{flightLine(m.flight, m.notes)}</span>
+          <span className="grow">{flightLine(m.flight, m.notes, m)}</span>
           {waiting && (
             <button onClick={() => accept(null, m.flight)} data-testid="fm-accept">
               {acceptLabel(m.flight, "Accept")}
@@ -842,14 +847,14 @@ function MatchItem({
       )}
       <Checks list={checks(m, mine)} testId="fm-conflict" />
       <Checks list={caveatChecks(m.notes)} testId="fm-caveat" />
-      {waiting && m.candidates.length > 0 && (
+      {waiting && options.length > 0 && (
         <ol className="fm-candidates">
-          {m.candidates.map((c, i) => (
+          {options.map(({ c, i }) => (
             <li key={i}>
               <div className="row">
                 <span className="grow">
                   <span className="muted">Option {i + 1}: </span>
-                  {flightLine(c.flight, m.notes)}
+                  {flightLine(c.flight, m.notes, m)}
                   {c.confidence !== null && (
                     <span className="muted"> · {confidenceText(c.confidence)}</span>
                   )}
