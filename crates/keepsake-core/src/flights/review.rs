@@ -528,6 +528,33 @@ pub fn route_keywords(f: &FlightFields, airports: &Airports) -> Result<Vec<TagPa
     route::keywords(&flight, airports).map_err(|e| FlightsError::Invalid(e.to_string()))
 }
 
+/// The keywords for an airport typed in the review's Accept box (`DXB` or
+/// `OMDB`), as Add route writes them: `Aircraft|To|DXB` and, when the
+/// airport is in the list, `Aircraft|To country|United Arab Emirates`
+/// (`From` and `From country` with `to` false).
+pub fn airport_keywords(code: &str, to: bool) -> Result<Vec<TagPath>, FlightsError> {
+    let airports = Airports::builtin();
+    let code = code.trim();
+    if code.is_empty() {
+        return Ok(Vec::new());
+    }
+    let icao = airports
+        .icao_of(code)
+        .unwrap_or_else(|| code.to_ascii_uppercase());
+    let f = if to {
+        FlightFields {
+            destination_icao: Some(icao),
+            ..Default::default()
+        }
+    } else {
+        FlightFields {
+            origin_icao: Some(icao),
+            ..Default::default()
+        }
+    };
+    route_keywords(&f, &airports)
+}
+
 /// What adding keywords did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct KeywordsAdded {
@@ -677,6 +704,28 @@ mod tests {
         assert!(candidates("[1]").is_err());
         assert!(candidates("nope").is_err());
         assert_eq!(candidates("[]").unwrap(), vec![]);
+    }
+
+    #[test]
+    fn an_airport_typed_gives_its_code_and_country() {
+        let names = |v: Vec<TagPath>| v.iter().map(|t| t.to_lightroom()).collect::<Vec<_>>();
+        assert_eq!(
+            names(airport_keywords("dxb", true).unwrap()),
+            [
+                "Aircraft|To|DXB",
+                "Aircraft|To country|United Arab Emirates"
+            ]
+        );
+        assert_eq!(
+            names(airport_keywords("CYYZ", false).unwrap()),
+            ["Aircraft|From|YYZ", "Aircraft|From country|Canada"]
+        );
+        // Not in the list: the code as typed, no country.
+        assert_eq!(
+            names(airport_keywords("82fl", true).unwrap()),
+            ["Aircraft|To|82FL"]
+        );
+        assert!(airport_keywords(" ", true).unwrap().is_empty());
     }
 
     #[test]

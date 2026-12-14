@@ -1810,6 +1810,23 @@ export function installMock(): void {
           }
           return out;
         }
+        case "flight_airport_keywords": {
+          const places: Record<string, [string, string]> = {
+            DXB: ["DXB", "United Arab Emirates"],
+            OMDB: ["DXB", "United Arab Emirates"],
+            YYZ: ["YYZ", "Canada"],
+            CYYZ: ["YYZ", "Canada"],
+            LHR: ["LHR", "United Kingdom"],
+            EGLL: ["LHR", "United Kingdom"],
+          };
+          const c = String(a.code).trim().toUpperCase();
+          if (!c) return [];
+          const end = a.to ? "To" : "From";
+          const p = places[c];
+          return p
+            ? [`Aircraft|${end}|${p[0]}`, `Aircraft|${end} country|${p[1]}`]
+            : [`Aircraft|${end}|${c}`];
+        }
         case "flight_match_accept_with": {
           // The keywords settled on in the Accept box, for each photo.
           const out = { removed: [] as string[], added: [] as string[] };

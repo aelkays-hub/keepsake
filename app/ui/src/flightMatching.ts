@@ -258,7 +258,9 @@ export const KEYWORD_KINDS = [
   "Registration",
   "Flight",
   "From",
+  "From country",
   "To",
+  "To country",
   "Airline",
   "Type",
   "Other",
@@ -270,7 +272,8 @@ export function keywordOf(kind: KeywordKind, value: string): string | null {
   const v = value.trim().replace(/\s*\|\s*/g, "|");
   if (!v) return null;
   if (kind === "Other") return v;
-  return `Aircraft|${kind}|${kind === "Registration" || kind === "Flight" || kind === "From" || kind === "To" ? v.toUpperCase() : v}`;
+  const code = kind === "Registration" || kind === "Flight" || kind === "From" || kind === "To";
+  return `Aircraft|${kind}|${code ? v.toUpperCase() : v}`;
 }
 
 /** The Accept box's fields for a keyword, to change it. */

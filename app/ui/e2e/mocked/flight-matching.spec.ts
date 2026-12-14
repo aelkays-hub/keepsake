@@ -305,7 +305,9 @@ test("the same flight on the same day is one entry, decided at once", async ({ p
   await box.getByTestId("fm-kw-kind").selectOption("To");
   await box.getByTestId("fm-kw-value").fill("dxb");
   await box.getByTestId("fm-kw-value").press("Enter");
-  await expect(chips.last()).toHaveText("To DXB ✕");
+  // An airport brings its country, as Add route writes them.
+  await expect(chips.nth(n - 1)).toHaveText("To DXB ✕");
+  await expect(chips.last()).toHaveText("To country United Arab Emirates ✕");
   await box.getByTestId("fm-replace-confirm").click();
   await expect(screen.getByText(/^Accepted 3 photos\./)).toBeVisible();
   const call = (await calls(page, "flight_match_accept_with"))[0] as {
@@ -314,7 +316,8 @@ test("the same flight on the same day is one entry, decided at once", async ({ p
   };
   expect(call.ids.sort()).toEqual(ids.sort());
   expect(call.add).toContain("Aircraft|To|DXB");
-  expect(call.add).toHaveLength(n);
+  expect(call.add).toContain("Aircraft|To country|United Arab Emirates");
+  expect(call.add).toHaveLength(n + 1);
   const kw = await page.evaluate(
     (i) => i.map((id) => window.__mock!.keywords.get(Number(id.slice(1))) ?? []),
     ids,

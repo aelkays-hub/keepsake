@@ -477,6 +477,10 @@ export const api = {
    * Accept box: `remove` taken out, `add` put in where missing. */
   flightMatchAcceptWith: (ids: string[], index: number | null, add: string[], remove: string[]) =>
     invoke<FlightReplacementDto>("flight_match_accept_with", { ids, index, add, remove }),
+  /** An airport typed in the Accept box: its keyword (IATA code where
+   * known) and its country's, `Aircraft|To|DXB` form. */
+  flightAirportKeywords: (code: string, to: boolean) =>
+    invoke<string[]>("flight_airport_keywords", { code, to }),
   flightMatchRejectMany: (ids: string[]) => invoke<null>("flight_match_reject_many", { ids }),
   flightMatchReopenMany: (ids: string[]) => invoke<null>("flight_match_reopen_many", { ids }),
   flightMatchReopen: (id: string) => invoke<FlightMatchDto>("flight_match_reopen", { id }),

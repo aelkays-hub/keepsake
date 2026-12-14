@@ -709,8 +709,25 @@ function KeywordBox({
   const put = () => {
     const k = keywordOf(kind, value);
     if (!k) return;
-    setAdd((a) => (a.includes(k) ? a : [...a, k]));
     setValue("");
+    if (kind !== "From" && kind !== "To") {
+      setAdd((a) => (a.includes(k) ? a : [...a, k]));
+      return;
+    }
+    // An airport: its code and its country, as Add route writes them; it
+    // takes the place of the other airport at that end.
+    const end = kind;
+    void api
+      .flightAirportKeywords(value, end === "To")
+      .catch(() => [k])
+      .then((ks) =>
+        setAdd((a) => [
+          ...a.filter(
+            (x) => !x.startsWith(`Aircraft|${end}|`) && !x.startsWith(`Aircraft|${end} country|`),
+          ),
+          ...ks,
+        ]),
+      );
   };
   const remove = (plan?.removed ?? []).filter((k) => !keep.has(k));
   const whose = photos > 1 ? `these ${photos} photos` : "this photo";
@@ -804,7 +821,15 @@ function KeywordBox({
                   put();
                 }
               }}
-              placeholder={kind === "Other" ? "e.g. Trip|Paris" : "e.g. EK242"}
+              placeholder={
+                kind === "Other"
+                  ? "e.g. Trip|Paris"
+                  : kind === "From" || kind === "To"
+                    ? "e.g. DXB (its country is added)"
+                    : kind.endsWith("country")
+                      ? "e.g. United Arab Emirates"
+                      : "e.g. EK242"
+              }
               aria-label="Keyword"
               data-testid="fm-kw-value"
             />

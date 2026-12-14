@@ -493,6 +493,17 @@ pub fn flight_match_accept_with(
     Ok(replacement_dto(&r))
 }
 
+/// The keywords for an airport typed in the Accept box: its code (IATA
+/// where known) and its country, as Add route writes them.
+#[tauri::command(async)]
+pub fn flight_airport_keywords(code: String, to: bool) -> CmdResult<Vec<String>> {
+    Ok(review::airport_keywords(&code, to)
+        .map_err(err)?
+        .iter()
+        .map(|t| t.to_lightroom())
+        .collect())
+}
+
 /// Reject every photo of `ids`.
 #[tauri::command(async)]
 pub fn flight_match_reject_many(state: State<'_, AppState>, ids: Vec<String>) -> CmdResult<()> {

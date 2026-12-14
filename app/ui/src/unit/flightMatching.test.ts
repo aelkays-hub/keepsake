@@ -254,6 +254,13 @@ describe("flight matching words", () => {
     expect(keywordOf("Airline", "Emirates")).toBe("Aircraft|Airline|Emirates");
     expect(keywordOf("Other", "Trip | Paris")).toBe("Trip|Paris");
     expect(keywordOf("Flight", "  ")).toBeNull();
+    expect(keywordOf("To country", "United Arab Emirates")).toBe(
+      "Aircraft|To country|United Arab Emirates",
+    );
+    expect(fieldsOf("Aircraft|From country|Canada")).toEqual({
+      kind: "From country",
+      value: "Canada",
+    });
     expect(fieldsOf("Aircraft|Registration|A6-EUT")).toEqual({
       kind: "Registration",
       value: "A6-EUT",
