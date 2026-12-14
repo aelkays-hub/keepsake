@@ -394,40 +394,41 @@ fn replacement_dto(r: &review::Replacement) -> FlightReplacementDto {
 }
 
 /// The keywords accepting candidate `index` (or the row's own flight)
-/// with `replace` would change; nothing is written.
+/// would change (with `replace`, also those it disagrees with); nothing
+/// is written.
 #[tauri::command(async)]
 pub fn flight_match_replacement(
     state: State<'_, AppState>,
     id: String,
     index: Option<u32>,
+    replace: Option<bool>,
 ) -> CmdResult<FlightReplacementDto> {
     let id = id_of(&id)?;
     let open = state.open()?;
     let cat = open.cat()?;
-    let r = review::replacement_for(&cat, id, index).map_err(err)?;
+    let r = review::plan_for(&cat, id, index, replace.unwrap_or(true)).map_err(err)?;
     Ok(replacement_dto(&r))
 }
 
 /// Accept candidate `index` (0-based) of a photo's match, or its own
-/// flight without `index`. With `replace`, the photo's registration or
-/// route keywords the flight disagrees with are replaced by its own.
+/// flight without `index`, and give the photo the flight's registration
+/// and route keywords where it has none. With `replace`, its registration
+/// or route keywords the flight disagrees with are replaced by its own.
+/// Returns the keywords removed and added.
 #[tauri::command(async)]
 pub fn flight_match_accept(
     state: State<'_, AppState>,
     id: String,
     index: Option<u32>,
     replace: Option<bool>,
-) -> CmdResult<FlightMatchDto> {
+) -> CmdResult<FlightReplacementDto> {
     let id = id_of(&id)?;
     let open = state.open()?;
     let mut cat = open.writer()?;
-    if replace.unwrap_or(false) {
-        review::accept_replacing(&mut cat, &open.lib, id, index).map_err(err)?;
-    } else {
-        review::accept(&mut cat, id, index).map_err(err)?;
-    }
-    drop(cat);
-    one(&state, id)
+    let (_, change) =
+        review::accept_with_keywords(&mut cat, &open.lib, id, index, replace.unwrap_or(false))
+            .map_err(err)?;
+    Ok(replacement_dto(&change))
 }
 
 /// Reject every flight of a photo's match.

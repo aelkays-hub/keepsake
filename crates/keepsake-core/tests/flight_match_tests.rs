@@ -700,9 +700,12 @@ fn route_keywords_are_added_without_replacing_the_user_s() {
     let r = review::add_route_keywords(&mut w.cat, &w.lib.clone(), None).unwrap();
     assert_eq!((r.added, r.already), (0, 2));
 
-    // The registration: added where there is none, refused where there is.
-    let k = review::add_registration(&mut w.cat, &w.lib.clone(), free).unwrap();
-    assert_eq!(k.to_lightroom(), "Aircraft|Registration|C-FRSA");
+    // The registration came with the route where the photo had none; one
+    // is never added over the user's.
+    assert!(w
+        .user_tags(free)
+        .contains(&"Aircraft|Registration|C-FRSA".to_owned()));
+    assert!(review::add_registration(&mut w.cat, &w.lib.clone(), free).is_err());
     assert!(review::add_registration(&mut w.cat, &w.lib.clone(), mine).is_err());
     assert_eq!(
         w.user_tags(mine),
@@ -738,7 +741,7 @@ fn accepting_a_match_that_disagrees_replaces_only_the_keywords_it_disagrees_with
     let before = std::fs::read(w.media.join("mine.JPG")).unwrap();
 
     // What it would change, before anything is written.
-    let plan = review::replacement_for(&w.cat, mine, None).unwrap();
+    let plan = review::plan_for(&w.cat, mine, None, true).unwrap();
     let names = |v: &[TagPath]| -> Vec<String> {
         let mut v: Vec<String> = v.iter().map(TagPath::to_lightroom).collect();
         v.sort();
@@ -757,7 +760,8 @@ fn accepting_a_match_that_disagrees_replaces_only_the_keywords_it_disagrees_with
     assert!(names(&plan.added).contains(&"Aircraft|Flight|AC856".to_owned()));
     assert_eq!(w.user_tags(mine).len(), 6, "nothing written yet");
 
-    let (m, done) = review::accept_replacing(&mut w.cat, &w.lib.clone(), mine, None).unwrap();
+    let (m, done) =
+        review::accept_with_keywords(&mut w.cat, &w.lib.clone(), mine, None, true).unwrap();
     assert_eq!(done, plan);
     assert_eq!(m.review, "accepted");
     assert_eq!(m.conflict, None, "it agrees now");
@@ -784,10 +788,38 @@ fn accepting_a_match_that_disagrees_replaces_only_the_keywords_it_disagrees_with
     assert_eq!(a.comment.as_deref(), Some("my caption"));
     assert_eq!(std::fs::read(w.media.join("mine.JPG")).unwrap(), before);
 
-    // A match that agrees, or a photo with nothing entered, changes nothing.
-    let (_, none) = review::accept_replacing(&mut w.cat, &w.lib.clone(), other, None).unwrap();
-    assert!(none.is_empty());
-    assert!(w.user_tags(other).is_empty());
+    // A photo with no aircraft keywords: accepting gives it the flight's
+    // registration and route keywords.
+    let (m, added) =
+        review::accept_with_keywords(&mut w.cat, &w.lib.clone(), other, None, false).unwrap();
+    assert!(added.removed.is_empty());
+    assert!(m.keywords_added);
+    let tags = w.user_tags(other);
+    for k in [
+        "Aircraft|Registration|C-FTJP",
+        "Aircraft|Flight|AC101",
+        "Aircraft|From|YYZ",
+        "Aircraft|To|YVR",
+    ] {
+        assert!(tags.contains(&k.to_owned()), "{k} in {tags:?}");
+    }
+    // Accepted again: nothing more to add.
+    let again = review::plan_for(&w.cat, other, None, false).unwrap();
+    assert!(again.is_empty(), "{again:?}");
+
+    // Accept, keep my keywords: the user's registration and route stay,
+    // nothing of the flight's is added over them.
+    w.keywords(
+        free,
+        &["Aircraft|Registration|C-GZZZ", "Aircraft|Flight|AC999"],
+    );
+    let (_, kept) =
+        review::accept_with_keywords(&mut w.cat, &w.lib.clone(), free, Some(0), false).unwrap();
+    assert!(kept.is_empty(), "{kept:?}");
+    assert_eq!(
+        w.user_tags(free),
+        ["Aircraft|Flight|AC999", "Aircraft|Registration|C-GZZZ"]
+    );
 }
 
 // ── Real files ──────────────────────────────────────────────────────────

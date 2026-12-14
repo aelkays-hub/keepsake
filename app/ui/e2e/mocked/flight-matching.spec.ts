@@ -64,6 +64,10 @@ test("import: a dry run first, then import, then review", async ({ page }) => {
   const second = await items.nth(1).getAttribute("data-match");
   await items.nth(1).getByTestId("fm-accept-candidate").nth(1).click();
   await expect(items).toHaveCount(1);
+  // Accepting tags the photo, and says so.
+  await expect(
+    screen.getByText("Accepted. Keywords added Registration C-FRSB, Flight AC872."),
+  ).toBeVisible();
   expect(await calls(page, "flight_match_accept")).toEqual([
     { id: second, index: 1, replace: false },
   ]);
@@ -80,7 +84,7 @@ test("import: a dry run first, then import, then review", async ({ page }) => {
   await expect(items.nth(1).getByTestId("fm-confirmed")).toContainText("AC101");
 
   await screen.getByTestId("fm-add-keywords").click();
-  await expect(screen.getByText("Route keywords added to 2 photos.")).toBeVisible();
+  await expect(screen.getByText("Keywords added to 1 photo; 1 had them already.")).toBeVisible();
 });
 
 test("Show its day selects the photo, and Back to flight matching comes back to it", async ({
@@ -155,7 +159,9 @@ test("accepting a flight that disagrees asks, then replaces only those keywords"
   await first.getByTestId("fm-accept").click();
   await first.getByTestId("fm-replace-confirm").click();
   await expect(
-    screen.getByText("Accepted; the photo's keywords now match this flight."),
+    screen.getByText(
+      "Accepted. Keywords removed Registration C-GKKN; added Registration C-GKKM, Flight AC856.",
+    ),
   ).toBeVisible();
   expect(await calls(page, "flight_match_accept")).toEqual([{ id, index: null, replace: true }]);
 

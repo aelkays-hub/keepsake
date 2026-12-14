@@ -459,10 +459,12 @@ export const api = {
     invoke<FlightMatchDto[]>("flight_matches", { statuses, reviews, conflictsOnly }),
   flightMatchCounts: () => invoke<FlightMatchCountsDto>("flight_match_counts"),
   /** With `replace`, keywords the flight disagrees with are replaced by its own. */
+  /** Accepts and adds the flight's keywords where the photo has none; with
+   * `replace`, those it disagrees with are replaced. Returns what changed. */
   flightMatchAccept: (id: string, index: number | null, replace = false) =>
-    invoke<FlightMatchDto>("flight_match_accept", { id, index, replace }),
-  flightMatchReplacement: (id: string, index: number | null) =>
-    invoke<FlightReplacementDto>("flight_match_replacement", { id, index }),
+    invoke<FlightReplacementDto>("flight_match_accept", { id, index, replace }),
+  flightMatchReplacement: (id: string, index: number | null, replace = true) =>
+    invoke<FlightReplacementDto>("flight_match_replacement", { id, index, replace }),
   flightMatchReject: (id: string) => invoke<FlightMatchDto>("flight_match_reject", { id }),
   flightMatchReopen: (id: string) => invoke<FlightMatchDto>("flight_match_reopen", { id }),
   flightMatchAddRouteKeywords: (ids: string[] | null) =>

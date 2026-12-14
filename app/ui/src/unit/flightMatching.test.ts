@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { FlightFieldsDto } from "../bindings/FlightFieldsDto";
 import type { FlightMatchDto } from "../bindings/FlightMatchDto";
 import {
+  acceptedLine,
   checks,
   confidenceText,
   countsLine,
@@ -120,6 +121,20 @@ describe("flight matching words", () => {
     expect(disagrees(match({}), other)).toBe(false);
   });
 
+  it("says what accepting did to the keywords", () => {
+    expect(acceptedLine({ removed: [], added: [] })).toBe(
+      "Accepted. The photo already had this flight's keywords.",
+    );
+    expect(
+      acceptedLine({
+        removed: ["Aircraft|Registration|C-GKKN"],
+        added: ["Aircraft|Registration|C-GKKM", "Aircraft|Flight|AC856"],
+      }),
+    ).toBe(
+      "Accepted. Keywords removed Registration C-GKKN; added Registration C-GKKM, Flight AC856.",
+    );
+  });
+
   it("counts in plain words", () => {
     expect(countsLine({ byStatus: [], conflicts: 0 })).toBe("No flight matches imported yet.");
     expect(
@@ -170,7 +185,7 @@ describe("flight matching words", () => {
       }),
     ).toBe("5 rows in the file; 3 to import; 2 new, 1 changed, 0 unchanged.");
     expect(keywordsLine({ added: 2, already: 1, otherRoute: 1, nothingToAdd: 0 })).toBe(
-      "Route keywords added to 2 photos; 1 had them already; 1 left alone: they have a route of their own.",
+      "Keywords added to 2 photos; 1 had them already; 1 left alone: they have a route of their own.",
     );
   });
 });

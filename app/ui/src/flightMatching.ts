@@ -198,8 +198,20 @@ export function previewHeadline(p: FlightImportPreviewDto): string {
   return `${parts.join("; ")}.`;
 }
 
+/** What accepting did to the photo's keywords. */
+export function acceptedLine(c: { removed: string[]; added: string[] }): string {
+  const list = (v: string[]) => v.map(keywordText).join(", ");
+  if (c.removed.length === 0 && c.added.length === 0)
+    return "Accepted. The photo already had this flight's keywords.";
+  const parts = [];
+  if (c.removed.length) parts.push(`removed ${list(c.removed)}`);
+  if (c.added.length) parts.push(`added ${list(c.added)}`);
+  const text = parts.join("; ");
+  return `Accepted. Keywords ${text}.`;
+}
+
 export function keywordsLine(k: FlightKeywordsDto): string {
-  const parts = [`Route keywords added to ${fmt.plural(k.added, "photo")}`];
+  const parts = [`Keywords added to ${fmt.plural(k.added, "photo")}`];
   if (k.already > 0) parts.push(`${fmt.count(k.already)} had them already`);
   if (k.otherRoute > 0)
     parts.push(`${fmt.count(k.otherRoute)} left alone: they have a route of their own`);

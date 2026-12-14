@@ -150,7 +150,7 @@ impl Replacement {
     }
 }
 
-/// What [`accept_replacing`] would change in `tags` (the photo's own
+/// What [`accept_with_keywords`] with `replace` would change in `tags` (the photo's own
 /// keywords) for `f`.
 pub fn replacement(
     tags: &[TagPath],
@@ -192,13 +192,56 @@ pub fn replacement(
     Ok(out)
 }
 
+/// What accepting `f` does to the photo's own keywords `tags` (asked for
+/// by the owner, 2026-12-14: "when I accept a match I expect that the tags
+/// will be updated"). With `replace`, the registration and route keywords
+/// it disagrees with are replaced first ([`replacement`]). Then its
+/// registration is added when the photo has no registration keyword, and
+/// its route keywords (as Add route writes them) when the photo has no
+/// route keyword. A keyword of the user's is replaced only with `replace`.
+pub fn plan(
+    tags: &[TagPath],
+    f: &FlightFields,
+    airports: &Airports,
+    replace: bool,
+) -> Result<Replacement, FlightsError> {
+    let mut out = if replace {
+        replacement(tags, f, airports)?
+    } else {
+        Replacement::default()
+    };
+    let kept_or_added = |test: &dyn Fn(&TagPath) -> bool, out: &Replacement| {
+        tags.iter()
+            .filter(|t| !out.removed.contains(t))
+            .chain(out.added.iter())
+            .any(test)
+    };
+    if let Some(reg) = f
+        .registration
+        .as_deref()
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+    {
+        if !kept_or_added(&is_registration, &out) {
+            let reg = reg.to_uppercase().replace(['/', '|'], "-");
+            out.added
+                .push(TagPath::new([TAG_PARENT, "Registration", reg.as_str()])?);
+        }
+    }
+    if !kept_or_added(&|t: &TagPath| route::is_route_keyword(t), &out) {
+        out.added.extend(route_keywords(f, airports)?);
+    }
+    Ok(out)
+}
+
 /// What accepting candidate `index` (or the row's own flight) with
-/// [`accept_replacing`] would change in the photo's keywords; nothing is
-/// written.
-pub fn replacement_for(
+/// [`accept_with_keywords`] would change in the photo's keywords; nothing
+/// is written.
+pub fn plan_for(
     cat: &Catalog,
     asset: AssetId,
     index: Option<u32>,
+    replace: bool,
 ) -> Result<Replacement, FlightsError> {
     let m = kept(cat, asset)?;
     let fields = fields_of(&m, index)?;
@@ -208,23 +251,24 @@ pub fn replacement_for(
         .filter(|t| t.source == crate::catalog::TagSource::User)
         .map(|t| t.path)
         .collect();
-    replacement(&tags, &fields, &Airports::builtin())
+    plan(&tags, &fields, &Airports::builtin(), replace)
 }
 
-/// Accept as [`accept`] does and, where the flight disagrees with the
-/// user's keywords, replace them with the match's ([`replacement`]); the
-/// sidecar is rewritten, the original never. The conflict is then gone.
-pub fn accept_replacing(
+/// Accept as [`accept`] does, and write the flight's keywords as [`plan`]
+/// says (with `replace`, those it disagrees with are replaced); the
+/// sidecar is rewritten, the original never.
+pub fn accept_with_keywords(
     cat: &mut Catalog,
     lib: &Library,
     asset: AssetId,
     index: Option<u32>,
+    replace: bool,
 ) -> Result<(FlightMatch, Replacement), FlightsError> {
     let m = kept(cat, asset)?;
     let fields = fields_of(&m, index)?;
     let mut svc = MetadataService::new(lib, cat);
     let had = svc.user_tags(asset)?;
-    let change = replacement(&had, &fields, &Airports::builtin())?;
+    let change = plan(&had, &fields, &Airports::builtin(), replace)?;
     if !change.is_empty() {
         let mut tags: Vec<TagPath> = had
             .into_iter()
@@ -360,6 +404,9 @@ pub fn add_route_keywords(
         } else {
             let mut all = had.clone();
             all.extend(want.iter().cloned());
+            // The registration too, where the photo has none.
+            let extra = plan(&all, &m.confirmed, &airports, false)?;
+            all.extend(extra.added.into_iter().filter(is_registration));
             svc.set_user_tags(m.asset_id, &all)?;
             out.added += 1;
         }

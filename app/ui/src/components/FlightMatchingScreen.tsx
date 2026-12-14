@@ -16,6 +16,7 @@ import type { FlightFieldsDto } from "../bindings/FlightFieldsDto";
 import type { FlightMatchDto } from "../bindings/FlightMatchDto";
 import type { FlightReplacementDto } from "../bindings/FlightReplacementDto";
 import {
+  acceptedLine,
   checks,
   confidenceText,
   countsLine,
@@ -405,6 +406,8 @@ function ReviewTab() {
     p.then((x) => {
       if (line) setNote(line(x));
       load();
+      // Keywords may have changed: the rest of the app reads them again.
+      dispatch({ t: "edited" });
     }).catch((e) => setProblem(String(e)));
   };
   // Show its day (ADR-062's way): the day in the date tree with this photo
@@ -462,10 +465,10 @@ function ReviewTab() {
         <span className="grow" />
         <button
           onClick={() => act(api.flightMatchAddRouteKeywords(null), keywordsLine)}
-          title="Add the flight, from and to keywords of every accepted match (they flow to Flickr). Photos that already have a route keyword of their own are left alone."
+          title="For matches accepted before (or at import): add the registration, flight, from and to keywords where the photo has none. Accepting a match does this by itself."
           data-testid="fm-add-keywords"
         >
-          Add route keywords to accepted
+          Add keywords to accepted
         </button>
       </div>
       {note && <p className="ok">{note}</p>}
@@ -651,12 +654,12 @@ function MatchItem({
   } | null>(null);
   const accept = (index: number | null, f: FlightFieldsDto) => {
     if (!disagrees(m, f)) {
-      act(api.flightMatchAccept(m.id, index, false));
+      act(api.flightMatchAccept(m.id, index, false), acceptedLine);
       return;
     }
     setAsking({ index, plan: null });
     api
-      .flightMatchReplacement(m.id, index)
+      .flightMatchReplacement(m.id, index, true)
       .then((plan) => setAsking({ index, plan }))
       .catch(() => setAsking({ index, plan: { removed: [], added: [] } }));
   };
@@ -666,10 +669,7 @@ function MatchItem({
     if (!asking) return;
     const index = asking.index;
     setAsking(null);
-    act(
-      api.flightMatchAccept(m.id, index, replace),
-      replace ? () => "Accepted; the photo's keywords now match this flight." : undefined,
-    );
+    act(api.flightMatchAccept(m.id, index, replace), acceptedLine);
   };
   const mine = shownFlight(m);
   return (
