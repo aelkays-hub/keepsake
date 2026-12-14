@@ -2713,6 +2713,96 @@ fn looking_aircraft_up_on_flightradar24_keeps_type_airline_and_code_for_30_days(
     assert_eq!(fr24::status(&w.cat).unwrap().new, 1);
 }
 
+/// Flightradar24 refusing ZZ-BAD as no registration (its 400 answer), and
+/// knowing no flight of any other.
+struct RefusingFr24 {
+    asked: Mutex<Vec<String>>,
+}
+
+impl route::Fr24Aircrafts for RefusingFr24 {
+    fn aircraft(
+        &self,
+        registration: &str,
+        _begin: i64,
+        _end: i64,
+    ) -> Result<Option<lookup::Fr24Aircraft>, AiError> {
+        self.asked.lock().unwrap().push(registration.to_owned());
+        if registration == "ZZ-BAD" {
+            let body = r#"{"message":"Validation failed","details":"The provided aircraft registration 'ZZ-BAD' is not a valid aircraft registration code"}"#;
+            return route::parse_fr24_aircraft(400, body, 0);
+        }
+        Ok(None)
+    }
+}
+
+#[test]
+fn a_registration_flightradar24_refuses_is_cleaned_first_and_never_asked_again() {
+    use keepsake_core::ai::aircraft::fr24;
+    use std::sync::atomic::AtomicBool;
+    assert_eq!(fr24::clean_registration("CS-TXE\\"), "CS-TXE");
+    assert_eq!(fr24::clean_registration(" cs-txe. "), "CS-TXE");
+    assert_eq!(fr24::clean_registration("\\-"), "");
+    // A slow-down or a network error is not final.
+    let slow = route::parse_fr24_aircraft(429, "{}", 0).unwrap_err();
+    assert!(!fr24::is_not_a_registration(&slow));
+
+    let (mut w, ids) = route_world(&["a.jpg", "b.jpg"], &[PHOTO_S, PHOTO_S]);
+    let p = |s: &str| TagPath::parse_lightroom(s).unwrap();
+    MetadataService::new(&w.lib, &mut w.cat)
+        .set_user_tags(
+            ids[1],
+            &[
+                p("Aircraft|Registration|CS-TXE\\"),
+                p("Aircraft|Registration|ZZ-BAD"),
+            ],
+        )
+        .unwrap();
+    let client = RefusingFr24 {
+        asked: Mutex::new(Vec::new()),
+    };
+    // The batch ends well: the refusal is an answer, not a failure.
+    let b = fr24::run_batch(
+        &mut w.cat,
+        &client,
+        &AtomicBool::new(false),
+        std::time::Duration::ZERO,
+    )
+    .unwrap();
+    assert_eq!(b.left, 0);
+    {
+        let a = client.asked.lock().unwrap();
+        // Asked as CS-TXE, never with the backslash.
+        assert!(a.iter().any(|r| r == "CS-TXE"));
+        assert!(a.iter().all(|r| !r.contains('\\')));
+        // Refused once: not asked about the weeks before.
+        assert_eq!(a.iter().filter(|r| *r == "ZZ-BAD").count(), 1);
+    }
+    // Nothing due: the job is not queued again every minute.
+    assert!(fr24::due(&w.cat, keepsake_core::jobs::now_ms())
+        .unwrap()
+        .is_empty());
+    let now = keepsake_core::jobs::now_ms();
+    assert!(!fr24::shown(&w.cat, "ZZ-BAD", now).unwrap().unwrap().found);
+    assert!(!fr24::shown(&w.cat, "CS-TXE\\", now).unwrap().unwrap().found);
+    let n = client.asked.lock().unwrap().len();
+    let b = fr24::run_batch(
+        &mut w.cat,
+        &client,
+        &AtomicBool::new(false),
+        std::time::Duration::ZERO,
+    )
+    .unwrap();
+    assert_eq!(b.asked, 0);
+    assert_eq!(client.asked.lock().unwrap().len(), n);
+    // The user's keyword is as they typed it.
+    let regs: Vec<String> = fr24::registrations(&w.cat)
+        .unwrap()
+        .into_iter()
+        .map(|r| r.0)
+        .collect();
+    assert!(regs.iter().any(|r| r == "CS-TXE\\"));
+}
+
 #[test]
 fn accepting_a_route_replaces_the_route_keywords_accepted_before() {
     let (mut w, ids) = route_world(&["a.jpg"], &[PHOTO_S]);
