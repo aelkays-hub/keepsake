@@ -1172,3 +1172,38 @@ fn a_group_is_accepted_with_the_keywords_the_user_edited() {
     .unwrap();
     assert!(again.is_empty());
 }
+
+/// The Accept box proposes the chosen flight in full: every keyword of it a
+/// photo lacks, even when the photo has some route keywords already.
+#[test]
+fn the_accept_box_proposes_every_keyword_of_the_chosen_flight_a_photo_lacks() {
+    let (mut w, mine, free, other) = import_world();
+    let bytes = first_file(&w, mine, free, other);
+    let p = import::preview(&w.cat, &bytes).unwrap();
+    import::apply(
+        &mut w.cat,
+        &bytes,
+        "a.csv",
+        &p.file_blake3,
+        &backup(&w.lib, "1.db"),
+    )
+    .unwrap();
+    // Tagged with where it left from, but not the flight.
+    w.keywords(
+        other,
+        &["Aircraft|From|YYZ", "Aircraft|From country|Canada"],
+    );
+    let p = review::proposal_many(&w.cat, &[other], None).unwrap();
+    assert!(p.removed.is_empty(), "{p:?}");
+    let mut added: Vec<String> = p.added.iter().map(|t| t.to_lightroom()).collect();
+    added.sort();
+    assert_eq!(
+        added,
+        [
+            "Aircraft|Flight|AC101",
+            "Aircraft|Registration|C-FTJP",
+            "Aircraft|To country|Canada",
+            "Aircraft|To|YVR"
+        ]
+    );
+}

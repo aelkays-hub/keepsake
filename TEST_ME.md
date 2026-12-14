@@ -16,7 +16,9 @@ On **Windows** and **macOS**, with matches imported.
    - **Expected:** the chips show Flight EK242, To DXB and **To country United Arab Emirates** (added with the airport). Typing another To replaces both. A code Keepsake does not know (e.g. `82FL`) is added as typed, with no country; **From country** / **To country** can also be picked and typed by hand.
 3. Click **Accept 19 photos** (or however many).
    - **Expected:** "Accepted 19 photos. Keywords added …"; every photo of the group has exactly those keywords added, and the one you dropped is not there. Untick a removal before accepting: that keyword stays.
-4. **Cancel** instead.
+4. On a photo tagged only **From YYZ** (no Flight), click **Accept…** on its flight.
+   - **Expected:** **Add** proposes the flight's Registration, Flight, To and To country (everything of it the photo lacks); ✕ any you don't want.
+5. **Cancel** instead.
    - **Expected:** nothing written, the group still waiting.
 
 ---

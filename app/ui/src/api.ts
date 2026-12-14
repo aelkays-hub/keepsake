@@ -481,6 +481,10 @@ export const api = {
    * known) and its country's, `Aircraft|To|DXB` form. */
   flightAirportKeywords: (code: string, to: boolean) =>
     invoke<string[]>("flight_airport_keywords", { code, to }),
+  /** What the Accept box proposes for the chosen flight across `ids`:
+   * every keyword of it they lack, and those it disagrees with. */
+  flightMatchProposal: (ids: string[], index: number | null) =>
+    invoke<FlightReplacementDto>("flight_match_proposal", { ids, index }),
   flightMatchRejectMany: (ids: string[]) => invoke<null>("flight_match_reject_many", { ids }),
   flightMatchReopenMany: (ids: string[]) => invoke<null>("flight_match_reopen_many", { ids }),
   flightMatchReopen: (id: string) => invoke<FlightMatchDto>("flight_match_reopen", { id }),

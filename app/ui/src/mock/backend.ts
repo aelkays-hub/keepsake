@@ -1827,6 +1827,31 @@ export function installMock(): void {
             ? [`Aircraft|${end}|${p[0]}`, `Aircraft|${end} country|${p[1]}`]
             : [`Aircraft|${end}|${c}`];
         }
+        case "flight_match_proposal": {
+          // The chosen flight in full: the replacement, then every keyword
+          // of it a photo lacks.
+          const out = { removed: [] as string[], added: [] as string[] };
+          for (const id of a.ids as string[]) {
+            const r = handle("flight_match_replacement", {
+              id,
+              index: a.index,
+              replace: true,
+              inner: true,
+            }) as { removed: string[]; added: string[] };
+            const m = st.flights.matches.find((x) => x.id === id)!;
+            const i = (a.index as number | null) ?? null;
+            const f = i === null ? m.flight : m.candidates[i]!.flight;
+            const had = st.keywords.get(Number(id.slice(1))) ?? [];
+            const all = [
+              f.registration && `Aircraft|Registration|${f.registration}`,
+              f.flightNumber && `Aircraft|Flight|${f.flightNumber}`,
+            ].filter((k): k is string => !!k);
+            for (const k of [...r.added, ...all])
+              if (!had.includes(k) && !out.added.includes(k)) out.added.push(k);
+            for (const k of r.removed) if (!out.removed.includes(k)) out.removed.push(k);
+          }
+          return out;
+        }
         case "flight_match_accept_with": {
           // The keywords settled on in the Accept box, for each photo.
           const out = { removed: [] as string[], added: [] as string[] };

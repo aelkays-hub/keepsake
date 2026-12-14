@@ -1089,10 +1089,8 @@ function MatchItem({
   const accept = (index: number | null, f: FlightFieldsDto) => {
     const d = differs(f);
     setAsking({ index, differs: d, plan: null });
-    (many
-      ? api.flightMatchReplacementMany(g.ids, index, d)
-      : api.flightMatchReplacement(m.id, index, d)
-    )
+    api
+      .flightMatchProposal(g.ids, index)
       .then((plan) => setAsking({ index, differs: d, plan }))
       .catch(() => setAsking({ index, differs: d, plan: { removed: [], added: [] } }));
   };

@@ -270,8 +270,8 @@ pub fn replacement(
 /// will be updated"). With `replace`, the registration and route keywords
 /// it disagrees with are replaced first ([`replacement`]). Then its
 /// registration is added when the photo has no registration keyword, and
-/// its route keywords (as Add route writes them) when the photo has no
-/// route keyword. A keyword of the user's is replaced only with `replace`.
+/// each of its route keywords (as Add route writes them) whose kind the
+/// photo has none of, when the keywords it keeps agree with the flight. A keyword of the user's is replaced only with `replace`.
 pub fn plan(
     tags: &[TagPath],
     f: &FlightFields,
@@ -301,8 +301,41 @@ pub fn plan(
                 .push(TagPath::new([TAG_PARENT, "Registration", reg.as_str()])?);
         }
     }
-    if !kept_or_added(&|t: &TagPath| route::is_route_keyword(t), &out) {
-        out.added.extend(route_keywords(f, airports)?);
+    // Each of its route keywords whose kind (Flight, From, To country…)
+    // the photo has none of: a photo tagged From YYZ still gets the flight
+    // (asked for by the owner, 2026-12-14: "if I am missing the flight it is
+    // not being added").
+    // Only where the keywords it keeps agree with this flight: a photo the
+    // user tagged with another flight or aircraft gets nothing of it.
+    let want = route_keywords(f, airports)?;
+    let kept: Vec<&TagPath> = tags
+        .iter()
+        .filter(|t| !out.removed.contains(t))
+        .chain(out.added.iter())
+        .collect();
+    let reg = f
+        .registration
+        .as_deref()
+        .map(|r| r.trim().to_uppercase().replace(['/', '|'], "-"));
+    let agrees = kept.iter().all(|t| {
+        if route::is_route_keyword(t) {
+            want.contains(t)
+        } else if is_registration(t) {
+            reg.as_deref()
+                .is_none_or(|r| t.leaf().eq_ignore_ascii_case(r))
+        } else {
+            true
+        }
+    });
+    if !agrees {
+        return Ok(out);
+    }
+    let kind = |t: &TagPath| t.segments().get(1).cloned();
+    for k in want {
+        let same = |t: &TagPath| route::is_route_keyword(t) && kind(t) == kind(&k);
+        if !kept_or_added(&same, &out) {
+            out.added.push(k);
+        }
     }
     Ok(out)
 }
@@ -389,6 +422,53 @@ pub fn plan_many(
     let mut out = Replacement::default();
     for &a in assets {
         merge(&mut out, plan_for(cat, a, index, replace)?);
+    }
+    Ok(out)
+}
+
+/// What the review's Accept box proposes for the flight the user chose
+/// (candidate `index`, or the row's own), across the photos of `assets`
+/// (asked for by the owner, 2026-12-14: "the flight should be added based
+/// on the user selection"): every keyword of that flight a photo lacks
+/// (registration, flight, from, to, countries), and the keywords it
+/// disagrees with to remove. The user settles it before anything is
+/// written ([`accept_many_with`]). A flight the notes say is not the one
+/// photographed (on the ground) or an airport they say is mis-assigned is
+/// not proposed.
+pub fn proposal_many(
+    cat: &Catalog,
+    assets: &[AssetId],
+    index: Option<u32>,
+) -> Result<Replacement, FlightsError> {
+    let airports = Airports::builtin();
+    let mut out = Replacement::default();
+    for &a in assets {
+        let m = kept(cat, a)?;
+        let f = photographed(&m, fields_of(&m, index)?);
+        let tags: Vec<TagPath> = cat
+            .read(|tx| tx.tags().for_asset(a))?
+            .into_iter()
+            .filter(|t| t.source == crate::catalog::TagSource::User)
+            .map(|t| t.path)
+            .collect();
+        let mut r = replacement(&tags, &f, &airports)?;
+        let mut want = Vec::new();
+        if let Some(reg) = f
+            .registration
+            .as_deref()
+            .map(str::trim)
+            .filter(|r| !r.is_empty())
+        {
+            let reg = reg.to_uppercase().replace(['/', '|'], "-");
+            want.push(TagPath::new([TAG_PARENT, "Registration", reg.as_str()])?);
+        }
+        want.extend(route_keywords(&f, &airports)?);
+        for k in want {
+            if !tags.contains(&k) && !r.added.contains(&k) {
+                r.added.push(k);
+            }
+        }
+        merge(&mut out, r);
     }
     Ok(out)
 }

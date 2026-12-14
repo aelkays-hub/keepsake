@@ -451,6 +451,22 @@ pub fn flight_match_replacement_many(
     Ok(replacement_dto(&r))
 }
 
+/// What the Accept box proposes for the flight chosen (candidate `index`)
+/// across the photos of `ids`: every keyword of it they lack, and those
+/// it disagrees with to remove.
+#[tauri::command(async)]
+pub fn flight_match_proposal(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    index: Option<u32>,
+) -> CmdResult<FlightReplacementDto> {
+    let ids = ids_of(&ids)?;
+    let open = state.open()?;
+    let cat = open.cat()?;
+    let r = review::proposal_many(&cat, &ids, index).map_err(err)?;
+    Ok(replacement_dto(&r))
+}
+
 /// Accept candidate `index` for every photo of `ids`, each with its own
 /// keywords; returns the keywords removed and added across them.
 #[tauri::command(async)]
