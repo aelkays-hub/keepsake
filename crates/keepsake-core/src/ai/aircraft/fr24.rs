@@ -289,6 +289,24 @@ pub fn forget_expired(cat: &mut Catalog, now_ms: i64) -> Result<u64, AiError> {
     Ok(n)
 }
 
+/// `registration` as Flightradar24 can be asked about it: letters, digits
+/// and hyphens only, upper case (`CS-TXE\` → `CS-TXE`); empty when
+/// nothing is left. The user's keyword stays as it is.
+pub fn clean_registration(registration: &str) -> String {
+    let s: String = registration
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+        .collect();
+    s.trim_matches('-').to_ascii_uppercase()
+}
+
+/// Flightradar24 said the registration asked about is not one: asking
+/// again gets the same answer (unlike a network error or a slow-down).
+pub fn is_not_a_registration(e: &AiError) -> bool {
+    matches!(e, AiError::Cloud { message, retry: false }
+        if message.contains("is not a valid aircraft registration"))
+}
+
 /// Ask about one registration: the last two weeks, then the two before.
 pub fn ask_one(
     client: &dyn Fr24Aircrafts,
@@ -352,16 +370,39 @@ pub fn run_batch(
         if b.asked > 0 {
             pause(gap);
         }
-        let r = match ask_one(client, reg, now, &|| pause(gap)) {
+        let ask = clean_registration(reg);
+        let not_found = Fr24Aircraft {
+            asked_ms: now,
+            found: false,
+            ..Fr24Aircraft::default()
+        };
+        // Nothing left to ask about: kept as not found, never asked.
+        if ask.is_empty() {
+            put(cat, reg, not_found)?;
+            continue;
+        }
+        let r = match ask_one(client, &ask, now, &|| pause(gap)) {
             Err(AiError::Cloud { retry: true, .. }) => {
                 pause(SLOW_DOWN);
-                ask_one(client, reg, now, &|| pause(gap))
+                ask_one(client, &ask, now, &|| pause(gap))
             }
             r => r,
         };
-        let (a, asked) = r?;
+        let (a, asked) = match r {
+            // Not a registration to Flightradar24: final, so kept as not
+            // found (else it stays due and the batch fails on it for ever,
+            // before the registrations after it).
+            Err(e) if is_not_a_registration(&e) => {
+                tracing::warn!(registration = %ask, "Flightradar24: {e}");
+                (not_found, 1)
+            }
+            r => r?,
+        };
         b.asked += asked;
         b.found += u32::from(a.found);
+        if ask != *reg {
+            put(cat, &ask, a.clone())?;
+        }
         put(cat, reg, a)?;
     }
     b.left = self::due(cat, now)?.len();

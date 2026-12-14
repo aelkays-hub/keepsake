@@ -101,8 +101,16 @@
 | — | Read aircraft on one photo finds its flight too; Accept adds the route keywords with the aircraft's (ADR-073) | ✅ Done (CI green on Windows and macOS, PR #137; checked by the owner; shipped in 0.14.2) |
 | — | Remove several on-device AI tags at once: pick them on one item, or remove them from every selected item (ADR-074) | ✅ Done (CI green on Windows and macOS, PR #139; checked by the owner; shipped in 0.14.3) |
 | — | Flight matching: export aviation photos with the camera's own capture time for matching outside Keepsake, import the matches with a dry run and a catalog backup, review them (ADR-075) | ✅ Done (CI green on Windows and macOS, PR #141; shipped in 0.15.0) |
+| — | Flightradar24 lookups: a registration with stray characters is cleaned before asking; one Flightradar24 says is not a registration is not asked again every minute | 🟡 Built and tested on Windows; CI not run yet |
 
 ---
+
+## Flightradar24: a refused registration is not asked again every minute (2026-12-14)
+
+- The dev log showed the render service failing `ai.fr24.aircraft` every minute for ever: `Flightradar24 did not accept the question: The provided aircraft registration 'CS-TXE\' is not a valid aircraft registration code`. The refusal was already not retried, but the registration stayed "never asked", so the automatic check (`ai.fr24_auto`, every minute) queued the batch again, and the batch failed on it before the registrations after it.
+- `fr24::clean_registration`: letters, digits and hyphens only, upper case, outer hyphens off (`CS-TXE\` → `CS-TXE`). `run_batch` asks with it; the user's keyword is not changed. The answer is kept under the keyword and under the cleaned registration. Nothing left after cleaning: kept as not found, not asked.
+- `fr24::is_not_a_registration`: Flightradar24's "is not a valid aircraft registration" refusal is final: the registration is kept as asked and not found (not asked about the weeks before either), a warning is logged, and the batch goes on. A slow-down (429) and network errors are still retried as before.
+- Tests: `aircraft_tests.rs` +1 (`a_registration_flightradar24_refuses_is_cleaned_first_and_never_asked_again`, 57 pass). clippy and fmt clean.
 
 ## A RAW's later edits are passed on to its JPGs (ADR-072) (2026-12-10)
 
