@@ -6,6 +6,23 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 
 ---
 
+## Flight matching review: one decision for a burst
+
+On **Windows** and **macOS**, after importing the file.
+
+1. Review, pick 2022-12-04 in the date tree.
+   - **Expected:** the A6-EUT burst is one entry, "19 photos · A7_00620.ARW to A7_00638.ARW · 14:19 to 14:22" (or as many as the file has), not 19 entries.
+2. Click it; on the right use › and ‹.
+   - **Expected:** "Photo 2 of 19" and so on, each photo with its own keywords.
+3. Click Accept.
+   - **Expected:** "Accepted 19 photos. Keywords added Registration A6-EUT." and every one of them has the keyword; a photo that already had it is left alone.
+4. Change my decision on the entry, then None of these.
+   - **Expected:** all 19 back to waiting, then all rejected.
+5. Untick **Group same flight, same day**.
+   - **Expected:** one entry per photo again.
+
+---
+
 ## Flight matching: the file's notes
 
 On **Windows** and **macOS**. Restore the catalog from before the first import (or use a fresh library), then import `keepsake_flight_matches_2019-2022.csv` again.

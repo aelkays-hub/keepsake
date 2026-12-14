@@ -1140,9 +1140,11 @@ export function installMock(): void {
   }));
 
   mockIPC(
-    (cmd, args) => {
+    function handle(cmd: string, args?: unknown): unknown {
       const a = (args ?? {}) as Record<string, unknown>;
-      st.calls.push({ cmd, args: { ...a } });
+      // A group's decision runs each photo's here; only the group's call
+      // is recorded.
+      if (!a.inner) st.calls.push({ cmd, args: { ...a } });
       // Read aircraft again (ADR-052) is Read aircraft here: the window
       // then follows it as "aircraft".
       if (a.what === "aircraft-again") a.what = "aircraft";
@@ -1794,6 +1796,24 @@ export function installMock(): void {
           m.keywordsAdded = added.some((k) => k.startsWith("Aircraft|Flight|"));
           return { removed, added };
         }
+        case "flight_match_accept_many":
+        case "flight_match_replacement_many": {
+          const one = cmd.replace("_many", "");
+          const out = { removed: [] as string[], added: [] as string[] };
+          for (const id of a.ids as string[]) {
+            const r = handle(one, { id, index: a.index, replace: a.replace, inner: true }) as {
+              removed: string[];
+              added: string[];
+            };
+            for (const k of r.removed) if (!out.removed.includes(k)) out.removed.push(k);
+            for (const k of r.added) if (!out.added.includes(k)) out.added.push(k);
+          }
+          return out;
+        }
+        case "flight_match_reject_many":
+        case "flight_match_reopen_many":
+          for (const id of a.ids as string[]) handle(cmd.replace("_many", ""), { id, inner: true });
+          return null;
         case "flight_match_reject":
         case "flight_match_reopen": {
           const m = st.flights.matches.find((x) => x.id === a.id);

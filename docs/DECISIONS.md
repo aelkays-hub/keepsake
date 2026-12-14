@@ -2620,6 +2620,8 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 
 **Update (2026-12-14): the notes column is read.** The matching process says in `notes` when its own row is not the photographed movement. "On the ground at <airport>: arrived/departed <time> as <callsign>" means the file found no movement at the photo's time, only the plane's flight before or after it; the photo is most likely the flight in between, which the data does not have (the owner: A6-EUT was a departure to DXB after the 14:09Z arrival; C-GWSB an arrival before its 19:51Z departure). The row is shown as "not this flight", with how long before or after the photo it was, and accepting writes the registration only (no Flight/From/To). "... photos may be from elsewhere" (or "don't fit a Toronto timeline") keeps a confirmed row from being accepted at import. "OpenSky origin/destination 'X' looks like a mis-assigned small field" leaves that airport out of the keywords. Other notes are shown as they are.
 
+**Update (2026-12-14): groups.** The review groups photos of the same local day whose match is identical (status, flight, candidates, notes, confidence, decision; not the photo's own keywords) and decides them at once; each photo is accepted on its own (`accept_with_keywords`), so keywords stay per photo. Grouping can be turned off.
+
 **`candidates_json` format** (for the matching process): a JSON array of objects with the row's own column names: `registration`, `flight_number`, `callsign`, `airline`, `aircraft_type`, `origin_icao`, `destination_icao`, `event`, `event_time_utc`, `confidence` (0–1). Other keys are ignored.
 
 **Decisions.**

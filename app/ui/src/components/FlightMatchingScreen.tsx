@@ -19,6 +19,9 @@ import {
   sameFlight,
   acceptedLine,
   caveatChecks,
+  groupLine,
+  groupsOf,
+  type Group,
   checks,
   dateTree,
   inWhen,
@@ -354,8 +357,10 @@ const kept: {
   from: string | null;
   when: When | null;
   order: Order;
+  together: boolean;
 } = {
   order: "sure",
+  together: true,
   status: "open",
   review: "pending",
   conflictsOnly: false,
@@ -382,6 +387,9 @@ function ReviewTab() {
       ),
     [all, when, order],
   );
+  /** The same flight on the same day as one entry, decided at once. */
+  const [together, setTogether] = useState(kept.together);
+  const groups = useMemo(() => rows && groupsOf(rows, together), [rows, together]);
   const tree = useMemo(() => dateTree(all ?? []), [all]);
   const pickWhen = (w: When | null) => {
     setWhen(w);
@@ -421,22 +429,24 @@ function ReviewTab() {
     kept.shown = shown;
     kept.when = when;
     kept.order = order;
-  }, [status, review, conflictsOnly, shown, when, order]);
+    kept.together = together;
+  }, [status, review, conflictsOnly, shown, when, order, together]);
   // Back from Show its day: the match it was shown for, in view and focused.
   useEffect(() => {
     const id = back.current;
-    if (!id || !rows) return;
+    if (!id || !groups) return;
     back.current = null;
     kept.from = null;
-    const at = rows.findIndex((m) => m.id === id);
+    const at = groups.findIndex((g) => g.ids.includes(id));
     if (at < 0) return;
     if (at >= shown) setShown(Math.ceil((at + 1) / PAGE) * PAGE);
+    const lead = groups[at].m.id;
     requestAnimationFrame(() => {
-      const li = document.querySelector<HTMLElement>(`[data-match="${CSS.escape(id)}"]`);
+      const li = document.querySelector<HTMLElement>(`[data-match="${CSS.escape(lead)}"]`);
       li?.scrollIntoView({ block: "center" });
       li?.querySelector<HTMLElement>("[data-testid='fm-show-day']")?.focus();
     });
-  }, [rows, shown]);
+  }, [groups, shown]);
 
   const act: Act = (p, line) => {
     setProblem(null);
@@ -456,7 +466,8 @@ function ReviewTab() {
     dispatch({ t: "toDay", photo: m.id, captured: m.taken, from: "flights" });
   };
 
-  const current = rows?.find((m) => m.id === focus) ?? rows?.[0] ?? null;
+  const current =
+    groups?.find((g) => focus !== null && g.ids.includes(focus)) ?? groups?.[0] ?? null;
   return (
     <div className="card" data-testid="fm-review">
       {counts && (
@@ -514,6 +525,18 @@ function ReviewTab() {
           />{" "}
           Only those that disagree with my keywords
         </label>
+        <label title="Photos of the same day whose match says the same are one entry: one decision for all of them, each photo with its own keywords.">
+          <input
+            type="checkbox"
+            checked={together}
+            onChange={(e) => {
+              setTogether(e.target.checked);
+              setShown(PAGE);
+            }}
+            data-testid="fm-together"
+          />{" "}
+          Group same flight, same day
+        </label>
         <span className="grow" />
         <button
           onClick={() => act(api.flightMatchAddRouteKeywords(null), keywordsLine)}
@@ -526,33 +549,33 @@ function ReviewTab() {
       {note && <p className="ok">{note}</p>}
       {problem && <p className="error">{problem}</p>}
       {all && all.length === 0 && <p className="muted">No matches here.</p>}
-      {rows && all && all.length > 0 && (
+      {rows && groups && all && all.length > 0 && (
         <div className="fm-review-body">
           <DateTree tree={tree} total={all.length} when={when} pick={pickWhen} />
           <div className="fm-review-list">
             {rows.length === 0 && <p className="muted">No matches on this date.</p>}
             <ul className="fm-list" data-testid="fm-list" onKeyDown={moveFocus}>
-              {rows.slice(0, shown).map((m) => (
+              {groups.slice(0, shown).map((g) => (
                 <MatchItem
-                  key={m.id}
-                  m={m}
+                  key={g.m.id}
+                  g={g}
                   act={act}
                   showDay={showDay}
-                  marked={marked === m.id}
-                  current={current?.id === m.id}
-                  onFocus={() => setFocus(m.id)}
+                  marked={marked !== null && g.ids.includes(marked)}
+                  current={current?.m.id === g.m.id}
+                  onFocus={() => setFocus(g.m.id)}
                   onUnmark={() => setMarked(null)}
                 />
               ))}
             </ul>
-            {rows.length > shown && (
+            {groups.length > shown && (
               <button onClick={() => setShown((n) => n + PAGE)} data-testid="fm-more">
-                Show {fmt.count(Math.min(PAGE, rows.length - shown))} more of{" "}
-                {fmt.count(rows.length - shown)}
+                Show {fmt.count(Math.min(PAGE, groups.length - shown))} more of{" "}
+                {fmt.count(groups.length - shown)}
               </button>
             )}
           </div>
-          {current && <PhotoPanel m={current} showDay={showDay} />}
+          {current && <PhotoPanel key={current.m.id} g={current} showDay={showDay} />}
         </div>
       )}
     </div>
@@ -675,7 +698,11 @@ function moveFocus(e: React.KeyboardEvent<HTMLUListElement>) {
 }
 
 /** The photo of the match in focus, beside the list. */
-function PhotoPanel({ m, showDay }: { m: FlightMatchDto; showDay: (m: FlightMatchDto) => void }) {
+function PhotoPanel({ g, showDay }: { g: Group; showDay: (m: FlightMatchDto) => void }) {
+  /** Which of the group's photos is shown. */
+  const [at, setAt] = useState(0);
+  const n = g.members.length;
+  const m = g.members[Math.min(at, n - 1)];
   const [d, setD] = useState<Details | null>(null);
   const [ai, setAi] = useState<string[]>([]);
   const { s } = useUi();
@@ -722,6 +749,27 @@ function PhotoPanel({ m, showDay }: { m: FlightMatchDto; showDay: (m: FlightMatc
             : d.online
               ? "Making the preview…"
               : "The drive with this photo is not connected."}
+        </div>
+      )}
+      {n > 1 && (
+        <div className="row fm-step" role="group" aria-label="Photos of this entry">
+          <button
+            onClick={() => setAt((i) => (i + n - 1) % n)}
+            aria-label="Previous photo"
+            data-testid="fm-photo-prev"
+          >
+            ‹
+          </button>
+          <span data-testid="fm-photo-count">
+            Photo {Math.min(at, n - 1) + 1} of {n}
+          </span>
+          <button
+            onClick={() => setAt((i) => (i + 1) % n)}
+            aria-label="Next photo"
+            data-testid="fm-photo-next"
+          >
+            ›
+          </button>
         </div>
       )}
       <p>
@@ -783,7 +831,7 @@ function Checks({ list, testId }: { list: Check[]; testId?: string }) {
 }
 
 function MatchItem({
-  m,
+  g,
   act,
   showDay,
   marked,
@@ -791,7 +839,8 @@ function MatchItem({
   onFocus,
   onUnmark,
 }: {
-  m: FlightMatchDto;
+  /** One photo, or the photos of a day whose match says the same. */
+  g: Group;
   act: Act;
   showDay: (m: FlightMatchDto) => void;
   /** The match whose day was just shown. */
@@ -801,30 +850,41 @@ function MatchItem({
   onFocus: () => void;
   onUnmark: () => void;
 }) {
+  const m = g.m;
+  const many = g.ids.length > 1;
   const waiting = m.review === "pending";
+  /** Accepting a flight that disagrees with any photo's keywords: what it
+   * would replace, asked first. */
+  const differs = (f: FlightFieldsDto) => g.members.some((x) => disagrees(x, f));
+  const acceptIt = (index: number | null, replace: boolean) =>
+    many
+      ? act(api.flightMatchAcceptMany(g.ids, index, replace), (c) => acceptedLine(c, g.ids.length))
+      : act(api.flightMatchAccept(m.id, index, replace), acceptedLine);
   /** Accepting a flight that disagrees: what it would replace, asked first. */
   const [asking, setAsking] = useState<{
     index: number | null;
     plan: FlightReplacementDto | null;
   } | null>(null);
   const accept = (index: number | null, f: FlightFieldsDto) => {
-    if (!disagrees(m, f)) {
-      act(api.flightMatchAccept(m.id, index, false), acceptedLine);
+    if (!differs(f)) {
+      acceptIt(index, false);
       return;
     }
     setAsking({ index, plan: null });
-    api
-      .flightMatchReplacement(m.id, index, true)
+    (many
+      ? api.flightMatchReplacementMany(g.ids, index, true)
+      : api.flightMatchReplacement(m.id, index, true)
+    )
       .then((plan) => setAsking({ index, plan }))
       .catch(() => setAsking({ index, plan: { removed: [], added: [] } }));
   };
   const acceptLabel = (f: FlightFieldsDto, one: string) =>
-    disagrees(m, f) ? `${one}, replace my keywords…` : one;
+    differs(f) ? `${one}, replace my keywords…` : one;
   const decide = (replace: boolean) => {
     if (!asking) return;
     const index = asking.index;
     setAsking(null);
-    act(api.flightMatchAccept(m.id, index, replace), acceptedLine);
+    acceptIt(index, replace);
   };
   const mine = shownFlight(m);
   // Options other than the row's own flight (the file often repeats it).
@@ -846,8 +906,17 @@ function MatchItem({
     >
       <div className="row">
         <strong className="grow">
-          {m.fileName ?? m.id}
-          {m.taken && <span className="muted"> · {m.taken}</span>}
+          {many ? (
+            <span data-testid="fm-group">
+              {groupLine(g)}
+              <span className="muted"> · {(m.taken ?? "").slice(0, 10)}</span>
+            </span>
+          ) : (
+            <>
+              {m.fileName ?? m.id}
+              {m.taken && <span className="muted"> · {m.taken}</span>}
+            </>
+          )}
         </strong>
         <span className="muted" data-testid="fm-state">
           {matchState(m)}
@@ -941,12 +1010,22 @@ function MatchItem({
       {m.notes && <p className="muted small">Note: {m.notes}</p>}
       <div className="actions">
         {waiting && (
-          <button onClick={() => act(api.flightMatchReject(m.id))} data-testid="fm-reject">
+          <button
+            onClick={() =>
+              act(many ? api.flightMatchRejectMany(g.ids) : api.flightMatchReject(m.id))
+            }
+            data-testid="fm-reject"
+          >
             {m.candidates.length > 1 ? "None of these" : "Not this flight"}
           </button>
         )}
         {!waiting && (
-          <button onClick={() => act(api.flightMatchReopen(m.id))} data-testid="fm-reopen">
+          <button
+            onClick={() =>
+              act(many ? api.flightMatchReopenMany(g.ids) : api.flightMatchReopen(m.id))
+            }
+            data-testid="fm-reopen"
+          >
             Change my decision
           </button>
         )}

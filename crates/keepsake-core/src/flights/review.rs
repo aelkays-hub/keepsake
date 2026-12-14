@@ -362,6 +362,71 @@ pub fn accept_with_keywords(
     Ok((m, change))
 }
 
+/// The keywords taken out and put in across several photos, each once.
+fn merge(into: &mut Replacement, one: Replacement) {
+    for t in one.removed {
+        if !into.removed.contains(&t) {
+            into.removed.push(t);
+        }
+    }
+    for t in one.added {
+        if !into.added.contains(&t) {
+            into.added.push(t);
+        }
+    }
+}
+
+/// [`plan_for`] for every photo of a group (the review's same flight on the
+/// same day, asked for by the owner 2026-12-14: "if I accept x then all the
+/// ones that have the same info on the same day should be accepted"): the
+/// keywords any of them would lose or gain, each once.
+pub fn plan_many(
+    cat: &Catalog,
+    assets: &[AssetId],
+    index: Option<u32>,
+    replace: bool,
+) -> Result<Replacement, FlightsError> {
+    let mut out = Replacement::default();
+    for &a in assets {
+        merge(&mut out, plan_for(cat, a, index, replace)?);
+    }
+    Ok(out)
+}
+
+/// [`accept_with_keywords`] for every photo of a group; each photo gets its
+/// own keywords as [`plan`] says for it. Returns the keywords removed and
+/// added across them, each once.
+pub fn accept_many(
+    cat: &mut Catalog,
+    lib: &Library,
+    assets: &[AssetId],
+    index: Option<u32>,
+    replace: bool,
+) -> Result<Replacement, FlightsError> {
+    let mut out = Replacement::default();
+    for &a in assets {
+        let (_, change) = accept_with_keywords(cat, lib, a, index, replace)?;
+        merge(&mut out, change);
+    }
+    Ok(out)
+}
+
+/// [`reject`] every photo of a group.
+pub fn reject_many(cat: &mut Catalog, assets: &[AssetId]) -> Result<(), FlightsError> {
+    for &a in assets {
+        reject(cat, a)?;
+    }
+    Ok(())
+}
+
+/// [`reopen`] every photo of a group.
+pub fn reopen_many(cat: &mut Catalog, assets: &[AssetId]) -> Result<(), FlightsError> {
+    for &a in assets {
+        reopen(cat, a)?;
+    }
+    Ok(())
+}
+
 /// Accept candidate `index` (0-based) of a photo's match, or with `None`
 /// the row's own flight: it becomes the confirmed flight. The conflict is
 /// checked again against the accepted registration and flight.

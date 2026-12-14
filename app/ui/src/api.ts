@@ -466,6 +466,15 @@ export const api = {
   flightMatchReplacement: (id: string, index: number | null, replace = true) =>
     invoke<FlightReplacementDto>("flight_match_replacement", { id, index, replace }),
   flightMatchReject: (id: string) => invoke<FlightMatchDto>("flight_match_reject", { id }),
+  /** A group (the same flight on the same day): each photo decided as
+   * one, with its own keywords; returns the keywords removed and added
+   * across them, each once. */
+  flightMatchAcceptMany: (ids: string[], index: number | null, replace = false) =>
+    invoke<FlightReplacementDto>("flight_match_accept_many", { ids, index, replace }),
+  flightMatchReplacementMany: (ids: string[], index: number | null, replace = true) =>
+    invoke<FlightReplacementDto>("flight_match_replacement_many", { ids, index, replace }),
+  flightMatchRejectMany: (ids: string[]) => invoke<null>("flight_match_reject_many", { ids }),
+  flightMatchReopenMany: (ids: string[]) => invoke<null>("flight_match_reopen_many", { ids }),
   flightMatchReopen: (id: string) => invoke<FlightMatchDto>("flight_match_reopen", { id }),
   flightMatchAddRouteKeywords: (ids: string[] | null) =>
     invoke<FlightKeywordsDto>("flight_match_add_route_keywords", { ids }),

@@ -431,6 +431,61 @@ pub fn flight_match_accept(
     Ok(replacement_dto(&change))
 }
 
+fn ids_of(ids: &[String]) -> CmdResult<Vec<AssetId>> {
+    ids.iter().map(|s| id_of(s)).collect()
+}
+
+/// What accepting candidate `index` for every photo of `ids` (a group: the
+/// same flight on the same day) would change in their keywords, each once.
+#[tauri::command(async)]
+pub fn flight_match_replacement_many(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    index: Option<u32>,
+    replace: Option<bool>,
+) -> CmdResult<FlightReplacementDto> {
+    let ids = ids_of(&ids)?;
+    let open = state.open()?;
+    let cat = open.cat()?;
+    let r = review::plan_many(&cat, &ids, index, replace.unwrap_or(true)).map_err(err)?;
+    Ok(replacement_dto(&r))
+}
+
+/// Accept candidate `index` for every photo of `ids`, each with its own
+/// keywords; returns the keywords removed and added across them.
+#[tauri::command(async)]
+pub fn flight_match_accept_many(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    index: Option<u32>,
+    replace: Option<bool>,
+) -> CmdResult<FlightReplacementDto> {
+    let ids = ids_of(&ids)?;
+    let open = state.open()?;
+    let mut cat = open.writer()?;
+    let r = review::accept_many(&mut cat, &open.lib, &ids, index, replace.unwrap_or(false))
+        .map_err(err)?;
+    Ok(replacement_dto(&r))
+}
+
+/// Reject every photo of `ids`.
+#[tauri::command(async)]
+pub fn flight_match_reject_many(state: State<'_, AppState>, ids: Vec<String>) -> CmdResult<()> {
+    let ids = ids_of(&ids)?;
+    let open = state.open()?;
+    let mut cat = open.writer()?;
+    review::reject_many(&mut cat, &ids).map_err(err)
+}
+
+/// Undo the decision for every photo of `ids`.
+#[tauri::command(async)]
+pub fn flight_match_reopen_many(state: State<'_, AppState>, ids: Vec<String>) -> CmdResult<()> {
+    let ids = ids_of(&ids)?;
+    let open = state.open()?;
+    let mut cat = open.writer()?;
+    review::reopen_many(&mut cat, &ids).map_err(err)
+}
+
 /// Reject every flight of a photo's match.
 #[tauri::command(async)]
 pub fn flight_match_reject(state: State<'_, AppState>, id: String) -> CmdResult<FlightMatchDto> {

@@ -4,6 +4,8 @@ import type { FlightFieldsDto } from "../bindings/FlightFieldsDto";
 import type { FlightMatchDto } from "../bindings/FlightMatchDto";
 import {
   acceptedLine,
+  groupLine,
+  groupsOf,
   caveatChecks,
   caveats,
   dateTree,
@@ -219,6 +221,29 @@ describe("flight matching words", () => {
     ];
     expect(ordered(rows, "sure").map((m) => m.id)).toEqual(["c", "e", "a", "d", "b"]);
     expect(ordered(rows, "date").map((m) => m.id)).toEqual(["a", "b", "c", "d", "e"]);
+  });
+
+  it("groups the same match of the same day, each photo kept", () => {
+    const f = match({ id: "x" }).flight;
+    const rows = [
+      match({ id: "a", fileName: "A7_00621.ARW", taken: "2022-12-04 14:19", flight: f }),
+      match({ id: "b", fileName: "A7_00620.ARW", taken: "2022-12-04 14:22", flight: f }),
+      match({ id: "c", fileName: "A7_00700.ARW", taken: "2022-12-05 09:00", flight: f }),
+      match({
+        id: "d",
+        fileName: "A7_00622.ARW",
+        taken: "2022-12-04 14:20",
+        flight: f,
+        confidence: 0.1,
+      }),
+    ];
+    const g = groupsOf(rows);
+    expect(g.map((x) => x.ids)).toEqual([["a", "b"], ["c"], ["d"]]);
+    expect(groupLine(g[0])).toBe("2 photos · A7_00620.ARW to A7_00621.ARW · 14:19 to 14:22");
+    expect(groupsOf(rows, false)).toHaveLength(4);
+    expect(acceptedLine({ removed: [], added: ["Aircraft|Registration|A6-EUT"] }, 19)).toBe(
+      "Accepted 19 photos. Keywords added Registration A6-EUT.",
+    );
   });
 
   it("counts in plain words", () => {

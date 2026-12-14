@@ -238,3 +238,53 @@ test("the date tree shows the matches of a year, month or day", async ({ page })
   await tree.getByRole("button", { name: /^All dates/ }).click();
   await expect(items).toHaveCount(3);
 });
+
+test("the same flight on the same day is one entry, decided at once", async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 850 });
+  const screen = await open(page);
+  await screen.getByTestId("fm-tab-import").click();
+  await screen.getByTestId("fm-import-choose").click();
+  await screen.getByTestId("fm-import-apply").click();
+  // Two more photos of that day whose match says the same as a waiting one.
+  const ids = await page.evaluate(() => {
+    const ms = window.__mock!.flights.matches;
+    const src = ms.find((m) => m.review === "pending" && m.yourRegistrations.length === 0)!;
+    const n = Number(src.id.slice(1));
+    for (const k of [1, 2])
+      ms.push({
+        ...src,
+        id: `a${n + k}`,
+        fileName: `SAME${k}.ARW`,
+        candidates: [...src.candidates],
+      });
+    return [src.id, `a${n + 1}`, `a${n + 2}`];
+  });
+  await screen.getByTestId("fm-go-review").click();
+  await screen.getByTestId("fm-status-all").click();
+  const group = screen.getByTestId("fm-item").filter({ has: page.getByTestId("fm-group") });
+  await expect(group).toHaveCount(1);
+  await expect(group.getByTestId("fm-group")).toContainText("3 photos");
+  // Its photos, one after the other, beside the list.
+  await group.click();
+  await expect(screen.getByTestId("fm-photo-count")).toHaveText("Photo 1 of 3");
+  await screen.getByTestId("fm-photo-next").click();
+  await expect(screen.getByTestId("fm-photo-count")).toHaveText("Photo 2 of 3");
+  // One decision for the three.
+  const accept = group
+    .getByTestId("fm-accept")
+    .or(group.getByTestId("fm-accept-candidate").first());
+  await accept.first().click();
+  await expect(screen.getByText(/^Accepted 3 photos\./)).toBeVisible();
+  const call = await page.evaluate(
+    () =>
+      window
+        .__mock!.calls.filter((c) => c.cmd === "flight_match_accept_many")
+        .map((c) => c.args)[0],
+  );
+  expect((call as { ids: string[] }).ids.sort()).toEqual(ids.sort());
+  // Ungrouped: one entry per photo again.
+  await screen.getByTestId("fm-review-filter").selectOption("all");
+  const before = await screen.getByTestId("fm-item").count();
+  await screen.getByTestId("fm-together").uncheck();
+  await expect(screen.getByTestId("fm-item")).toHaveCount(before + 2);
+});

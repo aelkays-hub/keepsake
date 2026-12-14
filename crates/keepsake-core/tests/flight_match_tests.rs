@@ -997,3 +997,91 @@ fn a_confirmed_row_with_a_warning_waits_and_a_bad_airport_is_no_keyword() {
         "{added:?}"
     );
 }
+
+/// A group (the same flight on the same day) is decided at once; each photo
+/// gets its own keywords (asked for by the owner, 2026-12-14).
+#[test]
+fn a_group_is_accepted_rejected_and_reopened_at_once() {
+    let (mut w, mine, free, other) = import_world();
+    let row = |id: &AssetId| {
+        [
+            id.to_string(),
+            "confirmed".into(),
+            "C-GKKM".into(),
+            "AC856".into(),
+            "ACA856".into(),
+            "Air Canada".into(),
+            "B789".into(),
+            "CYYZ".into(),
+            "LFPG".into(),
+            "departure".into(),
+            "2019-06-01T18:02:33Z".into(),
+            "-3".into(),
+            "0.5".into(),
+            String::new(),
+            String::new(),
+        ]
+    };
+    let rows: Vec<[String; 15]> = [mine, free, other].iter().map(row).collect();
+    let refs: Vec<[&str; 15]> = rows
+        .iter()
+        .map(|r| r.each_ref().map(String::as_str))
+        .collect();
+    let bytes = csv_of(&refs);
+    let p = import::preview(&w.cat, &bytes).unwrap();
+    import::apply(
+        &mut w.cat,
+        &bytes,
+        "m.csv",
+        &p.file_blake3,
+        &backup(&w.lib, "m.db"),
+    )
+    .unwrap();
+    let all = [mine, free, other];
+
+    // `mine` says C-GKKN: replacing is asked once for the group.
+    let plan = review::plan_many(&w.cat, &all, None, true).unwrap();
+    assert_eq!(
+        plan.removed
+            .iter()
+            .map(|t| t.to_lightroom())
+            .collect::<Vec<_>>(),
+        ["Aircraft|Registration|C-GKKN"]
+    );
+    let done = review::accept_many(&mut w.cat, &w.lib.clone(), &all, None, false).unwrap();
+    assert!(done.removed.is_empty());
+    // Keep mine: `mine` keeps C-GKKN; the others get C-GKKM; all get the route.
+    assert!(w
+        .user_tags(mine)
+        .contains(&"Aircraft|Registration|C-GKKN".to_owned()));
+    for a in [free, other] {
+        let tags = w.user_tags(a);
+        assert!(
+            tags.contains(&"Aircraft|Registration|C-GKKM".to_owned()),
+            "{tags:?}"
+        );
+        assert!(
+            tags.contains(&"Aircraft|Flight|AC856".to_owned()),
+            "{tags:?}"
+        );
+    }
+    let reviews = |w: &World| -> Vec<String> {
+        let l = review::list(&w.cat, &Default::default()).unwrap();
+        all.iter()
+            .map(|a| {
+                l.iter()
+                    .find(|(x, _)| x.m.asset_id == *a)
+                    .unwrap()
+                    .0
+                    .m
+                    .review
+                    .clone()
+            })
+            .collect()
+    };
+    assert_eq!(reviews(&w), ["accepted"; 3]);
+    review::reject_many(&mut w.cat, &all).unwrap();
+    assert_eq!(reviews(&w), ["rejected"; 3]);
+    review::reopen_many(&mut w.cat, &all).unwrap();
+    assert_eq!(reviews(&w), ["pending"; 3]);
+}

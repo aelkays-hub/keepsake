@@ -287,15 +287,18 @@ export function previewHeadline(p: FlightImportPreviewDto): string {
 }
 
 /** What accepting did to the photo's keywords. */
-export function acceptedLine(c: { removed: string[]; added: string[] }): string {
+export function acceptedLine(c: { removed: string[]; added: string[] }, photos = 1): string {
   const list = (v: string[]) => v.map(keywordText).join(", ");
+  const head = photos > 1 ? `Accepted ${photos} photos.` : "Accepted.";
   if (c.removed.length === 0 && c.added.length === 0)
-    return "Accepted. The photo already had this flight's keywords.";
+    return photos > 1
+      ? `${head} They already had this flight's keywords.`
+      : "Accepted. The photo already had this flight's keywords.";
   const parts = [];
   if (c.removed.length) parts.push(`removed ${list(c.removed)}`);
   if (c.added.length) parts.push(`added ${list(c.added)}`);
   const text = parts.join("; ");
-  return `Accepted. Keywords ${text}.`;
+  return `${head} Keywords ${text}.`;
 }
 
 export function keywordsLine(k: FlightKeywordsDto): string {
@@ -392,6 +395,66 @@ export function dateTree(rows: FlightMatchDto[]): { years: TreeYear[]; undated: 
         return { year, count: ms.reduce((n, x) => n + x.count, 0), months: ms };
       }),
   };
+}
+
+/** Photos of the same day whose match says the same (asked for by the
+ * owner, 2026-12-14: "if I accept x then all the ones that have the same
+ * info on the same day should be accepted"): decided at once. `m` is the
+ * first of them, as listed. */
+export interface Group {
+  m: FlightMatchDto;
+  members: FlightMatchDto[];
+  ids: string[];
+}
+
+/** What makes two matches the same: their day and everything the file and
+ * the user's decision say about them (not the photo's own keywords, which
+ * each photo keeps). */
+export function groupKey(m: FlightMatchDto): string {
+  return JSON.stringify([
+    (m.taken ?? "").slice(0, 10) || m.id,
+    m.status,
+    m.flight,
+    m.candidates,
+    m.notes,
+    m.confidence,
+    m.review,
+    m.acceptedIndex,
+    m.confirmed,
+  ]);
+}
+
+/** `rows` as groups, in the order of their first photo; one photo each
+ * without `together`. */
+export function groupsOf(rows: FlightMatchDto[], together = true): Group[] {
+  const by = new Map<string, Group>();
+  const out: Group[] = [];
+  for (const m of rows) {
+    const k = together ? groupKey(m) : m.id;
+    const g = by.get(k);
+    if (g) {
+      g.members.push(m);
+      g.ids.push(m.id);
+    } else {
+      const n = { m, members: [m], ids: [m.id] };
+      by.set(k, n);
+      out.push(n);
+    }
+  }
+  return out;
+}
+
+/** "19 photos · A7_00620.ARW to A7_00638.ARW · 14:19 to 14:22". */
+export function groupLine(g: Group): string {
+  const n = g.members.length;
+  const names = g.members.map((m) => m.fileName ?? m.id).sort();
+  const times = g.members
+    .map((m) => (m.taken ?? "").slice(11, 16))
+    .filter(Boolean)
+    .sort();
+  const span = (a: string[]) =>
+    a.length && a[0] !== a[a.length - 1] ? `${a[0]} to ${a[a.length - 1]}` : (a[0] ?? "");
+  return [`${n} photos`, span(names), span(times)].filter(Boolean).join(" · ");
 }
 
 /** How the review lists the matches: most sure first (asked for by the
