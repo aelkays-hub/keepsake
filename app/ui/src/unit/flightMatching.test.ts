@@ -8,6 +8,7 @@ import {
   caveats,
   dateTree,
   inWhen,
+  ordered,
   checks,
   confidenceText,
   countsLine,
@@ -206,6 +207,18 @@ describe("flight matching words", () => {
       "The flight data says this photo may not be from Toronto: check before accepting",
       "Airport CLC2 looks wrong in the flight data; it will not be added as a keyword",
     ]);
+  });
+
+  it("lists the most sure first, ties and dates kept in order", () => {
+    const rows = [
+      match({ id: "a", confidence: 0.5 }),
+      match({ id: "b", confidence: null }),
+      match({ id: "c", confidence: 1 }),
+      match({ id: "d", confidence: 0.5 }),
+      match({ id: "e", confidence: 0.95 }),
+    ];
+    expect(ordered(rows, "sure").map((m) => m.id)).toEqual(["c", "e", "a", "d", "b"]);
+    expect(ordered(rows, "date").map((m) => m.id)).toEqual(["a", "b", "c", "d", "e"]);
   });
 
   it("counts in plain words", () => {

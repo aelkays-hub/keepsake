@@ -394,6 +394,21 @@ export function dateTree(rows: FlightMatchDto[]): { years: TreeYear[]; undated: 
   };
 }
 
+/** How the review lists the matches: most sure first (asked for by the
+ * owner, 2026-12-14), or by date. */
+export type Order = "sure" | "date";
+
+/** `rows` (in date order, as loaded) in `order`; most sure first keeps the
+ * date order among equals, and puts matches with no confidence last. */
+export function ordered(rows: FlightMatchDto[], order: Order): FlightMatchDto[] {
+  if (order === "date") return rows;
+  const sure = (m: FlightMatchDto) => m.confidence ?? -1;
+  return rows
+    .map((m, i) => ({ m, i }))
+    .sort((a, b) => sure(b.m) - sure(a.m) || a.i - b.i)
+    .map((x) => x.m);
+}
+
 /** Whether a match falls in `w` (every match without `w`). */
 export function inWhen(m: FlightMatchDto, w: When | null): boolean {
   if (!w) return true;

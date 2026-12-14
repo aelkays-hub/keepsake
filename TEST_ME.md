@@ -35,7 +35,9 @@ On **Windows** and **macOS**, with matches imported.
    - **Expected:** registration and route keywords added where the photo had none; photos with a route of their own are left alone and counted.
 5. On the left of the list, the date tree: years with counts, newest first. Click a year, then open it (▸) and click a month and a day.
    - **Expected:** the list shows only that year, month or day; the picked line is highlighted. **All dates** shows everything again; **No date** appears when some photos have no date. Change the filters (To check, Sure matches…): the tree counts follow.
-6. Narrow the window below about 1250 px.
+6. Pick a day in the date tree.
+   - **Expected:** its matches from the most sure (100%) down; **Order: By date** lists them by time instead.
+7. Narrow the window below about 1250 px.
    - **Expected:** the tree and list stay side by side; the photo moves below them.
 
 ---

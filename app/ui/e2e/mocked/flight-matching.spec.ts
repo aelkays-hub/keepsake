@@ -80,6 +80,11 @@ test("import: a dry run first, then import, then review", async ({ page }) => {
   await screen.getByTestId("fm-status-all").click();
   await screen.getByTestId("fm-review-filter").selectOption("accepted");
   await expect(items).toHaveCount(2);
+  // Most sure first: the sure match (AC101), then the chosen option (AC872).
+  await expect(items.nth(0).getByTestId("fm-confirmed")).toContainText("AC101");
+  await expect(items.nth(1).getByTestId("fm-confirmed")).toContainText("AC872");
+  // By date: the other way round.
+  await screen.getByTestId("fm-order").selectOption("date");
   await expect(items.nth(0).getByTestId("fm-confirmed")).toContainText("AC872");
   await expect(items.nth(1).getByTestId("fm-confirmed")).toContainText("AC101");
 

@@ -22,6 +22,8 @@ import {
   checks,
   dateTree,
   inWhen,
+  ordered,
+  type Order,
   sameWhen,
   type TreeYear,
   type When,
@@ -351,7 +353,9 @@ const kept: {
   shown: number;
   from: string | null;
   when: When | null;
+  order: Order;
 } = {
+  order: "sure",
   status: "open",
   review: "pending",
   conflictsOnly: false,
@@ -368,7 +372,16 @@ function ReviewTab() {
   const [all, setRows] = useState<FlightMatchDto[] | null>(null);
   /** The year, month or day picked in the date tree (all without). */
   const [when, setWhen] = useState<When | null>(kept.when);
-  const rows = useMemo(() => all && all.filter((m) => inWhen(m, when)), [all, when]);
+  const [order, setOrder] = useState<Order>(kept.order);
+  const rows = useMemo(
+    () =>
+      all &&
+      ordered(
+        all.filter((m) => inWhen(m, when)),
+        order,
+      ),
+    [all, when, order],
+  );
   const tree = useMemo(() => dateTree(all ?? []), [all]);
   const pickWhen = (w: When | null) => {
     setWhen(w);
@@ -407,7 +420,8 @@ function ReviewTab() {
     kept.conflictsOnly = conflictsOnly;
     kept.shown = shown;
     kept.when = when;
-  }, [status, review, conflictsOnly, shown, when]);
+    kept.order = order;
+  }, [status, review, conflictsOnly, shown, when, order]);
   // Back from Show its day: the match it was shown for, in view and focused.
   useEffect(() => {
     const id = back.current;
@@ -475,6 +489,20 @@ function ReviewTab() {
                 {f.label}
               </option>
             ))}
+          </select>
+        </label>
+        <label>
+          Order{" "}
+          <select
+            value={order}
+            onChange={(e) => {
+              setOrder(e.target.value as Order);
+              setShown(PAGE);
+            }}
+            data-testid="fm-order"
+          >
+            <option value="sure">Most sure first</option>
+            <option value="date">By date</option>
           </select>
         </label>
         <label>
