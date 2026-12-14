@@ -687,15 +687,19 @@ function DateTree({
   );
 }
 
-/** The keywords Accept will write, to change first: removals can be
- * unticked, additions removed, changed (click) or added. */
+/** The keywords Accept will write, to change first: every keyword the
+ * photos have now can be ticked for removal (those the flight disagrees
+ * with come ticked) or clicked to change it; additions can be removed,
+ * changed (click) or added. */
 function KeywordBox({
+  ids,
   photos,
   differs,
   plan,
   onAccept,
   onCancel,
 }: {
+  ids: string[];
   photos: number;
   differs: boolean;
   plan: FlightReplacementDto | null;
@@ -703,7 +707,36 @@ function KeywordBox({
   onCancel: () => void;
 }) {
   const [add, setAdd] = useState<string[]>(plan?.added ?? []);
-  const [keep, setKeep] = useState<Set<string>>(new Set());
+  const [drop, setDrop] = useState<Set<string>>(new Set(plan?.removed ?? []));
+  // The keywords the photos have now, each once.
+  const [had, setHad] = useState<string[] | null>(null);
+  const idKey = ids.join(",");
+  useEffect(() => {
+    const ids = idKey.split(",");
+    let live = true;
+    void Promise.all(
+      ids.map((id) =>
+        api.details(id).then(
+          (d) => d.keywords ?? [],
+          () => [],
+        ),
+      ),
+    )
+      .then((all) => {
+        if (live) setHad([...new Set(all.flat())].sort());
+      })
+      .catch(() => live && setHad([]));
+    return () => {
+      live = false;
+    };
+  }, [idKey]);
+  const tick = (k: string, on: boolean) =>
+    setDrop((s) => {
+      const n = new Set(s);
+      if (on) n.add(k);
+      else n.delete(k);
+      return n;
+    });
   const [kind, setKind] = useState<KeywordKind>("Flight");
   const [value, setValue] = useState("");
   const put = () => {
@@ -729,7 +762,8 @@ function KeywordBox({
         ]),
       );
   };
-  const remove = (plan?.removed ?? []).filter((k) => !keep.has(k));
+  const current = [...new Set([...(plan?.removed ?? []), ...(had ?? [])])].sort();
+  const remove = current.filter((k) => drop.has(k));
   const whose = photos > 1 ? `these ${photos} photos` : "this photo";
   return (
     <div
@@ -747,30 +781,47 @@ function KeywordBox({
       {!plan && <p className="muted">Checking…</p>}
       {plan && (
         <>
-          {plan.removed.length > 0 && (
-            <ul className="fm-kw-remove">
-              {plan.removed.map((k) => (
-                <li key={k}>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={!keep.has(k)}
-                      onChange={(e) =>
-                        setKeep((s) => {
-                          const n = new Set(s);
-                          if (e.target.checked) n.delete(k);
-                          else n.add(k);
-                          return n;
-                        })
-                      }
-                      data-testid="fm-kw-remove"
-                    />{" "}
-                    Remove <del>{keywordText(k)}</del>
-                  </label>
-                </li>
-              ))}
-            </ul>
-          )}
+          <div className="fm-chips" data-testid="fm-kw-had">
+            <span className="muted small">Keywords now</span>
+            {!had && <span className="muted small">reading…</span>}
+            {had && current.length === 0 && <span className="muted small">none</span>}
+            {current.map((k) =>
+              drop.has(k) ? (
+                <span className="chip strong" key={k} data-testid="fm-kw-gone">
+                  <button
+                    className="link"
+                    title="Removed: click to keep it"
+                    onClick={() => tick(k, false)}
+                  >
+                    <del>{keywordText(k)}</del>
+                  </button>
+                </span>
+              ) : (
+                <span className="chip strong" key={k} data-testid="fm-kw-now">
+                  <button
+                    className="link"
+                    title="Change it"
+                    onClick={() => {
+                      const f = fieldsOf(k);
+                      tick(k, true);
+                      setKind(f.kind);
+                      setValue(f.value);
+                    }}
+                  >
+                    {keywordText(k)}
+                  </button>{" "}
+                  <button
+                    className="link"
+                    aria-label={`Remove ${keywordText(k)}`}
+                    onClick={() => tick(k, true)}
+                    data-testid="fm-kw-remove"
+                  >
+                    ✕
+                  </button>
+                </span>
+              ),
+            )}
+          </div>
           <div className="fm-chips" data-testid="fm-kw-add-list">
             <span className="muted small">Add</span>
             {add.length === 0 && <span className="muted small">nothing</span>}
@@ -1135,6 +1186,7 @@ function MatchItem({
       {asking && (
         <KeywordBox
           key={`${asking.index}-${asking.plan ? "plan" : "wait"}`}
+          ids={g.ids}
           photos={g.ids.length}
           differs={asking.differs}
           plan={asking.plan}

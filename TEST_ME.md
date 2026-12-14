@@ -11,7 +11,7 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 On **Windows** and **macOS**, with matches imported.
 
 1. On a group (e.g. the A6-EUT burst of 2022-12-04), click **Accept…**.
-   - **Expected:** a box lists what will be added (e.g. Registration A6-EUT) and, if the flight disagrees with your keywords, what will be removed (ticked). Nothing is written yet.
+   - **Expected:** a box shows **Keywords now** (every keyword the photos have, bold chips with ✕; any the flight disagrees with already struck through) and **Add** (e.g. Registration A6-EUT). ✕ strikes a keyword out (it will be removed); click a struck one to keep it. Nothing is written yet.
 2. ✕ one addition; click another to change it; pick **Flight**, type `ek242`, press Enter; pick **To**, type `dxb`, click Add.
    - **Expected:** the chips show Flight EK242, To DXB and **To country United Arab Emirates** (added with the airport). Typing another To replaces both. A code Keepsake does not know (e.g. `82FL`) is added as typed, with no country; **From country** / **To country** can also be picked and typed by hand.
 3. Click **Accept 19 photos** (or however many).

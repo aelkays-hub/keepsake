@@ -167,8 +167,10 @@ test("accepting a flight that disagrees asks, then replaces only those keywords"
   // Asked first: what goes and what comes. Cancel writes nothing.
   await first.getByTestId("fm-accept").click();
   const ask = first.getByTestId("fm-replace");
-  await expect(ask).toContainText("Remove Registration C-GKKN");
   await expect(ask.getByTestId("fm-kw-add").first()).toHaveText("Registration C-GKKM ✕");
+  // Its keywords now, the one it disagrees with ticked for removal.
+  await expect(ask.getByTestId("fm-kw-gone")).toHaveText(["Registration C-GKKN"]);
+  await expect(ask.getByTestId("fm-kw-now")).toHaveCount(0);
   await ask.getByRole("button", { name: "Cancel" }).click();
   await expect(first.getByTestId("fm-replace")).toHaveCount(0);
   expect(await calls(page, "flight_match_accept_with")).toHaveLength(0);
@@ -277,6 +279,8 @@ test("the same flight on the same day is one entry, decided at once", async ({ p
         fileName: `SAME${k}.ARW`,
         candidates: [...src.candidates],
       });
+    // A wrong keyword on one of them, to remove at Accept.
+    window.__mock!.keywords.set(n + 1, ["Aircraft|To|LHR"]);
     return [src.id, `a${n + 1}`, `a${n + 2}`];
   });
   await screen.getByTestId("fm-go-review").click();
@@ -302,6 +306,11 @@ test("the same flight on the same day is one entry, decided at once", async ({ p
   const n = await chips.count();
   await chips.first().getByTestId("fm-kw-drop").click();
   await expect(chips).toHaveCount(n - 1);
+  // The photos' keywords now are listed, none ticked: one can be removed.
+  const had = box.getByTestId("fm-kw-now");
+  await expect(had).toHaveText(["To LHR ✕"]);
+  await had.getByTestId("fm-kw-remove").click();
+  await expect(box.getByTestId("fm-kw-gone")).toHaveText(["To LHR"]);
   await box.getByTestId("fm-kw-kind").selectOption("To");
   await box.getByTestId("fm-kw-value").fill("dxb");
   await box.getByTestId("fm-kw-value").press("Enter");
@@ -323,6 +332,8 @@ test("the same flight on the same day is one entry, decided at once", async ({ p
     ids,
   );
   for (const k of kw) expect(k).toContain("Aircraft|To|DXB");
+  expect((call as unknown as { remove: string[] }).remove).toEqual(["Aircraft|To|LHR"]);
+  for (const k of kw) expect(k).not.toContain("Aircraft|To|LHR");
   // Ungrouped: one entry per photo again.
   await screen.getByTestId("fm-review-filter").selectOption("all");
   const before = await screen.getByTestId("fm-item").count();

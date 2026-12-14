@@ -2726,7 +2726,7 @@ button.link {
   margin: 4px 0;
   padding: 0;
 }
-.fm-kw-remove label {
+.fm-kw-remove li {
   display: flex;
   align-items: center;
   gap: 6px;
