@@ -1,3 +1,23 @@
+# Keepsake 0.15.1
+
+Version 0.15.1 makes reviewing flight matches much quicker and reads the matches file more carefully. It also stops Flightradar24 being asked the same wrong registration every minute. It has everything in 0.15.0. No schema change: 0.15.0 and 0.15.1 open the same library.
+
+**If you imported a matches file with 0.15.0:** 0.15.0 accepted some matches the file itself warns about. To start clean, restore the catalog from the library's `backups` folder (`catalog-before-flight-import-….db`, with Keepsake closed) and import the file again with 0.15.1.
+
+## New in 0.15.1
+
+**Flight matching review**
+- **One decision for a burst:** photos of the same day whose match says the same are one entry ("19 photos · A7_00620.ARW to A7_00638.ARW · 14:19 to 14:22"). Accept, This one, None of these and Change my decision apply to all of them; each photo keeps its own keywords. Untick **Group same flight, same day** to see one entry per photo.
+- **Accept tags the photo:** the flight's registration, and its Flight / From / To keywords, are added where the photo has none, and you're told what was added. If the flight disagrees with keywords you entered, you're asked first and can accept while keeping yours.
+- **The file's notes are read:** "On the ground at …" means the data had no take-off or landing at the photo's time, only the plane's flight before or after it. That flight is now shown as **not this flight**, with how long before or after the photo it was, and only the registration is tagged. Rows noting "photos may be from elsewhere" are never accepted at import. An airport the file calls a mis-assigned small field is not made a keyword.
+- **Easier to go through:** the photo, about three times bigger, with all its keywords and AI tags beside the list (‹ › steps through a burst); a year › month › day tree; the most sure matches first (or by date); plain wording ("97% sure", "Same registration as your keyword"); **Show its day** selects the photo and **Back to flight matching** returns to it.
+- **Add keywords to accepted** (for matches accepted at import) adds the registration too.
+
+**Flightradar24**
+- A registration with a stray character (such as a trailing backslash) is cleaned before asking. One Flightradar24 says is not a registration is not asked again; it used to be asked every minute.
+
+Original photos and videos are never changed, and capture times are never changed.
+
 # Keepsake 0.15.0
 
 Version 0.15.0 adds **Flight matching**: export your aviation photos with the time exactly as the camera recorded it, so a separate process can find the flight behind each photo, then bring the matches back and review them. It has everything in 0.14.3.

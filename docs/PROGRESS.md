@@ -101,7 +101,8 @@
 | — | Read aircraft on one photo finds its flight too; Accept adds the route keywords with the aircraft's (ADR-073) | ✅ Done (CI green on Windows and macOS, PR #137; checked by the owner; shipped in 0.14.2) |
 | — | Remove several on-device AI tags at once: pick them on one item, or remove them from every selected item (ADR-074) | ✅ Done (CI green on Windows and macOS, PR #139; checked by the owner; shipped in 0.14.3) |
 | — | Flight matching: export aviation photos with the camera's own capture time for matching outside Keepsake, import the matches with a dry run and a catalog backup, review them (ADR-075) | ✅ Done (CI green on Windows and macOS, PR #141; shipped in 0.15.0) |
-| — | Flightradar24 lookups: a registration with stray characters is cleaned before asking; one Flightradar24 says is not a registration is not asked again every minute | 🟡 Built and tested on Windows; CI not run yet |
+| — | Flight matching review: Show its day and back, plain words, the photo beside the list, Accept writes the flight's keywords (replace on request), the file's notes read (on the ground, maybe elsewhere, bad airport), a year › month › day tree, most sure first, one decision for the same flight on the same day (ADR-075 updates) | ✅ Done (CI green on Windows and macOS, PR #143; shipped in 0.15.1) |
+| — | Flightradar24 lookups: a registration with stray characters is cleaned before asking; one Flightradar24 says is not a registration is not asked again every minute | ✅ Done (CI green on Windows and macOS, PR #144; shipped in 0.15.1) |
 
 ---
 
@@ -2706,6 +2707,11 @@ Created the full repository skeleton:
 - Bug fixed in the same place: checks run as you type, and an older check that answered late overwrote the newer answer, so Import could stay greyed out for a destination already corrected (or open for one no longer chosen). Only the answer to the latest request now counts.
 - Mock: a destination on `S:` answers after 1.5 s and is refused; `?checkWait=1` makes the check never answer.
 - Tests: `e2e/mocked/import.spec.ts` (the button says why; while checking; an old slow check does not overwrite a newer one); the old-check test failed before the fix. No Rust change, no schema change.
+
+## Version 0.15.1 (2026-12-14)
+
+- Version 0.15.1 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: the flight matching review (PR #143, ADR-075 updates) and the Flightradar24 fix (PR #144).
+- No schema change (still v26): a patch version; 0.15.0 and 0.15.1 open the same library.
 
 ## Version 0.15.0 (2026-12-13)
 
