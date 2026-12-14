@@ -319,14 +319,28 @@ function ImportTab({ onReview }: { onReview: () => void }) {
 /** How many matches the list shows before Show more. */
 const PAGE = 100;
 
+/** The review as left for Show its day (kept while the app runs): its
+ * filters, how much was shown, and the match the day was shown for, so
+ * Back to flight matching comes back to it. */
+const kept: {
+  status: StatusFilter;
+  review: ReviewFilter;
+  conflictsOnly: boolean;
+  shown: number;
+  from: string | null;
+} = { status: "open", review: "pending", conflictsOnly: false, shown: PAGE, from: null };
+
 function ReviewTab() {
   const { dispatch } = useUi();
-  const [status, setStatus] = useState<StatusFilter>("open");
-  const [review, setReview] = useState<ReviewFilter>("pending");
-  const [conflictsOnly, setConflictsOnly] = useState(false);
+  const [status, setStatus] = useState<StatusFilter>(kept.status);
+  const [review, setReview] = useState<ReviewFilter>(kept.review);
+  const [conflictsOnly, setConflictsOnly] = useState(kept.conflictsOnly);
   const [rows, setRows] = useState<FlightMatchDto[] | null>(null);
   const [counts, setCounts] = useState<FlightMatchCountsDto | null>(null);
-  const [shown, setShown] = useState(PAGE);
+  const [shown, setShown] = useState(kept.shown);
+  /** The match whose day was shown, until it is back in view. */
+  const back = useRef(kept.from);
+  const [marked, setMarked] = useState<string | null>(kept.from);
   const [note, setNote] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -340,10 +354,34 @@ function ReviewTab() {
       .then(setCounts)
       .catch((e) => setProblem(String(e)));
   }, [status, review, conflictsOnly]);
+  const first = useRef(true);
   useEffect(() => {
-    setShown(PAGE);
+    // Coming back from Show its day keeps how much was shown.
+    if (first.current) first.current = false;
+    else setShown(PAGE);
     load();
   }, [load]);
+  useEffect(() => {
+    kept.status = status;
+    kept.review = review;
+    kept.conflictsOnly = conflictsOnly;
+    kept.shown = shown;
+  }, [status, review, conflictsOnly, shown]);
+  // Back from Show its day: the match it was shown for, in view and focused.
+  useEffect(() => {
+    const id = back.current;
+    if (!id || !rows) return;
+    back.current = null;
+    kept.from = null;
+    const at = rows.findIndex((m) => m.id === id);
+    if (at < 0) return;
+    if (at >= shown) setShown(Math.ceil((at + 1) / PAGE) * PAGE);
+    requestAnimationFrame(() => {
+      const li = document.querySelector<HTMLElement>(`[data-match="${CSS.escape(id)}"]`);
+      li?.scrollIntoView({ block: "center" });
+      li?.querySelector<HTMLElement>("[data-testid='fm-show-day']")?.focus();
+    });
+  }, [rows, shown]);
 
   const act: Act = (p, line) => {
     setProblem(null);
@@ -353,17 +391,12 @@ function ReviewTab() {
       load();
     }).catch((e) => setProblem(String(e)));
   };
+  // Show its day (ADR-062's way): the day in the date tree with this photo
+  // selected, and Back to flight matching to come back here.
   const showDay = (m: FlightMatchDto) => {
-    const day = dayOf(m);
-    if (!day) return;
-    dispatch({
-      t: "open",
-      section: {
-        kind: "report",
-        title: `${m.fileName ?? "Photo"} · ${day}`,
-        query: { from: day, to: day },
-      },
-    });
+    if (!dayOf(m)) return;
+    kept.from = m.id;
+    dispatch({ t: "toDay", photo: m.id, captured: m.taken, from: "flights" });
   };
 
   const total = counts?.byStatus.reduce((n, s) => n + s.count, 0) ?? 0;
@@ -429,7 +462,14 @@ function ReviewTab() {
       {rows && rows.length > 0 && (
         <ul className="fm-list" data-testid="fm-list">
           {rows.slice(0, shown).map((m) => (
-            <MatchItem key={m.id} m={m} act={act} showDay={showDay} />
+            <MatchItem
+              key={m.id}
+              m={m}
+              act={act}
+              showDay={showDay}
+              marked={marked === m.id}
+              onUnmark={() => setMarked(null)}
+            />
           ))}
         </ul>
       )}
@@ -447,14 +487,25 @@ function MatchItem({
   m,
   act,
   showDay,
+  marked,
+  onUnmark,
 }: {
   m: FlightMatchDto;
   act: Act;
   showDay: (m: FlightMatchDto) => void;
+  /** The match whose day was just shown. */
+  marked: boolean;
+  onUnmark: () => void;
 }) {
   const waiting = m.review === "pending";
   return (
-    <li className="fm-item" data-testid="fm-item">
+    <li
+      className={`fm-item${marked ? " fm-marked" : ""}`}
+      data-testid="fm-item"
+      data-match={m.id}
+      aria-current={marked ? "true" : undefined}
+      onClick={marked ? onUnmark : undefined}
+    >
       <div className="row">
         <strong className="grow">
           {m.fileName ?? m.id}

@@ -59,9 +59,10 @@ test("import: a dry run first, then import, then review", async ({ page }) => {
   await expect(items.first().getByTestId("fm-conflict")).toContainText("yours C-GKKN");
 
   // Accept the second candidate: it leaves the waiting list.
+  const second = await items.nth(1).getAttribute("data-match");
   await items.nth(1).getByTestId("fm-accept-candidate").nth(1).click();
   await expect(items).toHaveCount(1);
-  expect(await calls(page, "flight_match_accept")).toEqual([{ id: "m-b", index: 1 }]);
+  expect(await calls(page, "flight_match_accept")).toEqual([{ id: second, index: 1 }]);
 
   // Reject the other.
   await items.first().getByTestId("fm-reject").click();
@@ -76,4 +77,32 @@ test("import: a dry run first, then import, then review", async ({ page }) => {
 
   await screen.getByTestId("fm-add-keywords").click();
   await expect(screen.getByText("Route keywords added to 2 photos.")).toBeVisible();
+});
+
+test("Show its day selects the photo, and Back to flight matching comes back to it", async ({
+  page,
+}) => {
+  const screen = await open(page);
+  await screen.getByTestId("fm-tab-import").click();
+  await screen.getByTestId("fm-import-choose").click();
+  await screen.getByTestId("fm-import-apply").click();
+  await screen.getByTestId("fm-go-review").click();
+  const items = screen.getByTestId("fm-item");
+  await expect(items).toHaveCount(2);
+  const id = await items.nth(1).getAttribute("data-match");
+  const name = (await items.nth(1).locator("strong").textContent())?.split(" · ")[0] ?? "";
+
+  await items.nth(1).getByTestId("fm-show-day").click();
+  // The day, with that photo selected and in the inspector.
+  await expect(page.getByTestId("heading")).toContainText("Calendar ›");
+  await expect(page.getByTestId("inspector")).toContainText(name);
+  await expect(page.getByTestId("day-back")).toHaveText("← Back to flight matching");
+
+  await page.getByTestId("day-back").click();
+  const back = page.getByTestId("flight-matching-screen");
+  await expect(back.getByTestId("fm-tab-review")).toHaveAttribute("aria-pressed", "true");
+  const marked = back.locator(`[data-match="${id}"]`);
+  await expect(marked).toHaveClass(/fm-marked/);
+  await expect(marked.getByTestId("fm-show-day")).toBeFocused();
+  await expect(page.getByTestId("day-back")).toHaveCount(0);
 });

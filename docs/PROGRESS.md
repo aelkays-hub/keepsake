@@ -2759,3 +2759,12 @@ Branch `feat/flight-matching`. Plan approved as proposed (seven recommended answ
 - **No new dependency.** Schema v25 → v26 (a minor version at release: 0.14.x cannot open the library after it is upgraded).
 - Tests: Rust `flight_match_tests.rs` 8 pass (+1 ignored, which passed locally on a real ILCE-7M4 ARW from the corpus), unit tests in `flights` 21 pass, `catalog_tests`, `rebuild_tests`, `safety_audit_tests`, `source_safety_tests` pass; app crate tests (bindings) 160 pass. Vitest `flightMatching.test.ts` 4 pass. Playwright mocked `flight-matching.spec.ts` 2 pass; `a11y.spec.ts` (with the new screen, light and dark) and `help.spec.ts` pass. `cargo fmt`, `cargo clippy --workspace --all-targets -D warnings`, ESLint, Prettier and `tsc` clean.
 - **Not done yet:** CI on Windows and macOS; a run on the real library and a real matches file; the full Rust and Playwright suites were not run locally (targeted runs only).
+
+## Flight matching: Show its day selects the photo, and a way back (2026-12-14)
+
+Branch `fix/flight-show-day`. Reported: "when I click on show its day on the review I go to the screen but it is not focused on the picture being reviewed, plus it is missing a back to the matching screen".
+
+- The review's **Show its day** opened the day as a plain search. It now works like the aircraft tree's (ADR-062): the day in the date tree with the photo selected (and in the inspector), and a **← Back to flight matching** button beside the heading. Ctrl+D (⌘D) and the photo's right-click menu go back too.
+- Back returns to the Review tab as it was left (status, decision, conflicts only, how many shown), with that match scrolled into view, highlighted and focused.
+- UI only: `DayJump.from = "flights"`, `toDay` with `from`, `backFromDay` to the flights screen; `FlightMatchingScreen` keeps the review's place. Mock matches are now real mock photos.
+- Tests: Vitest `dayJump.test.ts` (4 new; 203 pass), Playwright mocked `flight-matching.spec.ts` (1 new) with `aircraft.spec.ts` and `a11y.spec.ts`: 41 pass. ESLint, Prettier and `tsc` clean. No Rust change, no schema change.

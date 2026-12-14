@@ -31,6 +31,15 @@ export function dayJumpItems(
 ): MenuItem[] {
   const way = dayJumpWay(s);
   if (way === "back") {
+    if (s.dayJump?.from === "flights")
+      return [
+        {
+          label: "Back to flight matching",
+          title: `The flight matching review as you left it (${DAY_KEY})`,
+          testId: "item-menu-back",
+          run: () => dispatch({ t: "backFromDay" }),
+        },
+      ];
     const from = s.dayJump?.tree === "aircraft" ? null : s.dayJump?.section;
     const asked = from?.kind === "report" && !!from.ask;
     return [

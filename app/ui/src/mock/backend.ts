@@ -1709,7 +1709,20 @@ export function installMock(): void {
         case "flight_import_apply":
           if (String(a.fileBlake3) !== mockFlightPreview().fileBlake3)
             throw "the file changed after the preview; preview it again";
-          st.flights.matches = mockFlightMatches();
+          {
+            // Real mock photos, so Show its day finds and selects them.
+            const photos = all.filter((it) => it.kind !== "video" && it.t !== null);
+            st.flights.matches = mockFlightMatches().map((m, k) => {
+              const it = photos[[1, 4, 8][k] % photos.length];
+              const at = iso(time(it)) ?? "";
+              return {
+                ...m,
+                id: `a${it.i}`,
+                fileName: it.name,
+                taken: at.slice(0, 16).replace("T", " "),
+              };
+            });
+          }
           return {
             preview: mockFlightPreview(),
             backup:
