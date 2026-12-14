@@ -17,6 +17,7 @@ import type { FlightMatchDto } from "../bindings/FlightMatchDto";
 import type { FlightReplacementDto } from "../bindings/FlightReplacementDto";
 import {
   acceptedLine,
+  caveatChecks,
   checks,
   dateTree,
   inWhen,
@@ -825,13 +826,13 @@ function MatchItem({
       )}
       {m.confirmed && (
         <p data-testid="fm-confirmed">
-          <strong>Your choice:</strong> {flightLine(m.confirmed)}
+          <strong>Your choice:</strong> {flightLine(m.confirmed, m.notes)}
           {m.keywordsAdded && <span className="muted"> · route keywords added</span>}
         </p>
       )}
       {!m.confirmed && hasFlight(m.flight) && (
         <div className="row">
-          <span className="grow">{flightLine(m.flight)}</span>
+          <span className="grow">{flightLine(m.flight, m.notes)}</span>
           {waiting && (
             <button onClick={() => accept(null, m.flight)} data-testid="fm-accept">
               {acceptLabel(m.flight, "Accept")}
@@ -840,6 +841,7 @@ function MatchItem({
         </div>
       )}
       <Checks list={checks(m, mine)} testId="fm-conflict" />
+      <Checks list={caveatChecks(m.notes)} testId="fm-caveat" />
       {waiting && m.candidates.length > 0 && (
         <ol className="fm-candidates">
           {m.candidates.map((c, i) => (
@@ -847,7 +849,7 @@ function MatchItem({
               <div className="row">
                 <span className="grow">
                   <span className="muted">Option {i + 1}: </span>
-                  {flightLine(c.flight)}
+                  {flightLine(c.flight, m.notes)}
                   {c.confidence !== null && (
                     <span className="muted"> · {confidenceText(c.confidence)}</span>
                   )}

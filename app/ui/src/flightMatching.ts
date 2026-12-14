@@ -55,7 +55,59 @@ function timeOf(t: string): string {
 }
 
 /** `Flight AC856 from CYYZ to LFPG · C-GKKN · Air Canada · B789 · taking off at 18:02 UTC`. */
-export function flightLine(f: FlightFieldsDto): string {
+/** What the file's notes say against its own row (as the core reads them). */
+export interface Caveats {
+  /** "On the ground at X: ...": the aircraft was parked, not flying. */
+  onTheGround: string | null;
+  maybeElsewhere: boolean;
+  badOrigin: string | null;
+  badDestination: string | null;
+}
+
+export function caveats(notes: string | null | undefined): Caveats {
+  const n = notes ?? "";
+  const ground = /^\s*on the ground at ([^:;]+)/i.exec(n);
+  const bad = (end: string) =>
+    new RegExp(`opensky ${end} '([^']+)' looks like a mis-assigned`, "i").exec(n)?.[1] ?? null;
+  return {
+    onTheGround: ground ? ground[1].trim() : null,
+    maybeElsewhere: /may be from elsewhere|don't fit a toronto timeline/i.test(n),
+    badOrigin: bad("origin"),
+    badDestination: bad("destination"),
+  };
+}
+
+/** The file's warnings, in plain words. */
+export function caveatChecks(notes: string | null | undefined): Check[] {
+  const c = caveats(notes);
+  const out: Check[] = [];
+  if (c.maybeElsewhere)
+    out.push({
+      ok: false,
+      text: "The flight data says this photo may not be from Toronto: check before accepting",
+    });
+  for (const a of [c.badOrigin, c.badDestination])
+    if (a)
+      out.push({
+        ok: false,
+        text: `Airport ${a} looks wrong in the flight data; it will not be added as a keyword`,
+      });
+  return out;
+}
+
+/** A match's flight in words; parked (the notes say "On the ground"), the
+ * aircraft and where it was, with its flight before or after as such. */
+export function flightLine(f: FlightFieldsDto, notes?: string | null): string {
+  const place = caveats(notes).onTheGround;
+  if (place) {
+    const plane = [f.registration, f.airline, f.aircraftType].filter(Boolean).join(" · ");
+    const time = f.eventTimeUtc ? ` at ${timeOf(f.eventTimeUtc)}` : "";
+    const other =
+      f.event === "departure"
+        ? `its flight${f.destinationIcao ? ` to ${f.destinationIcao}` : ""} took off later${time}`
+        : `its flight${f.originIcao ? ` from ${f.originIcao}` : ""} had landed${time}`;
+    return `${plane} · on the ground at ${place}, not flying in this photo (${other})`;
+  }
   const number = f.flightNumber ?? f.callsign;
   const route = [
     f.originIcao && `from ${f.originIcao}`,
@@ -100,7 +152,8 @@ export function checks(m: FlightMatchDto, f: FlightFieldsDto): Check[] {
           },
     );
   }
-  if (f.flightNumber && m.yourFlights.length > 0) {
+  // Parked: the row's flight is another moment's, not compared.
+  if (f.flightNumber && m.yourFlights.length > 0 && !caveats(m.notes).onTheGround) {
     out.push(
       m.yourFlights.some((r) => sameMark(r, f.flightNumber ?? ""))
         ? { ok: true, text: `Same flight as your keyword (${f.flightNumber})` }

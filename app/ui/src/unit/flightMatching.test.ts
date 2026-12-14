@@ -4,6 +4,8 @@ import type { FlightFieldsDto } from "../bindings/FlightFieldsDto";
 import type { FlightMatchDto } from "../bindings/FlightMatchDto";
 import {
   acceptedLine,
+  caveatChecks,
+  caveats,
   dateTree,
   inWhen,
   checks,
@@ -160,6 +162,35 @@ describe("flight matching words", () => {
     expect(rows.filter((m) => inWhen(m, june)).map((m) => m.id)).toEqual(["a", "b"]);
     expect(rows.filter((m) => inWhen(m, { undated: true })).map((m) => m.id)).toEqual(["e"]);
     expect(rows.filter((m) => inWhen(m, null))).toHaveLength(5);
+  });
+
+  it("reads the file's notes: a parked aircraft is not the flight in the photo", () => {
+    const notes = "On the ground at Toronto Pearson: arrived 2022-12-04 14:09Z as UAE30Y";
+    expect(caveats(notes).onTheGround).toBe("Toronto Pearson");
+    const f = {
+      registration: "A6-EUT",
+      flightNumber: null,
+      callsign: "UAE30Y",
+      airline: "Emirates",
+      aircraftType: "A388",
+      originIcao: "OMDB",
+      destinationIcao: "CYYZ",
+      event: "arrival",
+      eventTimeUtc: "2022-12-04T14:09:29Z",
+    };
+    expect(flightLine(f, notes)).toBe(
+      "A6-EUT · Emirates · A388 · on the ground at Toronto Pearson, not flying in this photo (its flight from OMDB had landed at 14:09 UTC)",
+    );
+    expect(flightLine(f)).toContain("landing at 14:09 UTC");
+    expect(caveatChecks(notes)).toEqual([]);
+    expect(
+      caveatChecks(
+        "Tagged aircraft this day don't fit a Toronto timeline - photos may be from elsewhere; OpenSky destination 'CLC2' looks like a mis-assigned small field",
+      ).map((c) => c.text),
+    ).toEqual([
+      "The flight data says this photo may not be from Toronto: check before accepting",
+      "Airport CLC2 looks wrong in the flight data; it will not be added as a keyword",
+    ]);
   });
 
   it("counts in plain words", () => {

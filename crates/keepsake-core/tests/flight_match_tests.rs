@@ -867,3 +867,133 @@ fn corpus_arw_exif_is_read_without_changing_the_file() {
     assert!(e.focal_length_mm.is_some());
     assert_eq!(blake3::hash(&std::fs::read(&arw).unwrap()), before);
 }
+
+/// "On the ground at …: arrived … as …": the aircraft was parked; the
+/// row's flight is the one before the photo (the owner, 2026-12-14: "a
+/// departure to DXB not an arrival from DXB"). Accepting tags the aircraft,
+/// never that flight's route.
+#[test]
+fn a_match_on_the_ground_tags_the_aircraft_not_the_flight_before() {
+    let (mut w, _mine, free, _other) = import_world();
+    let f = free.to_string();
+    let bytes = csv_of(&[[
+        &f,
+        "candidate",
+        "A6-EUT",
+        "",
+        "UAE30Y",
+        "Emirates",
+        "A388",
+        "OMDB",
+        "CYYZ",
+        "arrival",
+        "2022-12-04T14:09:29Z",
+        "318.5",
+        "0.50",
+        "",
+        "On the ground at Toronto Pearson: arrived 2022-12-04 14:09Z as UAE30Y",
+    ]]);
+    let p = import::preview(&w.cat, &bytes).unwrap();
+    import::apply(
+        &mut w.cat,
+        &bytes,
+        "g.csv",
+        &p.file_blake3,
+        &backup(&w.lib, "g.db"),
+    )
+    .unwrap();
+    assert!(review::on_the_ground(Some(
+        "On the ground at Toronto Pearson: departed 2021-03-15 01:05Z as ETD140"
+    )));
+    assert!(!review::on_the_ground(None));
+
+    let plan = review::plan_for(&w.cat, free, None, true).unwrap();
+    assert_eq!(
+        plan.added
+            .iter()
+            .map(|t| t.to_lightroom())
+            .collect::<Vec<_>>(),
+        ["Aircraft|Registration|A6-EUT"]
+    );
+    let (m, done) =
+        review::accept_with_keywords(&mut w.cat, &w.lib.clone(), free, None, false).unwrap();
+    assert_eq!(done, plan);
+    assert!(!m.keywords_added);
+    assert_eq!(w.user_tags(free), ["Aircraft|Registration|A6-EUT"]);
+    // The bulk button: nothing more (no route for a parked aircraft).
+    let r = review::add_route_keywords(&mut w.cat, &w.lib.clone(), None).unwrap();
+    assert_eq!((r.added, r.nothing_to_add), (0, 1));
+    assert_eq!(w.user_tags(free), ["Aircraft|Registration|A6-EUT"]);
+}
+
+/// A row the file marks confirmed but warns about ("photos may be from
+/// elsewhere") waits for the user; an airport it calls mis-assigned is no
+/// keyword.
+#[test]
+fn a_confirmed_row_with_a_warning_waits_and_a_bad_airport_is_no_keyword() {
+    let (mut w, _mine, free, other) = import_world();
+    let (f, o) = (free.to_string(), other.to_string());
+    let bytes = csv_of(&[
+        [
+            &f,
+            "confirmed",
+            "C-FIUW",
+            "AC1921",
+            "ACA1921",
+            "Air Canada",
+            "B38M",
+            "CYYZ",
+            "KFLL",
+            "departure",
+            "2019-06-01T18:02:33Z",
+            "-3",
+            "0.95",
+            "",
+            "Tagged aircraft this day don't fit a Toronto timeline - photos may be from elsewhere",
+        ],
+        [
+            &o,
+            "confirmed",
+            "C-FSOI",
+            "AC1208",
+            "ACA1208",
+            "Air Canada",
+            "",
+            "CYYZ",
+            "82FL",
+            "departure",
+            "2019-06-01T18:02:33Z",
+            "-3",
+            "0.95",
+            "",
+            "OpenSky destination '82FL' looks like a mis-assigned small field",
+        ],
+    ]);
+    let p = import::preview(&w.cat, &bytes).unwrap();
+    import::apply(
+        &mut w.cat,
+        &bytes,
+        "w.csv",
+        &p.file_blake3,
+        &backup(&w.lib, "w.db"),
+    )
+    .unwrap();
+    let all = review::list(&w.cat, &Default::default()).unwrap();
+    let review_of = |id: AssetId| {
+        all.iter()
+            .find(|(l, _)| l.m.asset_id == id)
+            .map(|(l, _)| l.m.review.clone())
+            .unwrap()
+    };
+    assert_eq!(review_of(free), "pending");
+    assert_eq!(review_of(other), "accepted");
+    let plan = review::plan_for(&w.cat, other, None, false).unwrap();
+    let added: Vec<String> = plan.added.iter().map(|t| t.to_lightroom()).collect();
+    assert!(added.contains(&"Aircraft|From|YYZ".to_owned()), "{added:?}");
+    assert!(
+        !added
+            .iter()
+            .any(|k| k.contains("82FL") || k.starts_with("Aircraft|To|")),
+        "{added:?}"
+    );
+}

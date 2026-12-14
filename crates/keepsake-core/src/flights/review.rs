@@ -127,6 +127,78 @@ fn fields_of(m: &FlightMatch, index: Option<u32>) -> Result<FlightFields, Flight
     Ok(fields)
 }
 
+/// Whether the file says the aircraft was parked at the airport when the
+/// photo was taken ("On the ground at Toronto Pearson: arrived 2022-12-04
+/// 14:09Z as UAE30Y"). Its flight in the row is then the one before (or
+/// after) the photo, hours away, not the one photographed (the owner,
+/// 2026-12-14: "a departure to DXB not an arrival from DXB").
+pub fn on_the_ground(notes: Option<&str>) -> bool {
+    Caveats::of(notes).on_the_ground
+}
+
+/// What the file's notes say against its own row (the matching process
+/// writes them; ADR-075 update 2026-12-14).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Caveats {
+    /// "On the ground at ...": the aircraft was parked; the row's flight is
+    /// the one before or after the photo.
+    pub on_the_ground: bool,
+    /// "... don't fit a Toronto timeline - photos may be from elsewhere".
+    pub maybe_elsewhere: bool,
+    /// "OpenSky origin 'X' looks like a mis-assigned small field".
+    pub bad_origin: Option<String>,
+    /// "OpenSky destination 'X' looks like a mis-assigned small field".
+    pub bad_destination: Option<String>,
+}
+
+impl Caveats {
+    pub fn of(notes: Option<&str>) -> Self {
+        let n = notes.unwrap_or("").to_ascii_lowercase();
+        let bad = |end: &str| -> Option<String> {
+            let key = format!("opensky {end} '");
+            let at = n.find(&key)? + key.len();
+            let rest = &n[at..];
+            let code = &rest[..rest.find('\'')?];
+            rest[code.len()..]
+                .contains("mis-assigned")
+                .then(|| code.to_uppercase())
+        };
+        Caveats {
+            on_the_ground: n.trim_start().starts_with("on the ground"),
+            maybe_elsewhere: n.contains("may be from elsewhere")
+                || n.contains("don't fit a toronto timeline"),
+            bad_origin: bad("origin"),
+            bad_destination: bad("destination"),
+        }
+    }
+
+    /// Whether a confirmed row may be accepted at import without a look.
+    pub fn sure(&self) -> bool {
+        !self.on_the_ground && !self.maybe_elsewhere
+    }
+}
+
+/// What of `f` describes the photo: on the ground, the aircraft only (the
+/// flight, its callsign and its route are another moment's); an airport
+/// the file calls mis-assigned is left out.
+fn photographed(m: &FlightMatch, mut f: FlightFields) -> FlightFields {
+    let c = Caveats::of(m.notes.as_deref());
+    if c.on_the_ground {
+        f.flight_number = None;
+        f.callsign = None;
+        f.origin_icao = None;
+        f.destination_icao = None;
+    }
+    let same = |a: &Option<String>, b: &Option<String>| matches!((a, b), (Some(a), Some(b)) if a.eq_ignore_ascii_case(b));
+    if same(&f.origin_icao, &c.bad_origin) {
+        f.origin_icao = None;
+    }
+    if same(&f.destination_icao, &c.bad_destination) {
+        f.destination_icao = None;
+    }
+    f
+}
+
 fn is_registration(t: &TagPath) -> bool {
     let s = t.segments();
     s.len() == 3 && s[0] == TAG_PARENT && s[1] == "Registration"
@@ -244,7 +316,7 @@ pub fn plan_for(
     replace: bool,
 ) -> Result<Replacement, FlightsError> {
     let m = kept(cat, asset)?;
-    let fields = fields_of(&m, index)?;
+    let fields = photographed(&m, fields_of(&m, index)?);
     let tags: Vec<TagPath> = cat
         .read(|tx| tx.tags().for_asset(asset))?
         .into_iter()
@@ -265,7 +337,7 @@ pub fn accept_with_keywords(
     replace: bool,
 ) -> Result<(FlightMatch, Replacement), FlightsError> {
     let m = kept(cat, asset)?;
-    let fields = fields_of(&m, index)?;
+    let fields = photographed(&m, fields_of(&m, index)?);
     let mut svc = MetadataService::new(lib, cat);
     let had = svc.user_tags(asset)?;
     let change = plan(&had, &fields, &Airports::builtin(), replace)?;
@@ -300,7 +372,7 @@ pub fn accept(
     let mut m = kept(cat, asset)?;
     let fields = fields_of(&m, index)?;
     let tags = cat.read(|tx| tx.tags().for_asset(asset))?;
-    m.conflict = conflict(&Entered::of(&tags), &fields);
+    m.conflict = conflict(&Entered::of(&tags), &photographed(&m, fields.clone()));
     m.review = "accepted".into();
     m.accepted_index = index;
     m.confirmed = fields;
@@ -384,13 +456,28 @@ pub fn add_route_keywords(
     let airports = Airports::builtin();
     let mut out = KeywordsAdded::default();
     for mut m in todo {
-        let want = route_keywords(&m.confirmed, &airports)?;
-        if want.is_empty() {
-            out.nothing_to_add += 1;
-            continue;
-        }
+        let shot = photographed(&m, m.confirmed.clone());
+        let want = route_keywords(&shot, &airports)?;
         let mut svc = MetadataService::new(lib, cat);
         let had = svc.user_tags(m.asset_id)?;
+        if want.is_empty() {
+            // No route (or on the ground): the registration alone, where
+            // the photo has none.
+            let reg: Vec<TagPath> = plan(&had, &shot, &airports, false)?
+                .added
+                .into_iter()
+                .filter(is_registration)
+                .collect();
+            if reg.is_empty() {
+                out.nothing_to_add += 1;
+            } else {
+                let mut all = had.clone();
+                all.extend(reg);
+                svc.set_user_tags(m.asset_id, &all)?;
+                out.added += 1;
+            }
+            continue;
+        }
         let mut route_had: Vec<&TagPath> =
             had.iter().filter(|t| route::is_route_keyword(t)).collect();
         route_had.sort();
@@ -405,7 +492,7 @@ pub fn add_route_keywords(
             let mut all = had.clone();
             all.extend(want.iter().cloned());
             // The registration too, where the photo has none.
-            let extra = plan(&all, &m.confirmed, &airports, false)?;
+            let extra = plan(&all, &shot, &airports, false)?;
             all.extend(extra.added.into_iter().filter(is_registration));
             svc.set_user_tags(m.asset_id, &all)?;
             out.added += 1;
@@ -481,6 +568,25 @@ mod tests {
         assert!(candidates("[1]").is_err());
         assert!(candidates("nope").is_err());
         assert_eq!(candidates("[]").unwrap(), vec![]);
+    }
+
+    #[test]
+    fn caveats_are_read_from_the_file_s_notes() {
+        let c = Caveats::of(Some(
+            "On the ground at Toronto Pearson: arrived 2022-12-04 14:09Z as UAE30Y",
+        ));
+        assert!(c.on_the_ground && !c.sure());
+        let c = Caveats::of(Some(
+            "Tagged aircraft this day don't fit a Toronto timeline - photos may be from elsewhere",
+        ));
+        assert!(c.maybe_elsewhere && !c.sure());
+        let c = Caveats::of(Some(
+            "No registration tag; matched on time + type; OpenSky destination 'CLC2' looks like a mis-assigned small field",
+        ));
+        assert_eq!(c.bad_destination.as_deref(), Some("CLC2"));
+        assert_eq!(c.bad_origin, None);
+        assert!(c.sure());
+        assert_eq!(Caveats::of(None), Caveats::default());
     }
 
     #[test]

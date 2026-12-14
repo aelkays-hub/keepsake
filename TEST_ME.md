@@ -6,6 +6,21 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 
 ---
 
+## Flight matching: the file's notes
+
+On **Windows** and **macOS**. Restore the catalog from before the first import (or use a fresh library), then import `keepsake_flight_matches_2019-2022.csv` again.
+
+1. Review, Any decision: find A7_00620 of 2022-12-04 (14:19 local, the A6-EUT series).
+   - **Expected:** "A6-EUT · Emirates · A388 · on the ground at Toronto Pearson, not flying in this photo (its flight from OMDB had landed at 14:09 UTC)". Accept: only Aircraft|Registration|A6-EUT is added, no From/To.
+2. Sure matches, Not decided yet.
+   - **Expected:** rows the file marked confirmed but noted "photos may be from elsewhere" are here (not accepted), with a ⚠ line saying the photo may not be from Toronto.
+3. A row noting "OpenSky destination 'CLC2' looks like a mis-assigned small field".
+   - **Expected:** a ⚠ line says the airport will not be added; accepting adds From but no To keyword for CLC2.
+4. The import summary.
+   - **Expected:** about 18,095 accepted at import, the rest to check or with no flight.
+
+---
+
 ## Flight matching review: Accept tags the photo; the date tree
 
 On **Windows** and **macOS**, with matches imported.
