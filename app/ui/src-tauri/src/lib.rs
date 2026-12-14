@@ -247,6 +247,7 @@ pub fn run() {
             flight_match::flight_matches,
             flight_match::flight_match_counts,
             flight_match::flight_match_accept,
+            flight_match::flight_match_replacement,
             flight_match::flight_match_reject,
             flight_match::flight_match_reopen,
             flight_match::flight_match_add_route_keywords,

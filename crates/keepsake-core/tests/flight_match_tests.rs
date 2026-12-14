@@ -475,7 +475,7 @@ fn the_dry_run_writes_nothing_and_counts_everything() {
     assert_eq!(p.conflicts[0].asset_id, mine);
     assert_eq!(
         p.conflicts[0].why,
-        "registration: yours C-GKKN, matched C-GKKM"
+        "you tagged registration C-GKKN, the match says C-GKKM"
     );
     assert_eq!(p.conflicts[0].file_name.as_deref(), Some("mine.JPG"));
     let none = w
@@ -708,6 +708,86 @@ fn route_keywords_are_added_without_replacing_the_user_s() {
         w.user_tags(mine),
         ["Aircraft|Flight|AC999", "Aircraft|Registration|C-GKKN"]
     );
+}
+
+#[test]
+fn accepting_a_match_that_disagrees_replaces_only_the_keywords_it_disagrees_with() {
+    let (mut w, mine, free, other) = import_world();
+    let bytes = first_file(&w, mine, free, other);
+    let p = import::preview(&w.cat, &bytes).unwrap();
+    import::apply(
+        &mut w.cat,
+        &bytes,
+        "a.csv",
+        &p.file_blake3,
+        &backup(&w.lib, "1.db"),
+    )
+    .unwrap();
+    // `mine`: C-GKKN and a route of its own; the match says C-GKKM, AC856 CYYZ → LFPG.
+    w.keywords(
+        mine,
+        &[
+            "Aircraft|Registration|C-GKKN",
+            "Aircraft|Flight|AC999",
+            "Aircraft|From|YUL",
+            "Aircraft|To|YVR",
+            "Aircraft|Airline|Air Canada",
+            "Trip|Paris",
+        ],
+    );
+    let before = std::fs::read(w.media.join("mine.JPG")).unwrap();
+
+    // What it would change, before anything is written.
+    let plan = review::replacement_for(&w.cat, mine, None).unwrap();
+    let names = |v: &[TagPath]| -> Vec<String> {
+        let mut v: Vec<String> = v.iter().map(TagPath::to_lightroom).collect();
+        v.sort();
+        v
+    };
+    assert_eq!(
+        names(&plan.removed),
+        [
+            "Aircraft|Flight|AC999",
+            "Aircraft|From|YUL",
+            "Aircraft|Registration|C-GKKN",
+            "Aircraft|To|YVR"
+        ]
+    );
+    assert!(names(&plan.added).contains(&"Aircraft|Registration|C-GKKM".to_owned()));
+    assert!(names(&plan.added).contains(&"Aircraft|Flight|AC856".to_owned()));
+    assert_eq!(w.user_tags(mine).len(), 6, "nothing written yet");
+
+    let (m, done) = review::accept_replacing(&mut w.cat, &w.lib.clone(), mine, None).unwrap();
+    assert_eq!(done, plan);
+    assert_eq!(m.review, "accepted");
+    assert_eq!(m.conflict, None, "it agrees now");
+    assert!(m.keywords_added);
+    let tags = w.user_tags(mine);
+    for k in [
+        "Aircraft|Registration|C-GKKM",
+        "Aircraft|Flight|AC856",
+        "Aircraft|From|YYZ",
+        "Aircraft|To|CDG",
+        "Aircraft|Airline|Air Canada",
+        "Trip|Paris",
+    ] {
+        assert!(tags.contains(&k.to_owned()), "{k} in {tags:?}");
+    }
+    for k in [
+        "Aircraft|Registration|C-GKKN",
+        "Aircraft|Flight|AC999",
+        "Aircraft|From|YUL",
+    ] {
+        assert!(!tags.contains(&k.to_owned()), "{k} gone from {tags:?}");
+    }
+    let a = w.cat.read(|tx| tx.assets().get(mine)).unwrap().unwrap();
+    assert_eq!(a.comment.as_deref(), Some("my caption"));
+    assert_eq!(std::fs::read(w.media.join("mine.JPG")).unwrap(), before);
+
+    // A match that agrees, or a photo with nothing entered, changes nothing.
+    let (_, none) = review::accept_replacing(&mut w.cat, &w.lib.clone(), other, None).unwrap();
+    assert!(none.is_empty());
+    assert!(w.user_tags(other).is_empty());
 }
 
 // ── Real files ──────────────────────────────────────────────────────────

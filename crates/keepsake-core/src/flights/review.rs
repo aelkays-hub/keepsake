@@ -12,12 +12,32 @@ use serde_json::Value;
 
 use crate::ai::aircraft::route::{self, Airports, Flight};
 use crate::ai::aircraft::scan::TAG_PARENT;
-use crate::catalog::{AssetId, Catalog, FlightFields, FlightMatch, TagPath};
+use crate::catalog::{
+    AssetId, Catalog, FlightFields, FlightMatch, FlightMatchListed, MatchFilter, TagPath,
+};
 use crate::library::Library;
 use crate::metadata::MetadataService;
 
-use super::import::{conflict, Entered};
+use super::import::{conflict, same_mark, Entered};
 use super::FlightsError;
+
+/// The kept matches of `filter`, each with the registrations and flights
+/// the user entered on the photo, so the review can say where a match
+/// agrees with them and where it differs.
+pub fn list(
+    cat: &Catalog,
+    filter: &MatchFilter,
+) -> Result<Vec<(FlightMatchListed, Entered)>, FlightsError> {
+    Ok(cat.read(|tx| {
+        let rows = tx.flight_match().list(filter)?;
+        let mut out = Vec::with_capacity(rows.len());
+        for l in rows {
+            let tags = tx.tags().for_asset(l.m.asset_id)?;
+            out.push((l, Entered::of(&tags)));
+        }
+        Ok::<_, crate::catalog::CatalogError>(out)
+    })?)
+}
 
 /// One candidate flight of a `likely` or `candidate` row.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -91,6 +111,140 @@ fn put(cat: &mut Catalog, m: &FlightMatch) -> Result<(), FlightsError> {
     Ok(())
 }
 
+/// The flight accepting candidate `index` (or the row's own) would confirm.
+fn fields_of(m: &FlightMatch, index: Option<u32>) -> Result<FlightFields, FlightsError> {
+    let fields = match index {
+        None => m.fields.clone(),
+        Some(i) => candidates_of(m)
+            .into_iter()
+            .nth(i as usize)
+            .map(|c| c.fields)
+            .ok_or_else(|| FlightsError::Invalid(format!("no candidate {}", i + 1)))?,
+    };
+    if fields.is_empty() {
+        return Err(FlightsError::Invalid("there is no flight to accept".into()));
+    }
+    Ok(fields)
+}
+
+fn is_registration(t: &TagPath) -> bool {
+    let s = t.segments();
+    s.len() == 3 && s[0] == TAG_PARENT && s[1] == "Registration"
+}
+
+/// The keywords accepting a flight that disagrees with the user's would
+/// replace (asked for by the owner, 2026-12-14): when its registration
+/// differs from every registration keyword, those keywords go and the
+/// match's comes; when its flight differs from every flight keyword, the
+/// route keywords (flight, from, to, countries) go and the match's come.
+/// Nothing else is touched; a flight that agrees changes nothing.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Replacement {
+    pub removed: Vec<TagPath>,
+    pub added: Vec<TagPath>,
+}
+
+impl Replacement {
+    pub fn is_empty(&self) -> bool {
+        self.removed.is_empty() && self.added.is_empty()
+    }
+}
+
+/// What [`accept_replacing`] would change in `tags` (the photo's own
+/// keywords) for `f`.
+pub fn replacement(
+    tags: &[TagPath],
+    f: &FlightFields,
+    airports: &Airports,
+) -> Result<Replacement, FlightsError> {
+    let mut out = Replacement::default();
+    let mine = |kind: &str| -> Vec<String> {
+        tags.iter()
+            .filter_map(|t| {
+                let s = t.segments();
+                (s.len() == 3 && s[0] == TAG_PARENT && s[1] == kind).then(|| s[2].clone())
+            })
+            .collect()
+    };
+    if let Some(reg) = f
+        .registration
+        .as_deref()
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+    {
+        let regs = mine("Registration");
+        if !regs.is_empty() && !regs.iter().any(|r| same_mark(r, reg)) {
+            out.removed
+                .extend(tags.iter().filter(|t| is_registration(t)).cloned());
+            let reg = reg.to_uppercase().replace(['/', '|'], "-");
+            out.added
+                .push(TagPath::new([TAG_PARENT, "Registration", reg.as_str()])?);
+        }
+    }
+    if let Some(number) = f.flight_number.as_deref().filter(|n| !n.trim().is_empty()) {
+        let flights = mine("Flight");
+        if !flights.is_empty() && !flights.iter().any(|x| same_mark(x, number)) {
+            out.removed
+                .extend(tags.iter().filter(|t| route::is_route_keyword(t)).cloned());
+            out.added.extend(route_keywords(f, airports)?);
+        }
+    }
+    Ok(out)
+}
+
+/// What accepting candidate `index` (or the row's own flight) with
+/// [`accept_replacing`] would change in the photo's keywords; nothing is
+/// written.
+pub fn replacement_for(
+    cat: &Catalog,
+    asset: AssetId,
+    index: Option<u32>,
+) -> Result<Replacement, FlightsError> {
+    let m = kept(cat, asset)?;
+    let fields = fields_of(&m, index)?;
+    let tags: Vec<TagPath> = cat
+        .read(|tx| tx.tags().for_asset(asset))?
+        .into_iter()
+        .filter(|t| t.source == crate::catalog::TagSource::User)
+        .map(|t| t.path)
+        .collect();
+    replacement(&tags, &fields, &Airports::builtin())
+}
+
+/// Accept as [`accept`] does and, where the flight disagrees with the
+/// user's keywords, replace them with the match's ([`replacement`]); the
+/// sidecar is rewritten, the original never. The conflict is then gone.
+pub fn accept_replacing(
+    cat: &mut Catalog,
+    lib: &Library,
+    asset: AssetId,
+    index: Option<u32>,
+) -> Result<(FlightMatch, Replacement), FlightsError> {
+    let m = kept(cat, asset)?;
+    let fields = fields_of(&m, index)?;
+    let mut svc = MetadataService::new(lib, cat);
+    let had = svc.user_tags(asset)?;
+    let change = replacement(&had, &fields, &Airports::builtin())?;
+    if !change.is_empty() {
+        let mut tags: Vec<TagPath> = had
+            .into_iter()
+            .filter(|t| !change.removed.contains(t))
+            .collect();
+        for t in &change.added {
+            if !tags.contains(t) {
+                tags.push(t.clone());
+            }
+        }
+        svc.set_user_tags(asset, &tags)?;
+    }
+    let mut m = accept(cat, asset, index)?;
+    if change.added.iter().any(route::is_route_keyword) && !m.keywords_added {
+        m.keywords_added = true;
+        put(cat, &m)?;
+    }
+    Ok((m, change))
+}
+
 /// Accept candidate `index` (0-based) of a photo's match, or with `None`
 /// the row's own flight: it becomes the confirmed flight. The conflict is
 /// checked again against the accepted registration and flight.
@@ -100,17 +254,7 @@ pub fn accept(
     index: Option<u32>,
 ) -> Result<FlightMatch, FlightsError> {
     let mut m = kept(cat, asset)?;
-    let fields = match index {
-        None => m.fields.clone(),
-        Some(i) => candidates_of(&m)
-            .into_iter()
-            .nth(i as usize)
-            .map(|c| c.fields)
-            .ok_or_else(|| FlightsError::Invalid(format!("no candidate {}", i + 1)))?,
-    };
-    if fields.is_empty() {
-        return Err(FlightsError::Invalid("there is no flight to accept".into()));
-    }
+    let fields = fields_of(&m, index)?;
     let tags = cat.read(|tx| tx.tags().for_asset(asset))?;
     m.conflict = conflict(&Entered::of(&tags), &fields);
     m.review = "accepted".into();
@@ -251,10 +395,7 @@ pub fn add_registration(
         .replace(['/', '|'], "-");
     let mut svc = MetadataService::new(lib, cat);
     let mut tags = svc.user_tags(asset)?;
-    let has = tags.iter().any(|t| {
-        let s = t.segments();
-        s.len() == 3 && s[0] == TAG_PARENT && s[1] == "Registration"
-    });
+    let has = tags.iter().any(is_registration);
     if has {
         return Err(FlightsError::Invalid(
             "the photo has a registration keyword already; it is not replaced".into(),

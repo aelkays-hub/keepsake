@@ -290,7 +290,7 @@ pub fn conflict(entered: &Entered, f: &FlightFields) -> Option<String> {
             && !entered.registrations.iter().any(|r| same_mark(r, m))
         {
             why.push(format!(
-                "registration: yours {}, matched {m}",
+                "you tagged registration {}, the match says {m}",
                 entered.registrations.join(" / ")
             ));
         }
@@ -298,7 +298,7 @@ pub fn conflict(entered: &Entered, f: &FlightFields) -> Option<String> {
     if let Some(m) = &f.flight_number {
         if !entered.flights.is_empty() && !entered.flights.iter().any(|r| same_mark(r, m)) {
             why.push(format!(
-                "flight: yours {}, matched {m}",
+                "you tagged flight {}, the match says {m}",
                 entered.flights.join(" / ")
             ));
         }
@@ -619,7 +619,7 @@ mod tests {
         };
         assert_eq!(
             conflict(&entered, &other).as_deref(),
-            Some("registration: yours C-GKKN, matched C-GKKM")
+            Some("you tagged registration C-GKKN, the match says C-GKKM")
         );
         // Nothing entered: nothing to conflict with.
         assert_eq!(conflict(&Entered::default(), &other), None);
