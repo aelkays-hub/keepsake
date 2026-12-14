@@ -2159,6 +2159,11 @@ dto! {
         /// Set once accepted.
         pub confirmed: Option<FlightFieldsDto>,
         pub keywords_added: bool,
+        /// The photo's own `Aircraft|Registration|…` keywords, to say where
+        /// a match agrees with them and where it differs.
+        pub your_registrations: Vec<String>,
+        /// The photo's own `Aircraft|Flight|…` keywords.
+        pub your_flights: Vec<String>,
     }
 
     /// Kept matches by status and review.
@@ -2166,6 +2171,13 @@ dto! {
         pub by_status: Vec<StatusCountDto>,
         pub by_review: Vec<StatusCountDto>,
         pub conflicts: u32,
+    }
+
+    /// The keywords accepting a match that disagrees with the photo's
+    /// would replace (`Aircraft|Registration|C-GKKN`, Lightroom form).
+    pub struct FlightReplacementDto {
+        pub removed: Vec<String>,
+        pub added: Vec<String>,
     }
 
     /// What adding route keywords did.

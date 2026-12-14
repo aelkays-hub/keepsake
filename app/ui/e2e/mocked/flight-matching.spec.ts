@@ -56,12 +56,21 @@ test("import: a dry run first, then import, then review", async ({ page }) => {
   // Likely and candidate, waiting: two.
   const items = screen.getByTestId("fm-item");
   await expect(items).toHaveCount(2);
-  await expect(items.first().getByTestId("fm-conflict")).toContainText("yours C-GKKN");
+  await expect(items.first().getByTestId("fm-conflict")).toContainText(
+    "Different registration: you tagged C-GKKN, this flight was C-GKKM",
+  );
 
   // Accept the second candidate: it leaves the waiting list.
+  const second = await items.nth(1).getAttribute("data-match");
   await items.nth(1).getByTestId("fm-accept-candidate").nth(1).click();
   await expect(items).toHaveCount(1);
-  expect(await calls(page, "flight_match_accept")).toEqual([{ id: "m-b", index: 1 }]);
+  // Accepting tags the photo, and says so.
+  await expect(
+    screen.getByText("Accepted. Keywords added Registration C-FRSB, Flight AC872."),
+  ).toBeVisible();
+  expect(await calls(page, "flight_match_accept")).toEqual([
+    { id: second, index: 1, replace: false },
+  ]);
 
   // Reject the other.
   await items.first().getByTestId("fm-reject").click();
@@ -71,9 +80,211 @@ test("import: a dry run first, then import, then review", async ({ page }) => {
   await screen.getByTestId("fm-status-all").click();
   await screen.getByTestId("fm-review-filter").selectOption("accepted");
   await expect(items).toHaveCount(2);
+  // Most sure first: the sure match (AC101), then the chosen option (AC872).
+  await expect(items.nth(0).getByTestId("fm-confirmed")).toContainText("AC101");
+  await expect(items.nth(1).getByTestId("fm-confirmed")).toContainText("AC872");
+  // By date: the other way round.
+  await screen.getByTestId("fm-order").selectOption("date");
   await expect(items.nth(0).getByTestId("fm-confirmed")).toContainText("AC872");
   await expect(items.nth(1).getByTestId("fm-confirmed")).toContainText("AC101");
 
   await screen.getByTestId("fm-add-keywords").click();
-  await expect(screen.getByText("Route keywords added to 2 photos.")).toBeVisible();
+  await expect(screen.getByText("Keywords added to 1 photo; 1 had them already.")).toBeVisible();
+});
+
+test("Show its day selects the photo, and Back to flight matching comes back to it", async ({
+  page,
+}) => {
+  const screen = await open(page);
+  await screen.getByTestId("fm-tab-import").click();
+  await screen.getByTestId("fm-import-choose").click();
+  await screen.getByTestId("fm-import-apply").click();
+  await screen.getByTestId("fm-go-review").click();
+  const items = screen.getByTestId("fm-item");
+  await expect(items).toHaveCount(2);
+  const id = await items.nth(1).getAttribute("data-match");
+  const name = (await items.nth(1).locator("strong").textContent())?.split(" · ")[0] ?? "";
+
+  await items.nth(1).getByTestId("fm-show-day").click();
+  // The day, with that photo selected and in the inspector.
+  await expect(page.getByTestId("heading")).toContainText("Calendar ›");
+  await expect(page.getByTestId("inspector")).toContainText(name);
+  await expect(page.getByTestId("day-back")).toHaveText("← Back to flight matching");
+
+  await page.getByTestId("day-back").click();
+  const back = page.getByTestId("flight-matching-screen");
+  await expect(back.getByTestId("fm-tab-review")).toHaveAttribute("aria-pressed", "true");
+  const marked = back.locator(`[data-match="${id}"]`);
+  await expect(marked).toHaveClass(/fm-marked/);
+  await expect(marked.getByTestId("fm-show-day")).toBeFocused();
+  await expect(page.getByTestId("day-back")).toHaveCount(0);
+});
+
+test("the photo in focus is shown beside the list", async ({ page }) => {
+  const screen = await open(page);
+  await screen.getByTestId("fm-tab-import").click();
+  await screen.getByTestId("fm-import-choose").click();
+  await screen.getByTestId("fm-import-apply").click();
+  await screen.getByTestId("fm-go-review").click();
+  const items = screen.getByTestId("fm-item");
+  const name = async (i: number) =>
+    (await items.nth(i).locator("strong").first().textContent())?.split(" · ")[0] ?? "";
+  // The first match's photo to start with.
+  await expect(screen.getByTestId("fm-photo-name")).toHaveText(await name(0));
+  // Click (or arrow down to) another: its photo.
+  await items.nth(1).click();
+  await expect(screen.getByTestId("fm-photo-name")).toHaveText(await name(1));
+  await items.nth(1).focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(screen.getByTestId("fm-photo-name")).toHaveText(await name(0));
+  await expect(screen.getByTestId("fm-photo")).toContainText("Registration C-GKKN");
+});
+
+test("accepting a flight that disagrees asks, then replaces only those keywords", async ({
+  page,
+}) => {
+  const screen = await open(page);
+  await screen.getByTestId("fm-tab-import").click();
+  await screen.getByTestId("fm-import-choose").click();
+  await screen.getByTestId("fm-import-apply").click();
+  await screen.getByTestId("fm-go-review").click();
+  const first = screen.getByTestId("fm-item").first();
+  const id = await first.getAttribute("data-match");
+  await expect(first.getByTestId("fm-accept")).toHaveText("Accept, replace my keywords…");
+
+  // Asked first: what goes and what comes. Cancel writes nothing.
+  await first.getByTestId("fm-accept").click();
+  const ask = first.getByTestId("fm-replace");
+  await expect(ask).toContainText("Remove Registration C-GKKN");
+  await expect(ask).toContainText("Add Registration C-GKKM");
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await expect(first.getByTestId("fm-replace")).toHaveCount(0);
+  expect(await calls(page, "flight_match_accept")).toHaveLength(0);
+
+  await first.getByTestId("fm-accept").click();
+  await first.getByTestId("fm-replace-confirm").click();
+  await expect(
+    screen.getByText(
+      "Accepted. Keywords removed Registration C-GKKN; added Registration C-GKKM, Flight AC856.",
+    ),
+  ).toBeVisible();
+  expect(await calls(page, "flight_match_accept")).toEqual([{ id, index: null, replace: true }]);
+
+  await screen.getByTestId("fm-status-all").click();
+  await screen.getByTestId("fm-review-filter").selectOption("accepted");
+  const done = screen.locator(`[data-match="${id}"]`);
+  await expect(done.getByTestId("fm-confirmed")).toContainText("C-GKKM");
+  await expect(done).toContainText("✓ Same registration as your keyword (C-GKKM)");
+  await done.click();
+  await expect(screen.getByTestId("fm-photo")).toContainText("Registration C-GKKM");
+});
+
+test("a photo with no preview yet has one made, then shows it with every tag", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 850 });
+  await page.goto("/?items=50&noPreview=1");
+  await page
+    .getByTestId("sidebar")
+    .getByRole("button", { name: "Flight matching", exact: true })
+    .click();
+  const screen = page.getByTestId("flight-matching-screen");
+  await screen.getByTestId("fm-tab-import").click();
+  await screen.getByTestId("fm-import-choose").click();
+  await screen.getByTestId("fm-import-apply").click();
+  await screen.getByTestId("fm-go-review").click();
+  const panel = screen.getByTestId("fm-photo");
+  await expect(panel).toContainText("Making the preview…");
+  await expect(panel.getByTestId("fm-photo-img")).toBeVisible({ timeout: 6000 });
+  expect((await calls(page, "render_set_visible")).length).toBeGreaterThan(0);
+  // Big: about three times the 210 px it was, at a 1400 px window.
+  const w = (await panel.boundingBox())?.width ?? 0;
+  expect(w).toBeGreaterThan(600);
+  // Every keyword, and the on-device AI tags.
+  await expect(panel.getByTestId("fm-photo-tags")).toContainText("Registration C-GKKN");
+  await expect(panel.getByTestId("fm-photo-tags")).toContainText("On-device AI tags");
+});
+
+test("the date tree shows the matches of a year, month or day", async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 850 });
+  const screen = await open(page);
+  await screen.getByTestId("fm-tab-import").click();
+  await screen.getByTestId("fm-import-choose").click();
+  await screen.getByTestId("fm-import-apply").click();
+  await screen.getByTestId("fm-go-review").click();
+  await screen.getByTestId("fm-status-all").click();
+  await screen.getByTestId("fm-review-filter").selectOption("all");
+  const items = screen.getByTestId("fm-item");
+  await expect(items).toHaveCount(3);
+  const tree = screen.getByTestId("fm-tree");
+  await expect(tree.getByRole("button", { name: /^All dates/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // Each match's year is a line; picking one shows only its matches.
+  const years = tree.locator(":scope > ul > li > .fm-tree-line [data-testid='fm-tree-pick']");
+  await expect(years).toHaveCount(3);
+  const year = ((await years.nth(1).textContent()) ?? "").slice(0, 4);
+  await years.nth(1).click();
+  await expect(items).toHaveCount(1);
+  await expect(items.first()).toContainText(`· ${year}-`);
+  // Open the year: its months, then a day.
+  await tree.getByRole("button", { name: `Open ${year}` }).click();
+  const month = tree.getByRole("button", { name: /^Open [A-Z][a-z]+$/ }).first();
+  await month.click();
+  const day = tree.locator("ul ul ul [data-testid='fm-tree-pick']").first();
+  await day.click();
+  await expect(day).toHaveAttribute("aria-pressed", "true");
+  await expect(items).toHaveCount(1);
+  // All dates again.
+  await tree.getByRole("button", { name: /^All dates/ }).click();
+  await expect(items).toHaveCount(3);
+});
+
+test("the same flight on the same day is one entry, decided at once", async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 850 });
+  const screen = await open(page);
+  await screen.getByTestId("fm-tab-import").click();
+  await screen.getByTestId("fm-import-choose").click();
+  await screen.getByTestId("fm-import-apply").click();
+  // Two more photos of that day whose match says the same as a waiting one.
+  const ids = await page.evaluate(() => {
+    const ms = window.__mock!.flights.matches;
+    const src = ms.find((m) => m.review === "pending" && m.yourRegistrations.length === 0)!;
+    const n = Number(src.id.slice(1));
+    for (const k of [1, 2])
+      ms.push({
+        ...src,
+        id: `a${n + k}`,
+        fileName: `SAME${k}.ARW`,
+        candidates: [...src.candidates],
+      });
+    return [src.id, `a${n + 1}`, `a${n + 2}`];
+  });
+  await screen.getByTestId("fm-go-review").click();
+  await screen.getByTestId("fm-status-all").click();
+  const group = screen.getByTestId("fm-item").filter({ has: page.getByTestId("fm-group") });
+  await expect(group).toHaveCount(1);
+  await expect(group.getByTestId("fm-group")).toContainText("3 photos");
+  // Its photos, one after the other, beside the list.
+  await group.click();
+  await expect(screen.getByTestId("fm-photo-count")).toHaveText("Photo 1 of 3");
+  await screen.getByTestId("fm-photo-next").click();
+  await expect(screen.getByTestId("fm-photo-count")).toHaveText("Photo 2 of 3");
+  // One decision for the three.
+  const accept = group
+    .getByTestId("fm-accept")
+    .or(group.getByTestId("fm-accept-candidate").first());
+  await accept.first().click();
+  await expect(screen.getByText(/^Accepted 3 photos\./)).toBeVisible();
+  const call = await page.evaluate(
+    () =>
+      window
+        .__mock!.calls.filter((c) => c.cmd === "flight_match_accept_many")
+        .map((c) => c.args)[0],
+  );
+  expect((call as { ids: string[] }).ids.sort()).toEqual(ids.sort());
+  // Ungrouped: one entry per photo again.
+  await screen.getByTestId("fm-review-filter").selectOption("all");
+  const before = await screen.getByTestId("fm-item").count();
+  await screen.getByTestId("fm-together").uncheck();
+  await expect(screen.getByTestId("fm-item")).toHaveCount(before + 2);
 });

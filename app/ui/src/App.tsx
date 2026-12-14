@@ -33,7 +33,7 @@ import { Viewer } from "./components/Viewer";
 import * as fmt from "./format";
 import * as sel from "./selection";
 import { UiProvider, useUi } from "./state";
-import { dayJumpWay } from "./dayJump";
+import { DAY_KEY, dayJumpWay } from "./dayJump";
 import { understoodLine } from "./ask";
 
 function Heading() {
@@ -88,6 +88,22 @@ function Heading() {
   } else if ("title" in s.section) {
     title = s.section.title;
   }
+  // Show its day from Flight matching's review: a way back in plain sight.
+  if (s.tree === "date" && s.dayJump?.from === "flights")
+    return (
+      <div className="heading-row">
+        <h1 className="heading" data-testid="heading">
+          {title}
+        </h1>
+        <button
+          onClick={() => dispatch({ t: "backFromDay" })}
+          title={`The flight matching review as you left it (${DAY_KEY})`}
+          data-testid="day-back"
+        >
+          ← Back to flight matching
+        </button>
+      </div>
+    );
   return (
     <h1 className="heading" data-testid="heading">
       {title}

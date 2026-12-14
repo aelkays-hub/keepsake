@@ -10,14 +10,14 @@ use std::sync::{Mutex, MutexGuard};
 
 use keepsake_core::catalog::{AssetId, FlightFields, FlightMatchListed, MatchFilter};
 use keepsake_core::flights::export::{self, ExportOptions, ExportSummary};
-use keepsake_core::flights::import::{self, Preview};
+use keepsake_core::flights::import::{self, Entered, Preview};
 use keepsake_core::flights::review;
 use tauri::State;
 
 use crate::api::{
     CameraCountDto, FlightCandidateDto, FlightConflictDto, FlightExportStatusDto,
     FlightExportSummaryDto, FlightFieldsDto, FlightImportPreviewDto, FlightImportResultDto,
-    FlightKeywordsDto, FlightMatchCountsDto, FlightMatchDto, StatusCountDto,
+    FlightKeywordsDto, FlightMatchCountsDto, FlightMatchDto, FlightReplacementDto, StatusCountDto,
 };
 use crate::state::{err, AppState, CmdResult};
 
@@ -301,7 +301,7 @@ fn taken(ts_ms: Option<i64>, offset_min: Option<i64>) -> Option<String> {
     chrono::DateTime::from_timestamp_millis(t).map(|d| d.format("%Y-%m-%d %H:%M").to_string())
 }
 
-fn match_dto(l: &FlightMatchListed) -> FlightMatchDto {
+fn match_dto(l: &FlightMatchListed, yours: &Entered) -> FlightMatchDto {
     let m = &l.m;
     FlightMatchDto {
         id: m.asset_id.to_string(),
@@ -324,6 +324,8 @@ fn match_dto(l: &FlightMatchListed) -> FlightMatchDto {
         accepted_index: m.accepted_index,
         confirmed: (m.review == "accepted").then(|| fields_dto(&m.confirmed)),
         keywords_added: m.keywords_added,
+        your_registrations: yours.registrations.clone(),
+        your_flights: yours.flights.clone(),
     }
 }
 
@@ -343,10 +345,8 @@ pub fn flight_matches(
         reviews,
         conflicts_only,
     };
-    let rows = cat
-        .read(|tx| tx.flight_match().list(&filter))
-        .map_err(err)?;
-    Ok(rows.iter().map(match_dto).collect())
+    let rows = review::list(&cat, &filter).map_err(err)?;
+    Ok(rows.iter().map(|(l, yours)| match_dto(l, yours)).collect())
 }
 
 /// How many matches are kept, by status and review.
@@ -376,25 +376,114 @@ fn one(state: &AppState, id: AssetId) -> CmdResult<FlightMatchDto> {
     let rows = cat
         .read(|tx| tx.flight_match().list(&MatchFilter::default()))
         .map_err(err)?;
-    rows.iter()
+    let l = rows
+        .iter()
         .find(|l| l.m.asset_id == id)
-        .map(match_dto)
-        .ok_or_else(|| format!("photo {id} has no flight match"))
+        .ok_or_else(|| format!("photo {id} has no flight match"))?;
+    let tags = cat.read(|tx| tx.tags().for_asset(id)).map_err(err)?;
+    Ok(match_dto(l, &Entered::of(&tags)))
+}
+
+fn replacement_dto(r: &review::Replacement) -> FlightReplacementDto {
+    let names =
+        |v: &[keepsake_core::catalog::TagPath]| v.iter().map(|t| t.to_lightroom()).collect();
+    FlightReplacementDto {
+        removed: names(&r.removed),
+        added: names(&r.added),
+    }
+}
+
+/// The keywords accepting candidate `index` (or the row's own flight)
+/// would change (with `replace`, also those it disagrees with); nothing
+/// is written.
+#[tauri::command(async)]
+pub fn flight_match_replacement(
+    state: State<'_, AppState>,
+    id: String,
+    index: Option<u32>,
+    replace: Option<bool>,
+) -> CmdResult<FlightReplacementDto> {
+    let id = id_of(&id)?;
+    let open = state.open()?;
+    let cat = open.cat()?;
+    let r = review::plan_for(&cat, id, index, replace.unwrap_or(true)).map_err(err)?;
+    Ok(replacement_dto(&r))
 }
 
 /// Accept candidate `index` (0-based) of a photo's match, or its own
-/// flight without `index`.
+/// flight without `index`, and give the photo the flight's registration
+/// and route keywords where it has none. With `replace`, its registration
+/// or route keywords the flight disagrees with are replaced by its own.
+/// Returns the keywords removed and added.
 #[tauri::command(async)]
 pub fn flight_match_accept(
     state: State<'_, AppState>,
     id: String,
     index: Option<u32>,
-) -> CmdResult<FlightMatchDto> {
+    replace: Option<bool>,
+) -> CmdResult<FlightReplacementDto> {
     let id = id_of(&id)?;
     let open = state.open()?;
     let mut cat = open.writer()?;
-    review::accept(&mut cat, id, index).map_err(err)?;
-    one(&state, id)
+    let (_, change) =
+        review::accept_with_keywords(&mut cat, &open.lib, id, index, replace.unwrap_or(false))
+            .map_err(err)?;
+    Ok(replacement_dto(&change))
+}
+
+fn ids_of(ids: &[String]) -> CmdResult<Vec<AssetId>> {
+    ids.iter().map(|s| id_of(s)).collect()
+}
+
+/// What accepting candidate `index` for every photo of `ids` (a group: the
+/// same flight on the same day) would change in their keywords, each once.
+#[tauri::command(async)]
+pub fn flight_match_replacement_many(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    index: Option<u32>,
+    replace: Option<bool>,
+) -> CmdResult<FlightReplacementDto> {
+    let ids = ids_of(&ids)?;
+    let open = state.open()?;
+    let cat = open.cat()?;
+    let r = review::plan_many(&cat, &ids, index, replace.unwrap_or(true)).map_err(err)?;
+    Ok(replacement_dto(&r))
+}
+
+/// Accept candidate `index` for every photo of `ids`, each with its own
+/// keywords; returns the keywords removed and added across them.
+#[tauri::command(async)]
+pub fn flight_match_accept_many(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    index: Option<u32>,
+    replace: Option<bool>,
+) -> CmdResult<FlightReplacementDto> {
+    let ids = ids_of(&ids)?;
+    let open = state.open()?;
+    let mut cat = open.writer()?;
+    let r = review::accept_many(&mut cat, &open.lib, &ids, index, replace.unwrap_or(false))
+        .map_err(err)?;
+    Ok(replacement_dto(&r))
+}
+
+/// Reject every photo of `ids`.
+#[tauri::command(async)]
+pub fn flight_match_reject_many(state: State<'_, AppState>, ids: Vec<String>) -> CmdResult<()> {
+    let ids = ids_of(&ids)?;
+    let open = state.open()?;
+    let mut cat = open.writer()?;
+    review::reject_many(&mut cat, &ids).map_err(err)
+}
+
+/// Undo the decision for every photo of `ids`.
+#[tauri::command(async)]
+pub fn flight_match_reopen_many(state: State<'_, AppState>, ids: Vec<String>) -> CmdResult<()> {
+    let ids = ids_of(&ids)?;
+    let open = state.open()?;
+    let mut cat = open.writer()?;
+    review::reopen_many(&mut cat, &ids).map_err(err)
 }
 
 /// Reject every flight of a photo's match.

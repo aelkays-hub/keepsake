@@ -42,6 +42,9 @@ export interface DayJump {
   mode: Mode;
   /** The photo it was shown from (selected again on the way back). */
   photo: string;
+  /** Shown from Tools → Flight matching's review: the way back is that
+   * screen (as left), not the library. */
+  from?: "flights";
 }
 
 /** The library, or one of the full-window screens. */
@@ -187,7 +190,7 @@ export type Msg =
   | { t: "tree"; tree: TreeName }
   /** Show its day: from the aircraft tree to the photo's day in the date
    * tree, the photo selected. `captured`: its `YYYY-MM-DDTHH:MM:SS`. */
-  | { t: "toDay"; photo: string; captured: string | null }
+  | { t: "toDay"; photo: string; captured: string | null; from?: "flights" }
   /** Back to aircraft: the aircraft tree as it was. */
   | { t: "backFromDay" }
   /** The photo asked for is found (or not) in the new view. */
@@ -281,7 +284,7 @@ export function reduce(s: UiState, m: Msg): UiState {
       return { ...s, tree: m.tree, dayJump: m.tree === "date" ? s.dayJump : null };
     case "toDay": {
       const day = dayOf(m.captured);
-      if (!day || !canShowDay(s)) return s;
+      if (!day || (m.from !== "flights" && !canShowDay(s))) return s;
       return {
         ...s,
         tree: "date",
@@ -301,12 +304,29 @@ export function reduce(s: UiState, m: Msg): UiState {
           sort: s.sort,
           mode: s.mode,
           photo: m.photo,
+          ...(m.from ? { from: m.from } : {}),
         },
       };
     }
     case "backFromDay": {
       const b = s.dayJump;
       if (!b) return s;
+      if (b.from === "flights")
+        // The library as it was, and the review screen (it keeps its place).
+        return {
+          ...s,
+          tree: b.tree,
+          section: b.section,
+          filters: b.filters,
+          sort: b.sort,
+          mode: b.mode,
+          cal: { year: null, month: null, day: null },
+          sel: sel.emptySel,
+          screen: "flights",
+          viewer: false,
+          pick: null,
+          dayJump: null,
+        };
       return {
         ...s,
         tree: b.tree,
