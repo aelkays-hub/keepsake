@@ -475,7 +475,7 @@ fn the_dry_run_writes_nothing_and_counts_everything() {
     assert_eq!(p.conflicts[0].asset_id, mine);
     assert_eq!(
         p.conflicts[0].why,
-        "registration: yours C-GKKN, matched C-GKKM"
+        "you tagged registration C-GKKN, the match says C-GKKM"
     );
     assert_eq!(p.conflicts[0].file_name.as_deref(), Some("mine.JPG"));
     let none = w
@@ -700,13 +700,125 @@ fn route_keywords_are_added_without_replacing_the_user_s() {
     let r = review::add_route_keywords(&mut w.cat, &w.lib.clone(), None).unwrap();
     assert_eq!((r.added, r.already), (0, 2));
 
-    // The registration: added where there is none, refused where there is.
-    let k = review::add_registration(&mut w.cat, &w.lib.clone(), free).unwrap();
-    assert_eq!(k.to_lightroom(), "Aircraft|Registration|C-FRSA");
+    // The registration came with the route where the photo had none; one
+    // is never added over the user's.
+    assert!(w
+        .user_tags(free)
+        .contains(&"Aircraft|Registration|C-FRSA".to_owned()));
+    assert!(review::add_registration(&mut w.cat, &w.lib.clone(), free).is_err());
     assert!(review::add_registration(&mut w.cat, &w.lib.clone(), mine).is_err());
     assert_eq!(
         w.user_tags(mine),
         ["Aircraft|Flight|AC999", "Aircraft|Registration|C-GKKN"]
+    );
+}
+
+#[test]
+fn accepting_a_match_that_disagrees_replaces_only_the_keywords_it_disagrees_with() {
+    let (mut w, mine, free, other) = import_world();
+    let bytes = first_file(&w, mine, free, other);
+    let p = import::preview(&w.cat, &bytes).unwrap();
+    import::apply(
+        &mut w.cat,
+        &bytes,
+        "a.csv",
+        &p.file_blake3,
+        &backup(&w.lib, "1.db"),
+    )
+    .unwrap();
+    // `mine`: C-GKKN and a route of its own; the match says C-GKKM, AC856 CYYZ → LFPG.
+    w.keywords(
+        mine,
+        &[
+            "Aircraft|Registration|C-GKKN",
+            "Aircraft|Flight|AC999",
+            "Aircraft|From|YUL",
+            "Aircraft|To|YVR",
+            "Aircraft|Airline|Air Canada",
+            "Trip|Paris",
+        ],
+    );
+    let before = std::fs::read(w.media.join("mine.JPG")).unwrap();
+
+    // What it would change, before anything is written.
+    let plan = review::plan_for(&w.cat, mine, None, true).unwrap();
+    let names = |v: &[TagPath]| -> Vec<String> {
+        let mut v: Vec<String> = v.iter().map(TagPath::to_lightroom).collect();
+        v.sort();
+        v
+    };
+    assert_eq!(
+        names(&plan.removed),
+        [
+            "Aircraft|Flight|AC999",
+            "Aircraft|From|YUL",
+            "Aircraft|Registration|C-GKKN",
+            "Aircraft|To|YVR"
+        ]
+    );
+    assert!(names(&plan.added).contains(&"Aircraft|Registration|C-GKKM".to_owned()));
+    assert!(names(&plan.added).contains(&"Aircraft|Flight|AC856".to_owned()));
+    assert_eq!(w.user_tags(mine).len(), 6, "nothing written yet");
+
+    let (m, done) =
+        review::accept_with_keywords(&mut w.cat, &w.lib.clone(), mine, None, true).unwrap();
+    assert_eq!(done, plan);
+    assert_eq!(m.review, "accepted");
+    assert_eq!(m.conflict, None, "it agrees now");
+    assert!(m.keywords_added);
+    let tags = w.user_tags(mine);
+    for k in [
+        "Aircraft|Registration|C-GKKM",
+        "Aircraft|Flight|AC856",
+        "Aircraft|From|YYZ",
+        "Aircraft|To|CDG",
+        "Aircraft|Airline|Air Canada",
+        "Trip|Paris",
+    ] {
+        assert!(tags.contains(&k.to_owned()), "{k} in {tags:?}");
+    }
+    for k in [
+        "Aircraft|Registration|C-GKKN",
+        "Aircraft|Flight|AC999",
+        "Aircraft|From|YUL",
+    ] {
+        assert!(!tags.contains(&k.to_owned()), "{k} gone from {tags:?}");
+    }
+    let a = w.cat.read(|tx| tx.assets().get(mine)).unwrap().unwrap();
+    assert_eq!(a.comment.as_deref(), Some("my caption"));
+    assert_eq!(std::fs::read(w.media.join("mine.JPG")).unwrap(), before);
+
+    // A photo with no aircraft keywords: accepting gives it the flight's
+    // registration and route keywords.
+    let (m, added) =
+        review::accept_with_keywords(&mut w.cat, &w.lib.clone(), other, None, false).unwrap();
+    assert!(added.removed.is_empty());
+    assert!(m.keywords_added);
+    let tags = w.user_tags(other);
+    for k in [
+        "Aircraft|Registration|C-FTJP",
+        "Aircraft|Flight|AC101",
+        "Aircraft|From|YYZ",
+        "Aircraft|To|YVR",
+    ] {
+        assert!(tags.contains(&k.to_owned()), "{k} in {tags:?}");
+    }
+    // Accepted again: nothing more to add.
+    let again = review::plan_for(&w.cat, other, None, false).unwrap();
+    assert!(again.is_empty(), "{again:?}");
+
+    // Accept, keep my keywords: the user's registration and route stay,
+    // nothing of the flight's is added over them.
+    w.keywords(
+        free,
+        &["Aircraft|Registration|C-GZZZ", "Aircraft|Flight|AC999"],
+    );
+    let (_, kept) =
+        review::accept_with_keywords(&mut w.cat, &w.lib.clone(), free, Some(0), false).unwrap();
+    assert!(kept.is_empty(), "{kept:?}");
+    assert_eq!(
+        w.user_tags(free),
+        ["Aircraft|Flight|AC999", "Aircraft|Registration|C-GZZZ"]
     );
 }
 
@@ -754,4 +866,222 @@ fn corpus_arw_exif_is_read_without_changing_the_file() {
         .is_some_and(|m| m.starts_with("ILCE") || m.starts_with("DSC")));
     assert!(e.focal_length_mm.is_some());
     assert_eq!(blake3::hash(&std::fs::read(&arw).unwrap()), before);
+}
+
+/// "On the ground at …: arrived … as …": no movement at the photo's time; the
+/// row's flight is the one before the photo (the owner, 2026-12-14: "a
+/// departure to DXB not an arrival from DXB"). Accepting tags the aircraft,
+/// never that flight's route.
+#[test]
+fn a_match_on_the_ground_tags_the_aircraft_not_the_flight_before() {
+    let (mut w, _mine, free, _other) = import_world();
+    let f = free.to_string();
+    let bytes = csv_of(&[[
+        &f,
+        "candidate",
+        "A6-EUT",
+        "",
+        "UAE30Y",
+        "Emirates",
+        "A388",
+        "OMDB",
+        "CYYZ",
+        "arrival",
+        "2022-12-04T14:09:29Z",
+        "318.5",
+        "0.50",
+        "",
+        "On the ground at Toronto Pearson: arrived 2022-12-04 14:09Z as UAE30Y",
+    ]]);
+    let p = import::preview(&w.cat, &bytes).unwrap();
+    import::apply(
+        &mut w.cat,
+        &bytes,
+        "g.csv",
+        &p.file_blake3,
+        &backup(&w.lib, "g.db"),
+    )
+    .unwrap();
+    assert!(review::on_the_ground(Some(
+        "On the ground at Toronto Pearson: departed 2021-03-15 01:05Z as ETD140"
+    )));
+    assert!(!review::on_the_ground(None));
+
+    let plan = review::plan_for(&w.cat, free, None, true).unwrap();
+    assert_eq!(
+        plan.added
+            .iter()
+            .map(|t| t.to_lightroom())
+            .collect::<Vec<_>>(),
+        ["Aircraft|Registration|A6-EUT"]
+    );
+    let (m, done) =
+        review::accept_with_keywords(&mut w.cat, &w.lib.clone(), free, None, false).unwrap();
+    assert_eq!(done, plan);
+    assert!(!m.keywords_added);
+    assert_eq!(w.user_tags(free), ["Aircraft|Registration|A6-EUT"]);
+    // The bulk button: nothing more (no route for a flight that is not the photo's).
+    let r = review::add_route_keywords(&mut w.cat, &w.lib.clone(), None).unwrap();
+    assert_eq!((r.added, r.nothing_to_add), (0, 1));
+    assert_eq!(w.user_tags(free), ["Aircraft|Registration|A6-EUT"]);
+}
+
+/// A row the file marks confirmed but warns about ("photos may be from
+/// elsewhere") waits for the user; an airport it calls mis-assigned is no
+/// keyword.
+#[test]
+fn a_confirmed_row_with_a_warning_waits_and_a_bad_airport_is_no_keyword() {
+    let (mut w, _mine, free, other) = import_world();
+    let (f, o) = (free.to_string(), other.to_string());
+    let bytes = csv_of(&[
+        [
+            &f,
+            "confirmed",
+            "C-FIUW",
+            "AC1921",
+            "ACA1921",
+            "Air Canada",
+            "B38M",
+            "CYYZ",
+            "KFLL",
+            "departure",
+            "2019-06-01T18:02:33Z",
+            "-3",
+            "0.95",
+            "",
+            "Tagged aircraft this day don't fit a Toronto timeline - photos may be from elsewhere",
+        ],
+        [
+            &o,
+            "confirmed",
+            "C-FSOI",
+            "AC1208",
+            "ACA1208",
+            "Air Canada",
+            "",
+            "CYYZ",
+            "82FL",
+            "departure",
+            "2019-06-01T18:02:33Z",
+            "-3",
+            "0.95",
+            "",
+            "OpenSky destination '82FL' looks like a mis-assigned small field",
+        ],
+    ]);
+    let p = import::preview(&w.cat, &bytes).unwrap();
+    import::apply(
+        &mut w.cat,
+        &bytes,
+        "w.csv",
+        &p.file_blake3,
+        &backup(&w.lib, "w.db"),
+    )
+    .unwrap();
+    let all = review::list(&w.cat, &Default::default()).unwrap();
+    let review_of = |id: AssetId| {
+        all.iter()
+            .find(|(l, _)| l.m.asset_id == id)
+            .map(|(l, _)| l.m.review.clone())
+            .unwrap()
+    };
+    assert_eq!(review_of(free), "pending");
+    assert_eq!(review_of(other), "accepted");
+    let plan = review::plan_for(&w.cat, other, None, false).unwrap();
+    let added: Vec<String> = plan.added.iter().map(|t| t.to_lightroom()).collect();
+    assert!(added.contains(&"Aircraft|From|YYZ".to_owned()), "{added:?}");
+    assert!(
+        !added
+            .iter()
+            .any(|k| k.contains("82FL") || k.starts_with("Aircraft|To|")),
+        "{added:?}"
+    );
+}
+
+/// A group (the same flight on the same day) is decided at once; each photo
+/// gets its own keywords (asked for by the owner, 2026-12-14).
+#[test]
+fn a_group_is_accepted_rejected_and_reopened_at_once() {
+    let (mut w, mine, free, other) = import_world();
+    let row = |id: &AssetId| {
+        [
+            id.to_string(),
+            "confirmed".into(),
+            "C-GKKM".into(),
+            "AC856".into(),
+            "ACA856".into(),
+            "Air Canada".into(),
+            "B789".into(),
+            "CYYZ".into(),
+            "LFPG".into(),
+            "departure".into(),
+            "2019-06-01T18:02:33Z".into(),
+            "-3".into(),
+            "0.5".into(),
+            String::new(),
+            String::new(),
+        ]
+    };
+    let rows: Vec<[String; 15]> = [mine, free, other].iter().map(row).collect();
+    let refs: Vec<[&str; 15]> = rows
+        .iter()
+        .map(|r| r.each_ref().map(String::as_str))
+        .collect();
+    let bytes = csv_of(&refs);
+    let p = import::preview(&w.cat, &bytes).unwrap();
+    import::apply(
+        &mut w.cat,
+        &bytes,
+        "m.csv",
+        &p.file_blake3,
+        &backup(&w.lib, "m.db"),
+    )
+    .unwrap();
+    let all = [mine, free, other];
+
+    // `mine` says C-GKKN: replacing is asked once for the group.
+    let plan = review::plan_many(&w.cat, &all, None, true).unwrap();
+    assert_eq!(
+        plan.removed
+            .iter()
+            .map(|t| t.to_lightroom())
+            .collect::<Vec<_>>(),
+        ["Aircraft|Registration|C-GKKN"]
+    );
+    let done = review::accept_many(&mut w.cat, &w.lib.clone(), &all, None, false).unwrap();
+    assert!(done.removed.is_empty());
+    // Keep mine: `mine` keeps C-GKKN; the others get C-GKKM; all get the route.
+    assert!(w
+        .user_tags(mine)
+        .contains(&"Aircraft|Registration|C-GKKN".to_owned()));
+    for a in [free, other] {
+        let tags = w.user_tags(a);
+        assert!(
+            tags.contains(&"Aircraft|Registration|C-GKKM".to_owned()),
+            "{tags:?}"
+        );
+        assert!(
+            tags.contains(&"Aircraft|Flight|AC856".to_owned()),
+            "{tags:?}"
+        );
+    }
+    let reviews = |w: &World| -> Vec<String> {
+        let l = review::list(&w.cat, &Default::default()).unwrap();
+        all.iter()
+            .map(|a| {
+                l.iter()
+                    .find(|(x, _)| x.m.asset_id == *a)
+                    .unwrap()
+                    .0
+                    .m
+                    .review
+                    .clone()
+            })
+            .collect()
+    };
+    assert_eq!(reviews(&w), ["accepted"; 3]);
+    review::reject_many(&mut w.cat, &all).unwrap();
+    assert_eq!(reviews(&w), ["rejected"; 3]);
+    review::reopen_many(&mut w.cat, &all).unwrap();
+    assert_eq!(reviews(&w), ["pending"; 3]);
 }

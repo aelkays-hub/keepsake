@@ -1,8 +1,97 @@
-# Manual Test Steps — Flight matching (export, import, review), Remove several AI tags at once, Read aircraft on one photo finds its flight, A RAW's later edits reach its JPG, Edited photos folders inside a library folder, Send to Camera Raw, Edited photos folders, An edited JPG shows up by itself, Upload to Flickr: aircraft title, description and the Keepsake tag, The Import button says why it is greyed out, Right-click menus stay inside the window, The photo menu acts on the photo right-clicked, Aircraft report: the Waiting for review tile, The grid fills the window after an empty view, Aircraft report By year: photos naming nothing, The face report, Add route: one accept for the same aircraft, Report grids follow tagging, Ask in plain English, Aircraft photos still to fill in, Read aircraft: a fin at two airlines, Show its day and Back to aircraft, Read aircraft with AI: the aircraft the photo is of, Read aircraft with AI: every marking and a search online, Read registration with AI: your hint, Read aircraft: a read with only a fin is not dismissed, Read aircraft: small and widely spaced letters, Greyed-out menu entries say why, Read registration with AI, Read aircraft: a fin with no airline read, A render run that ends on its own, Drop photos on the aircraft or face tree, Faster keyword edits, Read aircraft: a US registration with a letter read for a digit, Read aircraft: Chinese registrations with a letter between digits, The macOS DMG, The Mac app with its helpers, FFmpeg for macOS, Upgrading the Windows installer, Copyright and licence, Help and the version in Settings, The sidebar tree by face, The sidebar tree by aircraft, Read aircraft: the flag after a Canadian registration, Aircraft report: lines with no airline open, Read aircraft again for a folder, Read aircraft: a registration from the fin, Read aircraft: the fin table, Read aircraft: fin numbers read, Read aircraft: a big aircraft in a large photo, Read aircraft: a burst is one shot and a registration one letter off, Read aircraft: registrations missing a letter, Add route chooses OpenSky or Flightradar24 by date, Add route: one OpenSky question per aircraft, routes typed by hand, HTTPS through an antivirus, About and licences, Third-party notices, Upload to Flickr, Fill in route keywords, the flight report, OpenSky's limit, Add route's flight in or out not seen, National aircraft registers, Flightradar24 for new registrations, Look up aircraft on Flightradar24, Add route from Flightradar24, a code typed and a photo's time zone, Eastern clock, Ask again, Transponder codes from OpenSky's database, A photo asked about is read next, Add route, The aircraft's age, Aircraft report drill-down, Read aircraft shows what a picked photo read and Read again, Thumbnails that cannot be made are not tried again, Read aircraft reads only the text on the aircraft, Read aircraft lists only what can be accepted, Sortable report columns, Read aircraft: neighbours accepted, the list order, A month with fewer than 31 days, Aircraft report, Read aircraft: misread registrations, the same-shot slider, Tag with AI to the same shot, Read aircraft: online lookup, the same plane, its burst, Read aircraft: the review window, Read aircraft reads more of what is painted, The sidebar tree keeps its place, Edit suggestions, Read aircraft for a folder or dates, Read aircraft, Face matching tuned, Faces step 5 (People in the Inspector, faces in the viewer), Faces step 4 (names in the sidecars), Faces step 3 (Name and find), Faces step 2 (searching photos for faces), Faces step 1 (the face models), Which AI tagged it, Tag with AI to All, Tags in the search bar, Tag with AI (Claude, ChatGPT or Gemini), Helpers end with the app, On-device AI (tags and same-day duplicates), Selecting many items to edit, Faster thumbnails on a network drive, Report rows open their photos, A full cache keeps the thumbnails, Scan again one folder (right-click), Previous and next in the viewer, No "database is locked" during a backlog, Older video types in added folders, Start-up while the library opens, Library report, Background fingerprints for added folders, Adding a large folder (saved as it goes), Viewer information panel, Calendar without empty days, Faster zoom, Thumbnail sizes and the zoom slider, Automatic card import, Folder tree, All metadata, Calendar tree, Open in menu, Add a folder in place, and The photo menu acts on the photo right-clicked
+# Manual Test Steps — Flight matching review: Accept tags the photo; the date tree, Flight matching review: plain words, the photo beside the list, replace on accept, Flight matching: Show its day and back, Flight matching (export, import, review), Remove several AI tags at once, Read aircraft on one photo finds its flight, A RAW's later edits reach its JPG, Edited photos folders inside a library folder, Send to Camera Raw, Edited photos folders, An edited JPG shows up by itself, Upload to Flickr: aircraft title, description and the Keepsake tag, The Import button says why it is greyed out, Right-click menus stay inside the window, The photo menu acts on the photo right-clicked, Aircraft report: the Waiting for review tile, The grid fills the window after an empty view, Aircraft report By year: photos naming nothing, The face report, Add route: one accept for the same aircraft, Report grids follow tagging, Ask in plain English, Aircraft photos still to fill in, Read aircraft: a fin at two airlines, Show its day and Back to aircraft, Read aircraft with AI: the aircraft the photo is of, Read aircraft with AI: every marking and a search online, Read registration with AI: your hint, Read aircraft: a read with only a fin is not dismissed, Read aircraft: small and widely spaced letters, Greyed-out menu entries say why, Read registration with AI, Read aircraft: a fin with no airline read, A render run that ends on its own, Drop photos on the aircraft or face tree, Faster keyword edits, Read aircraft: a US registration with a letter read for a digit, Read aircraft: Chinese registrations with a letter between digits, The macOS DMG, The Mac app with its helpers, FFmpeg for macOS, Upgrading the Windows installer, Copyright and licence, Help and the version in Settings, The sidebar tree by face, The sidebar tree by aircraft, Read aircraft: the flag after a Canadian registration, Aircraft report: lines with no airline open, Read aircraft again for a folder, Read aircraft: a registration from the fin, Read aircraft: the fin table, Read aircraft: fin numbers read, Read aircraft: a big aircraft in a large photo, Read aircraft: a burst is one shot and a registration one letter off, Read aircraft: registrations missing a letter, Add route chooses OpenSky or Flightradar24 by date, Add route: one OpenSky question per aircraft, routes typed by hand, HTTPS through an antivirus, About and licences, Third-party notices, Upload to Flickr, Fill in route keywords, the flight report, OpenSky's limit, Add route's flight in or out not seen, National aircraft registers, Flightradar24 for new registrations, Look up aircraft on Flightradar24, Add route from Flightradar24, a code typed and a photo's time zone, Eastern clock, Ask again, Transponder codes from OpenSky's database, A photo asked about is read next, Add route, The aircraft's age, Aircraft report drill-down, Read aircraft shows what a picked photo read and Read again, Thumbnails that cannot be made are not tried again, Read aircraft reads only the text on the aircraft, Read aircraft lists only what can be accepted, Sortable report columns, Read aircraft: neighbours accepted, the list order, A month with fewer than 31 days, Aircraft report, Read aircraft: misread registrations, the same-shot slider, Tag with AI to the same shot, Read aircraft: online lookup, the same plane, its burst, Read aircraft: the review window, Read aircraft reads more of what is painted, The sidebar tree keeps its place, Edit suggestions, Read aircraft for a folder or dates, Read aircraft, Face matching tuned, Faces step 5 (People in the Inspector, faces in the viewer), Faces step 4 (names in the sidecars), Faces step 3 (Name and find), Faces step 2 (searching photos for faces), Faces step 1 (the face models), Which AI tagged it, Tag with AI to All, Tags in the search bar, Tag with AI (Claude, ChatGPT or Gemini), Helpers end with the app, On-device AI (tags and same-day duplicates), Selecting many items to edit, Faster thumbnails on a network drive, Report rows open their photos, A full cache keeps the thumbnails, Scan again one folder (right-click), Previous and next in the viewer, No "database is locked" during a backlog, Older video types in added folders, Start-up while the library opens, Library report, Background fingerprints for added folders, Adding a large folder (saved as it goes), Viewer information panel, Calendar without empty days, Faster zoom, Thumbnail sizes and the zoom slider, Automatic card import, Folder tree, All metadata, Calendar tree, Open in menu, Add a folder in place, and The photo menu acts on the photo right-clicked
 
 Test on **Windows 11** and **macOS 14+**. Paths below are Windows examples; on macOS use a folder such as `~/Pictures/2025`.
 
 Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsake.bat` on Windows. **Close any running Keepsake first.**
+
+---
+
+## Flight matching review: one decision for a burst
+
+On **Windows** and **macOS**, after importing the file.
+
+1. Review, pick 2022-12-04 in the date tree.
+   - **Expected:** the A6-EUT burst is one entry, "19 photos · A7_00620.ARW to A7_00638.ARW · 14:19 to 14:22" (or as many as the file has), not 19 entries.
+2. Click it; on the right use › and ‹.
+   - **Expected:** "Photo 2 of 19" and so on, each photo with its own keywords.
+3. Click Accept.
+   - **Expected:** "Accepted 19 photos. Keywords added Registration A6-EUT." and every one of them has the keyword; a photo that already had it is left alone.
+4. Change my decision on the entry, then None of these.
+   - **Expected:** all 19 back to waiting, then all rejected.
+5. Untick **Group same flight, same day**.
+   - **Expected:** one entry per photo again.
+
+---
+
+## Flight matching: the file's notes
+
+On **Windows** and **macOS**. Restore the catalog from before the first import (or use a fresh library), then import `keepsake_flight_matches_2019-2022.csv` again.
+
+1. Review, Any decision: find A7_00620 of 2022-12-04 (14:19 local, the A6-EUT series).
+   - **Expected:** "A6-EUT · Emirates · A388 · not this flight: the flight data has only its landing at Toronto Pearson from OMDB at 14:09 UTC, about 5 h before this photo. The photo is most likely its departure after that…". No Option 1 repeating the same flight. Accept: only Aircraft|Registration|A6-EUT is added, no From/To.
+2. Sure matches, Not decided yet.
+   - **Expected:** rows the file marked confirmed but noted "photos may be from elsewhere" are here (not accepted), with a ⚠ line saying the photo may not be from Toronto.
+3. A row noting "OpenSky destination 'CLC2' looks like a mis-assigned small field".
+   - **Expected:** a ⚠ line says the airport will not be added; accepting adds From but no To keyword for CLC2.
+4. The import summary.
+   - **Expected:** about 18,095 accepted at import, the rest to check or with no flight.
+
+---
+
+## Flight matching review: Accept tags the photo; the date tree
+
+On **Windows** and **macOS**, with matches imported.
+
+1. Pick a match whose photo has no registration or flight keyword and click **Accept** (or **This one** on an option).
+   - **Expected:** "Accepted. Keywords added Registration …, Flight …, From …, To …." The photo panel on the right and the inspector show those keywords at once. The photo file is unchanged.
+2. Accept a match whose photo already has the same registration.
+   - **Expected:** only what is missing is added (e.g. the route), or "Accepted. The photo already had this flight's keywords."
+3. On a match that disagrees, choose **Accept, keep my keywords**.
+   - **Expected:** your registration and route stay; nothing of the flight's is added over them.
+4. Matches accepted at import (Sure matches, Accepted): click **Add keywords to accepted**.
+   - **Expected:** registration and route keywords added where the photo had none; photos with a route of their own are left alone and counted.
+5. On the left of the list, the date tree: years with counts, newest first. Click a year, then open it (▸) and click a month and a day.
+   - **Expected:** the list shows only that year, month or day; the picked line is highlighted. **All dates** shows everything again; **No date** appears when some photos have no date. Change the filters (To check, Sure matches…): the tree counts follow.
+6. Pick a day in the date tree.
+   - **Expected:** its matches from the most sure (100%) down; **Order: By date** lists them by time instead.
+7. Narrow the window below about 1250 px.
+   - **Expected:** the tree and list stay side by side; the photo moves below them.
+
+---
+
+## Flight matching review: plain words, the photo beside the list, replace on accept
+
+On **Windows** and **macOS**. Import a matches file where one photo's registration differs from the one you tagged (the small-album file below does this).
+
+1. Open **Review**.
+   - **Expected:** a line like "3 photos matched: 1 sure, 1 probable, 1 with options to pick from. 1 photo disagrees with your keywords." Each match says what was found ("Probably this flight", "2 possible flights: pick the right one") and "Waiting for your decision", with "80% sure". Flights read "Flight AC856 from CYYZ to LFPG · C-GKKM · … · taking off at 18:02 UTC".
+2. Look under each flight and option.
+   - **Expected:** ✓ "Same registration as your keyword (…)" in green where it agrees, ⚠ "Different registration: you tagged C-GKKN, this flight was C-GKKM" where it differs. Nothing when the photo has no registration or flight keyword.
+3. Click a match, or Tab to one and use the up and down arrows.
+   - **Expected:** its photo shows large on the right (about 3/5 of the width) with its name, camera time, camera and lens, then **Keywords** (every keyword; aircraft ones outlined) and **On-device AI tags**. A photo whose preview is not made yet says "Making the preview…" and shows it within a few seconds; one on an unplugged drive says so. Narrow the window below about 1000 px: the photo moves under the list.
+4. On the match that disagrees, the button reads **Accept, replace my keywords…**. Click it.
+   - **Expected:** a box lists "Remove Registration C-GKKN" (struck through) and "Add Registration C-GKKM" (and the route keywords when the flight number differs too). **Cancel** changes nothing.
+5. Click **Accept and replace**.
+   - **Expected:** "Accepted; the photo's keywords now match this flight." In the inspector (or the panel on the right) the photo now has C-GKKM and not C-GKKN; its other keywords and its caption are unchanged; the photo file's size and date are unchanged (only the sidecar changed). With **All** and **Accepted** it shows ✓ "Same registration as your keyword (C-GKKM)".
+6. On another disagreeing match choose **Accept, keep my keywords**.
+   - **Expected:** accepted; your keywords stay; the ⚠ line stays.
+7. **Change my decision** on the replaced one.
+   - **Expected:** it waits again; the replaced keywords stay as they are now (undo them by hand if needed).
+
+---
+
+## Flight matching: Show its day and back
+
+On **Windows** and **macOS**. You need flight matches imported (Tools → Flight matching → Import).
+
+1. In **Review**, set a filter (e.g. **All**, Decision **Accepted**) and scroll down the list. Click **Show its day** on a match.
+   - **Expected:** the library opens on that day (Calendar › year › month › day) with **that photo selected** and shown in the inspector. **← Back to flight matching** is beside the heading.
+2. Click other photos of the day, or open one in the viewer and close it.
+   - **Expected:** the back button stays.
+3. Click **← Back to flight matching** (or press Ctrl+D / ⌘D, or right-click a photo → **Back to flight matching**).
+   - **Expected:** the Review tab as you left it (same filters, same matches shown), with that match in view, highlighted and focused. Clicking it removes the highlight.
+4. Show a day again, then pick another tree in the sidebar (e.g. By folder).
+   - **Expected:** the back button goes away (the way back ends once you move on).
 
 ---
 
@@ -48,7 +137,7 @@ bad-id,none,,,,,,,,,,,,,
 ### 3. Import: dry run, then import
 
 1. **Import** tab → **Choose file…** → the file.
-   - **Expected (dry run, nothing written yet):** "5 rows in the file; 3 to import; 3 new, 0 changed, 0 unchanged."; by status confirmed 2, candidate 1; **1 conflict** naming the photo and "registration: yours C-GKKN, matched C-GKKM"; **1 photo_id not in this library**; "line 6: photo_id bad-id is not a Keepsake photo id".
+   - **Expected (dry run, nothing written yet):** "5 rows in the file; 3 to import; 3 new, 0 changed, 0 unchanged."; by status confirmed 2, candidate 1; **1 conflict** naming the photo and "you tagged registration C-GKKN, the match says C-GKKM"; **1 photo_id not in this library**; "line 6: photo_id bad-id is not a Keepsake photo id".
 2. Click **Cancel**, open the **Review** tab.
    - **Expected:** "No flight matches imported yet." (the dry run wrote nothing).
 3. Choose the file again and click **Import 3 matches**.

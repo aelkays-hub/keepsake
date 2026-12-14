@@ -57,6 +57,7 @@ import type { FlightImportResultDto } from "./bindings/FlightImportResultDto";
 import type { FlightKeywordsDto } from "./bindings/FlightKeywordsDto";
 import type { FlightMatchCountsDto } from "./bindings/FlightMatchCountsDto";
 import type { FlightMatchDto } from "./bindings/FlightMatchDto";
+import type { FlightReplacementDto } from "./bindings/FlightReplacementDto";
 import type { AppInfo } from "./bindings/AppInfo";
 import type { AssetMembers } from "./bindings/AssetMembers";
 import type { BackupOverview } from "./bindings/BackupOverview";
@@ -457,9 +458,23 @@ export const api = {
   flightMatches: (statuses: string[], reviews: string[], conflictsOnly: boolean) =>
     invoke<FlightMatchDto[]>("flight_matches", { statuses, reviews, conflictsOnly }),
   flightMatchCounts: () => invoke<FlightMatchCountsDto>("flight_match_counts"),
-  flightMatchAccept: (id: string, index: number | null) =>
-    invoke<FlightMatchDto>("flight_match_accept", { id, index }),
+  /** With `replace`, keywords the flight disagrees with are replaced by its own. */
+  /** Accepts and adds the flight's keywords where the photo has none; with
+   * `replace`, those it disagrees with are replaced. Returns what changed. */
+  flightMatchAccept: (id: string, index: number | null, replace = false) =>
+    invoke<FlightReplacementDto>("flight_match_accept", { id, index, replace }),
+  flightMatchReplacement: (id: string, index: number | null, replace = true) =>
+    invoke<FlightReplacementDto>("flight_match_replacement", { id, index, replace }),
   flightMatchReject: (id: string) => invoke<FlightMatchDto>("flight_match_reject", { id }),
+  /** A group (the same flight on the same day): each photo decided as
+   * one, with its own keywords; returns the keywords removed and added
+   * across them, each once. */
+  flightMatchAcceptMany: (ids: string[], index: number | null, replace = false) =>
+    invoke<FlightReplacementDto>("flight_match_accept_many", { ids, index, replace }),
+  flightMatchReplacementMany: (ids: string[], index: number | null, replace = true) =>
+    invoke<FlightReplacementDto>("flight_match_replacement_many", { ids, index, replace }),
+  flightMatchRejectMany: (ids: string[]) => invoke<null>("flight_match_reject_many", { ids }),
+  flightMatchReopenMany: (ids: string[]) => invoke<null>("flight_match_reopen_many", { ids }),
   flightMatchReopen: (id: string) => invoke<FlightMatchDto>("flight_match_reopen", { id }),
   flightMatchAddRouteKeywords: (ids: string[] | null) =>
     invoke<FlightKeywordsDto>("flight_match_add_route_keywords", { ids }),

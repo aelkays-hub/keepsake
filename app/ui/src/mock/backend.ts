@@ -635,7 +635,7 @@ function mockFlightPreview(): FlightImportPreviewDto {
         id: "m-a",
         line: 2,
         fileName: "DSC01234.ARW",
-        why: "registration: yours C-GKKN, matched C-GKKM",
+        why: "you tagged registration C-GKKN, the match says C-GKKM",
       },
     ],
     unknownIds: ["9a9a9a9a-0000-4000-8000-000000000001"],
@@ -666,6 +666,8 @@ function mockFlightMatches(): FlightMatchDto[] {
     confirmed: null,
     keywordsAdded: false,
     cameraOffsetMinutes: 0,
+    yourRegistrations: [] as string[],
+    yourFlights: [] as string[],
   };
   return [
     {
@@ -675,7 +677,8 @@ function mockFlightMatches(): FlightMatchDto[] {
       taken: "2019-06-01 14:02",
       status: "likely",
       review: "pending",
-      conflict: "registration: yours C-GKKN, matched C-GKKM",
+      conflict: "you tagged registration C-GKKN, the match says C-GKKM",
+      yourRegistrations: ["C-GKKN"],
       flight: mockFlight({
         registration: "C-GKKM",
         flightNumber: "AC856",
@@ -1137,9 +1140,11 @@ export function installMock(): void {
   }));
 
   mockIPC(
-    (cmd, args) => {
+    function handle(cmd: string, args?: unknown): unknown {
       const a = (args ?? {}) as Record<string, unknown>;
-      st.calls.push({ cmd, args: { ...a } });
+      // A group's decision runs each photo's here; only the group's call
+      // is recorded.
+      if (!a.inner) st.calls.push({ cmd, args: { ...a } });
       // Read aircraft again (ADR-052) is Read aircraft here: the window
       // then follows it as "aircraft".
       if (a.what === "aircraft-again") a.what = "aircraft";
@@ -1709,7 +1714,26 @@ export function installMock(): void {
         case "flight_import_apply":
           if (String(a.fileBlake3) !== mockFlightPreview().fileBlake3)
             throw "the file changed after the preview; preview it again";
-          st.flights.matches = mockFlightMatches();
+          {
+            // Real mock photos, so Show its day finds and selects them.
+            const photos = all.filter((it) => it.kind !== "video" && it.t !== null);
+            st.flights.matches = mockFlightMatches().map((m, k) => {
+              const it = photos[Math.floor(photos.length * [0.02, 0.45, 0.9][k])];
+              const at = iso(time(it)) ?? "";
+              // The photo carries the keywords the match is compared with.
+              if (m.yourRegistrations.length)
+                st.keywords.set(it.i, [
+                  ...(st.keywords.get(it.i) ?? []),
+                  ...m.yourRegistrations.map((r) => `Aircraft|Registration|${r}`),
+                ]);
+              return {
+                ...m,
+                id: `a${it.i}`,
+                fileName: it.name,
+                taken: at.slice(0, 16).replace("T", " "),
+              };
+            });
+          }
           return {
             preview: mockFlightPreview(),
             backup:
@@ -1738,19 +1762,64 @@ export function installMock(): void {
           };
         }
         case "flight_match_accept":
+        case "flight_match_replacement": {
+          // Accept gives the photo the flight's registration and flight
+          // keywords where it has none; with `replace`, the registration it
+          // disagrees with is replaced. `flight_match_replacement` only says so.
+          const m = st.flights.matches.find((x) => x.id === a.id);
+          if (!m) throw `photo ${String(a.id)} has no flight match`;
+          const i = (a.index as number | null) ?? null;
+          const f = i === null ? m.flight : m.candidates[i]?.flight;
+          if (!f) throw `no candidate ${(i ?? 0) + 1}`;
+          const item = Number(String(m.id).slice(1));
+          const had = st.keywords.get(item) ?? [];
+          const hasReg = had.some((k) => k.startsWith("Aircraft|Registration|"));
+          const hasFlight = had.some((k) => k.startsWith("Aircraft|Flight|"));
+          const replace =
+            a.replace !== false && (cmd === "flight_match_replacement" || !!a.replace);
+          const differs =
+            !!f.registration && hasReg && !m.yourRegistrations.includes(f.registration);
+          const removed =
+            replace && differs ? had.filter((k) => k.startsWith("Aircraft|Registration|")) : [];
+          const added: string[] = [];
+          if (f.registration && (!hasReg || removed.length))
+            added.push(`Aircraft|Registration|${f.registration}`);
+          if (f.flightNumber && !hasFlight) added.push(`Aircraft|Flight|${f.flightNumber}`);
+          if (cmd === "flight_match_replacement") return { removed, added };
+          st.keywords.set(item, [...had.filter((k) => !removed.includes(k)), ...added]);
+          Object.assign(m, { review: "accepted", acceptedIndex: i, confirmed: { ...f } });
+          m.yourRegistrations = st.keywords
+            .get(item)!
+            .filter((k) => k.startsWith("Aircraft|Registration|"))
+            .map((k) => k.split("|")[2]);
+          if (removed.length) m.conflict = null;
+          m.keywordsAdded = added.some((k) => k.startsWith("Aircraft|Flight|"));
+          return { removed, added };
+        }
+        case "flight_match_accept_many":
+        case "flight_match_replacement_many": {
+          const one = cmd.replace("_many", "");
+          const out = { removed: [] as string[], added: [] as string[] };
+          for (const id of a.ids as string[]) {
+            const r = handle(one, { id, index: a.index, replace: a.replace, inner: true }) as {
+              removed: string[];
+              added: string[];
+            };
+            for (const k of r.removed) if (!out.removed.includes(k)) out.removed.push(k);
+            for (const k of r.added) if (!out.added.includes(k)) out.added.push(k);
+          }
+          return out;
+        }
+        case "flight_match_reject_many":
+        case "flight_match_reopen_many":
+          for (const id of a.ids as string[]) handle(cmd.replace("_many", ""), { id, inner: true });
+          return null;
         case "flight_match_reject":
         case "flight_match_reopen": {
           const m = st.flights.matches.find((x) => x.id === a.id);
           if (!m) throw `photo ${String(a.id)} has no flight match`;
-          if (cmd === "flight_match_accept") {
-            const i = (a.index as number | null) ?? null;
-            const f = i === null ? m.flight : m.candidates[i]?.flight;
-            if (!f) throw `no candidate ${(i ?? 0) + 1}`;
-            Object.assign(m, { review: "accepted", acceptedIndex: i, confirmed: { ...f } });
-          } else {
-            const review = cmd === "flight_match_reject" ? "rejected" : "pending";
-            Object.assign(m, { review, acceptedIndex: null, confirmed: null });
-          }
+          const review = cmd === "flight_match_reject" ? "rejected" : "pending";
+          Object.assign(m, { review, acceptedIndex: null, confirmed: null });
           m.keywordsAdded = false;
           return m;
         }

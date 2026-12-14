@@ -21,4 +21,13 @@ review: string, conflict: string | null, flight: FlightFieldsDto, confidence: nu
 /**
  * Set once accepted.
  */
-confirmed: FlightFieldsDto | null, keywordsAdded: boolean, };
+confirmed: FlightFieldsDto | null, keywordsAdded: boolean, 
+/**
+ * The photo's own `Aircraft|Registration|…` keywords, to say where
+ * a match agrees with them and where it differs.
+ */
+yourRegistrations: Array<string>, 
+/**
+ * The photo's own `Aircraft|Flight|…` keywords.
+ */
+yourFlights: Array<string>, };

@@ -195,3 +195,56 @@ describe("Show its day from the aircraft report's photos (ADR-063)", () => {
     expect(dayJumpWay(o)).toBe("to");
   });
 });
+
+describe("Show its day from Flight matching's review", () => {
+  /** On the Flight matching screen, the library left on 2024 in the grid. */
+  function onFlights(): UiState {
+    let s = reduce(initial, { t: "cal", cal: { year: 2024, month: null, day: null } });
+    s = reduce(s, { t: "mode", mode: "grid" });
+    return reduce(s, { t: "screen", screen: "flights" });
+  }
+
+  it("shows the day with the photo picked, from any tree", () => {
+    const s = reduce(onFlights(), {
+      t: "toDay",
+      photo: "a6",
+      captured: "2019-06-01 14:02",
+      from: "flights",
+    });
+    expect(s.screen).toBe("library");
+    expect(s.tree).toBe("date");
+    expect(s.cal).toEqual({ year: 2019, month: 6, day: 1 });
+    expect(s.pick).toBe("a6");
+    expect(s.dayJump?.from).toBe("flights");
+    expect(dayJumpWay(s)).toBe("back");
+  });
+
+  it("goes back to the review screen and the library as it was", () => {
+    const f = onFlights();
+    let s = reduce(f, { t: "toDay", photo: "a6", captured: "2019-06-01 14:02", from: "flights" });
+    s = reduce(s, { t: "backFromDay" });
+    expect(s.screen).toBe("flights");
+    expect(s.dayJump).toBeNull();
+    expect(s.pick).toBeNull();
+    expect(effectiveQuery(s)).toEqual(effectiveQuery(f));
+  });
+
+  it("the menu's way back names Flight matching", () => {
+    const s = reduce(onFlights(), {
+      t: "toDay",
+      photo: "a6",
+      captured: "2019-06-01 14:02",
+      from: "flights",
+    });
+    const dispatch = vi.fn();
+    const [item] = dayJumpItems(s, dispatch, undefined);
+    expect(item.label).toBe("Back to flight matching");
+    void item.run();
+    expect(dispatch).toHaveBeenCalledWith({ t: "backFromDay" });
+  });
+
+  it("does nothing for a match with no date", () => {
+    const f = onFlights();
+    expect(reduce(f, { t: "toDay", photo: "a6", captured: null, from: "flights" })).toBe(f);
+  });
+});
