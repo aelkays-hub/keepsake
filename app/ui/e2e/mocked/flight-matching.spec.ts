@@ -190,11 +190,46 @@ test("a photo with no preview yet has one made, then shows it with every tag", a
   await expect(panel).toContainText("Making the preview…");
   await expect(panel.getByTestId("fm-photo-img")).toBeVisible({ timeout: 6000 });
   expect((await calls(page, "render_set_visible")).length).toBeGreaterThan(0);
-  // Big: well over half the review's width.
+  // Big: about three times the 210 px it was, at a 1400 px window.
   const w = (await panel.boundingBox())?.width ?? 0;
-  const all = (await screen.getByTestId("fm-review").boundingBox())?.width ?? 1;
-  expect(w / all).toBeGreaterThan(0.5);
+  expect(w).toBeGreaterThan(600);
   // Every keyword, and the on-device AI tags.
   await expect(panel.getByTestId("fm-photo-tags")).toContainText("Registration C-GKKN");
   await expect(panel.getByTestId("fm-photo-tags")).toContainText("On-device AI tags");
+});
+
+test("the date tree shows the matches of a year, month or day", async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 850 });
+  const screen = await open(page);
+  await screen.getByTestId("fm-tab-import").click();
+  await screen.getByTestId("fm-import-choose").click();
+  await screen.getByTestId("fm-import-apply").click();
+  await screen.getByTestId("fm-go-review").click();
+  await screen.getByTestId("fm-status-all").click();
+  await screen.getByTestId("fm-review-filter").selectOption("all");
+  const items = screen.getByTestId("fm-item");
+  await expect(items).toHaveCount(3);
+  const tree = screen.getByTestId("fm-tree");
+  await expect(tree.getByRole("button", { name: /^All dates/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // Each match's year is a line; picking one shows only its matches.
+  const years = tree.locator(":scope > ul > li > .fm-tree-line [data-testid='fm-tree-pick']");
+  await expect(years).toHaveCount(3);
+  const year = ((await years.nth(1).textContent()) ?? "").slice(0, 4);
+  await years.nth(1).click();
+  await expect(items).toHaveCount(1);
+  await expect(items.first()).toContainText(`· ${year}-`);
+  // Open the year: its months, then a day.
+  await tree.getByRole("button", { name: `Open ${year}` }).click();
+  const month = tree.getByRole("button", { name: /^Open [A-Z][a-z]+$/ }).first();
+  await month.click();
+  const day = tree.locator("ul ul ul [data-testid='fm-tree-pick']").first();
+  await day.click();
+  await expect(day).toHaveAttribute("aria-pressed", "true");
+  await expect(items).toHaveCount(1);
+  // All dates again.
+  await tree.getByRole("button", { name: /^All dates/ }).click();
+  await expect(items).toHaveCount(3);
 });

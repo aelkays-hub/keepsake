@@ -249,3 +249,76 @@ export function countsLine(c: {
 export function dayOf(m: FlightMatchDto): string | null {
   return m.taken ? m.taken.slice(0, 10) : null;
 }
+
+/** A year, month or day of the review's date tree (`month`/`day` null
+ * for a whole year or month); `undated` for matches with no capture date. */
+export type When = { year: number; month: number | null; day: number | null } | { undated: true };
+
+export interface TreeDay {
+  day: number;
+  count: number;
+}
+export interface TreeMonth {
+  month: number;
+  count: number;
+  days: TreeDay[];
+}
+export interface TreeYear {
+  year: number;
+  count: number;
+  months: TreeMonth[];
+}
+
+/** The matches by year, month and day of their camera date, newest first;
+ * and how many have no date. */
+export function dateTree(rows: FlightMatchDto[]): { years: TreeYear[]; undated: number } {
+  const years = new Map<number, Map<number, Map<number, number>>>();
+  let undated = 0;
+  for (const m of rows) {
+    const d = /^(\d{4})-(\d{2})-(\d{2})/.exec(m.taken ?? "");
+    if (!d) {
+      undated += 1;
+      continue;
+    }
+    const [y, mo, da] = [Number(d[1]), Number(d[2]), Number(d[3])];
+    const months = years.get(y) ?? new Map<number, Map<number, number>>();
+    const days = months.get(mo) ?? new Map<number, number>();
+    days.set(da, (days.get(da) ?? 0) + 1);
+    months.set(mo, days);
+    years.set(y, months);
+  }
+  const desc = (a: number, b: number) => b - a;
+  return {
+    undated,
+    years: [...years.entries()]
+      .sort((a, b) => desc(a[0], b[0]))
+      .map(([year, months]) => {
+        const ms = [...months.entries()]
+          .sort((a, b) => desc(a[0], b[0]))
+          .map(([month, days]) => {
+            const ds = [...days.entries()]
+              .sort((a, b) => desc(a[0], b[0]))
+              .map(([day, count]) => ({ day, count }));
+            return { month, count: ds.reduce((n, x) => n + x.count, 0), days: ds };
+          });
+        return { year, count: ms.reduce((n, x) => n + x.count, 0), months: ms };
+      }),
+  };
+}
+
+/** Whether a match falls in `w` (every match without `w`). */
+export function inWhen(m: FlightMatchDto, w: When | null): boolean {
+  if (!w) return true;
+  const d = /^(\d{4})-(\d{2})-(\d{2})/.exec(m.taken ?? "");
+  if ("undated" in w) return !d;
+  if (!d) return false;
+  return (
+    Number(d[1]) === w.year &&
+    (w.month === null || Number(d[2]) === w.month) &&
+    (w.day === null || Number(d[3]) === w.day)
+  );
+}
+
+export function sameWhen(a: When | null, b: When | null): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}

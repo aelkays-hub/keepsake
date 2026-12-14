@@ -4,7 +4,7 @@
 // matches. Imports never change your own keywords or comments; route
 // keywords are added only when you ask.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { api, fileUrl, pickFile, pickSaveCsv } from "../api";
 import type { Details } from "../bindings/Details";
@@ -18,6 +18,11 @@ import type { FlightReplacementDto } from "../bindings/FlightReplacementDto";
 import {
   acceptedLine,
   checks,
+  dateTree,
+  inWhen,
+  sameWhen,
+  type TreeYear,
+  type When,
   confidenceText,
   countsLine,
   dayOf,
@@ -343,14 +348,30 @@ const kept: {
   conflictsOnly: boolean;
   shown: number;
   from: string | null;
-} = { status: "open", review: "pending", conflictsOnly: false, shown: PAGE, from: null };
+  when: When | null;
+} = {
+  status: "open",
+  review: "pending",
+  conflictsOnly: false,
+  shown: PAGE,
+  from: null,
+  when: null,
+};
 
 function ReviewTab() {
   const { dispatch } = useUi();
   const [status, setStatus] = useState<StatusFilter>(kept.status);
   const [review, setReview] = useState<ReviewFilter>(kept.review);
   const [conflictsOnly, setConflictsOnly] = useState(kept.conflictsOnly);
-  const [rows, setRows] = useState<FlightMatchDto[] | null>(null);
+  const [all, setRows] = useState<FlightMatchDto[] | null>(null);
+  /** The year, month or day picked in the date tree (all without). */
+  const [when, setWhen] = useState<When | null>(kept.when);
+  const rows = useMemo(() => all && all.filter((m) => inWhen(m, when)), [all, when]);
+  const tree = useMemo(() => dateTree(all ?? []), [all]);
+  const pickWhen = (w: When | null) => {
+    setWhen(w);
+    setShown(PAGE);
+  };
   const [counts, setCounts] = useState<FlightMatchCountsDto | null>(null);
   const [shown, setShown] = useState(kept.shown);
   /** The match whose day was shown, until it is back in view. */
@@ -383,7 +404,8 @@ function ReviewTab() {
     kept.review = review;
     kept.conflictsOnly = conflictsOnly;
     kept.shown = shown;
-  }, [status, review, conflictsOnly, shown]);
+    kept.when = when;
+  }, [status, review, conflictsOnly, shown, when]);
   // Back from Show its day: the match it was shown for, in view and focused.
   useEffect(() => {
     const id = back.current;
@@ -473,10 +495,12 @@ function ReviewTab() {
       </div>
       {note && <p className="ok">{note}</p>}
       {problem && <p className="error">{problem}</p>}
-      {rows && rows.length === 0 && <p className="muted">No matches here.</p>}
-      {rows && rows.length > 0 && (
+      {all && all.length === 0 && <p className="muted">No matches here.</p>}
+      {rows && all && all.length > 0 && (
         <div className="fm-review-body">
+          <DateTree tree={tree} total={all.length} when={when} pick={pickWhen} />
           <div className="fm-review-list">
+            {rows.length === 0 && <p className="muted">No matches on this date.</p>}
             <ul className="fm-list" data-testid="fm-list" onKeyDown={moveFocus}>
               {rows.slice(0, shown).map((m) => (
                 <MatchItem
@@ -502,6 +526,107 @@ function ReviewTab() {
         </div>
       )}
     </div>
+  );
+}
+
+/** The matches by year, month and day: a click shows only those. */
+function DateTree({
+  tree,
+  total,
+  when,
+  pick,
+}: {
+  tree: { years: TreeYear[]; undated: number };
+  total: number;
+  when: When | null;
+  pick: (w: When | null) => void;
+}) {
+  const [open, setOpen] = useState<Set<string>>(() => {
+    // The picked date's year and month start open.
+    const s = new Set<string>();
+    if (when && !("undated" in when)) {
+      s.add(`${when.year}`);
+      if (when.month !== null) s.add(`${when.year}-${when.month}`);
+    }
+    return s;
+  });
+  const toggle = (k: string) =>
+    setOpen((o) => {
+      const n = new Set(o);
+      if (n.has(k)) n.delete(k);
+      else n.add(k);
+      return n;
+    });
+  const line = (w: When | null, label: string, count: number, key?: string) => {
+    const on = sameWhen(w, when);
+    return (
+      <div className="fm-tree-line">
+        {key ? (
+          <button
+            className="fm-tree-twisty"
+            aria-label={open.has(key) ? `Close ${label}` : `Open ${label}`}
+            aria-expanded={open.has(key)}
+            onClick={() => toggle(key)}
+          >
+            {open.has(key) ? "▾" : "▸"}
+          </button>
+        ) : (
+          <span className="fm-tree-twisty" />
+        )}
+        <button
+          className={`fm-tree-pick${on ? " on" : ""}`}
+          aria-pressed={on}
+          onClick={() => pick(w)}
+          data-testid="fm-tree-pick"
+        >
+          <span className="grow">{label}</span>
+          <span className="muted">{fmt.count(count)}</span>
+        </button>
+      </div>
+    );
+  };
+  return (
+    <nav className="fm-tree" aria-label="Matches by date" data-testid="fm-tree">
+      {line(null, "All dates", total)}
+      <ul>
+        {tree.years.map((y) => (
+          <li key={y.year}>
+            {line({ year: y.year, month: null, day: null }, String(y.year), y.count, `${y.year}`)}
+            {open.has(`${y.year}`) && (
+              <ul>
+                {y.months.map((mo) => {
+                  const k = `${y.year}-${mo.month}`;
+                  return (
+                    <li key={mo.month}>
+                      {line(
+                        { year: y.year, month: mo.month, day: null },
+                        fmt.monthName(mo.month),
+                        mo.count,
+                        k,
+                      )}
+                      {open.has(k) && (
+                        <ul>
+                          {mo.days.map((d) => (
+                            <li key={d.day}>
+                              {line(
+                                { year: y.year, month: mo.month, day: d.day },
+                                String(d.day),
+                                d.count,
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </li>
+        ))}
+        {tree.undated > 0 && <li>{line({ undated: true }, "No date", tree.undated)}</li>}
+      </ul>
+    </nav>
   );
 }
 

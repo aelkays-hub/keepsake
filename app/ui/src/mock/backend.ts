@@ -1716,7 +1716,7 @@ export function installMock(): void {
             // Real mock photos, so Show its day finds and selects them.
             const photos = all.filter((it) => it.kind !== "video" && it.t !== null);
             st.flights.matches = mockFlightMatches().map((m, k) => {
-              const it = photos[[1, 4, 8][k] % photos.length];
+              const it = photos[Math.floor(photos.length * [0.02, 0.45, 0.9][k])];
               const at = iso(time(it)) ?? "";
               // The photo carries the keywords the match is compared with.
               if (m.yourRegistrations.length)

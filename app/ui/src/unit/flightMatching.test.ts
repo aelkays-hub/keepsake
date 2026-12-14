@@ -4,6 +4,8 @@ import type { FlightFieldsDto } from "../bindings/FlightFieldsDto";
 import type { FlightMatchDto } from "../bindings/FlightMatchDto";
 import {
   acceptedLine,
+  dateTree,
+  inWhen,
   checks,
   confidenceText,
   countsLine,
@@ -133,6 +135,31 @@ describe("flight matching words", () => {
     ).toBe(
       "Accepted. Keywords removed Registration C-GKKN; added Registration C-GKKM, Flight AC856.",
     );
+  });
+
+  it("groups matches by year, month and day, newest first", () => {
+    const rows = [
+      match({ id: "a", taken: "2019-06-01 14:02" }),
+      match({ id: "b", taken: "2019-06-01 15:20" }),
+      match({ id: "c", taken: "2019-07-04 09:00" }),
+      match({ id: "d", taken: "2016-08-20 09:15" }),
+      match({ id: "e", taken: null }),
+    ];
+    const t = dateTree(rows);
+    expect(t.undated).toBe(1);
+    expect(t.years.map((y) => [y.year, y.count])).toEqual([
+      [2019, 3],
+      [2016, 1],
+    ]);
+    expect(t.years[0].months.map((m) => [m.month, m.count])).toEqual([
+      [7, 1],
+      [6, 2],
+    ]);
+    expect(t.years[0].months[1].days).toEqual([{ day: 1, count: 2 }]);
+    const june = { year: 2019, month: 6, day: null };
+    expect(rows.filter((m) => inWhen(m, june)).map((m) => m.id)).toEqual(["a", "b"]);
+    expect(rows.filter((m) => inWhen(m, { undated: true })).map((m) => m.id)).toEqual(["e"]);
+    expect(rows.filter((m) => inWhen(m, null))).toHaveLength(5);
   });
 
   it("counts in plain words", () => {
