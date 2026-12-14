@@ -473,6 +473,10 @@ export const api = {
     invoke<FlightReplacementDto>("flight_match_accept_many", { ids, index, replace }),
   flightMatchReplacementMany: (ids: string[], index: number | null, replace = true) =>
     invoke<FlightReplacementDto>("flight_match_replacement_many", { ids, index, replace }),
+  /** Accept for every photo of `ids` with the keywords settled on in the
+   * Accept box: `remove` taken out, `add` put in where missing. */
+  flightMatchAcceptWith: (ids: string[], index: number | null, add: string[], remove: string[]) =>
+    invoke<FlightReplacementDto>("flight_match_accept_with", { ids, index, add, remove }),
   flightMatchRejectMany: (ids: string[]) => invoke<null>("flight_match_reject_many", { ids }),
   flightMatchReopenMany: (ids: string[]) => invoke<null>("flight_match_reopen_many", { ids }),
   flightMatchReopen: (id: string) => invoke<FlightMatchDto>("flight_match_reopen", { id }),

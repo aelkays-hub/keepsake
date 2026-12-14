@@ -468,6 +468,31 @@ pub fn flight_match_accept_many(
     Ok(replacement_dto(&r))
 }
 
+/// Accept candidate `index` for every photo of `ids` with the keywords the
+/// user settled on (`Aircraft|Flight|EK242` form): those of `remove` are
+/// taken out, those of `add` put in where missing. Returns what changed.
+#[tauri::command(async)]
+pub fn flight_match_accept_with(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    index: Option<u32>,
+    add: Vec<String>,
+    remove: Vec<String>,
+) -> CmdResult<FlightReplacementDto> {
+    let ids = ids_of(&ids)?;
+    let paths = |v: &[String]| -> CmdResult<Vec<keepsake_core::catalog::TagPath>> {
+        v.iter()
+            .map(|s| keepsake_core::catalog::TagPath::parse_lightroom(s.trim()).map_err(err))
+            .collect()
+    };
+    let (add, remove) = (paths(&add)?, paths(&remove)?);
+    let open = state.open()?;
+    let mut cat = open.writer()?;
+    let r =
+        review::accept_many_with(&mut cat, &open.lib, &ids, index, &add, &remove).map_err(err)?;
+    Ok(replacement_dto(&r))
+}
+
 /// Reject every photo of `ids`.
 #[tauri::command(async)]
 pub fn flight_match_reject_many(state: State<'_, AppState>, ids: Vec<String>) -> CmdResult<()> {

@@ -411,6 +411,49 @@ pub fn accept_many(
     Ok(out)
 }
 
+/// Accept candidate `index` for every photo of `assets` and write the
+/// keywords the user settled on in the review (asked for by the owner,
+/// 2026-12-14: "the ability to edit the tags before I accept them for the
+/// group of pictures"): each photo loses those of `remove` it has and gains
+/// those of `add` it lacks; its other keywords are not touched. Returns
+/// what was taken out and put in across the photos, each once.
+pub fn accept_many_with(
+    cat: &mut Catalog,
+    lib: &Library,
+    assets: &[AssetId],
+    index: Option<u32>,
+    add: &[TagPath],
+    remove: &[TagPath],
+) -> Result<Replacement, FlightsError> {
+    let mut out = Replacement::default();
+    for &a in assets {
+        // The flight must exist before anything is written.
+        fields_of(&kept(cat, a)?, index)?;
+        let mut svc = MetadataService::new(lib, cat);
+        let had = svc.user_tags(a)?;
+        let change = Replacement {
+            removed: had.iter().filter(|t| remove.contains(t)).cloned().collect(),
+            added: add
+                .iter()
+                .filter(|t| !had.contains(t) && !remove.contains(t))
+                .cloned()
+                .collect(),
+        };
+        if !change.is_empty() {
+            let mut tags: Vec<TagPath> = had.into_iter().filter(|t| !remove.contains(t)).collect();
+            tags.extend(change.added.iter().cloned());
+            svc.set_user_tags(a, &tags)?;
+        }
+        let mut m = accept(cat, a, index)?;
+        if change.added.iter().any(route::is_route_keyword) {
+            m.keywords_added = true;
+            put(cat, &m)?;
+        }
+        merge(&mut out, change);
+    }
+    Ok(out)
+}
+
 /// [`reject`] every photo of a group.
 pub fn reject_many(cat: &mut Catalog, assets: &[AssetId]) -> Result<(), FlightsError> {
     for &a in assets {

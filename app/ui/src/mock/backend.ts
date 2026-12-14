@@ -1810,6 +1810,34 @@ export function installMock(): void {
           }
           return out;
         }
+        case "flight_match_accept_with": {
+          // The keywords settled on in the Accept box, for each photo.
+          const out = { removed: [] as string[], added: [] as string[] };
+          const add = a.add as string[];
+          const remove = a.remove as string[];
+          for (const id of a.ids as string[]) {
+            const m = st.flights.matches.find((x) => x.id === id);
+            if (!m) throw `photo ${id} has no flight match`;
+            const i = (a.index as number | null) ?? null;
+            const f = i === null ? m.flight : m.candidates[i]?.flight;
+            if (!f) throw `no candidate ${(i ?? 0) + 1}`;
+            const item = Number(id.slice(1));
+            const had = st.keywords.get(item) ?? [];
+            const gone = had.filter((k) => remove.includes(k));
+            const put = add.filter((k) => !had.includes(k) && !remove.includes(k));
+            st.keywords.set(item, [...had.filter((k) => !remove.includes(k)), ...put]);
+            Object.assign(m, { review: "accepted", acceptedIndex: i, confirmed: { ...f } });
+            m.yourRegistrations = st.keywords
+              .get(item)!
+              .filter((k) => k.startsWith("Aircraft|Registration|"))
+              .map((k) => k.split("|")[2]);
+            if (gone.length) m.conflict = null;
+            m.keywordsAdded = put.some((k) => /^Aircraft\|(Flight|From|To)\|/.test(k));
+            for (const k of gone) if (!out.removed.includes(k)) out.removed.push(k);
+            for (const k of put) if (!out.added.includes(k)) out.added.push(k);
+          }
+          return out;
+        }
         case "flight_match_reject_many":
         case "flight_match_reopen_many":
           for (const id of a.ids as string[]) handle(cmd.replace("_many", ""), { id, inner: true });

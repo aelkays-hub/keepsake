@@ -63,13 +63,25 @@ test("import: a dry run first, then import, then review", async ({ page }) => {
   // Accept the second candidate: it leaves the waiting list.
   const second = await items.nth(1).getAttribute("data-match");
   await items.nth(1).getByTestId("fm-accept-candidate").nth(1).click();
+  // The keywords to write, shown first.
+  const box = items.nth(1).getByTestId("fm-replace");
+  await expect(box.getByTestId("fm-kw-add")).toHaveText([
+    "Registration C-FRSB ✕",
+    "Flight AC872 ✕",
+  ]);
+  await box.getByTestId("fm-replace-confirm").click();
   await expect(items).toHaveCount(1);
   // Accepting tags the photo, and says so.
   await expect(
     screen.getByText("Accepted. Keywords added Registration C-FRSB, Flight AC872."),
   ).toBeVisible();
-  expect(await calls(page, "flight_match_accept")).toEqual([
-    { id: second, index: 1, replace: false },
+  expect(await calls(page, "flight_match_accept_with")).toEqual([
+    {
+      ids: [second],
+      index: 1,
+      add: ["Aircraft|Registration|C-FRSB", "Aircraft|Flight|AC872"],
+      remove: [],
+    },
   ]);
 
   // Reject the other.
@@ -156,19 +168,27 @@ test("accepting a flight that disagrees asks, then replaces only those keywords"
   await first.getByTestId("fm-accept").click();
   const ask = first.getByTestId("fm-replace");
   await expect(ask).toContainText("Remove Registration C-GKKN");
-  await expect(ask).toContainText("Add Registration C-GKKM");
+  await expect(ask.getByTestId("fm-kw-add").first()).toHaveText("Registration C-GKKM ✕");
   await ask.getByRole("button", { name: "Cancel" }).click();
   await expect(first.getByTestId("fm-replace")).toHaveCount(0);
-  expect(await calls(page, "flight_match_accept")).toHaveLength(0);
+  expect(await calls(page, "flight_match_accept_with")).toHaveLength(0);
 
   await first.getByTestId("fm-accept").click();
+  await expect(first.getByTestId("fm-kw-add")).toHaveCount(2);
   await first.getByTestId("fm-replace-confirm").click();
   await expect(
     screen.getByText(
       "Accepted. Keywords removed Registration C-GKKN; added Registration C-GKKM, Flight AC856.",
     ),
   ).toBeVisible();
-  expect(await calls(page, "flight_match_accept")).toEqual([{ id, index: null, replace: true }]);
+  expect(await calls(page, "flight_match_accept_with")).toEqual([
+    {
+      ids: [id],
+      index: null,
+      add: ["Aircraft|Registration|C-GKKM", "Aircraft|Flight|AC856"],
+      remove: ["Aircraft|Registration|C-GKKN"],
+    },
+  ]);
 
   await screen.getByTestId("fm-status-all").click();
   await screen.getByTestId("fm-review-filter").selectOption("accepted");
@@ -274,14 +294,32 @@ test("the same flight on the same day is one entry, decided at once", async ({ p
     .getByTestId("fm-accept")
     .or(group.getByTestId("fm-accept-candidate").first());
   await accept.first().click();
+  // Change the keywords first: drop one, change one, add one.
+  const box = group.getByTestId("fm-replace");
+  await expect(box.getByTestId("fm-replace-confirm")).toHaveText("Accept 3 photos");
+  const chips = box.getByTestId("fm-kw-add");
+  await expect(chips.first()).toBeVisible();
+  const n = await chips.count();
+  await chips.first().getByTestId("fm-kw-drop").click();
+  await expect(chips).toHaveCount(n - 1);
+  await box.getByTestId("fm-kw-kind").selectOption("To");
+  await box.getByTestId("fm-kw-value").fill("dxb");
+  await box.getByTestId("fm-kw-value").press("Enter");
+  await expect(chips.last()).toHaveText("To DXB ✕");
+  await box.getByTestId("fm-replace-confirm").click();
   await expect(screen.getByText(/^Accepted 3 photos\./)).toBeVisible();
-  const call = await page.evaluate(
-    () =>
-      window
-        .__mock!.calls.filter((c) => c.cmd === "flight_match_accept_many")
-        .map((c) => c.args)[0],
+  const call = (await calls(page, "flight_match_accept_with"))[0] as {
+    ids: string[];
+    add: string[];
+  };
+  expect(call.ids.sort()).toEqual(ids.sort());
+  expect(call.add).toContain("Aircraft|To|DXB");
+  expect(call.add).toHaveLength(n);
+  const kw = await page.evaluate(
+    (i) => i.map((id) => window.__mock!.keywords.get(Number(id.slice(1))) ?? []),
+    ids,
   );
-  expect((call as { ids: string[] }).ids.sort()).toEqual(ids.sort());
+  for (const k of kw) expect(k).toContain("Aircraft|To|DXB");
   // Ungrouped: one entry per photo again.
   await screen.getByTestId("fm-review-filter").selectOption("all");
   const before = await screen.getByTestId("fm-item").count();
