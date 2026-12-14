@@ -56,13 +56,17 @@ test("import: a dry run first, then import, then review", async ({ page }) => {
   // Likely and candidate, waiting: two.
   const items = screen.getByTestId("fm-item");
   await expect(items).toHaveCount(2);
-  await expect(items.first().getByTestId("fm-conflict")).toContainText("yours C-GKKN");
+  await expect(items.first().getByTestId("fm-conflict")).toContainText(
+    "Different registration: you tagged C-GKKN, this flight was C-GKKM",
+  );
 
   // Accept the second candidate: it leaves the waiting list.
   const second = await items.nth(1).getAttribute("data-match");
   await items.nth(1).getByTestId("fm-accept-candidate").nth(1).click();
   await expect(items).toHaveCount(1);
-  expect(await calls(page, "flight_match_accept")).toEqual([{ id: second, index: 1 }]);
+  expect(await calls(page, "flight_match_accept")).toEqual([
+    { id: second, index: 1, replace: false },
+  ]);
 
   // Reject the other.
   await items.first().getByTestId("fm-reject").click();
@@ -105,4 +109,61 @@ test("Show its day selects the photo, and Back to flight matching comes back to 
   await expect(marked).toHaveClass(/fm-marked/);
   await expect(marked.getByTestId("fm-show-day")).toBeFocused();
   await expect(page.getByTestId("day-back")).toHaveCount(0);
+});
+
+test("the photo in focus is shown beside the list", async ({ page }) => {
+  const screen = await open(page);
+  await screen.getByTestId("fm-tab-import").click();
+  await screen.getByTestId("fm-import-choose").click();
+  await screen.getByTestId("fm-import-apply").click();
+  await screen.getByTestId("fm-go-review").click();
+  const items = screen.getByTestId("fm-item");
+  const name = async (i: number) =>
+    (await items.nth(i).locator("strong").first().textContent())?.split(" · ")[0] ?? "";
+  // The first match's photo to start with.
+  await expect(screen.getByTestId("fm-photo-name")).toHaveText(await name(0));
+  // Click (or arrow down to) another: its photo.
+  await items.nth(1).click();
+  await expect(screen.getByTestId("fm-photo-name")).toHaveText(await name(1));
+  await items.nth(1).focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(screen.getByTestId("fm-photo-name")).toHaveText(await name(0));
+  await expect(screen.getByTestId("fm-photo")).toContainText("Registration C-GKKN");
+});
+
+test("accepting a flight that disagrees asks, then replaces only those keywords", async ({
+  page,
+}) => {
+  const screen = await open(page);
+  await screen.getByTestId("fm-tab-import").click();
+  await screen.getByTestId("fm-import-choose").click();
+  await screen.getByTestId("fm-import-apply").click();
+  await screen.getByTestId("fm-go-review").click();
+  const first = screen.getByTestId("fm-item").first();
+  const id = await first.getAttribute("data-match");
+  await expect(first.getByTestId("fm-accept")).toHaveText("Accept, replace my keywords…");
+
+  // Asked first: what goes and what comes. Cancel writes nothing.
+  await first.getByTestId("fm-accept").click();
+  const ask = first.getByTestId("fm-replace");
+  await expect(ask).toContainText("Remove Registration C-GKKN");
+  await expect(ask).toContainText("Add Registration C-GKKM");
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await expect(first.getByTestId("fm-replace")).toHaveCount(0);
+  expect(await calls(page, "flight_match_accept")).toHaveLength(0);
+
+  await first.getByTestId("fm-accept").click();
+  await first.getByTestId("fm-replace-confirm").click();
+  await expect(
+    screen.getByText("Accepted; the photo's keywords now match this flight."),
+  ).toBeVisible();
+  expect(await calls(page, "flight_match_accept")).toEqual([{ id, index: null, replace: true }]);
+
+  await screen.getByTestId("fm-status-all").click();
+  await screen.getByTestId("fm-review-filter").selectOption("accepted");
+  const done = screen.locator(`[data-match="${id}"]`);
+  await expect(done.getByTestId("fm-confirmed")).toContainText("C-GKKM");
+  await expect(done).toContainText("✓ Same registration as your keyword (C-GKKM)");
+  await done.click();
+  await expect(screen.getByTestId("fm-photo")).toContainText("Registration C-GKKM");
 });

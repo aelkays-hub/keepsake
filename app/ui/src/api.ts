@@ -57,6 +57,7 @@ import type { FlightImportResultDto } from "./bindings/FlightImportResultDto";
 import type { FlightKeywordsDto } from "./bindings/FlightKeywordsDto";
 import type { FlightMatchCountsDto } from "./bindings/FlightMatchCountsDto";
 import type { FlightMatchDto } from "./bindings/FlightMatchDto";
+import type { FlightReplacementDto } from "./bindings/FlightReplacementDto";
 import type { AppInfo } from "./bindings/AppInfo";
 import type { AssetMembers } from "./bindings/AssetMembers";
 import type { BackupOverview } from "./bindings/BackupOverview";
@@ -457,8 +458,11 @@ export const api = {
   flightMatches: (statuses: string[], reviews: string[], conflictsOnly: boolean) =>
     invoke<FlightMatchDto[]>("flight_matches", { statuses, reviews, conflictsOnly }),
   flightMatchCounts: () => invoke<FlightMatchCountsDto>("flight_match_counts"),
-  flightMatchAccept: (id: string, index: number | null) =>
-    invoke<FlightMatchDto>("flight_match_accept", { id, index }),
+  /** With `replace`, keywords the flight disagrees with are replaced by its own. */
+  flightMatchAccept: (id: string, index: number | null, replace = false) =>
+    invoke<FlightMatchDto>("flight_match_accept", { id, index, replace }),
+  flightMatchReplacement: (id: string, index: number | null) =>
+    invoke<FlightReplacementDto>("flight_match_replacement", { id, index }),
   flightMatchReject: (id: string) => invoke<FlightMatchDto>("flight_match_reject", { id }),
   flightMatchReopen: (id: string) => invoke<FlightMatchDto>("flight_match_reopen", { id }),
   flightMatchAddRouteKeywords: (ids: string[] | null) =>

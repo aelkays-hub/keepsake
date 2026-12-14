@@ -6,25 +6,35 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { api, pickFile, pickSaveCsv } from "../api";
+import { api, fileUrl, pickFile, pickSaveCsv } from "../api";
+import type { Details } from "../bindings/Details";
 import type { FlightExportStatusDto } from "../bindings/FlightExportStatusDto";
 import type { FlightImportPreviewDto } from "../bindings/FlightImportPreviewDto";
 import type { FlightImportResultDto } from "../bindings/FlightImportResultDto";
 import type { FlightMatchCountsDto } from "../bindings/FlightMatchCountsDto";
+import type { FlightFieldsDto } from "../bindings/FlightFieldsDto";
 import type { FlightMatchDto } from "../bindings/FlightMatchDto";
+import type { FlightReplacementDto } from "../bindings/FlightReplacementDto";
 import {
+  checks,
   confidenceText,
+  countsLine,
   dayOf,
+  disagrees,
   exportSummaryLines,
   flightLine,
   hasFlight,
   keywordsLine,
+  keywordText,
   matchState,
+  offsetText,
   previewHeadline,
   REVIEW_FILTERS,
+  shownFlight,
   reviewsOf,
   STATUS_FILTERS,
   statusesOf,
+  type Check,
   type ReviewFilter,
   type StatusFilter,
   type Tab,
@@ -341,6 +351,8 @@ function ReviewTab() {
   /** The match whose day was shown, until it is back in view. */
   const back = useRef(kept.from);
   const [marked, setMarked] = useState<string | null>(kept.from);
+  /** The match whose photo is shown beside the list. */
+  const [focus, setFocus] = useState<string | null>(kept.from);
   const [note, setNote] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -399,20 +411,16 @@ function ReviewTab() {
     dispatch({ t: "toDay", photo: m.id, captured: m.taken, from: "flights" });
   };
 
-  const total = counts?.byStatus.reduce((n, s) => n + s.count, 0) ?? 0;
+  const current = rows?.find((m) => m.id === focus) ?? rows?.[0] ?? null;
   return (
     <div className="card" data-testid="fm-review">
       {counts && (
         <p className="muted" data-testid="fm-counts">
-          {total === 0
-            ? "No flight matches imported yet."
-            : `${fmt.plural(total, "match", "matches")}: ${counts.byStatus
-                .map((s) => `${fmt.count(s.count)} ${s.status}`)
-                .join(", ")}; ${fmt.plural(counts.conflicts, "conflict")}.`}
+          {countsLine(counts)}
         </p>
       )}
       <div className="row fm-filters">
-        <div className="segmented" role="group" aria-label="Match status">
+        <div className="segmented" role="group" aria-label="Which matches">
           {STATUS_FILTERS.map((f) => (
             <button
               key={f.key}
@@ -425,7 +433,7 @@ function ReviewTab() {
           ))}
         </div>
         <label>
-          Decision{" "}
+          Your decision{" "}
           <select
             value={review}
             onChange={(e) => setReview(e.target.value as ReviewFilter)}
@@ -445,12 +453,12 @@ function ReviewTab() {
             onChange={(e) => setConflictsOnly(e.target.checked)}
             data-testid="fm-conflicts-only"
           />{" "}
-          Conflicts only
+          Only those that disagree with my keywords
         </label>
         <span className="grow" />
         <button
           onClick={() => act(api.flightMatchAddRouteKeywords(null), keywordsLine)}
-          title="Add Aircraft|Flight, From and To keywords to every accepted match (they flow to Flickr). Photos with a route of their own are left alone."
+          title="Add the flight, from and to keywords of every accepted match (they flow to Flickr). Photos that already have a route keyword of their own are left alone."
           data-testid="fm-add-keywords"
         >
           Add route keywords to accepted
@@ -460,26 +468,107 @@ function ReviewTab() {
       {problem && <p className="error">{problem}</p>}
       {rows && rows.length === 0 && <p className="muted">No matches here.</p>}
       {rows && rows.length > 0 && (
-        <ul className="fm-list" data-testid="fm-list">
-          {rows.slice(0, shown).map((m) => (
-            <MatchItem
-              key={m.id}
-              m={m}
-              act={act}
-              showDay={showDay}
-              marked={marked === m.id}
-              onUnmark={() => setMarked(null)}
-            />
-          ))}
-        </ul>
-      )}
-      {rows && rows.length > shown && (
-        <button onClick={() => setShown((n) => n + PAGE)} data-testid="fm-more">
-          Show {fmt.count(Math.min(PAGE, rows.length - shown))} more of{" "}
-          {fmt.count(rows.length - shown)}
-        </button>
+        <div className="fm-review-body">
+          <div className="fm-review-list">
+            <ul className="fm-list" data-testid="fm-list" onKeyDown={moveFocus}>
+              {rows.slice(0, shown).map((m) => (
+                <MatchItem
+                  key={m.id}
+                  m={m}
+                  act={act}
+                  showDay={showDay}
+                  marked={marked === m.id}
+                  current={current?.id === m.id}
+                  onFocus={() => setFocus(m.id)}
+                  onUnmark={() => setMarked(null)}
+                />
+              ))}
+            </ul>
+            {rows.length > shown && (
+              <button onClick={() => setShown((n) => n + PAGE)} data-testid="fm-more">
+                Show {fmt.count(Math.min(PAGE, rows.length - shown))} more of{" "}
+                {fmt.count(rows.length - shown)}
+              </button>
+            )}
+          </div>
+          {current && <PhotoPanel m={current} showDay={showDay} />}
+        </div>
       )}
     </div>
+  );
+}
+
+/** Up and down arrows move between the matches. */
+function moveFocus(e: React.KeyboardEvent<HTMLUListElement>) {
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  const li = (e.target as HTMLElement).closest<HTMLElement>("li.fm-item");
+  if (!li) return;
+  const next = (
+    e.key === "ArrowDown" ? li.nextElementSibling : li.previousElementSibling
+  ) as HTMLElement | null;
+  if (next) {
+    e.preventDefault();
+    next.focus();
+  }
+}
+
+/** The photo of the match in focus, beside the list. */
+function PhotoPanel({ m, showDay }: { m: FlightMatchDto; showDay: (m: FlightMatchDto) => void }) {
+  const [d, setD] = useState<Details | null>(null);
+  const { s } = useUi();
+  useEffect(() => {
+    let live = true;
+    setD(null);
+    api
+      .details(m.id)
+      .then((x) => live && setD(x))
+      .catch(() => live && setD(null));
+    return () => {
+      live = false;
+    };
+  }, [m.id, s.revision, m.review]);
+  const src = fileUrl(d?.preview);
+  const aircraft = (d?.keywords ?? []).filter((k) => k.startsWith("Aircraft|"));
+  return (
+    <aside className="fm-photo" aria-label="Photo" data-testid="fm-photo">
+      {src ? (
+        <img src={src} alt={m.fileName ?? "The photo"} data-testid="fm-photo-img" />
+      ) : (
+        <div className="fm-photo-ph muted">{d ? "No preview yet" : "Loading…"}</div>
+      )}
+      <p>
+        <strong data-testid="fm-photo-name">{m.fileName ?? m.id}</strong>
+        {m.taken && <span className="muted"> · taken {m.taken} (camera time)</span>}
+      </p>
+      {d && (d.cameraModel || d.lens) && (
+        <p className="muted small">{[d.cameraModel, d.lens].filter(Boolean).join(" · ")}</p>
+      )}
+      <p className="small">
+        <span className="muted">Your aircraft keywords: </span>
+        {aircraft.length ? aircraft.map(keywordText).join(", ") : "none"}
+      </p>
+      {m.taken && (
+        <button className="link" onClick={() => showDay(m)}>
+          Show its day
+        </button>
+      )}
+    </aside>
+  );
+}
+
+/** ✓ or ⚠ lines: where a flight agrees with your keywords, where it differs. */
+function Checks({ list, testId }: { list: Check[]; testId?: string }) {
+  if (list.length === 0) return null;
+  const bad = list.some((c) => !c.ok);
+  return (
+    <ul className="fm-checks" data-testid={bad ? testId : undefined}>
+      {list.map((c, i) => (
+        <li key={i} className={c.ok ? "ok" : "warn"}>
+          {c.ok ? "✓ " : "⚠ "}
+          {c.text}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -488,6 +577,8 @@ function MatchItem({
   act,
   showDay,
   marked,
+  current,
+  onFocus,
   onUnmark,
 }: {
   m: FlightMatchDto;
@@ -495,16 +586,52 @@ function MatchItem({
   showDay: (m: FlightMatchDto) => void;
   /** The match whose day was just shown. */
   marked: boolean;
+  /** The match whose photo is shown beside the list. */
+  current: boolean;
+  onFocus: () => void;
   onUnmark: () => void;
 }) {
   const waiting = m.review === "pending";
+  /** Accepting a flight that disagrees: what it would replace, asked first. */
+  const [asking, setAsking] = useState<{
+    index: number | null;
+    plan: FlightReplacementDto | null;
+  } | null>(null);
+  const accept = (index: number | null, f: FlightFieldsDto) => {
+    if (!disagrees(m, f)) {
+      act(api.flightMatchAccept(m.id, index, false));
+      return;
+    }
+    setAsking({ index, plan: null });
+    api
+      .flightMatchReplacement(m.id, index)
+      .then((plan) => setAsking({ index, plan }))
+      .catch(() => setAsking({ index, plan: { removed: [], added: [] } }));
+  };
+  const acceptLabel = (f: FlightFieldsDto, one: string) =>
+    disagrees(m, f) ? `${one}, replace my keywords…` : one;
+  const decide = (replace: boolean) => {
+    if (!asking) return;
+    const index = asking.index;
+    setAsking(null);
+    act(
+      api.flightMatchAccept(m.id, index, replace),
+      replace ? () => "Accepted; the photo's keywords now match this flight." : undefined,
+    );
+  };
+  const mine = shownFlight(m);
   return (
     <li
-      className={`fm-item${marked ? " fm-marked" : ""}`}
+      className={`fm-item${marked ? " fm-marked" : ""}${current ? " fm-current" : ""}`}
       data-testid="fm-item"
       data-match={m.id}
+      tabIndex={0}
       aria-current={marked ? "true" : undefined}
-      onClick={marked ? onUnmark : undefined}
+      onFocus={onFocus}
+      onClick={() => {
+        onFocus();
+        if (marked) onUnmark();
+      }}
     >
       <div className="row">
         <strong className="grow">
@@ -514,63 +641,101 @@ function MatchItem({
         <span className="muted" data-testid="fm-state">
           {matchState(m)}
           {m.confidence !== null && ` · ${confidenceText(m.confidence)}`}
-          {m.cameraOffsetMinutes !== null && ` · camera offset ${m.cameraOffsetMinutes} min`}
         </span>
       </div>
-      {m.conflict && (
-        <p className="error" data-testid="fm-conflict">
-          Conflict: {m.conflict}
+      {offsetText(m.cameraOffsetMinutes) && (
+        <p className="muted small">{offsetText(m.cameraOffsetMinutes)}</p>
+      )}
+      {m.confirmed && (
+        <p data-testid="fm-confirmed">
+          <strong>Your choice:</strong> {flightLine(m.confirmed)}
+          {m.keywordsAdded && <span className="muted"> · route keywords added</span>}
         </p>
       )}
-      {hasFlight(m.flight) && (
+      {!m.confirmed && hasFlight(m.flight) && (
         <div className="row">
           <span className="grow">{flightLine(m.flight)}</span>
           {waiting && (
-            <button onClick={() => act(api.flightMatchAccept(m.id, null))} data-testid="fm-accept">
-              Accept
+            <button onClick={() => accept(null, m.flight)} data-testid="fm-accept">
+              {acceptLabel(m.flight, "Accept")}
             </button>
           )}
         </div>
       )}
-      {m.candidates.length > 0 && (
+      <Checks list={checks(m, mine)} testId="fm-conflict" />
+      {waiting && m.candidates.length > 0 && (
         <ol className="fm-candidates">
           {m.candidates.map((c, i) => (
-            <li key={i} className="row">
-              <span className="grow">
-                {flightLine(c.flight)}
-                {c.confidence !== null && (
-                  <span className="muted"> · {confidenceText(c.confidence)}</span>
-                )}
-                {m.acceptedIndex === i && <strong> · accepted</strong>}
-              </span>
-              {waiting && (
-                <button
-                  onClick={() => act(api.flightMatchAccept(m.id, i))}
-                  data-testid="fm-accept-candidate"
-                >
-                  Accept
+            <li key={i}>
+              <div className="row">
+                <span className="grow">
+                  <span className="muted">Option {i + 1}: </span>
+                  {flightLine(c.flight)}
+                  {c.confidence !== null && (
+                    <span className="muted"> · {confidenceText(c.confidence)}</span>
+                  )}
+                </span>
+                <button onClick={() => accept(i, c.flight)} data-testid="fm-accept-candidate">
+                  {acceptLabel(c.flight, "This one")}
                 </button>
-              )}
+              </div>
+              <Checks list={checks(m, c.flight)} />
             </li>
           ))}
         </ol>
       )}
-      {m.notes && <p className="muted">{m.notes}</p>}
-      {m.confirmed && (
-        <p data-testid="fm-confirmed">
-          Confirmed: {flightLine(m.confirmed)}
-          {m.keywordsAdded && <span className="muted"> · route keywords added</span>}
-        </p>
+      {asking && (
+        <div
+          className="fm-replace"
+          role="group"
+          aria-label="Replace keywords"
+          data-testid="fm-replace"
+        >
+          <p>
+            This flight disagrees with your keywords. Accepting it can change the photo&apos;s
+            keywords (the photo file itself is never changed):
+          </p>
+          {!asking.plan && <p className="muted">Checking…</p>}
+          {asking.plan && (
+            <ul>
+              {asking.plan.removed.map((k) => (
+                <li key={`-${k}`}>
+                  Remove <del>{keywordText(k)}</del>
+                </li>
+              ))}
+              {asking.plan.added.map((k) => (
+                <li key={`+${k}`}>
+                  Add <strong>{keywordText(k)}</strong>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="actions">
+            <button
+              className="primary"
+              disabled={!asking.plan}
+              onClick={() => decide(true)}
+              data-testid="fm-replace-confirm"
+            >
+              Accept and replace
+            </button>
+            <button onClick={() => decide(false)} data-testid="fm-accept-keep">
+              Accept, keep my keywords
+            </button>
+            <button onClick={() => setAsking(null)}>Cancel</button>
+          </div>
+        </div>
       )}
+      {m.notes && <p className="muted small">Note: {m.notes}</p>}
       <div className="actions">
         {waiting && (
           <button onClick={() => act(api.flightMatchReject(m.id))} data-testid="fm-reject">
-            Reject all
+            {m.candidates.length > 1 ? "None of these" : "Not this flight"}
           </button>
         )}
         {!waiting && (
           <button onClick={() => act(api.flightMatchReopen(m.id))} data-testid="fm-reopen">
-            Review again
+            Change my decision
           </button>
         )}
         {m.confirmed?.registration && (
@@ -578,7 +743,7 @@ function MatchItem({
             onClick={() =>
               act(api.flightMatchAddRegistration(m.id), (k) => `Added the keyword ${k}.`)
             }
-            title="Only when the photo has no registration keyword: yours is never replaced."
+            title="Only when the photo has no registration keyword yet."
             data-testid="fm-add-registration"
           >
             Add registration keyword

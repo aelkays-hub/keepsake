@@ -3,13 +3,18 @@ import { describe, expect, it } from "vitest";
 import type { FlightFieldsDto } from "../bindings/FlightFieldsDto";
 import type { FlightMatchDto } from "../bindings/FlightMatchDto";
 import {
+  checks,
   confidenceText,
+  countsLine,
+  disagrees,
   dayOf,
   exportSummaryLines,
   flightLine,
   hasFlight,
   keywordsLine,
+  keywordText,
   matchState,
+  offsetText,
   previewHeadline,
   reviewsOf,
   statusesOf,
@@ -42,6 +47,8 @@ const match = (m: Partial<FlightMatchDto>): FlightMatchDto => ({
   acceptedIndex: null,
   confirmed: null,
   keywordsAdded: false,
+  yourRegistrations: [],
+  yourFlights: [],
   ...m,
 });
 
@@ -58,9 +65,9 @@ describe("flight matching words", () => {
         event: "departure",
         eventTimeUtc: "2019-06-01T18:02:33Z",
       }),
-    ).toBe("AC856 CYYZ → LFPG · C-GKKN · Air Canada · departure 2019-06-01T18:02:33Z");
+    ).toBe("Flight AC856 from CYYZ to LFPG · C-GKKN · Air Canada · taking off at 18:02 UTC");
     expect(flightLine({ ...none, callsign: "ACA856", destinationIcao: "LFPG" })).toBe(
-      "ACA856 ? → LFPG",
+      "Flight ACA856 to LFPG",
     );
     expect(hasFlight(none)).toBe(false);
     expect(hasFlight({ ...none, registration: "C-GKKN" })).toBe(true);
@@ -74,17 +81,59 @@ describe("flight matching words", () => {
   });
 
   it("states and days", () => {
-    expect(matchState(match({}))).toBe("candidate, waiting");
+    expect(matchState(match({}))).toBe("A possible flight · Waiting for your decision");
     expect(matchState(match({ review: "accepted", acceptedIndex: 1 }))).toBe(
-      "candidate, candidate 2 accepted",
+      "A possible flight · You picked option 2",
     );
     expect(matchState(match({ status: "confirmed", review: "accepted" }))).toBe(
-      "confirmed, accepted",
+      "Flight found · You accepted it",
+    );
+    expect(matchState(match({ status: "none", review: "rejected" }))).toBe(
+      "No flight found for this photo · You said none of these",
     );
     expect(dayOf(match({}))).toBe("2019-06-01");
     expect(dayOf(match({ taken: null }))).toBeNull();
-    expect(confidenceText(0.966)).toBe("97%");
+    expect(confidenceText(0.966)).toBe("97% sure");
+    expect(offsetText(0)).toBe("");
+    expect(offsetText(-3)).toBe("Camera clock corrected by -3 min to line up with the flight");
+    expect(keywordText("Aircraft|Registration|C-GKKN")).toBe("Registration C-GKKN");
     expect(confidenceText(null)).toBe("");
+  });
+
+  it("says where a flight agrees with your keywords and where it differs", () => {
+    const m = match({ yourRegistrations: ["C-GKKN"], yourFlights: ["AC856"] });
+    expect(checks(m, { ...none, registration: "c gkkn", flightNumber: "AC856" })).toEqual([
+      { ok: true, text: "Same registration as your keyword (c gkkn)" },
+      { ok: true, text: "Same flight as your keyword (AC856)" },
+    ]);
+    const other = { ...none, registration: "C-GKKM", flightNumber: "AC855" };
+    expect(checks(m, other)).toEqual([
+      {
+        ok: false,
+        text: "Different registration: you tagged C-GKKN, this flight was C-GKKM",
+      },
+      { ok: false, text: "Different flight: you tagged AC856, this one is AC855" },
+    ]);
+    expect(disagrees(m, other)).toBe(true);
+    // Nothing of yours to compare with: nothing said, nothing replaced.
+    expect(checks(match({}), other)).toEqual([]);
+    expect(disagrees(match({}), other)).toBe(false);
+  });
+
+  it("counts in plain words", () => {
+    expect(countsLine({ byStatus: [], conflicts: 0 })).toBe("No flight matches imported yet.");
+    expect(
+      countsLine({
+        byStatus: [
+          { status: "candidate", count: 1 },
+          { status: "confirmed", count: 2 },
+          { status: "likely", count: 1 },
+        ],
+        conflicts: 1,
+      }),
+    ).toBe(
+      "4 photos matched: 2 sure, 1 probable, 1 with options to pick from. 1 photo disagrees with your keywords.",
+    );
   });
 
   it("summaries", () => {

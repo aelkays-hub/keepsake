@@ -16,14 +16,14 @@ export type StatusFilter = "open" | "confirmed" | "none" | "all";
 export type ReviewFilter = "pending" | "accepted" | "rejected" | "all";
 
 export const STATUS_FILTERS: { key: StatusFilter; label: string; statuses: string[] }[] = [
-  { key: "open", label: "Likely and candidate", statuses: ["likely", "candidate"] },
-  { key: "confirmed", label: "Confirmed", statuses: ["confirmed"] },
-  { key: "none", label: "No match", statuses: ["none"] },
+  { key: "open", label: "To check", statuses: ["likely", "candidate"] },
+  { key: "confirmed", label: "Sure matches", statuses: ["confirmed"] },
+  { key: "none", label: "No flight found", statuses: ["none"] },
   { key: "all", label: "All", statuses: [] },
 ];
 
 export const REVIEW_FILTERS: { key: ReviewFilter; label: string }[] = [
-  { key: "pending", label: "Waiting" },
+  { key: "pending", label: "Not decided yet" },
   { key: "accepted", label: "Accepted" },
   { key: "rejected", label: "Rejected" },
   { key: "all", label: "Any" },
@@ -37,19 +37,131 @@ export function reviewsOf(f: ReviewFilter): string[] {
   return f === "all" ? [] : [f];
 }
 
-/** `97%`; empty without a confidence. */
+/** `97% sure`; empty without a confidence. */
 export function confidenceText(c: number | null): string {
-  return c === null ? "" : `${Math.round(c * 100)}%`;
+  return c === null ? "" : `${Math.round(c * 100)}% sure`;
 }
 
-/** `AC856 CYYZ → LFPG · C-GKKN · Air Canada · B789 · departure 2019-06-01T18:02:33Z`. */
+const EVENTS: Record<string, string> = {
+  departure: "taking off",
+  arrival: "landing",
+  overflight: "flying over",
+};
+
+/** `18:02 UTC` of `2019-06-01T18:02:33Z`; the text as it is otherwise. */
+function timeOf(t: string): string {
+  const m = /T(\d{2}:\d{2})/.exec(t);
+  return m ? `${m[1]} UTC` : t;
+}
+
+/** `Flight AC856 from CYYZ to LFPG · C-GKKN · Air Canada · B789 · taking off at 18:02 UTC`. */
 export function flightLine(f: FlightFieldsDto): string {
   const number = f.flightNumber ?? f.callsign;
-  const route =
-    f.originIcao || f.destinationIcao ? `${f.originIcao ?? "?"} → ${f.destinationIcao ?? "?"}` : "";
-  const head = [number, route].filter(Boolean).join(" ");
-  const when = [f.event, f.eventTimeUtc].filter(Boolean).join(" ");
+  const route = [
+    f.originIcao && `from ${f.originIcao}`,
+    f.destinationIcao && `to ${f.destinationIcao}`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const head = [number ? `Flight ${number}` : route ? "Flight" : "", route]
+    .filter(Boolean)
+    .join(" ");
+  const event = f.event ? (EVENTS[f.event] ?? f.event) : "";
+  const when = [event, f.eventTimeUtc ? `at ${timeOf(f.eventTimeUtc)}` : ""]
+    .filter(Boolean)
+    .join(" ");
   return [head, f.registration, f.airline, f.aircraftType, when].filter(Boolean).join(" · ");
+}
+
+/** `C-GKKN`, `c gkkn` and `CGKKN` are the same mark (as the import compares them). */
+export function sameMark(a: string, b: string): boolean {
+  const norm = (s: string) => s.replace(/[^0-9a-z]/gi, "").toUpperCase();
+  return norm(a) === norm(b);
+}
+
+/** How a flight compares with what the photo's keywords say. */
+export interface Check {
+  ok: boolean;
+  text: string;
+}
+
+/** Where `f` agrees with the photo's own registration and flight
+ * keywords, and where it differs. Nothing when there is nothing to compare. */
+export function checks(m: FlightMatchDto, f: FlightFieldsDto): Check[] {
+  const out: Check[] = [];
+  const mine = (v: string[]) => v.join(" or ");
+  if (f.registration && m.yourRegistrations.length > 0) {
+    out.push(
+      m.yourRegistrations.some((r) => sameMark(r, f.registration ?? ""))
+        ? { ok: true, text: `Same registration as your keyword (${f.registration})` }
+        : {
+            ok: false,
+            text: `Different registration: you tagged ${mine(m.yourRegistrations)}, this flight was ${f.registration}`,
+          },
+    );
+  }
+  if (f.flightNumber && m.yourFlights.length > 0) {
+    out.push(
+      m.yourFlights.some((r) => sameMark(r, f.flightNumber ?? ""))
+        ? { ok: true, text: `Same flight as your keyword (${f.flightNumber})` }
+        : {
+            ok: false,
+            text: `Different flight: you tagged ${mine(m.yourFlights)}, this one is ${f.flightNumber}`,
+          },
+    );
+  }
+  return out;
+}
+
+/** The flight a match is about: the accepted one, else the row's own. */
+export function shownFlight(m: FlightMatchDto): FlightFieldsDto {
+  return m.confirmed ?? m.flight;
+}
+
+/** Whether accepting `f` would replace some of the photo's keywords. */
+export function disagrees(m: FlightMatchDto, f: FlightFieldsDto): boolean {
+  return checks(m, f).some((c) => !c.ok);
+}
+
+/** What the matching process says, in plain words. */
+export function statusText(m: FlightMatchDto): string {
+  switch (m.status) {
+    case "confirmed":
+      return "Flight found";
+    case "likely":
+      return "Probably this flight";
+    case "candidate":
+      return m.candidates.length > 1
+        ? `${m.candidates.length} possible flights: pick the right one`
+        : "A possible flight";
+    case "none":
+      return "No flight found for this photo";
+    default:
+      return m.status;
+  }
+}
+
+/** Your decision, in plain words. */
+export function decisionText(m: FlightMatchDto): string {
+  if (m.review === "accepted")
+    return m.acceptedIndex === null
+      ? "You accepted it"
+      : `You picked option ${m.acceptedIndex + 1}`;
+  if (m.review === "rejected") return "You said none of these";
+  return "Waiting for your decision";
+}
+
+/** `Camera clock corrected by -3 min`; empty when nothing was corrected. */
+export function offsetText(min: number | null): string {
+  if (min === null || min === 0) return "";
+  const n = Math.round(min * 10) / 10;
+  return `Camera clock corrected by ${n > 0 ? "+" : ""}${n} min to line up with the flight`;
+}
+
+/** `Aircraft|Registration|C-GKKN` as `Registration C-GKKN`. */
+export function keywordText(k: string): string {
+  const s = k.split("|");
+  return s[0] === "Aircraft" && s.length === 3 ? `${s[1]} ${s[2]}` : s.join(" › ");
 }
 
 export function hasFlight(f: FlightFieldsDto): boolean {
@@ -95,17 +207,30 @@ export function keywordsLine(k: FlightKeywordsDto): string {
   return `${parts.join("; ")}.`;
 }
 
-/** What the review shows a match as: its status and decision. */
+/** What the review shows a match as: what was found and your decision. */
 export function matchState(m: FlightMatchDto): string {
-  const review =
-    m.review === "accepted"
-      ? m.acceptedIndex === null
-        ? "accepted"
-        : `candidate ${m.acceptedIndex + 1} accepted`
-      : m.review === "rejected"
-        ? "rejected"
-        : "waiting";
-  return `${m.status}, ${review}`;
+  return `${statusText(m)} · ${decisionText(m)}`;
+}
+
+/** The review's count line. */
+export function countsLine(c: {
+  byStatus: { status: string; count: number }[];
+  conflicts: number;
+}): string {
+  const n = (s: string) => c.byStatus.find((x) => x.status === s)?.count ?? 0;
+  const total = c.byStatus.reduce((t, s) => t + s.count, 0);
+  if (total === 0) return "No flight matches imported yet.";
+  const parts = [
+    n("confirmed") && `${fmt.count(n("confirmed"))} sure`,
+    n("likely") && `${fmt.count(n("likely"))} probable`,
+    n("candidate") && `${fmt.count(n("candidate"))} with options to pick from`,
+    n("none") && `${fmt.count(n("none"))} with no flight found`,
+  ].filter(Boolean);
+  const differ =
+    c.conflicts === 0
+      ? "None disagree with your keywords."
+      : `${fmt.plural(c.conflicts, "photo")} ${c.conflicts === 1 ? "disagrees" : "disagree"} with your keywords.`;
+  return `${fmt.plural(total, "photo")} matched: ${parts.join(", ")}. ${differ}`;
 }
 
 /** The camera's day of a match (`2019-06-01`), to show that day. */

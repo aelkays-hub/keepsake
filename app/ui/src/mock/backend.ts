@@ -635,7 +635,7 @@ function mockFlightPreview(): FlightImportPreviewDto {
         id: "m-a",
         line: 2,
         fileName: "DSC01234.ARW",
-        why: "registration: yours C-GKKN, matched C-GKKM",
+        why: "you tagged registration C-GKKN, the match says C-GKKM",
       },
     ],
     unknownIds: ["9a9a9a9a-0000-4000-8000-000000000001"],
@@ -666,6 +666,8 @@ function mockFlightMatches(): FlightMatchDto[] {
     confirmed: null,
     keywordsAdded: false,
     cameraOffsetMinutes: 0,
+    yourRegistrations: [] as string[],
+    yourFlights: [] as string[],
   };
   return [
     {
@@ -675,7 +677,8 @@ function mockFlightMatches(): FlightMatchDto[] {
       taken: "2019-06-01 14:02",
       status: "likely",
       review: "pending",
-      conflict: "registration: yours C-GKKN, matched C-GKKM",
+      conflict: "you tagged registration C-GKKN, the match says C-GKKM",
+      yourRegistrations: ["C-GKKN"],
       flight: mockFlight({
         registration: "C-GKKM",
         flightNumber: "AC856",
@@ -1715,6 +1718,12 @@ export function installMock(): void {
             st.flights.matches = mockFlightMatches().map((m, k) => {
               const it = photos[[1, 4, 8][k] % photos.length];
               const at = iso(time(it)) ?? "";
+              // The photo carries the keywords the match is compared with.
+              if (m.yourRegistrations.length)
+                st.keywords.set(it.i, [
+                  ...(st.keywords.get(it.i) ?? []),
+                  ...m.yourRegistrations.map((r) => `Aircraft|Registration|${r}`),
+                ]);
               return {
                 ...m,
                 id: `a${it.i}`,
@@ -1760,12 +1769,40 @@ export function installMock(): void {
             const f = i === null ? m.flight : m.candidates[i]?.flight;
             if (!f) throw `no candidate ${(i ?? 0) + 1}`;
             Object.assign(m, { review: "accepted", acceptedIndex: i, confirmed: { ...f } });
+            // Replace: the photo's registration becomes the flight's.
+            if (a.replace && f.registration && m.yourRegistrations.length) {
+              const i = Number(String(m.id).slice(1));
+              st.keywords.set(i, [
+                ...(st.keywords.get(i) ?? []).filter(
+                  (k) => !k.startsWith("Aircraft|Registration|"),
+                ),
+                `Aircraft|Registration|${f.registration}`,
+              ]);
+              m.yourRegistrations = [f.registration];
+              m.conflict = null;
+            }
           } else {
             const review = cmd === "flight_match_reject" ? "rejected" : "pending";
             Object.assign(m, { review, acceptedIndex: null, confirmed: null });
           }
           m.keywordsAdded = false;
           return m;
+        }
+        case "flight_match_replacement": {
+          const m = st.flights.matches.find((x) => x.id === a.id);
+          if (!m) throw `photo ${String(a.id)} has no flight match`;
+          const i = (a.index as number | null) ?? null;
+          const f = i === null ? m.flight : m.candidates[i]?.flight;
+          const differs =
+            !!f?.registration &&
+            m.yourRegistrations.length > 0 &&
+            !m.yourRegistrations.includes(f.registration);
+          return differs
+            ? {
+                removed: m.yourRegistrations.map((r) => `Aircraft|Registration|${r}`),
+                added: [`Aircraft|Registration|${f?.registration}`],
+              }
+            : { removed: [], added: [] };
         }
         case "flight_match_add_route_keywords": {
           const accepted = st.flights.matches.filter((m) => m.review === "accepted");
