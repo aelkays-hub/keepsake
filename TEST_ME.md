@@ -15,7 +15,7 @@ On **Windows** and **macOS**. Import a matches file where one photo's registrati
 2. Look under each flight and option.
    - **Expected:** ✓ "Same registration as your keyword (…)" in green where it agrees, ⚠ "Different registration: you tagged C-GKKN, this flight was C-GKKM" where it differs. Nothing when the photo has no registration or flight keyword.
 3. Click a match, or Tab to one and use the up and down arrows.
-   - **Expected:** its photo shows on the right with its name, camera time, camera and lens, and "Your aircraft keywords". Narrow the window below about 900 px: the photo moves under the list.
+   - **Expected:** its photo shows large on the right (about 3/5 of the width) with its name, camera time, camera and lens, then **Keywords** (every keyword; aircraft ones outlined) and **On-device AI tags**. A photo whose preview is not made yet says "Making the preview…" and shows it within a few seconds; one on an unplugged drive says so. Narrow the window below about 1000 px: the photo moves under the list.
 4. On the match that disagrees, the button reads **Accept, replace my keywords…**. Click it.
    - **Expected:** a box lists "Remove Registration C-GKKN" (struck through) and "Add Registration C-GKKM" (and the route keywords when the flight number differs too). **Cancel** changes nothing.
 5. Click **Accept and replace**.

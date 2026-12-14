@@ -2577,9 +2577,12 @@ button.link {
 .heading-row > button {
   margin: 6px 12px 0 0;
 }
+.screen.fm-wide {
+  max-width: none;
+}
 .fm-review-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 38%);
+  grid-template-columns: minmax(380px, 2fr) minmax(0, 3fr);
   gap: 16px;
   align-items: start;
 }
@@ -2595,7 +2598,7 @@ button.link {
 .fm-photo-ph {
   display: block;
   width: 100%;
-  max-height: 60vh;
+  max-height: 72vh;
   object-fit: contain;
   border-radius: 4px;
   background: var(--tile);
@@ -2635,7 +2638,29 @@ button.link {
 .fm-replace ul {
   margin: 4px 0;
 }
-@media (max-width: 900px) {
+.fm-chips {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 8px;
+  padding: 0;
+}
+.fm-chips .chip {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1px 8px;
+  font-size: 12px;
+}
+.fm-chips .chip.strong {
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.fm-chips .chip.ai {
+  border-style: dashed;
+  color: var(--muted);
+}
+@media (max-width: 1000px) {
   .fm-review-body {
     grid-template-columns: 1fr;
   }

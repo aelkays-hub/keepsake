@@ -167,3 +167,28 @@ test("accepting a flight that disagrees asks, then replaces only those keywords"
   await done.click();
   await expect(screen.getByTestId("fm-photo")).toContainText("Registration C-GKKM");
 });
+
+test("a photo with no preview yet has one made, then shows it with every tag", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 850 });
+  await page.goto("/?items=50&noPreview=1");
+  await page
+    .getByTestId("sidebar")
+    .getByRole("button", { name: "Flight matching", exact: true })
+    .click();
+  const screen = page.getByTestId("flight-matching-screen");
+  await screen.getByTestId("fm-tab-import").click();
+  await screen.getByTestId("fm-import-choose").click();
+  await screen.getByTestId("fm-import-apply").click();
+  await screen.getByTestId("fm-go-review").click();
+  const panel = screen.getByTestId("fm-photo");
+  await expect(panel).toContainText("Making the preview…");
+  await expect(panel.getByTestId("fm-photo-img")).toBeVisible({ timeout: 6000 });
+  expect((await calls(page, "render_set_visible")).length).toBeGreaterThan(0);
+  // Big: well over half the review's width.
+  const w = (await panel.boundingBox())?.width ?? 0;
+  const all = (await screen.getByTestId("fm-review").boundingBox())?.width ?? 1;
+  expect(w / all).toBeGreaterThan(0.5);
+  // Every keyword, and the on-device AI tags.
+  await expect(panel.getByTestId("fm-photo-tags")).toContainText("Registration C-GKKN");
+  await expect(panel.getByTestId("fm-photo-tags")).toContainText("On-device AI tags");
+});

@@ -60,7 +60,11 @@ export function FlightMatchingScreen() {
     { key: "review", label: "Review" },
   ];
   return (
-    <section className="screen" aria-label="Flight matching" data-testid="flight-matching-screen">
+    <section
+      className={`screen${tab === "review" ? " fm-wide" : ""}`}
+      aria-label="Flight matching"
+      data-testid="flight-matching-screen"
+    >
       <h1 className="heading">Flight matching</h1>
       <div className="segmented" role="group" aria-label="Flight matching">
         {tabs.map((t) => (
@@ -515,26 +519,52 @@ function moveFocus(e: React.KeyboardEvent<HTMLUListElement>) {
 /** The photo of the match in focus, beside the list. */
 function PhotoPanel({ m, showDay }: { m: FlightMatchDto; showDay: (m: FlightMatchDto) => void }) {
   const [d, setD] = useState<Details | null>(null);
+  const [ai, setAi] = useState<string[]>([]);
   const { s } = useUi();
   useEffect(() => {
     let live = true;
     setD(null);
+    setAi([]);
     api
       .details(m.id)
       .then((x) => live && setD(x))
       .catch(() => live && setD(null));
+    api
+      .aiTags(m.id)
+      .then((t) => live && setAi(t.tags.map((x) => x.tag)))
+      .catch(() => undefined);
     return () => {
       live = false;
     };
   }, [m.id, s.revision, m.review]);
+  // No preview made yet (the cache makes them in the background): have it
+  // made now and look again, as the viewer does.
+  useEffect(() => {
+    if (!d || !d.online || d.preview || d.kind === "video") return;
+    const id = d.id;
+    void api.renderSetVisible([id]).catch(() => undefined);
+    const t = setInterval(() => {
+      api
+        .details(id)
+        .then((x) => x.preview && setD(x))
+        .catch(() => undefined);
+    }, 2000);
+    return () => clearInterval(t);
+  }, [d]);
   const src = fileUrl(d?.preview);
-  const aircraft = (d?.keywords ?? []).filter((k) => k.startsWith("Aircraft|"));
+  const keywords = d?.keywords ?? [];
   return (
     <aside className="fm-photo" aria-label="Photo" data-testid="fm-photo">
       {src ? (
         <img src={src} alt={m.fileName ?? "The photo"} data-testid="fm-photo-img" />
       ) : (
-        <div className="fm-photo-ph muted">{d ? "No preview yet" : "Loading…"}</div>
+        <div className="fm-photo-ph muted">
+          {!d
+            ? "Loading…"
+            : d.online
+              ? "Making the preview…"
+              : "The drive with this photo is not connected."}
+        </div>
       )}
       <p>
         <strong data-testid="fm-photo-name">{m.fileName ?? m.id}</strong>
@@ -543,10 +573,32 @@ function PhotoPanel({ m, showDay }: { m: FlightMatchDto; showDay: (m: FlightMatc
       {d && (d.cameraModel || d.lens) && (
         <p className="muted small">{[d.cameraModel, d.lens].filter(Boolean).join(" · ")}</p>
       )}
-      <p className="small">
-        <span className="muted">Your aircraft keywords: </span>
-        {aircraft.length ? aircraft.map(keywordText).join(", ") : "none"}
-      </p>
+      <div className="fm-tags" data-testid="fm-photo-tags">
+        <span className="muted small">Keywords</span>
+        {keywords.length ? (
+          <ul className="fm-chips">
+            {keywords.map((k) => (
+              <li key={k} className={k.startsWith("Aircraft|") ? "chip strong" : "chip"} title={k}>
+                {keywordText(k)}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted small">None yet.</p>
+        )}
+        {ai.length > 0 && (
+          <>
+            <span className="muted small">On-device AI tags</span>
+            <ul className="fm-chips">
+              {ai.map((k) => (
+                <li key={k} className="chip ai" title={k}>
+                  {keywordText(k)}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
       {m.taken && (
         <button className="link" onClick={() => showDay(m)}>
           Show its day
