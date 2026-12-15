@@ -104,6 +104,7 @@
 | — | Flight matching review: Show its day and back, plain words, the photo beside the list, Accept writes the flight's keywords (replace on request), the file's notes read (on the ground, maybe elsewhere, bad airport), a year › month › day tree, most sure first, one decision for the same flight on the same day (ADR-075 updates) | ✅ Done (CI green on Windows and macOS, PR #143; shipped in 0.15.1) |
 | — | Flightradar24 lookups: a registration with stray characters is cleaned before asking; one Flightradar24 says is not a registration is not asked again every minute | ✅ Done (CI green on Windows and macOS, PR #144; shipped in 0.15.1) |
 | — | Flight matching: change the keywords before accepting: the photos' keywords with ✕, the chosen flight's missing keywords proposed in full, your own (any kind; an airport brings its country), written as settled (ADR-075 update) | ✅ Done (CI green on Windows and macOS, PR #146; shipped in 0.15.2) |
+| — | Flight matching: a group's photos as a grid at Accept (thumbnails with the time to the ms; click to open and back; right-click to accept or reject; the main button applies both) | ✅ Done (CI green on Windows and macOS, PR #148; shipped in 0.15.3) |
 
 ---
 
@@ -2820,3 +2821,8 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Thumbnails about 220 px wide (scrolling); each shows when it was taken to the millisecond (local time, `14:19:05.120`). Most catalog capture times have whole seconds (328 of 30,330 matched photos carry milliseconds), so most show `.000`.
 - Command `flight_thumbs` (each photo's cached thumbnail and its time to the ms; thumbnails not made yet are asked for and looked for again).
 - Tests: mocked "accepting a group shows its photos as a grid, each to accept or reject" (open, reject, back, right-click reject/accept, the main button applies both); flight-matching 9 and a11y pass; Vitest 211.
+
+## Version 0.15.3 (2026-12-15)
+
+- Version 0.15.3 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: a group's photos as a grid at Accept (PR #148).
+- No schema change (still v26): a patch version; 0.15.0 to 0.15.3 open the same library.
