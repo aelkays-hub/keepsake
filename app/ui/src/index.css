@@ -2742,3 +2742,64 @@ button.link {
   flex: 1 1 8em;
   min-width: 8em;
 }
+.fm-grid {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+.fm-thumb {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 3px;
+  border: 2px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  cursor: pointer;
+}
+.fm-thumb:hover,
+.fm-thumb:focus-visible {
+  border-color: var(--accent);
+}
+.fm-thumb img,
+.fm-thumb-ph {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.fm-thumb-time {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.fm-thumb-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+.fm-thumb.fm-rejected img,
+.fm-thumb.fm-rejected .fm-thumb-ph {
+  opacity: 0.35;
+}
+.fm-thumb-x {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: var(--danger, #c0392b);
+  color: #fff;
+  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  line-height: 22px;
+  text-align: center;
+  font-weight: bold;
+}

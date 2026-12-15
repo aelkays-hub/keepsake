@@ -252,6 +252,7 @@ pub fn run() {
             flight_match::flight_match_accept_many,
             flight_match::flight_match_accept_with,
             flight_match::flight_match_proposal,
+            flight_match::flight_thumbs,
             flight_match::flight_airport_keywords,
             flight_match::flight_match_reject_many,
             flight_match::flight_match_reopen_many,

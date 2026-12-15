@@ -2813,3 +2813,10 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - Version 0.15.2 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: changing the keywords before accepting a flight match (PR #146, ADR-075 update).
 - No schema change (still v26): a patch version; 0.15.0, 0.15.1 and 0.15.2 open the same library.
+
+## Flight matching: a group's photos as a grid at Accept (2026-12-15)
+
+- Asked for: thumbnails of each picture on the right once Accept is clicked, a clickable grid that opens each picture and goes back, right-click to accept or reject, and the main Accept applying those choices. With the Accept box of a group open, the photo panel shows the group's photos as a grid of thumbnails (all accepted to begin with; "Accepting 7 of 8 photos, rejecting 1"). Click one to see it large with **‹ Back to the photos** and **Reject this one / Accept this one**; right-click one for **Accept** / **Reject**. A rejected photo is dimmed with a red ✕. The main button says what it will do ("Accept 7 photos, reject 1"; "Reject 3 photos" when all are rejected) and does both: the accepted photos get the keywords settled on, the rejected ones are rejected.
+- Thumbnails about 220 px wide (scrolling); each shows when it was taken to the millisecond (local time, `14:19:05.120`). Most catalog capture times have whole seconds (328 of 30,330 matched photos carry milliseconds), so most show `.000`.
+- Command `flight_thumbs` (each photo's cached thumbnail and its time to the ms; thumbnails not made yet are asked for and looked for again).
+- Tests: mocked "accepting a group shows its photos as a grid, each to accept or reject" (open, reject, back, right-click reject/accept, the main button applies both); flight-matching 9 and a11y pass; Vitest 211.
