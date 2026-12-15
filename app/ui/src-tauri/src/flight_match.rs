@@ -520,24 +520,35 @@ pub fn flight_airport_keywords(code: String, to: bool) -> CmdResult<Vec<String>>
         .collect())
 }
 
-/// The thumbnail of each photo of `ids` (a file path), when made; the
-/// review's grid of a group's photos. Those not made yet are asked for.
+/// The thumbnail of each photo of `ids` (a file path, when made) and when
+/// it was taken to the millisecond (`2022-12-04 14:19:05.120`, its local
+/// time); the review's grid of a group's photos.
 #[tauri::command(async)]
 pub fn flight_thumbs(
     state: State<'_, AppState>,
     ids: Vec<String>,
-) -> CmdResult<Vec<Option<String>>> {
+) -> CmdResult<Vec<(Option<String>, Option<String>)>> {
     let ids = ids_of(&ids)?;
     let open = state.open()?;
     let cat = open.cat()?;
     ids.iter()
         .map(|&a| {
             let hash = keepsake_core::render::source::source_hash(&cat, a).map_err(err)?;
-            Ok(crate::convert::cached(
+            let thumb = crate::convert::cached(
                 &open.cache,
                 hash.as_ref(),
                 keepsake_core::render::Variant::Thumb256,
-            ))
+            );
+            let at = cat
+                .read(|tx| tx.assets().get(a))
+                .map_err(err)?
+                .and_then(|x| x.capture)
+                .and_then(|c| {
+                    let t = c.utc_ms + i64::from(c.utc_offset_min.unwrap_or(0)) * 60_000;
+                    chrono::DateTime::from_timestamp_millis(t)
+                })
+                .map(|d| d.format("%Y-%m-%d %H:%M:%S%.3f").to_string());
+            Ok((thumb, at))
         })
         .collect()
 }

@@ -975,7 +975,7 @@ function PhotoPanel({
   /** With the grid: one photo opened from it. */
   const [one, setOne] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
-  const [thumbs, setThumbs] = useState<(string | null)[]>([]);
+  const [thumbs, setThumbs] = useState<[string | null, string | null][]>([]);
   const gridOn = !!picking && g.ids.length > 1;
   const idKey = g.ids.join(",");
   useEffect(() => {
@@ -990,7 +990,7 @@ function PhotoPanel({
         .then((x) => {
           if (!live) return;
           setThumbs(x);
-          const missing = ids.filter((_, i) => !x[i]);
+          const missing = ids.filter((_, i) => !x[i]?.[0]);
           if (missing.length) {
             void api.renderSetVisible(missing).catch(() => undefined);
             t = setTimeout(look, 2000);
@@ -1052,7 +1052,8 @@ function PhotoPanel({
         <ul className="fm-grid" data-testid="fm-grid">
           {g.members.map((x, i) => {
             const no = r.has(x.id);
-            const src = fileUrl(thumbs[i]);
+            const src = fileUrl(thumbs[i]?.[0]);
+            const at = thumbs[i]?.[1];
             return (
               <li key={x.id}>
                 <button
@@ -1076,6 +1077,11 @@ function PhotoPanel({
                     <span className="fm-thumb-ph muted small">…</span>
                   )}
                   <span className="fm-thumb-name small">{x.fileName ?? x.id}</span>
+                  {at && (
+                    <span className="fm-thumb-time small" data-testid="fm-grid-time">
+                      {at.slice(11)}
+                    </span>
+                  )}
                   {no && (
                     <span className="fm-thumb-x" aria-hidden="true">
                       ✕

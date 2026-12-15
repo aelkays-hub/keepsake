@@ -1828,7 +1828,15 @@ export function installMock(): void {
             : [`Aircraft|${end}|${c}`];
         }
         case "flight_thumbs":
-          return (a.ids as string[]).map((id) => THUMBS[Number(id.slice(1)) % 16]);
+          return (a.ids as string[]).map((id) => {
+            const m = st.flights.matches.find((x) => x.id === id);
+            const n = Number(id.slice(1));
+            const ms = String((n * 137) % 1000).padStart(3, "0");
+            return [
+              THUMBS[n % 16],
+              m?.taken ? `${m.taken}:${String(n % 60).padStart(2, "0")}.${ms}` : null,
+            ];
+          });
         case "flight_match_proposal": {
           // The chosen flight in full: the replacement, then every keyword
           // of it a photo lacks.

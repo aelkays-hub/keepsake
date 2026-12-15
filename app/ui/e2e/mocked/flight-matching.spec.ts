@@ -374,6 +374,8 @@ test("accepting a group shows its photos as a grid, each to accept or reject", a
   await expect(grid).toHaveCount(3);
   await expect(screen.getByTestId("fm-grid-count")).toContainText("Accepting 3 of 3 photos");
   await expect(grid.first().locator("img")).toBeVisible();
+  // Each with when it was taken, to the millisecond.
+  await expect(grid.first().getByTestId("fm-grid-time")).toHaveText(/^\d\d:\d\d:\d\d\.\d{3}$/);
 
   // Open the second, reject it there, and come back.
   await grid.nth(1).click();

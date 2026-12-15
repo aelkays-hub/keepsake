@@ -11,7 +11,7 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 On **Windows** and **macOS**, with matches imported.
 
 1. On a group of several photos, click **Accept…**.
-   - **Expected:** the right side shows all its photos as thumbnails, "Accepting N of N photos".
+   - **Expected:** the right side shows all its photos as large thumbnails (scroll for more), each with its file name and time to the millisecond (e.g. `14:19:05.000`), "Accepting N of N photos".
 2. Click a thumbnail.
    - **Expected:** that photo, large, with **‹ Back to the photos** and **Reject this one**. Click **Reject this one**, then **Back**: its thumbnail is dimmed with a red ✕.
 3. Right-click another thumbnail, choose **Reject**; right-click it again, choose **Accept**.

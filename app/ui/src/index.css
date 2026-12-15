@@ -2747,7 +2747,7 @@ button.link {
   margin: 6px 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 8px;
 }
 .fm-thumb {
@@ -2774,6 +2774,11 @@ button.link {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+.fm-thumb-time {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
 }
 .fm-thumb-name {
   overflow: hidden;
