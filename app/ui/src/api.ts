@@ -485,6 +485,8 @@ export const api = {
    * every keyword of it they lack, and those it disagrees with. */
   flightMatchProposal: (ids: string[], index: number | null) =>
     invoke<FlightReplacementDto>("flight_match_proposal", { ids, index }),
+  /** Each photo's thumbnail file, when made (the review's grid). */
+  flightThumbs: (ids: string[]) => invoke<(string | null)[]>("flight_thumbs", { ids }),
   flightMatchRejectMany: (ids: string[]) => invoke<null>("flight_match_reject_many", { ids }),
   flightMatchReopenMany: (ids: string[]) => invoke<null>("flight_match_reopen_many", { ids }),
   flightMatchReopen: (id: string) => invoke<FlightMatchDto>("flight_match_reopen", { id }),

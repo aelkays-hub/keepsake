@@ -520,6 +520,28 @@ pub fn flight_airport_keywords(code: String, to: bool) -> CmdResult<Vec<String>>
         .collect())
 }
 
+/// The thumbnail of each photo of `ids` (a file path), when made; the
+/// review's grid of a group's photos. Those not made yet are asked for.
+#[tauri::command(async)]
+pub fn flight_thumbs(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+) -> CmdResult<Vec<Option<String>>> {
+    let ids = ids_of(&ids)?;
+    let open = state.open()?;
+    let cat = open.cat()?;
+    ids.iter()
+        .map(|&a| {
+            let hash = keepsake_core::render::source::source_hash(&cat, a).map_err(err)?;
+            Ok(crate::convert::cached(
+                &open.cache,
+                hash.as_ref(),
+                keepsake_core::render::Variant::Thumb256,
+            ))
+        })
+        .collect()
+}
+
 /// Reject every photo of `ids`.
 #[tauri::command(async)]
 pub fn flight_match_reject_many(state: State<'_, AppState>, ids: Vec<String>) -> CmdResult<()> {

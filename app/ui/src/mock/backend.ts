@@ -1827,6 +1827,8 @@ export function installMock(): void {
             ? [`Aircraft|${end}|${p[0]}`, `Aircraft|${end} country|${p[1]}`]
             : [`Aircraft|${end}|${c}`];
         }
+        case "flight_thumbs":
+          return (a.ids as string[]).map((id) => THUMBS[Number(id.slice(1)) % 16]);
         case "flight_match_proposal": {
           // The chosen flight in full: the replacement, then every keyword
           // of it a photo lacks.

@@ -340,3 +340,76 @@ test("the same flight on the same day is one entry, decided at once", async ({ p
   await screen.getByTestId("fm-together").uncheck();
   await expect(screen.getByTestId("fm-item")).toHaveCount(before + 2);
 });
+
+test("accepting a group shows its photos as a grid, each to accept or reject", async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 850 });
+  const screen = await open(page);
+  await screen.getByTestId("fm-tab-import").click();
+  await screen.getByTestId("fm-import-choose").click();
+  await screen.getByTestId("fm-import-apply").click();
+  const ids = await page.evaluate(() => {
+    const ms = window.__mock!.flights.matches;
+    const src = ms.find((m) => m.review === "pending" && m.yourRegistrations.length === 0)!;
+    const n = Number(src.id.slice(1));
+    for (const k of [1, 2])
+      ms.push({
+        ...src,
+        id: `a${n + k}`,
+        fileName: `SAME${k}.ARW`,
+        candidates: [...src.candidates],
+      });
+    return [src.id, `a${n + 1}`, `a${n + 2}`];
+  });
+  await screen.getByTestId("fm-go-review").click();
+  await screen.getByTestId("fm-status-all").click();
+  const group = screen.getByTestId("fm-item").filter({ has: page.getByTestId("fm-group") });
+  await group
+    .getByTestId("fm-accept")
+    .or(group.getByTestId("fm-accept-candidate").first())
+    .first()
+    .click();
+
+  // Beside the list: the three photos, all accepted to begin with.
+  const grid = screen.getByTestId("fm-grid-item");
+  await expect(grid).toHaveCount(3);
+  await expect(screen.getByTestId("fm-grid-count")).toContainText("Accepting 3 of 3 photos");
+  await expect(grid.first().locator("img")).toBeVisible();
+
+  // Open the second, reject it there, and come back.
+  await grid.nth(1).click();
+  await expect(screen.getByTestId("fm-photo-name")).toHaveText("SAME1.ARW");
+  await screen.getByTestId("fm-one-reject").click();
+  await expect(screen.getByTestId("fm-one-state")).toHaveText("Rejected");
+  await screen.getByTestId("fm-grid-back").click();
+  await expect(grid.nth(1)).toHaveAttribute("data-rejected", "true");
+
+  // Right-click the third: reject; then the first: accept is not offered.
+  await grid.nth(2).click({ button: "right" });
+  await page.getByTestId("fm-grid-reject").click();
+  await expect(grid.nth(2)).toHaveAttribute("data-rejected", "true");
+  await grid.nth(2).click({ button: "right" });
+  await page.getByTestId("fm-grid-accept").click();
+  await expect(grid.nth(2)).not.toHaveAttribute("data-rejected", "true");
+  await grid.nth(2).click({ button: "right" });
+  await page.getByTestId("fm-grid-reject").click();
+  await expect(screen.getByTestId("fm-grid-count")).toContainText(
+    "Accepting 1 of 3 photos, rejecting 2",
+  );
+
+  // The main button applies both.
+  const confirm = group.getByTestId("fm-replace-confirm");
+  await expect(confirm).toHaveText("Accept 1 photo, reject 2");
+  await confirm.click();
+  await expect(screen.getByText(/Rejected 2 photos\./)).toBeVisible();
+  expect(((await calls(page, "flight_match_accept_with"))[0] as { ids: string[] }).ids).toEqual([
+    ids[0],
+  ]);
+  expect(
+    ((await calls(page, "flight_match_reject_many"))[0] as { ids: string[] }).ids.sort(),
+  ).toEqual([ids[1], ids[2]].sort());
+  const review = await page.evaluate(
+    (i) => i.map((id) => window.__mock!.flights.matches.find((m) => m.id === id)!.review),
+    ids,
+  );
+  expect(review).toEqual(["accepted", "rejected", "rejected"]);
+});

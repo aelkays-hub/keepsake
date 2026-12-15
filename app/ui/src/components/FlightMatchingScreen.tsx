@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { api, fileUrl, pickFile, pickSaveCsv } from "../api";
+import { ContextMenu } from "./ContextMenu";
 import type { Details } from "../bindings/Details";
 import type { FlightExportStatusDto } from "../bindings/FlightExportStatusDto";
 import type { FlightImportPreviewDto } from "../bindings/FlightImportPreviewDto";
@@ -406,6 +407,18 @@ function ReviewTab() {
   const [marked, setMarked] = useState<string | null>(kept.from);
   /** The match whose photo is shown beside the list. */
   const [focus, setFocus] = useState<string | null>(kept.from);
+  /** The group whose Accept box is open: its photos as a grid beside the
+   * list, each accepted unless rejected there (asked for by the owner,
+   * 2026-12-15). */
+  const [picking, setPicking] = useState<{ lead: string; rejected: Set<string> } | null>(null);
+  const toggle = (id: string, reject: boolean) =>
+    setPicking((p) => {
+      if (!p) return p;
+      const rejected = new Set(p.rejected);
+      if (reject) rejected.add(id);
+      else rejected.delete(id);
+      return { ...p, rejected };
+    });
   const [note, setNote] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -569,6 +582,11 @@ function ReviewTab() {
                   current={current?.m.id === g.m.id}
                   onFocus={() => setFocus(g.m.id)}
                   onUnmark={() => setMarked(null)}
+                  rejected={picking?.lead === g.m.id ? picking.rejected : null}
+                  onPicking={(on) => {
+                    if (on) setFocus(g.m.id);
+                    setPicking(on ? { lead: g.m.id, rejected: new Set() } : null);
+                  }}
                 />
               ))}
             </ul>
@@ -579,7 +597,16 @@ function ReviewTab() {
               </button>
             )}
           </div>
-          {current && <PhotoPanel key={current.m.id} g={current} showDay={showDay} />}
+          {current && (
+            <PhotoPanel
+              key={current.m.id}
+              g={current}
+              showDay={showDay}
+              picking={
+                picking?.lead === current.m.id ? { rejected: picking.rejected, toggle } : undefined
+              }
+            />
+          )}
         </div>
       )}
     </div>
@@ -694,13 +721,16 @@ function DateTree({
 function KeywordBox({
   ids,
   photos,
+  rejecting,
   differs,
   plan,
   onAccept,
   onCancel,
 }: {
   ids: string[];
+  /** How many will be accepted, and rejected (in the grid). */
   photos: number;
+  rejecting: number;
   differs: boolean;
   plan: FlightReplacementDto | null;
   onAccept: (add: string[], remove: string[]) => void;
@@ -897,7 +927,16 @@ function KeywordBox({
           onClick={() => onAccept(add, remove)}
           data-testid="fm-replace-confirm"
         >
-          {photos > 1 ? `Accept ${photos} photos` : "Accept"}
+          {photos === 0
+            ? `Reject ${rejecting === 1 ? "it" : `${rejecting} photos`}`
+            : [
+                photos > 1 || rejecting
+                  ? `Accept ${photos === 1 ? "1 photo" : `${photos} photos`}`
+                  : "Accept",
+                rejecting ? `reject ${rejecting}` : null,
+              ]
+                .filter(Boolean)
+                .join(", ")}
         </button>
         <button onClick={onCancel}>Cancel</button>
       </div>
@@ -920,9 +959,50 @@ function moveFocus(e: React.KeyboardEvent<HTMLUListElement>) {
 }
 
 /** The photo of the match in focus, beside the list. */
-function PhotoPanel({ g, showDay }: { g: Group; showDay: (m: FlightMatchDto) => void }) {
+function PhotoPanel({
+  g,
+  showDay,
+  picking,
+}: {
+  g: Group;
+  showDay: (m: FlightMatchDto) => void;
+  /** With the Accept box open: the grid of the group's photos, each to
+   * accept or reject. */
+  picking?: { rejected: Set<string>; toggle: (id: string, reject: boolean) => void };
+}) {
   /** Which of the group's photos is shown. */
   const [at, setAt] = useState(0);
+  /** With the grid: one photo opened from it. */
+  const [one, setOne] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
+  const [thumbs, setThumbs] = useState<(string | null)[]>([]);
+  const gridOn = !!picking && g.ids.length > 1;
+  const idKey = g.ids.join(",");
+  useEffect(() => {
+    if (!gridOn) return;
+    const ids = idKey.split(",");
+    let live = true;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    // Thumbnails not made yet are asked for, and looked for again.
+    const look = () =>
+      api
+        .flightThumbs(ids)
+        .then((x) => {
+          if (!live) return;
+          setThumbs(x);
+          const missing = ids.filter((_, i) => !x[i]);
+          if (missing.length) {
+            void api.renderSetVisible(missing).catch(() => undefined);
+            t = setTimeout(look, 2000);
+          }
+        })
+        .catch(() => undefined);
+    void look();
+    return () => {
+      live = false;
+      if (t) clearTimeout(t);
+    };
+  }, [gridOn, idKey]);
   const n = g.members.length;
   const m = g.members[Math.min(at, n - 1)];
   const [d, setD] = useState<Details | null>(null);
@@ -960,6 +1040,78 @@ function PhotoPanel({ g, showDay }: { g: Group; showDay: (m: FlightMatchDto) => 
   }, [d]);
   const src = fileUrl(d?.preview);
   const keywords = d?.keywords ?? [];
+  if (picking && gridOn && !one) {
+    const r = picking.rejected;
+    return (
+      <aside className="fm-photo" aria-label="Photos to accept" data-testid="fm-photo">
+        <p className="small" data-testid="fm-grid-count">
+          Accepting <strong>{g.ids.length - r.size}</strong> of {g.ids.length} photos
+          {r.size > 0 && <>, rejecting {r.size}</>}.{" "}
+          <span className="muted">Click one to see it; right-click to accept or reject it.</span>
+        </p>
+        <ul className="fm-grid" data-testid="fm-grid">
+          {g.members.map((x, i) => {
+            const no = r.has(x.id);
+            const src = fileUrl(thumbs[i]);
+            return (
+              <li key={x.id}>
+                <button
+                  className={`fm-thumb${no ? " fm-rejected" : ""}`}
+                  onClick={() => {
+                    setAt(i);
+                    setOne(true);
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setMenu({ x: e.clientX, y: e.clientY, id: x.id });
+                  }}
+                  title={`${x.fileName ?? x.id}${x.taken ? ` · ${x.taken}` : ""}`}
+                  aria-label={`${x.fileName ?? x.id}, ${no ? "rejected" : "accepted"}`}
+                  data-testid="fm-grid-item"
+                  data-rejected={no ? "true" : undefined}
+                >
+                  {src ? (
+                    <img src={src} alt="" loading="lazy" />
+                  ) : (
+                    <span className="fm-thumb-ph muted small">…</span>
+                  )}
+                  <span className="fm-thumb-name small">{x.fileName ?? x.id}</span>
+                  {no && (
+                    <span className="fm-thumb-x" aria-hidden="true">
+                      ✕
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        {menu && (
+          <ContextMenu
+            x={menu.x}
+            y={menu.y}
+            label="Photo"
+            testId="fm-grid-menu"
+            onClose={() => setMenu(null)}
+            items={[
+              {
+                label: "Accept",
+                disabled: !r.has(menu.id),
+                testId: "fm-grid-accept",
+                run: () => picking.toggle(menu.id, false),
+              },
+              {
+                label: "Reject",
+                disabled: r.has(menu.id),
+                testId: "fm-grid-reject",
+                run: () => picking.toggle(menu.id, true),
+              },
+            ]}
+          />
+        )}
+      </aside>
+    );
+  }
   return (
     <aside className="fm-photo" aria-label="Photo" data-testid="fm-photo">
       {src ? (
@@ -971,6 +1123,25 @@ function PhotoPanel({ g, showDay }: { g: Group; showDay: (m: FlightMatchDto) => 
             : d.online
               ? "Making the preview…"
               : "The drive with this photo is not connected."}
+        </div>
+      )}
+      {picking && gridOn && (
+        <div className="row fm-step" role="group" aria-label="This photo">
+          <button onClick={() => setOne(false)} data-testid="fm-grid-back">
+            ‹ Back to the photos
+          </button>
+          {picking.rejected.has(m.id) ? (
+            <button onClick={() => picking.toggle(m.id, false)} data-testid="fm-one-accept">
+              Accept this one
+            </button>
+          ) : (
+            <button onClick={() => picking.toggle(m.id, true)} data-testid="fm-one-reject">
+              Reject this one
+            </button>
+          )}
+          <span className="muted small" data-testid="fm-one-state">
+            {picking.rejected.has(m.id) ? "Rejected" : "Accepted"}
+          </span>
         </div>
       )}
       {n > 1 && (
@@ -1060,6 +1231,8 @@ function MatchItem({
   current,
   onFocus,
   onUnmark,
+  rejected,
+  onPicking,
 }: {
   /** One photo, or the photos of a day whose match says the same. */
   g: Group;
@@ -1071,6 +1244,9 @@ function MatchItem({
   current: boolean;
   onFocus: () => void;
   onUnmark: () => void;
+  /** With the Accept box open: the photos rejected in the grid. */
+  rejected: Set<string> | null;
+  onPicking: (on: boolean) => void;
 }) {
   const m = g.m;
   const many = g.ids.length > 1;
@@ -1089,6 +1265,7 @@ function MatchItem({
   const accept = (index: number | null, f: FlightFieldsDto) => {
     const d = differs(f);
     setAsking({ index, differs: d, plan: null });
+    if (many) onPicking(true);
     api
       .flightMatchProposal(g.ids, index)
       .then((plan) => setAsking({ index, differs: d, plan }))
@@ -1100,7 +1277,24 @@ function MatchItem({
     if (!asking) return;
     const index = asking.index;
     setAsking(null);
-    act(api.flightMatchAcceptWith(g.ids, index, add, remove), (c) => acceptedLine(c, g.ids.length));
+    onPicking(false);
+    // The photos accepted get the keywords; those rejected in the grid are
+    // rejected, all at once.
+    const no = g.ids.filter((id) => rejected?.has(id));
+    const yes = g.ids.filter((id) => !rejected?.has(id));
+    const done = (async () => {
+      const c = yes.length ? await api.flightMatchAcceptWith(yes, index, add, remove) : null;
+      if (no.length) await api.flightMatchRejectMany(no);
+      return c;
+    })();
+    act(done, (c) =>
+      [
+        c && acceptedLine(c, yes.length),
+        no.length ? `Rejected ${no.length === 1 ? "1 photo" : `${no.length} photos`}.` : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
   };
   const mine = shownFlight(m);
   // Options other than the row's own flight (the file often repeats it).
@@ -1185,11 +1379,15 @@ function MatchItem({
         <KeywordBox
           key={`${asking.index}-${asking.plan ? "plan" : "wait"}`}
           ids={g.ids}
-          photos={g.ids.length}
+          photos={g.ids.length - (rejected?.size ?? 0)}
+          rejecting={rejected?.size ?? 0}
           differs={asking.differs}
           plan={asking.plan}
           onAccept={decide}
-          onCancel={() => setAsking(null)}
+          onCancel={() => {
+            setAsking(null);
+            onPicking(false);
+          }}
         />
       )}
       {m.notes && <p className="muted small">Note: {m.notes}</p>}
