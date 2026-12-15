@@ -1085,3 +1085,125 @@ fn a_group_is_accepted_rejected_and_reopened_at_once() {
     review::reopen_many(&mut w.cat, &all).unwrap();
     assert_eq!(reviews(&w), ["pending"; 3]);
 }
+
+/// The keywords the user settled on are written to every photo of the group:
+/// removals only where a photo has them, additions only where it lacks them.
+#[test]
+fn a_group_is_accepted_with_the_keywords_the_user_edited() {
+    let (mut w, mine, free, _other) = import_world();
+    let row = |id: &AssetId| {
+        [
+            id.to_string(),
+            "candidate".into(),
+            "A6-EUT".into(),
+            String::new(),
+            "UAE30Y".into(),
+            "Emirates".into(),
+            "A388".into(),
+            "OMDB".into(),
+            "CYYZ".into(),
+            "arrival".into(),
+            "2022-12-04T14:09:29Z".into(),
+            "318.5".into(),
+            "0.5".into(),
+            String::new(),
+            "On the ground at Toronto Pearson: arrived 2022-12-04 14:09Z as UAE30Y".into(),
+        ]
+    };
+    let rows: Vec<[String; 15]> = [mine, free].iter().map(row).collect();
+    let refs: Vec<[&str; 15]> = rows
+        .iter()
+        .map(|r| r.each_ref().map(String::as_str))
+        .collect();
+    let bytes = csv_of(&refs);
+    let p = import::preview(&w.cat, &bytes).unwrap();
+    import::apply(
+        &mut w.cat,
+        &bytes,
+        "e.csv",
+        &p.file_blake3,
+        &backup(&w.lib, "e.db"),
+    )
+    .unwrap();
+    let tag = |s: &str| TagPath::parse_lightroom(s).unwrap();
+    // The user's own departure: EK242 to DXB, and A6-EUT in place of C-GKKN.
+    let add = [
+        tag("Aircraft|Registration|A6-EUT"),
+        tag("Aircraft|Flight|EK242"),
+        tag("Aircraft|To|DXB"),
+    ];
+    let remove = [tag("Aircraft|Registration|C-GKKN")];
+    let done = review::accept_many_with(
+        &mut w.cat,
+        &w.lib.clone(),
+        &[mine, free],
+        None,
+        &add,
+        &remove,
+    )
+    .unwrap();
+    assert_eq!(done.removed, remove);
+    assert_eq!(done.added, add);
+    for a in [mine, free] {
+        let tags = w.user_tags(a);
+        assert_eq!(
+            tags,
+            [
+                "Aircraft|Flight|EK242",
+                "Aircraft|Registration|A6-EUT",
+                "Aircraft|To|DXB"
+            ],
+            "{tags:?}"
+        );
+    }
+    let l = review::list(&w.cat, &Default::default()).unwrap();
+    assert!(l
+        .iter()
+        .all(|(x, _)| x.m.review == "accepted" && x.m.keywords_added));
+    // Again: nothing more to do.
+    let again = review::accept_many_with(
+        &mut w.cat,
+        &w.lib.clone(),
+        &[mine, free],
+        None,
+        &add,
+        &remove,
+    )
+    .unwrap();
+    assert!(again.is_empty());
+}
+
+/// The Accept box proposes the chosen flight in full: every keyword of it a
+/// photo lacks, even when the photo has some route keywords already.
+#[test]
+fn the_accept_box_proposes_every_keyword_of_the_chosen_flight_a_photo_lacks() {
+    let (mut w, mine, free, other) = import_world();
+    let bytes = first_file(&w, mine, free, other);
+    let p = import::preview(&w.cat, &bytes).unwrap();
+    import::apply(
+        &mut w.cat,
+        &bytes,
+        "a.csv",
+        &p.file_blake3,
+        &backup(&w.lib, "1.db"),
+    )
+    .unwrap();
+    // Tagged with where it left from, but not the flight.
+    w.keywords(
+        other,
+        &["Aircraft|From|YYZ", "Aircraft|From country|Canada"],
+    );
+    let p = review::proposal_many(&w.cat, &[other], None).unwrap();
+    assert!(p.removed.is_empty(), "{p:?}");
+    let mut added: Vec<String> = p.added.iter().map(|t| t.to_lightroom()).collect();
+    added.sort();
+    assert_eq!(
+        added,
+        [
+            "Aircraft|Flight|AC101",
+            "Aircraft|Registration|C-FTJP",
+            "Aircraft|To country|Canada",
+            "Aircraft|To|YVR"
+        ]
+    );
+}

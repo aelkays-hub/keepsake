@@ -4,6 +4,8 @@ import type { FlightFieldsDto } from "../bindings/FlightFieldsDto";
 import type { FlightMatchDto } from "../bindings/FlightMatchDto";
 import {
   acceptedLine,
+  fieldsOf,
+  keywordOf,
   groupLine,
   groupsOf,
   caveatChecks,
@@ -244,6 +246,26 @@ describe("flight matching words", () => {
     expect(acceptedLine({ removed: [], added: ["Aircraft|Registration|A6-EUT"] }, 19)).toBe(
       "Accepted 19 photos. Keywords added Registration A6-EUT.",
     );
+  });
+
+  it("turns the Accept box's fields into keywords and back", () => {
+    expect(keywordOf("Flight", " ek242 ")).toBe("Aircraft|Flight|EK242");
+    expect(keywordOf("To", "dxb")).toBe("Aircraft|To|DXB");
+    expect(keywordOf("Airline", "Emirates")).toBe("Aircraft|Airline|Emirates");
+    expect(keywordOf("Other", "Trip | Paris")).toBe("Trip|Paris");
+    expect(keywordOf("Flight", "  ")).toBeNull();
+    expect(keywordOf("To country", "United Arab Emirates")).toBe(
+      "Aircraft|To country|United Arab Emirates",
+    );
+    expect(fieldsOf("Aircraft|From country|Canada")).toEqual({
+      kind: "From country",
+      value: "Canada",
+    });
+    expect(fieldsOf("Aircraft|Registration|A6-EUT")).toEqual({
+      kind: "Registration",
+      value: "A6-EUT",
+    });
+    expect(fieldsOf("Trip|Paris")).toEqual({ kind: "Other", value: "Trip|Paris" });
   });
 
   it("counts in plain words", () => {

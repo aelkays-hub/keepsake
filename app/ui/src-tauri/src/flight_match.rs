@@ -451,6 +451,22 @@ pub fn flight_match_replacement_many(
     Ok(replacement_dto(&r))
 }
 
+/// What the Accept box proposes for the flight chosen (candidate `index`)
+/// across the photos of `ids`: every keyword of it they lack, and those
+/// it disagrees with to remove.
+#[tauri::command(async)]
+pub fn flight_match_proposal(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    index: Option<u32>,
+) -> CmdResult<FlightReplacementDto> {
+    let ids = ids_of(&ids)?;
+    let open = state.open()?;
+    let cat = open.cat()?;
+    let r = review::proposal_many(&cat, &ids, index).map_err(err)?;
+    Ok(replacement_dto(&r))
+}
+
 /// Accept candidate `index` for every photo of `ids`, each with its own
 /// keywords; returns the keywords removed and added across them.
 #[tauri::command(async)]
@@ -466,6 +482,42 @@ pub fn flight_match_accept_many(
     let r = review::accept_many(&mut cat, &open.lib, &ids, index, replace.unwrap_or(false))
         .map_err(err)?;
     Ok(replacement_dto(&r))
+}
+
+/// Accept candidate `index` for every photo of `ids` with the keywords the
+/// user settled on (`Aircraft|Flight|EK242` form): those of `remove` are
+/// taken out, those of `add` put in where missing. Returns what changed.
+#[tauri::command(async)]
+pub fn flight_match_accept_with(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    index: Option<u32>,
+    add: Vec<String>,
+    remove: Vec<String>,
+) -> CmdResult<FlightReplacementDto> {
+    let ids = ids_of(&ids)?;
+    let paths = |v: &[String]| -> CmdResult<Vec<keepsake_core::catalog::TagPath>> {
+        v.iter()
+            .map(|s| keepsake_core::catalog::TagPath::parse_lightroom(s.trim()).map_err(err))
+            .collect()
+    };
+    let (add, remove) = (paths(&add)?, paths(&remove)?);
+    let open = state.open()?;
+    let mut cat = open.writer()?;
+    let r =
+        review::accept_many_with(&mut cat, &open.lib, &ids, index, &add, &remove).map_err(err)?;
+    Ok(replacement_dto(&r))
+}
+
+/// The keywords for an airport typed in the Accept box: its code (IATA
+/// where known) and its country, as Add route writes them.
+#[tauri::command(async)]
+pub fn flight_airport_keywords(code: String, to: bool) -> CmdResult<Vec<String>> {
+    Ok(review::airport_keywords(&code, to)
+        .map_err(err)?
+        .iter()
+        .map(|t| t.to_lightroom())
+        .collect())
 }
 
 /// Reject every photo of `ids`.

@@ -270,8 +270,8 @@ pub fn replacement(
 /// will be updated"). With `replace`, the registration and route keywords
 /// it disagrees with are replaced first ([`replacement`]). Then its
 /// registration is added when the photo has no registration keyword, and
-/// its route keywords (as Add route writes them) when the photo has no
-/// route keyword. A keyword of the user's is replaced only with `replace`.
+/// each of its route keywords (as Add route writes them) whose kind the
+/// photo has none of, when the keywords it keeps agree with the flight. A keyword of the user's is replaced only with `replace`.
 pub fn plan(
     tags: &[TagPath],
     f: &FlightFields,
@@ -301,8 +301,41 @@ pub fn plan(
                 .push(TagPath::new([TAG_PARENT, "Registration", reg.as_str()])?);
         }
     }
-    if !kept_or_added(&|t: &TagPath| route::is_route_keyword(t), &out) {
-        out.added.extend(route_keywords(f, airports)?);
+    // Each of its route keywords whose kind (Flight, From, To country…)
+    // the photo has none of: a photo tagged From YYZ still gets the flight
+    // (asked for by the owner, 2026-12-14: "if I am missing the flight it is
+    // not being added").
+    // Only where the keywords it keeps agree with this flight: a photo the
+    // user tagged with another flight or aircraft gets nothing of it.
+    let want = route_keywords(f, airports)?;
+    let kept: Vec<&TagPath> = tags
+        .iter()
+        .filter(|t| !out.removed.contains(t))
+        .chain(out.added.iter())
+        .collect();
+    let reg = f
+        .registration
+        .as_deref()
+        .map(|r| r.trim().to_uppercase().replace(['/', '|'], "-"));
+    let agrees = kept.iter().all(|t| {
+        if route::is_route_keyword(t) {
+            want.contains(t)
+        } else if is_registration(t) {
+            reg.as_deref()
+                .is_none_or(|r| t.leaf().eq_ignore_ascii_case(r))
+        } else {
+            true
+        }
+    });
+    if !agrees {
+        return Ok(out);
+    }
+    let kind = |t: &TagPath| t.segments().get(1).cloned();
+    for k in want {
+        let same = |t: &TagPath| route::is_route_keyword(t) && kind(t) == kind(&k);
+        if !kept_or_added(&same, &out) {
+            out.added.push(k);
+        }
     }
     Ok(out)
 }
@@ -393,6 +426,53 @@ pub fn plan_many(
     Ok(out)
 }
 
+/// What the review's Accept box proposes for the flight the user chose
+/// (candidate `index`, or the row's own), across the photos of `assets`
+/// (asked for by the owner, 2026-12-14: "the flight should be added based
+/// on the user selection"): every keyword of that flight a photo lacks
+/// (registration, flight, from, to, countries), and the keywords it
+/// disagrees with to remove. The user settles it before anything is
+/// written ([`accept_many_with`]). A flight the notes say is not the one
+/// photographed (on the ground) or an airport they say is mis-assigned is
+/// not proposed.
+pub fn proposal_many(
+    cat: &Catalog,
+    assets: &[AssetId],
+    index: Option<u32>,
+) -> Result<Replacement, FlightsError> {
+    let airports = Airports::builtin();
+    let mut out = Replacement::default();
+    for &a in assets {
+        let m = kept(cat, a)?;
+        let f = photographed(&m, fields_of(&m, index)?);
+        let tags: Vec<TagPath> = cat
+            .read(|tx| tx.tags().for_asset(a))?
+            .into_iter()
+            .filter(|t| t.source == crate::catalog::TagSource::User)
+            .map(|t| t.path)
+            .collect();
+        let mut r = replacement(&tags, &f, &airports)?;
+        let mut want = Vec::new();
+        if let Some(reg) = f
+            .registration
+            .as_deref()
+            .map(str::trim)
+            .filter(|r| !r.is_empty())
+        {
+            let reg = reg.to_uppercase().replace(['/', '|'], "-");
+            want.push(TagPath::new([TAG_PARENT, "Registration", reg.as_str()])?);
+        }
+        want.extend(route_keywords(&f, &airports)?);
+        for k in want {
+            if !tags.contains(&k) && !r.added.contains(&k) {
+                r.added.push(k);
+            }
+        }
+        merge(&mut out, r);
+    }
+    Ok(out)
+}
+
 /// [`accept_with_keywords`] for every photo of a group; each photo gets its
 /// own keywords as [`plan`] says for it. Returns the keywords removed and
 /// added across them, each once.
@@ -406,6 +486,49 @@ pub fn accept_many(
     let mut out = Replacement::default();
     for &a in assets {
         let (_, change) = accept_with_keywords(cat, lib, a, index, replace)?;
+        merge(&mut out, change);
+    }
+    Ok(out)
+}
+
+/// Accept candidate `index` for every photo of `assets` and write the
+/// keywords the user settled on in the review (asked for by the owner,
+/// 2026-12-14: "the ability to edit the tags before I accept them for the
+/// group of pictures"): each photo loses those of `remove` it has and gains
+/// those of `add` it lacks; its other keywords are not touched. Returns
+/// what was taken out and put in across the photos, each once.
+pub fn accept_many_with(
+    cat: &mut Catalog,
+    lib: &Library,
+    assets: &[AssetId],
+    index: Option<u32>,
+    add: &[TagPath],
+    remove: &[TagPath],
+) -> Result<Replacement, FlightsError> {
+    let mut out = Replacement::default();
+    for &a in assets {
+        // The flight must exist before anything is written.
+        fields_of(&kept(cat, a)?, index)?;
+        let mut svc = MetadataService::new(lib, cat);
+        let had = svc.user_tags(a)?;
+        let change = Replacement {
+            removed: had.iter().filter(|t| remove.contains(t)).cloned().collect(),
+            added: add
+                .iter()
+                .filter(|t| !had.contains(t) && !remove.contains(t))
+                .cloned()
+                .collect(),
+        };
+        if !change.is_empty() {
+            let mut tags: Vec<TagPath> = had.into_iter().filter(|t| !remove.contains(t)).collect();
+            tags.extend(change.added.iter().cloned());
+            svc.set_user_tags(a, &tags)?;
+        }
+        let mut m = accept(cat, a, index)?;
+        if change.added.iter().any(route::is_route_keyword) {
+            m.keywords_added = true;
+            put(cat, &m)?;
+        }
         merge(&mut out, change);
     }
     Ok(out)
@@ -483,6 +606,33 @@ pub fn route_keywords(f: &FlightFields, airports: &Airports) -> Result<Vec<TagPa
         ..Default::default()
     };
     route::keywords(&flight, airports).map_err(|e| FlightsError::Invalid(e.to_string()))
+}
+
+/// The keywords for an airport typed in the review's Accept box (`DXB` or
+/// `OMDB`), as Add route writes them: `Aircraft|To|DXB` and, when the
+/// airport is in the list, `Aircraft|To country|United Arab Emirates`
+/// (`From` and `From country` with `to` false).
+pub fn airport_keywords(code: &str, to: bool) -> Result<Vec<TagPath>, FlightsError> {
+    let airports = Airports::builtin();
+    let code = code.trim();
+    if code.is_empty() {
+        return Ok(Vec::new());
+    }
+    let icao = airports
+        .icao_of(code)
+        .unwrap_or_else(|| code.to_ascii_uppercase());
+    let f = if to {
+        FlightFields {
+            destination_icao: Some(icao),
+            ..Default::default()
+        }
+    } else {
+        FlightFields {
+            origin_icao: Some(icao),
+            ..Default::default()
+        }
+    };
+    route_keywords(&f, &airports)
 }
 
 /// What adding keywords did.
@@ -634,6 +784,28 @@ mod tests {
         assert!(candidates("[1]").is_err());
         assert!(candidates("nope").is_err());
         assert_eq!(candidates("[]").unwrap(), vec![]);
+    }
+
+    #[test]
+    fn an_airport_typed_gives_its_code_and_country() {
+        let names = |v: Vec<TagPath>| v.iter().map(|t| t.to_lightroom()).collect::<Vec<_>>();
+        assert_eq!(
+            names(airport_keywords("dxb", true).unwrap()),
+            [
+                "Aircraft|To|DXB",
+                "Aircraft|To country|United Arab Emirates"
+            ]
+        );
+        assert_eq!(
+            names(airport_keywords("CYYZ", false).unwrap()),
+            ["Aircraft|From|YYZ", "Aircraft|From country|Canada"]
+        );
+        // Not in the list: the code as typed, no country.
+        assert_eq!(
+            names(airport_keywords("82fl", true).unwrap()),
+            ["Aircraft|To|82FL"]
+        );
+        assert!(airport_keywords(" ", true).unwrap().is_empty());
     }
 
     #[test]

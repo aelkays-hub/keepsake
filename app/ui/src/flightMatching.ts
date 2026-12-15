@@ -252,6 +252,39 @@ export function keywordText(k: string): string {
   return s[0] === "Aircraft" && s.length === 3 ? `${s[1]} ${s[2]}` : s.join(" › ");
 }
 
+/** The kinds of keyword the Accept box offers, as `Aircraft|<kind>|…`;
+ * "Other" is any keyword (`Trip|Paris` or a plain word). */
+export const KEYWORD_KINDS = [
+  "Registration",
+  "Flight",
+  "From",
+  "From country",
+  "To",
+  "To country",
+  "Airline",
+  "Type",
+  "Other",
+] as const;
+export type KeywordKind = (typeof KEYWORD_KINDS)[number];
+
+/** A keyword path from what the Accept box's fields say; null when empty. */
+export function keywordOf(kind: KeywordKind, value: string): string | null {
+  const v = value.trim().replace(/\s*\|\s*/g, "|");
+  if (!v) return null;
+  if (kind === "Other") return v;
+  const code = kind === "Registration" || kind === "Flight" || kind === "From" || kind === "To";
+  return `Aircraft|${kind}|${code ? v.toUpperCase() : v}`;
+}
+
+/** The Accept box's fields for a keyword, to change it. */
+export function fieldsOf(k: string): { kind: KeywordKind; value: string } {
+  const s = k.split("|");
+  const kind = KEYWORD_KINDS.find((x) => x === s[1]);
+  return s[0] === "Aircraft" && s.length === 3 && kind && kind !== "Other"
+    ? { kind, value: s[2] }
+    : { kind: "Other", value: k };
+}
+
 export function hasFlight(f: FlightFieldsDto): boolean {
   return Object.values(f).some((v) => v !== null && v !== "");
 }

@@ -19,6 +19,10 @@ import {
   sameFlight,
   acceptedLine,
   caveatChecks,
+  fieldsOf,
+  KEYWORD_KINDS,
+  keywordOf,
+  type KeywordKind,
   groupLine,
   groupsOf,
   type Group,
@@ -683,6 +687,224 @@ function DateTree({
   );
 }
 
+/** The keywords Accept will write, to change first: every keyword the
+ * photos have now can be ticked for removal (those the flight disagrees
+ * with come ticked) or clicked to change it; additions can be removed,
+ * changed (click) or added. */
+function KeywordBox({
+  ids,
+  photos,
+  differs,
+  plan,
+  onAccept,
+  onCancel,
+}: {
+  ids: string[];
+  photos: number;
+  differs: boolean;
+  plan: FlightReplacementDto | null;
+  onAccept: (add: string[], remove: string[]) => void;
+  onCancel: () => void;
+}) {
+  const [add, setAdd] = useState<string[]>(plan?.added ?? []);
+  const [drop, setDrop] = useState<Set<string>>(new Set(plan?.removed ?? []));
+  // The keywords the photos have now, each once.
+  const [had, setHad] = useState<string[] | null>(null);
+  const idKey = ids.join(",");
+  useEffect(() => {
+    const ids = idKey.split(",");
+    let live = true;
+    void Promise.all(
+      ids.map((id) =>
+        api.details(id).then(
+          (d) => d.keywords ?? [],
+          () => [],
+        ),
+      ),
+    )
+      .then((all) => {
+        if (live) setHad([...new Set(all.flat())].sort());
+      })
+      .catch(() => live && setHad([]));
+    return () => {
+      live = false;
+    };
+  }, [idKey]);
+  const tick = (k: string, on: boolean) =>
+    setDrop((s) => {
+      const n = new Set(s);
+      if (on) n.add(k);
+      else n.delete(k);
+      return n;
+    });
+  const [kind, setKind] = useState<KeywordKind>("Flight");
+  const [value, setValue] = useState("");
+  const put = () => {
+    const k = keywordOf(kind, value);
+    if (!k) return;
+    setValue("");
+    if (kind !== "From" && kind !== "To") {
+      setAdd((a) => (a.includes(k) ? a : [...a, k]));
+      return;
+    }
+    // An airport: its code and its country, as Add route writes them; it
+    // takes the place of the other airport at that end.
+    const end = kind;
+    void api
+      .flightAirportKeywords(value, end === "To")
+      .catch(() => [k])
+      .then((ks) =>
+        setAdd((a) => [
+          ...a.filter(
+            (x) => !x.startsWith(`Aircraft|${end}|`) && !x.startsWith(`Aircraft|${end} country|`),
+          ),
+          ...ks,
+        ]),
+      );
+  };
+  const current = [...new Set([...(plan?.removed ?? []), ...(had ?? [])])].sort();
+  const remove = current.filter((k) => drop.has(k));
+  const whose = photos > 1 ? `these ${photos} photos` : "this photo";
+  return (
+    <div
+      className="fm-replace"
+      role="group"
+      aria-label="Keywords to write"
+      data-testid="fm-replace"
+    >
+      <p>
+        {differs
+          ? `This flight disagrees with your keywords. Accepting writes these to ${whose}; change them first if you like`
+          : `Accepting writes these keywords to ${whose}; change them first if you like`}{" "}
+        <span className="muted">(the photo files themselves are never changed):</span>
+      </p>
+      {!plan && <p className="muted">Checking…</p>}
+      {plan && (
+        <>
+          <div className="fm-chips" data-testid="fm-kw-had">
+            <span className="muted small">Keywords now</span>
+            {!had && <span className="muted small">reading…</span>}
+            {had && current.length === 0 && <span className="muted small">none</span>}
+            {current.map((k) =>
+              drop.has(k) ? (
+                <span className="chip strong" key={k} data-testid="fm-kw-gone">
+                  <button
+                    className="link"
+                    title="Removed: click to keep it"
+                    onClick={() => tick(k, false)}
+                  >
+                    <del>{keywordText(k)}</del>
+                  </button>
+                </span>
+              ) : (
+                <span className="chip strong" key={k} data-testid="fm-kw-now">
+                  <button
+                    className="link"
+                    title="Change it"
+                    onClick={() => {
+                      const f = fieldsOf(k);
+                      tick(k, true);
+                      setKind(f.kind);
+                      setValue(f.value);
+                    }}
+                  >
+                    {keywordText(k)}
+                  </button>{" "}
+                  <button
+                    className="link"
+                    aria-label={`Remove ${keywordText(k)}`}
+                    onClick={() => tick(k, true)}
+                    data-testid="fm-kw-remove"
+                  >
+                    ✕
+                  </button>
+                </span>
+              ),
+            )}
+          </div>
+          <div className="fm-chips" data-testid="fm-kw-add-list">
+            <span className="muted small">Add</span>
+            {add.length === 0 && <span className="muted small">nothing</span>}
+            {add.map((k) => (
+              <span className="chip strong" key={k} data-testid="fm-kw-add">
+                <button
+                  className="link"
+                  title="Change it"
+                  onClick={() => {
+                    const f = fieldsOf(k);
+                    setKind(f.kind);
+                    setValue(f.value);
+                    setAdd((a) => a.filter((x) => x !== k));
+                  }}
+                >
+                  {keywordText(k)}
+                </button>{" "}
+                <button
+                  className="link"
+                  aria-label={`Do not add ${keywordText(k)}`}
+                  onClick={() => setAdd((a) => a.filter((x) => x !== k))}
+                  data-testid="fm-kw-drop"
+                >
+                  ✕
+                </button>
+              </span>
+            ))}
+          </div>
+          <div className="row fm-kw-new">
+            <select
+              value={kind}
+              onChange={(e) => setKind(e.target.value as KeywordKind)}
+              aria-label="Kind of keyword"
+              data-testid="fm-kw-kind"
+            >
+              {KEYWORD_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {k === "Other" ? "Other keyword" : k}
+                </option>
+              ))}
+            </select>
+            <input
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  put();
+                }
+              }}
+              placeholder={
+                kind === "Other"
+                  ? "e.g. Trip|Paris"
+                  : kind === "From" || kind === "To"
+                    ? "e.g. DXB (its country is added)"
+                    : kind.endsWith("country")
+                      ? "e.g. United Arab Emirates"
+                      : "e.g. EK242"
+              }
+              aria-label="Keyword"
+              data-testid="fm-kw-value"
+            />
+            <button onClick={put} disabled={!keywordOf(kind, value)} data-testid="fm-kw-put">
+              Add
+            </button>
+          </div>
+        </>
+      )}
+      <div className="actions">
+        <button
+          className="primary"
+          disabled={!plan}
+          onClick={() => onAccept(add, remove)}
+          data-testid="fm-replace-confirm"
+        >
+          {photos > 1 ? `Accept ${photos} photos` : "Accept"}
+        </button>
+        <button onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
 /** Up and down arrows move between the matches. */
 function moveFocus(e: React.KeyboardEvent<HTMLUListElement>) {
   if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
@@ -856,35 +1078,29 @@ function MatchItem({
   /** Accepting a flight that disagrees with any photo's keywords: what it
    * would replace, asked first. */
   const differs = (f: FlightFieldsDto) => g.members.some((x) => disagrees(x, f));
-  const acceptIt = (index: number | null, replace: boolean) =>
-    many
-      ? act(api.flightMatchAcceptMany(g.ids, index, replace), (c) => acceptedLine(c, g.ids.length))
-      : act(api.flightMatchAccept(m.id, index, replace), acceptedLine);
-  /** Accepting a flight that disagrees: what it would replace, asked first. */
+  /** Accept opens the keywords to write, to be changed first (asked for by
+   * the owner, 2026-12-14); with keywords that disagree, the replacing ones
+   * are proposed. */
   const [asking, setAsking] = useState<{
     index: number | null;
+    differs: boolean;
     plan: FlightReplacementDto | null;
   } | null>(null);
   const accept = (index: number | null, f: FlightFieldsDto) => {
-    if (!differs(f)) {
-      acceptIt(index, false);
-      return;
-    }
-    setAsking({ index, plan: null });
-    (many
-      ? api.flightMatchReplacementMany(g.ids, index, true)
-      : api.flightMatchReplacement(m.id, index, true)
-    )
-      .then((plan) => setAsking({ index, plan }))
-      .catch(() => setAsking({ index, plan: { removed: [], added: [] } }));
+    const d = differs(f);
+    setAsking({ index, differs: d, plan: null });
+    api
+      .flightMatchProposal(g.ids, index)
+      .then((plan) => setAsking({ index, differs: d, plan }))
+      .catch(() => setAsking({ index, differs: d, plan: { removed: [], added: [] } }));
   };
   const acceptLabel = (f: FlightFieldsDto, one: string) =>
-    differs(f) ? `${one}, replace my keywords…` : one;
-  const decide = (replace: boolean) => {
+    differs(f) ? `${one}, replace my keywords…` : `${one}…`;
+  const decide = (add: string[], remove: string[]) => {
     if (!asking) return;
     const index = asking.index;
     setAsking(null);
-    acceptIt(index, replace);
+    act(api.flightMatchAcceptWith(g.ids, index, add, remove), (c) => acceptedLine(c, g.ids.length));
   };
   const mine = shownFlight(m);
   // Options other than the row's own flight (the file often repeats it).
@@ -966,46 +1182,15 @@ function MatchItem({
         </ol>
       )}
       {asking && (
-        <div
-          className="fm-replace"
-          role="group"
-          aria-label="Replace keywords"
-          data-testid="fm-replace"
-        >
-          <p>
-            This flight disagrees with your keywords. Accepting it can change the photo&apos;s
-            keywords (the photo file itself is never changed):
-          </p>
-          {!asking.plan && <p className="muted">Checking…</p>}
-          {asking.plan && (
-            <ul>
-              {asking.plan.removed.map((k) => (
-                <li key={`-${k}`}>
-                  Remove <del>{keywordText(k)}</del>
-                </li>
-              ))}
-              {asking.plan.added.map((k) => (
-                <li key={`+${k}`}>
-                  Add <strong>{keywordText(k)}</strong>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="actions">
-            <button
-              className="primary"
-              disabled={!asking.plan}
-              onClick={() => decide(true)}
-              data-testid="fm-replace-confirm"
-            >
-              Accept and replace
-            </button>
-            <button onClick={() => decide(false)} data-testid="fm-accept-keep">
-              Accept, keep my keywords
-            </button>
-            <button onClick={() => setAsking(null)}>Cancel</button>
-          </div>
-        </div>
+        <KeywordBox
+          key={`${asking.index}-${asking.plan ? "plan" : "wait"}`}
+          ids={g.ids}
+          photos={g.ids.length}
+          differs={asking.differs}
+          plan={asking.plan}
+          onAccept={decide}
+          onCancel={() => setAsking(null)}
+        />
       )}
       {m.notes && <p className="muted small">Note: {m.notes}</p>}
       <div className="actions">

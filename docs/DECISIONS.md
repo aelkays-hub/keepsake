@@ -2622,6 +2622,8 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 
 **Update (2026-12-14): groups.** The review groups photos of the same local day whose match is identical (status, flight, candidates, notes, confidence, decision; not the photo's own keywords) and decides them at once; each photo is accepted on its own (`accept_with_keywords`), so keywords stay per photo. Grouping can be turned off.
 
+**Update (2026-12-14): the keywords are shown before Accept writes them**, for one photo or a group, and can be changed: removals unticked, additions dropped, changed or added (`Aircraft|<kind>|<value>` or any keyword). What is accepted is written as settled on (`accept_many_with`): per photo, only the removals it has and the additions it lacks.
+
 **`candidates_json` format** (for the matching process): a JSON array of objects with the row's own column names: `registration`, `flight_number`, `callsign`, `airline`, `aircraft_type`, `origin_icao`, `destination_icao`, `event`, `event_time_utc`, `confidence` (0–1). Other keys are ignored.
 
 **Decisions.**
