@@ -103,6 +103,7 @@
 | — | Flight matching: export aviation photos with the camera's own capture time for matching outside Keepsake, import the matches with a dry run and a catalog backup, review them (ADR-075) | ✅ Done (CI green on Windows and macOS, PR #141; shipped in 0.15.0) |
 | — | Flight matching review: Show its day and back, plain words, the photo beside the list, Accept writes the flight's keywords (replace on request), the file's notes read (on the ground, maybe elsewhere, bad airport), a year › month › day tree, most sure first, one decision for the same flight on the same day (ADR-075 updates) | ✅ Done (CI green on Windows and macOS, PR #143; shipped in 0.15.1) |
 | — | Flightradar24 lookups: a registration with stray characters is cleaned before asking; one Flightradar24 says is not a registration is not asked again every minute | ✅ Done (CI green on Windows and macOS, PR #144; shipped in 0.15.1) |
+| — | Flight matching: change the keywords before accepting: the photos' keywords with ✕, the chosen flight's missing keywords proposed in full, your own (any kind; an airport brings its country), written as settled (ADR-075 update) | ✅ Done (CI green on Windows and macOS, PR #146; shipped in 0.15.2) |
 
 ---
 
@@ -2807,3 +2808,8 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - The box proposes the chosen flight in full ("the flight should be added based on the user selection"): every keyword of it the photos lack, Registration, Flight, From, To and the countries, even where a photo has some route keywords already (before, a photo with From YYZ got no Flight); those it disagrees with come struck out. Not proposed: a flight the notes say was not the one photographed (on the ground) or an airport they say is mis-assigned (`review::proposal_many`, command `flight_match_proposal`; test `the_accept_box_proposes_every_keyword_of_the_chosen_flight_a_photo_lacks`). Plain Accept elsewhere (`plan`) now also adds each missing kind, when the keywords kept agree with the flight.
 - Core `review::accept_many_with`; command `flight_match_accept_with`; `keywordOf`, `fieldsOf`, `KeywordBox`.
 - Tests: `a_group_is_accepted_with_the_keywords_the_user_edited` (flight_match_tests 13 pass); Vitest 211; mocked flight-matching 8 (the box, dropping, adding To DXB to a group of 3) and a11y pass.
+
+## Version 0.15.2 (2026-12-14)
+
+- Version 0.15.2 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: changing the keywords before accepting a flight match (PR #146, ADR-075 update).
+- No schema change (still v26): a patch version; 0.15.0, 0.15.1 and 0.15.2 open the same library.

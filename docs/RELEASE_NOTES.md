@@ -1,3 +1,18 @@
+# Keepsake 0.15.2
+
+Version 0.15.2 lets you change the keywords before accepting a flight match. It has everything in 0.15.1. No schema change: 0.15.0, 0.15.1 and 0.15.2 open the same library.
+
+## New in 0.15.2
+
+**Flight matching review: change the keywords before accepting**
+- **Accept…** (and **This one…**) now opens the keywords it will write, for the photo or the whole group, before anything is written.
+- **Keywords now:** every keyword the photos have, with ✕ to remove one (click a struck-out one to keep it). Those the chosen flight disagrees with come struck out.
+- **Add:** every keyword of the flight you chose that the photos lack: Registration, Flight, From, To and their countries, even where a photo already has some of them. ✕ to drop one, click one to change it.
+- **Your own:** pick a kind (Registration, Flight, From, From country, To, To country, Airline, Type, or any keyword) and type a value. An airport brings its country, as Add route does (To DXB → To country United Arab Emirates).
+- **Accept N photos** writes exactly that list: each photo loses the removals it has and gains the additions it lacks.
+
+Original photos and videos are never changed, and capture times are never changed.
+
 # Keepsake 0.15.1
 
 Version 0.15.1 makes reviewing flight matches much quicker and reads the matches file more carefully. It also stops Flightradar24 being asked the same wrong registration every minute. It has everything in 0.15.0. No schema change: 0.15.0 and 0.15.1 open the same library.
