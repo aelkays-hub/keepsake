@@ -1,3 +1,17 @@
+# Keepsake 0.15.3
+
+Version 0.15.3 lets you decide photo by photo when accepting a group of flight matches. It has everything in 0.15.2. No schema change: 0.15.0 to 0.15.3 open the same library.
+
+## New in 0.15.3
+
+**Flight matching review: a group's photos as a grid at Accept**
+- Clicking **Accept…** on a group shows all its photos beside the list as large thumbnails, each with its file name and the time it was taken to the millisecond (most photos have whole seconds stored, so they show `.000`).
+- **Click** a thumbnail to see it large; **‹ Back to the photos** returns to the grid, and **Reject this one** / **Accept this one** decides it.
+- **Right-click** a thumbnail to **Accept** or **Reject** it. A rejected photo is dimmed with a red ✕.
+- The main button says what it will do ("Accept 7 photos, reject 1") and does both at once: the accepted photos get the keywords settled on in the box, the rejected ones are rejected.
+
+Original photos and videos are never changed, and capture times are never changed.
+
 # Keepsake 0.15.2
 
 Version 0.15.2 lets you change the keywords before accepting a flight match. It has everything in 0.15.1. No schema change: 0.15.0, 0.15.1 and 0.15.2 open the same library.
