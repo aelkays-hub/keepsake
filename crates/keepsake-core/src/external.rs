@@ -22,6 +22,22 @@ pub fn command_for(path: &Path, app: Option<&str>) -> (String, Vec<String>) {
     }
 }
 
+/// The program and arguments that open every one of `paths` with `app` in
+/// one launch (`Photoshop.exe a.ARW b.ARW`, `open -a Photoshop a b`), so
+/// the program gets them together: Photoshop opens several RAWs in one
+/// Camera Raw window (ADR-076). Without `app` each needs its own launch.
+pub fn command_for_many(paths: &[&Path], app: &str) -> (String, Vec<String>) {
+    let files = paths.iter().map(|p| plain(p));
+    let a = app.trim();
+    if cfg!(target_os = "macos") && (a.ends_with(".app") || !a.contains('/')) {
+        let mut args = vec!["-a".to_owned(), a.to_owned()];
+        args.extend(files);
+        ("open".into(), args)
+    } else {
+        (a.into(), files.collect())
+    }
+}
+
 /// The path as other programs understand it: Windows' verbatim prefix
 /// removed (`\\?\E:\a` → `E:\a`, and a network share `\\?\UNC\srv\x` →
 /// `\\srv\x`; dropping only `\\?\` there would leave `UNC\srv\x`, which no
@@ -115,6 +131,21 @@ pub fn open(path: &Path, app: Option<&str>) -> Result<(), LibraryError> {
     launch(command_for(path, app))
 }
 
+/// Launch `app` once with all of `paths` (see [`command_for_many`]),
+/// detached. Each file is only handed over; Keepsake does not change it.
+pub fn open_many(paths: &[&Path], app: &str) -> Result<(), LibraryError> {
+    if let Some(p) = paths.iter().find(|p| !p.is_file()) {
+        return Err(LibraryError::Invalid(format!(
+            "{} is not available",
+            p.display()
+        )));
+    }
+    if paths.is_empty() {
+        return Ok(());
+    }
+    launch(command_for_many(paths, app))
+}
+
 /// Web pages Keepsake may open in the browser (Flickr's sign-in and photo
 /// pages, ADR-046).
 pub fn openable_url(url: &str) -> bool {
@@ -189,6 +220,27 @@ fn outlive_app(cmd: &mut Command) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn several_files_go_to_the_program_in_one_launch() {
+        let a = Path::new("E:/DCIM/DSC00001.ARW");
+        let b = Path::new("E:/DCIM/DSC00002.JPG");
+        // A program's own path: the files are its arguments, in one launch.
+        let (prog, args) = command_for_many(&[a, b], " /Apps/Photoshop/Photoshop ");
+        assert_eq!(prog, "/Apps/Photoshop/Photoshop");
+        assert_eq!(args, [plain(a), plain(b)]);
+        let (prog, args) = command_for_many(&[a, b], "Adobe Photoshop 2026.app");
+        if cfg!(target_os = "macos") {
+            assert_eq!(prog, "open");
+            assert_eq!(args[..2], ["-a", "Adobe Photoshop 2026.app"]);
+            assert_eq!(args[2..], [plain(a), plain(b)]);
+        } else {
+            assert_eq!(prog, "Adobe Photoshop 2026.app");
+            assert_eq!(args, [plain(a), plain(b)]);
+        }
+        assert!(open_many(&[Path::new("Z:/no/such/file.ARW")], "x").is_err());
+        assert!(open_many(&[], "x").is_ok());
+    }
 
     #[test]
     fn only_flickr_pages_are_opened() {

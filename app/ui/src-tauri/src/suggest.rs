@@ -375,22 +375,28 @@ pub fn edit_suggestions_camera_raw_many(
         ));
     }
     let prefs = keepsake_core::settings::Settings::load().map_err(err)?;
-    let mut opened = 0;
+    // Every file for the same Photoshop in one launch, so its RAWs open
+    // together in one Camera Raw window (ADR-076), not one at a time.
+    let mut by_app: Vec<(String, Vec<&std::path::Path>)> = Vec::new();
     let mut missing = 0;
     for it in &batch {
         match photoshop_for(&prefs, &it.file) {
-            Some(app) => {
-                keepsake_core::external::open(&it.file, Some(&app)).map_err(err)?;
-                opened += 1;
-            }
+            Some(app) => match by_app.iter_mut().find(|(a, _)| *a == app) {
+                Some((_, files)) => files.push(&it.file),
+                None => by_app.push((app, vec![&it.file])),
+            },
             None => missing += 1,
         }
+    }
+    let opened: usize = by_app.iter().map(|(_, f)| f.len()).sum();
+    for (app, files) in &by_app {
+        keepsake_core::external::open_many(files, app).map_err(err)?;
     }
     if opened > 0 {
         line.push_str(if opened == 1 {
             " Opening it in Photoshop."
         } else {
-            " Opening them in Photoshop."
+            " Opening them in Photoshop together."
         });
     }
     if missing > 0 {

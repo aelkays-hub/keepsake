@@ -2648,7 +2648,7 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
    - every other photo (and a RAW whose `<stem>.xmp` is someone else's or cannot be written) gets **its own preset, Keepsake › Keepsake - <file name>** (`Keepsake - DSC00011.JPG`; `(2)` after a name already used in the batch), with a UUID derived from its name so sending it again replaces it in Camera Raw;
    - the presets of the previous batch (`Keepsake - *.xmp` in the Keepsake group, which only Keepsake writes) are removed first, so the group holds the latest batch. **Keepsake suggestion** and any other preset there are left alone;
    - a photo whose drive is unplugged is listed as not sent; the others are sent.
-   Then each file is opened in Photoshop when it is set up in Open in. Several RAWs opened together show in Camera Raw's filmstrip, each with its own settings.
+   Then Photoshop is launched **once with every file** (`external::open_many`; `Photoshop.exe a.ARW b.ARW`, `open -a … a b` on macOS), as selecting several in Bridge does, so the RAWs open together in one Camera Raw window with its filmstrip, each with its own settings, not one window after another. (The first version launched Photoshop once per file: the owner saw the photos open one at a time.) A photo whose type has no Photoshop in Open in is not opened, and the line says where to add it.
 5. A batch of one is sent exactly as ADR-070 sends one photo (the shared preset).
 
 **Decisions.**

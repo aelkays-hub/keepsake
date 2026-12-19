@@ -4135,7 +4135,7 @@ export function installMock(): void {
           return (
             `${items.length} photos have their own preset: in Camera Raw, open Presets > Keepsake and click the one named after the photo.` +
             (ps
-              ? " Opening them in Photoshop."
+              ? " Opening them in Photoshop together."
               : " Add Photoshop for this file type in Settings → Open in to open it from here.")
           );
         }

@@ -19,7 +19,7 @@ On **Windows** and **macOS**, with Photoshop (Camera Raw 16 or later) set up in 
 4. (With an AI key) press **Ask Claude for all 5**.
    - **Expected:** each tab shows a spinner and then its AI's suggestions; the slider ones have tick boxes.
 5. Press **Send 5 to Camera Raw**.
-   - **Expected:** the window says "3 RAW have their Camera Raw settings saved beside them … 2 photos have their own preset: in Camera Raw, open Presets > Keepsake and click the one named after the photo … Opening them in Photoshop." Photoshop opens the 3 RAWs in Camera Raw (a filmstrip), each with its own sliders moved, and the 2 JPEGs.
+   - **Expected:** the window says "3 RAW have their Camera Raw settings saved beside them … 2 photos have their own preset: in Camera Raw, open Presets > Keepsake and click the one named after the photo … Opening them in Photoshop." Photoshop opens the 3 RAWs **together in one Camera Raw window** (a filmstrip down the left), each with its own sliders moved; not one Camera Raw window after another. The JPEGs open with them only if Photoshop's Camera Raw preferences open JPEGs in Camera Raw; otherwise they open in Photoshop and the preset is applied from Filter → Camera Raw Filter.
 6. In Explorer / Finder: a new `<stem>.xmp` beside each RAW; nothing new beside the JPEGs; every original the same size and date. In `%APPDATA%\Adobe\CameraRaw\Settings\Keepsake` (macOS `~/Library/Application Support/Adobe/CameraRaw/Settings/Keepsake`): `Keepsake - <jpeg name>.xmp` for each JPEG.
 7. Open a JPEG in Camera Raw (Filter → Camera Raw Filter), **Presets** → **Keepsake** → **Keepsake - <its name>**.
    - **Expected:** exactly that photo's ticked sliders move. **Note** whether the presets were listed straight away or only after restarting Photoshop.

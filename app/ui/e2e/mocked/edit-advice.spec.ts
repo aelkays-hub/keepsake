@@ -213,7 +213,7 @@ test("several photos: a tab each, Tick all, and one Send to Camera Raw", async (
   await expect(win.getByTestId("ea-tick-all")).toHaveText("Tick all");
 
   await send.click();
-  await expect(win.getByTestId("ea-note")).toContainText("Opening them in Photoshop.");
+  await expect(win.getByTestId("ea-note")).toContainText("Opening them in Photoshop together.");
   const sent = (await calls(page, "edit_suggestions_camera_raw_many")) as {
     items: { id: string; picks: { exposure: number | null; luminanceNr: number | null }[] }[];
   }[];
