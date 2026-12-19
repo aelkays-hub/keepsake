@@ -2632,3 +2632,29 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 - **No new dependency**: CSV is read and written by `flights::csv`.
 
 **Tests.** Rust `flight_match_tests.rs` (8, recorded ExifTool answers incl. a Sony ARW and an ILCE-6000 JPEG): capture time as the camera wrote it, RAW fills the JPEG, aviation filter, 2009 left out, undated last, originals unchanged; an unplugged drive; CSV round trip and summary; dry run writes nothing; backup first and the user's keyword and comment unchanged, another file refused; importing again (same file keeps the review, an updated file replaces only its photos); accept / reject / reopen; route and registration keywords never replace the user's. One ignored test reads a real ARW from `KEEPSAKE_CORPUS` with ExifTool. Unit tests in `flights::csv`, `exif`, `import`, `review` (21). Vitest `flightMatching.test.ts` (4); Playwright mocked `flight-matching.spec.ts` (2) and the screen in `a11y.spec.ts`.
+
+## ADR-076 — Edit suggestions and Send to Camera Raw for up to 10 photos at once
+
+**Status**: Accepted (2026-12-19, product owner: "when doing edit in camera raw for pictures I would like to get the edit suggestions functionality for up to 10 pictures at a time and then select all those edit suggestions and send to Cameraraw and get the applied there").
+
+**Context.** Edit suggestions (ADR-042) and Send to Camera Raw (ADR-070) worked on one photo. Every JPEG, HEIC or TIFF shared the one preset **Keepsake suggestion**, replaced each time, so a second photo's values overwrote the first's.
+
+**How it works.**
+1. **Up to 10.** Right-click a selection of 2 to 10 items → **Edit suggestions…**. Videos are left out (command `edit_suggestions_photos`, which resolves the selection in the order shown). More than 10 selected: the entry is greyed out and says "Edit suggestions take up to 10 photos at a time: select fewer" (`camera_raw::MAX_PHOTOS`, `MAX_EDIT_PHOTOS` in the UI). One photo works as before.
+2. **The window** has a tab per photo (its name, a spinner while it is measured or asked about, ✓n for the ticks). Every photo is measured when the window opens; kept suggestions come back at once. **Ask \<AI\>** asks about the photo shown; **Ask \<AI\> for all n** asks about each photo not already being asked (one question, and its cost, per photo). Open in and Measure again are for the photo shown.
+3. **Tick all / Untick all** ticks every suggestion with Camera Raw values, Keepsake's and the AI's, on every photo; single ticks still work.
+4. **Send n to Camera Raw** (command `edit_suggestions_camera_raw_many`; `camera_raw::send_many`) sends each photo's own ticked sliders (merged as in ADR-070: the bigger move wins), never one photo's values to another:
+   - a **RAW** gets its `<stem>.xmp` exactly as in ADR-070;
+   - every other photo (and a RAW whose `<stem>.xmp` is someone else's or cannot be written) gets **its own preset, Keepsake › Keepsake - <file name>** (`Keepsake - DSC00011.JPG`; `(2)` after a name already used in the batch), with a UUID derived from its name so sending it again replaces it in Camera Raw;
+   - the presets of the previous batch (`Keepsake - *.xmp` in the Keepsake group, which only Keepsake writes) are removed first, so the group holds the latest batch. **Keepsake suggestion** and any other preset there are left alone;
+   - a photo whose drive is unplugged is listed as not sent; the others are sent.
+   Then Photoshop is launched **once with every file** (`external::open_many`; `Photoshop.exe a.ARW b.ARW`, `open -a … a b` on macOS), as selecting several in Bridge does, so the RAWs open together in one Camera Raw window with its filmstrip, each with its own settings, not one window after another. (The first version launched Photoshop once per file: the owner saw the photos open one at a time.) A photo whose type has no Photoshop in Open in is not opened, and the line says where to add it.
+5. A batch of one is sent exactly as ADR-070 sends one photo (the shared preset).
+
+**Decisions.**
+- **A preset per photo, not one for all**: the values differ per photo, and a preset is the only place Camera Raw reads a JPEG's settings without Keepsake writing into the file (CLAUDE.md rule a).
+- **Old batch presets are deleted**, Keepsake's own files in Adobe's folder, so the list does not grow with every send. No photo, sidecar or user preset is ever deleted.
+- **Ten**, as asked: it also bounds the AI cost of Ask for all and the windows Photoshop opens.
+- **No new dependency.** The preset UUID uses BLAKE3, already a dependency.
+
+**Tests.** Rust `camera_raw_tests.rs` (4 new: a batch gives each RAW its sidecar and each other photo its own preset, names repeated across folders kept apart, originals untouched, the summary line; a new batch replaces the last batch's presets and keeps the shared one and a user's own; a batch of one is sent as one photo; preset file names are safe). Vitest `editAdvice.test.ts` (3 new: which suggestions Tick all ticks, all ticked, each photo's picks in order). Playwright mocked `edit-advice.spec.ts` (2 new: several photos with tabs, Tick all, untick one, one send with each photo's values; more than 10 greys the entry out).

@@ -99,8 +99,9 @@ export interface UiState {
     /** Open on Check <name>'s faces instead. */
     check?: { id: number; name: string };
   } | null;
-  /** Edit suggestions (ADR-042): the photo they are for. */
-  editAdvice: { photo: string; title: string } | null;
+  /** Edit suggestions (ADR-042): the photos they are for (up to 10,
+   * ADR-076). */
+  editAdvice: EditAdviceJob | null;
   /** Read aircraft's review window (ADR-041): what is read. */
   aircraftReview: AircraftJob | null;
   /** Read aircraft with AI (ADR-060): the photo and AI the
@@ -224,12 +225,19 @@ export type Msg =
         check?: { id: number; name: string };
       } | null;
     }
-  | { t: "editAdvice"; photo: { photo: string; title: string } | null }
+  | { t: "editAdvice"; job: EditAdviceJob | null }
   | { t: "aircraftReview"; job: AircraftJob | null }
   | { t: "cloudHint"; ask: CloudHintAsk | null }
   | { t: "route"; job: RouteJob | null }
   | { t: "routeFill"; job: RouteJob | null }
   | { t: "flickr"; job: RouteJob | null };
+
+/** A photo in the Edit suggestions window. */
+export type EditPhoto = { photo: string; title: string };
+
+/** The Edit suggestions window's photos (ADR-076). From a selection of
+ * several, `photos` is empty and `selection` is looked up first. */
+export type EditAdviceJob = { photos: EditPhoto[]; selection?: Selection };
 
 export const initial: UiState = {
   tree: "date",
@@ -401,7 +409,7 @@ export function reduce(s: UiState, m: Msg): UiState {
     case "nameFind":
       return { ...s, nameFind: m.photo };
     case "editAdvice":
-      return { ...s, editAdvice: m.photo };
+      return { ...s, editAdvice: m.job };
     case "aircraftReview":
       return { ...s, aircraftReview: m.job };
     case "cloudHint":

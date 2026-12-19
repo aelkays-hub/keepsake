@@ -1,11 +1,22 @@
 // Edit suggestions (ADR-042): which Open in choice is Photoshop or Topaz
 // Photo, what asking an AI costs, what the window says while it asks, and
-// which ticked suggestions go to Camera Raw (ADR-070).
+// which ticked suggestions go to Camera Raw (ADR-070), for one photo or up
+// to ten at once (ADR-076).
 
-import type { AskingDto, CameraRawDto, CloudInfo, EditAdviceDto, OpenChoice } from "./api";
+import type {
+  AskingDto,
+  CameraRawDto,
+  CameraRawPicksDto,
+  CloudInfo,
+  EditAdviceDto,
+  OpenChoice,
+} from "./api";
 import { costPerPhoto } from "./cloud";
 
 export type Program = "photoshop" | "topaz";
+
+/** The most photos given suggestions and sent to Camera Raw at once. */
+export const MAX_EDIT_PHOTOS = 10;
 
 export const PROGRAM_NAME: Record<Program, string> = {
   photoshop: "Photoshop",
@@ -63,5 +74,48 @@ export function pickedCameraRaw(advice: EditAdviceDto | null, picked: Set<string
     list.forEach((s, i) => {
       if (s.cameraRaw && picked.has(pickKey(name, i))) out.push(s.cameraRaw);
     });
+  return out;
+}
+
+/** The keys of every suggestion that has Camera Raw values: what Tick all
+ * ticks for a photo. */
+export function cameraRawKeys(advice: EditAdviceDto | null | undefined): Set<string> {
+  const out = new Set<string>();
+  if (!advice || advice.waiting) return out;
+  advice.suggestions.forEach((s, i) => s.cameraRaw && out.add(pickKey("rules", i)));
+  (advice.ai?.suggestions ?? []).forEach((s, i) => s.cameraRaw && out.add(pickKey("ai", i)));
+  return out;
+}
+
+/** Every suggestion with Camera Raw values is ticked, on every photo that
+ * has any (and at least one has). */
+export function allTicked(
+  photos: string[],
+  advice: Record<string, EditAdviceDto | undefined>,
+  picked: Record<string, Set<string> | undefined>,
+): boolean {
+  let any = false;
+  for (const id of photos) {
+    const keys = cameraRawKeys(advice[id]);
+    for (const k of keys) {
+      any = true;
+      if (!picked[id]?.has(k)) return false;
+    }
+  }
+  return any;
+}
+
+/** Each photo's ticked Camera Raw values, in the photos' order; photos
+ * with nothing ticked are left out. */
+export function batchPicks(
+  photos: string[],
+  advice: Record<string, EditAdviceDto | undefined>,
+  picked: Record<string, Set<string> | undefined>,
+): CameraRawPicksDto[] {
+  const out: CameraRawPicksDto[] = [];
+  for (const id of photos) {
+    const picks = pickedCameraRaw(advice[id] ?? null, picked[id] ?? new Set());
+    if (picks.length > 0) out.push({ id, picks });
+  }
   return out;
 }

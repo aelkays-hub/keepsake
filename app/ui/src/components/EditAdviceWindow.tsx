@@ -1,11 +1,12 @@
-// Edit suggestions (ADR-042): for one photo, what Keepsake measured on its
+// Edit suggestions (ADR-042): for a photo, what Keepsake measured on its
 // preview and what to do about it in Photoshop and Topaz Photo, then (if
 // the user asks) what Claude, ChatGPT or Gemini suggest on seeing it. The
 // suggestions are kept, so opening this again is instant and costs
 // nothing. Open in Photoshop / Topaz Photo opens the original, which
 // Keepsake never changes. Send to Camera Raw (ADR-070) writes the sliders
 // of the ticked suggestions where Camera Raw reads them, then opens
-// Photoshop.
+// Photoshop. Up to ten photos at once (ADR-076): a tab each, Tick all, and
+// one Send to Camera Raw for every photo's ticked suggestions.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -17,9 +18,12 @@ import {
   type OpenChoice,
 } from "../api";
 import {
+  allTicked,
   askChoice,
   askingLine,
   askLine,
+  batchPicks,
+  cameraRawKeys,
   choiceFor,
   pickedCameraRaw,
   pickKey,
@@ -27,9 +31,14 @@ import {
   type Program,
 } from "../editAdvice";
 import { useUi } from "../state";
+import type { EditPhoto } from "../uiModel";
 
-/** How often to look again while the preview is made or an AI answers. */
+/** How often to look again while a preview is made or an AI answers. */
 const POLL_MS = 1500;
+
+type ById<T> = Record<string, T | undefined>;
+
+const needsLook = (a: EditAdviceDto | undefined) => !!a && (a.waiting || !!a.asking?.pending);
 
 function SuggestionList({
   list,
@@ -79,60 +88,74 @@ function SuggestionList({
 export function EditAdviceWindow() {
   const { s, dispatch } = useUi();
   const job = s.editAdvice;
-  const [advice, setAdvice] = useState<EditAdviceDto | null>(null);
+  const [photos, setPhotos] = useState<EditPhoto[]>([]);
+  const [cur, setCur] = useState(0);
+  const [adviceBy, setAdviceBy] = useState<ById<EditAdviceDto>>({});
+  const [pickedBy, setPickedBy] = useState<ById<Set<string>>>({});
   const [choices, setChoices] = useState<OpenChoice[]>([]);
   const [info, setInfo] = useState<CloudInfo | null>(null);
   const [provider, setProvider] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const close = useCallback(() => dispatch({ t: "editAdvice", job: null }), [dispatch]);
+  const box = useRef<HTMLDivElement>(null);
+
+  const photo = photos[cur] ?? null;
+  const id = photo?.photo ?? null;
+  const ids = photos.map((p) => p.photo);
+  const advice = id ? (adviceBy[id] ?? null) : null;
+  const picked = (id && pickedBy[id]) || new Set<string>();
+  const many = photos.length > 1;
+
+  const put = useCallback((a: EditAdviceDto) => setAdviceBy((m) => ({ ...m, [a.id]: a })), []);
   const toggle = useCallback(
-    (key: string) =>
-      setPicked((p) => {
-        const n = new Set(p);
+    (key: string) => {
+      if (!id) return;
+      setPickedBy((m) => {
+        const n = new Set(m[id] ?? []);
         if (n.has(key)) n.delete(key);
         else n.add(key);
-        return n;
-      }),
-    [],
-  );
-  const close = useCallback(() => dispatch({ t: "editAdvice", photo: null }), [dispatch]);
-  const id = job?.photo ?? null;
-  const box = useRef<HTMLDivElement>(null);
-  // Focus the window when it opens, so Esc closes it.
-  useEffect(() => {
-    if (id) box.current?.focus();
-  }, [id]);
-
-  const load = useCallback(
-    (again: boolean) => {
-      if (!id) return;
-      setProblem(null);
-      setBusy(true);
-      if (again) setPicked(new Set());
-      api
-        .editSuggestions(id, again)
-        .then(setAdvice)
-        .catch((e) => setProblem(String(e)))
-        .finally(() => setBusy(false));
+        return { ...m, [id]: n };
+      });
     },
     [id],
   );
 
-  // A new photo: start again.
+  // A new job: find its photos (from a selection, ask), and start again.
   useEffect(() => {
-    setAdvice(null);
-    setChoices([]);
+    setPhotos([]);
+    setCur(0);
+    setAdviceBy({});
+    setPickedBy({});
     setNote(null);
-    setPicked(new Set());
-    if (!id) return;
-    load(false);
+    setProblem(null);
+    if (!job) return;
+    box.current?.focus();
+    if (job.photos.length > 0 || !job.selection) {
+      setPhotos(job.photos);
+      return;
+    }
     let live = true;
     api
-      .openChoices(id, "primary")
-      .then((c) => live && setChoices(c))
-      .catch(() => undefined);
+      .editSuggestionsPhotos(job.selection)
+      .then((p) => live && setPhotos(p.map((x) => ({ photo: x.id, title: x.title }))))
+      .catch((e) => live && setProblem(String(e)));
+    return () => {
+      live = false;
+    };
+  }, [job]);
+
+  // The photos known: measure each (kept suggestions come back at once).
+  const idsKey = ids.join(",");
+  useEffect(() => {
+    if (!idsKey) return;
+    let live = true;
+    for (const p of idsKey.split(","))
+      api
+        .editSuggestions(p)
+        .then((a) => live && put(a))
+        .catch((e) => live && setProblem(String(e)));
     api
       .aiCloudInfo()
       .then((i) => {
@@ -144,30 +167,56 @@ export function EditAdviceWindow() {
     return () => {
       live = false;
     };
-  }, [id, load]);
+  }, [idsKey, put]);
 
-  // Look again while the preview is made, or an AI is being asked.
-  const waiting = advice?.waiting || advice?.asking?.pending;
+  // Open in choices are for the photo shown.
   useEffect(() => {
-    if (!id || !waiting) return;
+    setChoices([]);
+    if (!id) return;
+    let live = true;
+    api
+      .openChoices(id, "primary")
+      .then((c) => live && setChoices(c))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [id]);
+
+  // Look again at each photo whose preview is being made or whose AI is
+  // being asked.
+  useEffect(() => {
+    const look = ids.filter((p) => needsLook(adviceBy[p]));
+    if (look.length === 0) return;
     const t = window.setTimeout(() => {
-      api
-        .editSuggestions(id)
-        .then(setAdvice)
-        .catch((e) => setProblem(String(e)));
+      for (const p of look)
+        api
+          .editSuggestions(p)
+          .then(put)
+          .catch((e) => setProblem(String(e)));
     }, POLL_MS);
     return () => window.clearTimeout(t);
-  }, [id, waiting, advice]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ids follows idsKey
+  }, [idsKey, adviceBy, put]);
 
   if (!job) return null;
 
-  const ask = () => {
-    if (!provider || !id) return;
+  const load = (again: boolean) => {
+    if (!id) return;
     setProblem(null);
     setBusy(true);
+    if (again) setPickedBy((m) => ({ ...m, [id]: new Set() }));
     api
-      .editSuggestionsAsk(id, provider)
-      .then(setAdvice)
+      .editSuggestions(id, again)
+      .then(put)
+      .catch((e) => setProblem(String(e)))
+      .finally(() => setBusy(false));
+  };
+  const askFor = (which: string[]) => {
+    if (!provider || which.length === 0) return;
+    setProblem(null);
+    setBusy(true);
+    Promise.all(which.map((p) => api.editSuggestionsAsk(p, provider).then(put)))
       .catch((e) => setProblem(String(e)))
       .finally(() => setBusy(false));
   };
@@ -176,26 +225,39 @@ export function EditAdviceWindow() {
     api
       .editSuggestionsStop(id)
       .then(() => api.editSuggestions(id))
-      .then(setAdvice)
+      .then(put)
       .catch((e) => setProblem(String(e)));
   };
   const openIn = (c: OpenChoice) => {
+    if (!id) return;
     setProblem(null);
     api
-      .openExternal(job.photo, "primary", c.app)
+      .openExternal(id, "primary", c.app)
       .then((line) => setNote(line))
       .catch((e) => setProblem(String(e)));
   };
 
+  const everyTicked = allTicked(ids, adviceBy, pickedBy);
+  const anyToTick = ids.some((p) => cameraRawKeys(adviceBy[p]).size > 0);
+  const tickAll = () =>
+    setPickedBy(() => {
+      const m: ById<Set<string>> = {};
+      if (!everyTicked) for (const p of ids) m[p] = cameraRawKeys(adviceBy[p]);
+      return m;
+    });
+
+  const batch = batchPicks(ids, adviceBy, pickedBy);
   const picks = pickedCameraRaw(advice, picked);
+  const sendCount = many ? batch.length : picks.length > 0 ? 1 : 0;
   const sendToCameraRaw = () => {
-    if (!id || picks.length === 0) return;
+    if (sendCount === 0) return;
     setProblem(null);
     setNote(null);
-    api
-      .editSuggestionsCameraRaw(id, picks)
-      .then((line) => setNote(line))
-      .catch((e) => setProblem(String(e)));
+    const sent =
+      many || !id
+        ? api.editSuggestionsCameraRawMany(batch)
+        : api.editSuggestionsCameraRaw(id, picks);
+    sent.then((line) => setNote(line)).catch((e) => setProblem(String(e)));
   };
 
   const programs: { program: Program; choice: OpenChoice | null }[] = (
@@ -204,6 +266,8 @@ export function EditAdviceWindow() {
   const ready = info?.providers.filter((p) => p.hasKey) ?? [];
   const asking = advice?.asking ?? null;
   const ai = advice?.ai ?? null;
+  const providerName = info?.providers.find((p) => p.id === provider)?.name ?? "AI";
+  const notAsking = ids.filter((p) => !adviceBy[p]?.asking?.pending);
 
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
@@ -220,9 +284,41 @@ export function EditAdviceWindow() {
           e.stopPropagation();
         }}
       >
-        <h2 id="ea-title">Edit suggestions: {job.title}</h2>
+        <h2 id="ea-title">
+          Edit suggestions: {photo?.title ?? "finding the photos…"}
+          {many && (
+            <span className="muted" data-testid="ea-of">
+              {" "}
+              ({cur + 1} of {photos.length})
+            </span>
+          )}
+        </h2>
 
-        {(!advice || advice.waiting) && !problem && (
+        {many && (
+          <div className="row ea-photos" role="tablist" aria-label="Photos" data-testid="ea-photos">
+            {photos.map((p, i) => {
+              const a = adviceBy[p.photo];
+              const n = pickedBy[p.photo]?.size ?? 0;
+              return (
+                <button
+                  key={p.photo}
+                  role="tab"
+                  aria-selected={i === cur}
+                  className={i === cur ? "on" : undefined}
+                  onClick={() => setCur(i)}
+                  title={n > 0 ? `${n} ticked for Camera Raw` : undefined}
+                  data-testid="ea-photo"
+                >
+                  {(!a || needsLook(a)) && <span className="spinner" aria-hidden={true} />}
+                  {p.title}
+                  {n > 0 && ` ✓${n}`}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {photo && (!advice || advice.waiting) && !problem && (
           <p role="status" data-testid="ea-looking">
             <span className="spinner" aria-hidden={true} />{" "}
             {advice?.waiting ? "Making the preview first…" : "Measuring the photo…"}
@@ -315,9 +411,23 @@ export function EditAdviceWindow() {
                       ))}
                     </select>
                   )}
-                  <button onClick={ask} disabled={busy || !provider} data-testid="ea-ask">
-                    {`Ask ${info?.providers.find((p) => p.id === provider)?.name ?? "AI"}${ai ? " again" : ""}`}
+                  <button
+                    onClick={() => id && askFor([id])}
+                    disabled={busy || !provider}
+                    data-testid="ea-ask"
+                  >
+                    {`Ask ${providerName}${ai ? " again" : ""}`}
                   </button>
+                  {many && (
+                    <button
+                      onClick={() => askFor(notAsking)}
+                      disabled={busy || !provider || notAsking.length === 0}
+                      title={`Ask ${providerName} about each of the ${notAsking.length} photos not being asked now (each is a separate question, and costs as one)`}
+                      data-testid="ea-ask-all"
+                    >
+                      {`Ask ${providerName} for all ${notAsking.length}`}
+                    </button>
+                  )}
                   {info && provider && (
                     <span className="muted" data-testid="ea-ask-line">
                       {askLine(info, provider)}
@@ -357,16 +467,30 @@ export function EditAdviceWindow() {
             </button>
           ))}
           <button
-            onClick={sendToCameraRaw}
-            disabled={picks.length === 0}
+            onClick={tickAll}
+            disabled={!anyToTick}
             title={
-              picks.length === 0
+              many
+                ? "Tick (or untick) every suggestion with Camera Raw values, on every photo"
+                : "Tick (or untick) every suggestion with Camera Raw values"
+            }
+            data-testid="ea-tick-all"
+          >
+            {everyTicked ? "Untick all" : "Tick all"}
+          </button>
+          <button
+            onClick={sendToCameraRaw}
+            disabled={sendCount === 0}
+            title={
+              sendCount === 0
                 ? "Tick the suggestions to send first"
-                : "Save the ticked sliders for Camera Raw and open the photo in Photoshop (the original is not changed)"
+                : many
+                  ? "Save each photo's ticked sliders for Camera Raw and open the photos in Photoshop (the originals are not changed)"
+                  : "Save the ticked sliders for Camera Raw and open the photo in Photoshop (the original is not changed)"
             }
             data-testid="ea-camera-raw"
           >
-            Send to Camera Raw
+            {many && sendCount > 0 ? `Send ${sendCount} to Camera Raw` : "Send to Camera Raw"}
           </button>
           <button
             onClick={() => load(true)}

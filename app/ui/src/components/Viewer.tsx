@@ -835,7 +835,7 @@ export function Viewer() {
             onClick={() =>
               dispatch({
                 t: "editAdvice",
-                photo: { photo: row.id, title: row.name ?? "this photo" },
+                job: { photos: [{ photo: row.id, title: row.name ?? "this photo" }] },
               })
             }
             title={

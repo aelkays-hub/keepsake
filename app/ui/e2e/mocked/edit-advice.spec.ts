@@ -56,7 +56,9 @@ test("right-click a photo: suggestions measured here, with Open in buttons", asy
   // Kept: opening again does not measure again.
   await win.getByTestId("ea-close").click();
   await expect(win).toHaveCount(0);
-  await fromMenu(page);
+  const again = await fromMenu(page);
+  // The photo's kept suggestions are shown once it has been asked for them.
+  await expect(again.getByTestId("ea-summary")).toBeVisible();
   const asked = (await calls(page, "edit_suggestions")) as { again: boolean }[];
   expect(asked.map((a) => a.again)).toEqual([false, false]);
   await page.getByTestId("ea-again").click();
@@ -170,4 +172,72 @@ test("Send to Camera Raw sends the sliders of the ticked suggestions", async ({ 
   await rules.nth(0).getByRole("checkbox").uncheck();
   await ai.nth(1).getByRole("checkbox").uncheck();
   await expect(send).toBeDisabled();
+});
+
+/** Select tiles `0` to `last` and choose Edit suggestions from the menu. */
+async function fromSelection(page: Page, last: number) {
+  const tiles = page.getByTestId("tile");
+  await tiles.nth(0).click();
+  await tiles.nth(last).click({ modifiers: ["Shift"] });
+  await tiles.nth(0).click({ button: "right" });
+  const item = page.getByTestId("item-menu").getByTestId("tile-menu-edit-advice");
+  return item;
+}
+
+test("several photos: a tab each, Tick all, and one Send to Camera Raw", async ({ page }) => {
+  await open(page, "&apps=ps");
+  const item = await fromSelection(page, 3);
+  await expect(item).toBeEnabled();
+  await item.click();
+  const win = page.getByTestId("edit-advice");
+  const tabs = win.getByTestId("ea-photo");
+  const n = await tabs.count();
+  expect(n).toBeGreaterThan(1);
+  await expect(win.getByTestId("ea-of")).toHaveText(` (1 of ${n})`);
+  await expect(win.getByTestId("ea-summary")).toContainText("Keepsake measured the photo");
+
+  // Each photo is measured.
+  expect((await calls(page, "edit_suggestions")).length).toBeGreaterThanOrEqual(n);
+
+  // Tick all ticks every slider suggestion on every photo.
+  const send = win.getByTestId("ea-camera-raw");
+  await expect(send).toBeDisabled();
+  await win.getByTestId("ea-tick-all").click();
+  await expect(win.getByTestId("ea-tick-all")).toHaveText("Untick all");
+  await expect(send).toHaveText(`Send ${n} to Camera Raw`);
+  await expect(tabs.nth(1)).toContainText("✓2");
+
+  // One untick on the second photo: the others are still sent.
+  await tabs.nth(1).click();
+  await expect(win.getByTestId("ea-of")).toHaveText(` (2 of ${n})`);
+  const rules = win.getByTestId("ea-rules").getByTestId("advice-item");
+  await rules.nth(1).getByRole("checkbox").uncheck();
+  await expect(win.getByTestId("ea-tick-all")).toHaveText("Tick all");
+
+  await send.click();
+  await expect(win.getByTestId("ea-note")).toContainText("Opening them in Photoshop together.");
+  const sent = (await calls(page, "edit_suggestions_camera_raw_many")) as {
+    items: { id: string; picks: { exposure: number | null; luminanceNr: number | null }[] }[];
+  }[];
+  expect(sent).toHaveLength(1);
+  expect(sent[0].items).toHaveLength(n);
+  expect(sent[0].items[0].picks.map((p) => [p.exposure, p.luminanceNr])).toEqual([
+    [1.8, null],
+    [null, 25],
+  ]);
+  expect(sent[0].items[1].picks.map((p) => p.exposure)).toEqual([1.8]);
+
+  // Tick all again, then Untick all: nothing to send.
+  await win.getByTestId("ea-tick-all").click();
+  await expect(win.getByTestId("ea-tick-all")).toHaveText("Untick all");
+  await win.getByTestId("ea-tick-all").click();
+  await expect(win.getByTestId("ea-tick-all")).toHaveText("Tick all");
+  await expect(send).toBeDisabled();
+});
+
+test("more than 10 photos selected: Edit suggestions says to select fewer", async ({ page }) => {
+  await open(page);
+  const item = await fromSelection(page, 14);
+  await expect(item).toBeDisabled();
+  await expect(item).toHaveAttribute("title", /up to 10 photos at a time/);
 });

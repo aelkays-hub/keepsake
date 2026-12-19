@@ -292,6 +292,8 @@ pub fn run() {
             suggest::edit_suggestions_ask,
             suggest::edit_suggestions_stop,
             suggest::edit_suggestions_camera_raw,
+            suggest::edit_suggestions_camera_raw_many,
+            suggest::edit_suggestions_photos,
             faces::faces_status,
             faces::faces_enable,
             faces::faces_install_cancel,

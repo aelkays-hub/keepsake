@@ -7,7 +7,7 @@ mod common;
 
 use std::path::Path;
 
-use keepsake_core::ai::suggest::camera_raw::{self, Sent, PRESET_NAME};
+use keepsake_core::ai::suggest::camera_raw::{self, BatchItem, Sent, PRESET_NAME};
 use keepsake_core::ai::suggest::CameraRaw;
 use keepsake_core::xmp::{ns, XmpPacket};
 
@@ -79,7 +79,7 @@ fn settings_saved_by_camera_raw_or_lightroom_are_never_overwritten() {
     let before = std::fs::read(&side).unwrap();
 
     let sent = camera_raw::send(&settings(), &raw, true, presets.path()).unwrap();
-    let Sent::Preset { path, why } = &sent else {
+    let Sent::Preset { path, why, .. } = &sent else {
         panic!("expected the preset: {sent:?}");
     };
     assert!(why
@@ -178,4 +178,151 @@ fn walk(dir: &Path) -> Vec<String> {
         }
     }
     out
+}
+
+fn item(file: &Path, is_raw: bool, exposure: f32) -> BatchItem {
+    BatchItem {
+        settings: CameraRaw {
+            exposure: Some(exposure),
+            ..CameraRaw::default()
+        },
+        file: file.to_path_buf(),
+        is_raw,
+    }
+}
+
+#[test]
+fn a_batch_gives_each_raw_its_sidecar_and_each_other_photo_its_own_preset() {
+    let card = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let presets = tempfile::tempdir().unwrap();
+    let raw = card.path().join("DSC00010.ARW");
+    let jpg = card.path().join("DSC00011.JPG");
+    // The same file name from another camera.
+    let jpg2 = other.path().join("DSC00011.JPG");
+    std::fs::write(&raw, RAW_BYTES).unwrap();
+    std::fs::write(&jpg, b"jpeg one").unwrap();
+    std::fs::write(&jpg2, b"jpeg two").unwrap();
+
+    let sent = camera_raw::send_many(
+        &[
+            item(&raw, true, 0.5),
+            item(&jpg, false, 1.0),
+            item(&jpg2, false, -0.5),
+        ],
+        presets.path(),
+    )
+    .unwrap();
+    assert_eq!(sent.len(), 3);
+    assert_eq!(sent[0], Sent::Sidecar(card.path().join("DSC00010.xmp")));
+    let Sent::Preset { path, name, .. } = &sent[1] else {
+        panic!("{:?}", sent[1]);
+    };
+    assert_eq!(name, "Keepsake - DSC00011.JPG");
+    let p = read(path);
+    assert_eq!(p.simple(ns::CRS, "Exposure2012").as_deref(), Some("+1.00"));
+    assert_eq!(
+        p.lang_alt_default(ns::CRS, "Name").as_deref(),
+        Some("Keepsake - DSC00011.JPG")
+    );
+    let Sent::Preset {
+        path: path2,
+        name: name2,
+        ..
+    } = &sent[2]
+    else {
+        panic!("{:?}", sent[2]);
+    };
+    assert_eq!(name2, "Keepsake - DSC00011.JPG (2)");
+    let p2 = read(path2);
+    assert_eq!(p2.simple(ns::CRS, "Exposure2012").as_deref(), Some("-0.50"));
+    assert_ne!(
+        p.simple(ns::CRS, "UUID"),
+        p2.simple(ns::CRS, "UUID"),
+        "each preset is its own in Camera Raw"
+    );
+
+    // The originals are untouched and nothing new sits beside the JPEGs.
+    assert_eq!(std::fs::read(&raw).unwrap(), RAW_BYTES);
+    assert_eq!(std::fs::read(&jpg).unwrap(), b"jpeg one");
+    assert_eq!(std::fs::read(&jpg2).unwrap(), b"jpeg two");
+    assert_eq!(std::fs::read_dir(card.path()).unwrap().count(), 3);
+    assert_eq!(std::fs::read_dir(other.path()).unwrap().count(), 1);
+
+    let line = camera_raw::batch_line(&sent);
+    assert!(line.contains("1 RAW has its Camera Raw settings"), "{line}");
+    assert!(line.contains("2 photos have their own preset"), "{line}");
+}
+
+#[test]
+fn a_new_batch_replaces_the_last_batchs_presets_and_keeps_the_rest() {
+    let card = tempfile::tempdir().unwrap();
+    let presets = tempfile::tempdir().unwrap();
+    let a = card.path().join("A.JPG");
+    let b = card.path().join("B.JPG");
+    let c = card.path().join("C.JPG");
+    for f in [&a, &b, &c] {
+        std::fs::write(f, b"jpeg").unwrap();
+    }
+    // The single-photo preset, and one the user made in the same group.
+    camera_raw::send(&settings(), &a, false, presets.path()).unwrap();
+    let theirs = presets.path().join("Keepsake").join("Mine.xmp");
+    std::fs::write(&theirs, XmpPacket::new().to_xml()).unwrap();
+
+    camera_raw::send_many(
+        &[item(&a, false, 0.1), item(&b, false, 0.2)],
+        presets.path(),
+    )
+    .unwrap();
+    camera_raw::send_many(
+        &[item(&b, false, 0.3), item(&c, false, 0.4)],
+        presets.path(),
+    )
+    .unwrap();
+
+    let mut names: Vec<String> = std::fs::read_dir(presets.path().join("Keepsake"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            "Keepsake - B.JPG.xmp",
+            "Keepsake - C.JPG.xmp",
+            "Keepsake suggestion.xmp",
+            "Mine.xmp"
+        ]
+    );
+    let b_preset = read(&camera_raw::batch_preset_path(
+        presets.path(),
+        "Keepsake - B.JPG",
+    ));
+    assert_eq!(
+        b_preset.simple(ns::CRS, "Exposure2012").as_deref(),
+        Some("+0.30")
+    );
+}
+
+#[test]
+fn a_batch_of_one_is_sent_as_one_photo_is() {
+    let card = tempfile::tempdir().unwrap();
+    let presets = tempfile::tempdir().unwrap();
+    let jpg = card.path().join("ONE.JPG");
+    std::fs::write(&jpg, b"jpeg").unwrap();
+    let sent = camera_raw::send_many(&[item(&jpg, false, 0.7)], presets.path()).unwrap();
+    assert!(matches!(&sent[..], [Sent::Preset { name, .. }] if name == PRESET_NAME));
+    assert!(camera_raw::preset_path(presets.path()).exists());
+}
+
+#[test]
+fn a_batch_preset_name_never_makes_an_unsafe_file_name() {
+    let p = camera_raw::batch_preset_path(Path::new("/presets"), "Keepsake - a:b?.JPG");
+    assert_eq!(
+        p,
+        Path::new("/presets")
+            .join("Keepsake")
+            .join("Keepsake - a_b_.JPG.xmp")
+    );
+    assert_eq!(camera_raw::MAX_PHOTOS, 10);
 }
