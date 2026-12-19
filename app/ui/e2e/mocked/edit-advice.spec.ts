@@ -56,7 +56,9 @@ test("right-click a photo: suggestions measured here, with Open in buttons", asy
   // Kept: opening again does not measure again.
   await win.getByTestId("ea-close").click();
   await expect(win).toHaveCount(0);
-  await fromMenu(page);
+  const again = await fromMenu(page);
+  // The photo's kept suggestions are shown once it has been asked for them.
+  await expect(again.getByTestId("ea-summary")).toBeVisible();
   const asked = (await calls(page, "edit_suggestions")) as { again: boolean }[];
   expect(asked.map((a) => a.again)).toEqual([false, false]);
   await page.getByTestId("ea-again").click();
