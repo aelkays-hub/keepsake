@@ -105,7 +105,7 @@
 | — | Flightradar24 lookups: a registration with stray characters is cleaned before asking; one Flightradar24 says is not a registration is not asked again every minute | ✅ Done (CI green on Windows and macOS, PR #144; shipped in 0.15.1) |
 | — | Flight matching: change the keywords before accepting: the photos' keywords with ✕, the chosen flight's missing keywords proposed in full, your own (any kind; an airport brings its country), written as settled (ADR-075 update) | ✅ Done (CI green on Windows and macOS, PR #146; shipped in 0.15.2) |
 | — | Flight matching: a group's photos as a grid at Accept (thumbnails with the time to the ms; click to open and back; right-click to accept or reject; the main button applies both) | ✅ Done (CI green on Windows and macOS, PR #148; shipped in 0.15.3) |
-| — | Edit suggestions for up to 10 photos at once: a tab each, Tick all, Ask for all, and one Send to Camera Raw with each photo's own values (a preset per non-RAW photo) (ADR-076) | 🟡 Built and tested on Windows; CI not run yet; not checked in Photoshop |
+| — | Edit suggestions for up to 10 photos at once: a tab each, Tick all, Ask for all, and one Send to Camera Raw with each photo's own values (a preset per non-RAW photo) (ADR-076) | ✅ Done (CI green on Windows and macOS, PR #150; shipped in 0.15.4; the owner found in Photoshop that the photos opened one at a time; fixed to open them together in one Camera Raw window, not yet confirmed in Photoshop) |
 
 ---
 
@@ -2836,3 +2836,8 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - **UI:** right-click a selection of up to 10 → **Edit suggestions…** (greyed out above 10, saying why). The window has a tab per photo, **Tick all / Untick all** across every photo, **Ask <AI> for all n**, and **Send n to Camera Raw**. `editAdvice` state is now `{ photos, selection? }`.
 - Tests: Rust `camera_raw_tests` 8 pass (4 new); clippy clean; Vitest `editAdvice.test.ts` 7 (3 new); Playwright mocked `edit-advice` 9 (2 new), `menu-reasons` and `aircraft-cloud` pass; ESLint, Prettier and tsc clean. Checked in the browser pane against the mock (5 photos, Tick all, Send 5).
 - **Not checked:** in real Photoshop: that per-photo presets show in Camera Raw and several RAWs open in the filmstrip with their own settings (TEST_ME.md). CI not run yet.
+
+## Version 0.15.4 (2026-12-19)
+
+- Version 0.15.4 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: edit suggestions and Send to Camera Raw for up to 10 photos at once (PR #150, ADR-076).
+- No schema change (still v26): a patch version; 0.15.0 to 0.15.4 open the same library.

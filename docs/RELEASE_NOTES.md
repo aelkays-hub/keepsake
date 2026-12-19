@@ -1,3 +1,18 @@
+# Keepsake 0.15.4
+
+Version 0.15.4 gives edit suggestions for up to 10 photos at once and sends them to Camera Raw together. It has everything in 0.15.3. No schema change: 0.15.0 to 0.15.4 open the same library.
+
+## New in 0.15.4
+
+**Edit suggestions and Send to Camera Raw for up to 10 photos**
+- Select up to 10 photos, right-click → **Edit suggestions…**. Videos in the selection are left out; with more than 10 selected the entry is greyed out and says to select fewer.
+- The window has a tab for each photo, with its own suggestions. **Ask Claude (or ChatGPT, Gemini) for all** asks about each photo, one question per photo.
+- **Tick all** ticks every suggestion that moves a Camera Raw slider, on every photo; **Untick all** clears them. Single boxes still work.
+- **Send n to Camera Raw** gives each photo its own values, then opens them all in Photoshop in one go, so the RAWs come up together in one Camera Raw window with its filmstrip, each with its own sliders set. A RAW's values go in Camera Raw's `.xmp` beside it, as before; every other photo gets its own preset, **Keepsake › Keepsake - <file name>**. The previous batch's presets are removed, so the Keepsake group holds only the latest; your own presets are never touched.
+- One photo works as before.
+
+Original photos and videos are never changed.
+
 # Keepsake 0.15.3
 
 Version 0.15.3 lets you decide photo by photo when accepting a group of flight matches. It has everything in 0.15.2. No schema change: 0.15.0 to 0.15.3 open the same library.
