@@ -12,6 +12,11 @@
 //!   Camera Raw **preset**, `Keepsake suggestion`, in Adobe's presets
 //!   folder, replaced each time. A preset only moves the sliders it names.
 //!
+//! Several photos at once (up to [`MAX_PHOTOS`], ADR-076): each RAW its own
+//! sidecar as above, and each other photo its own preset,
+//! `Keepsake - <file name>`, in the same group. The presets of the last
+//! batch are removed first, so the group holds only the latest.
+//!
 //! The original is never opened for writing.
 
 use std::path::{Path, PathBuf};
@@ -28,6 +33,10 @@ pub const PRESET_FILE: &str = "Keepsake/Keepsake suggestion.xmp";
 /// The same id every time, so Camera Raw sees the one preset replaced,
 /// not a new one.
 const PRESET_UUID: &str = "6B1E3C2A9D4F4E7A8C0B5D2F1A3E7C94";
+/// A batch's presets are named `Keepsake - DSC00001.JPG`.
+pub const BATCH_PREFIX: &str = "Keepsake - ";
+/// The most photos sent to Camera Raw (and given suggestions) at once.
+pub const MAX_PHOTOS: usize = 10;
 
 /// What Keepsake writes in its own sidecar, so it knows the file is its own.
 const MARK: &str = "CameraRawFrom";
@@ -296,10 +305,19 @@ pub fn sidecar_packet(settings: &CameraRaw) -> XmpPacket {
 
 /// The `Keepsake suggestion` preset, holding `settings` and nothing else.
 pub fn preset_packet(settings: &CameraRaw) -> XmpPacket {
+    named_preset_packet(
+        settings,
+        PRESET_NAME,
+        PRESET_UUID,
+        "The edit suggestions last sent from Keepsake.",
+    )
+}
+
+fn named_preset_packet(settings: &CameraRaw, name: &str, uuid: &str, about: &str) -> XmpPacket {
     let mut p = XmpPacket::new();
     p.set_simple(ns::CRS, "PresetType", "Normal");
     p.set_simple(ns::CRS, "Cluster", "");
-    p.set_simple(ns::CRS, "UUID", PRESET_UUID);
+    p.set_simple(ns::CRS, "UUID", uuid);
     p.set_simple(ns::CRS, "SupportsAmount", "False");
     p.set_simple(ns::CRS, "SupportsColor", "True");
     p.set_simple(ns::CRS, "SupportsMonochrome", "True");
@@ -310,19 +328,46 @@ pub fn preset_packet(settings: &CameraRaw) -> XmpPacket {
     p.set_simple(ns::CRS, "CameraModelRestriction", "");
     p.set_simple(ns::CRS, "Copyright", "");
     p.set_simple(ns::CRS, "ContactInfo", "");
-    p.set_lang_alt_default(ns::CRS, "Name", Some(PRESET_NAME));
+    p.set_lang_alt_default(ns::CRS, "Name", Some(name));
     p.set_lang_alt_default(ns::CRS, "Group", Some(PRESET_GROUP));
-    p.set_lang_alt_default(
-        ns::CRS,
-        "Description",
-        Some("The edit suggestions last sent from Keepsake."),
-    );
+    p.set_lang_alt_default(ns::CRS, "Description", Some(about));
     header(&mut p);
     for (name, value) in settings.properties() {
         p.set_simple(ns::CRS, name, &value);
     }
     p.set_simple(ns::CRS, "HasSettings", "True");
     p
+}
+
+/// A batch preset's name for a photo: `Keepsake - DSC00001.JPG`.
+pub fn batch_preset_name(file: &Path) -> String {
+    format!("{BATCH_PREFIX}{}", file_name(file))
+}
+
+/// The preset file for a batch preset named `name`, under Camera Raw's
+/// `Settings` folder. Characters a file name cannot hold become `_`.
+pub fn batch_preset_path(presets_dir: &Path, name: &str) -> PathBuf {
+    let safe: String = name
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
+            c if c.is_control() => '_',
+            c => c,
+        })
+        .collect();
+    presets_dir
+        .join(PRESET_GROUP)
+        .join(format!("{safe}.{}", sidecar::EXT))
+}
+
+/// The same id for the same name, so sending a photo again replaces its
+/// preset in Camera Raw rather than adding one.
+fn batch_uuid(name: &str) -> String {
+    let h = blake3::hash(name.as_bytes());
+    h.as_bytes()[..16]
+        .iter()
+        .map(|b| format!("{b:02X}"))
+        .collect()
 }
 
 /// The sidecar is Keepsake's and Camera Raw has not saved into it since:
@@ -340,9 +385,13 @@ pub fn is_ours(p: &XmpPacket) -> bool {
 pub enum Sent {
     /// Camera Raw's sidecar beside the RAW: opening the RAW applies them.
     Sidecar(PathBuf),
-    /// The `Keepsake suggestion` preset; `why` says why not the sidecar,
-    /// for a RAW file.
-    Preset { path: PathBuf, why: Option<String> },
+    /// A preset (`Keepsake suggestion`, or a batch's `Keepsake - <file>`);
+    /// `why` says why not the sidecar, for a RAW file.
+    Preset {
+        path: PathBuf,
+        name: String,
+        why: Option<String>,
+    },
 }
 
 impl Sent {
@@ -353,9 +402,9 @@ impl Sent {
                 "Camera Raw settings saved as {}: Photoshop opens the photo with them.",
                 file_name(p)
             ),
-            Sent::Preset { why, .. } => {
+            Sent::Preset { why, name, .. } => {
                 let how = format!(
-                    "In Camera Raw, open Presets and click {PRESET_GROUP} > {PRESET_NAME} (restart Photoshop if it is not listed)."
+                    "In Camera Raw, open Presets and click {PRESET_GROUP} > {name} (restart Photoshop if it is not listed)."
                 );
                 match why {
                     Some(w) => format!("{w} The settings are in a preset instead. {how}"),
@@ -372,10 +421,35 @@ fn file_name(p: &Path) -> String {
         .unwrap_or_default()
 }
 
-fn write_preset(settings: &CameraRaw, presets_dir: &Path) -> Result<PathBuf, XmpError> {
-    let path = preset_path(presets_dir);
-    sidecar::write_atomic(&path, &preset_packet(settings))?;
-    Ok(path)
+/// Where a photo's preset goes, when it needs one.
+struct PresetSlot<'a> {
+    dir: &'a Path,
+    /// `None`: the one shared `Keepsake suggestion`.
+    name: Option<String>,
+}
+
+impl PresetSlot<'_> {
+    fn write(&self, settings: &CameraRaw, why: Option<String>) -> Result<Sent, XmpError> {
+        let (path, name, packet) = match &self.name {
+            None => (
+                preset_path(self.dir),
+                PRESET_NAME.to_owned(),
+                preset_packet(settings),
+            ),
+            Some(n) => (
+                batch_preset_path(self.dir, n),
+                n.clone(),
+                named_preset_packet(
+                    settings,
+                    n,
+                    &batch_uuid(n),
+                    "Edit suggestions sent from Keepsake for this photo.",
+                ),
+            ),
+        };
+        sidecar::write_atomic(&path, &packet)?;
+        Ok(Sent::Preset { path, name, why })
+    }
 }
 
 /// Write `settings` for `file` (the file Photoshop is to open): Camera
@@ -388,18 +462,29 @@ pub fn send(
     is_raw: bool,
     presets_dir: &Path,
 ) -> Result<Sent, XmpError> {
+    send_to(
+        settings,
+        file,
+        is_raw,
+        &PresetSlot {
+            dir: presets_dir,
+            name: None,
+        },
+    )
+}
+
+fn send_to(
+    settings: &CameraRaw,
+    file: &Path,
+    is_raw: bool,
+    preset: &PresetSlot<'_>,
+) -> Result<Sent, XmpError> {
     if !is_raw {
-        return Ok(Sent::Preset {
-            path: write_preset(settings, presets_dir)?,
-            why: None,
-        });
+        return preset.write(settings, None);
     }
     let path = sidecar_path(file);
     if path == file {
-        return Ok(Sent::Preset {
-            path: write_preset(settings, presets_dir)?,
-            why: None,
-        });
+        return preset.write(settings, None);
     }
     let why = match sidecar::read(&path) {
         Ok(None) => None,
@@ -411,25 +496,131 @@ pub fn send(
         Err(e) => return Err(e),
     };
     if let Some(why) = why {
-        return Ok(Sent::Preset {
-            path: write_preset(settings, presets_dir)?,
-            why: Some(why),
-        });
+        return preset.write(settings, Some(why));
     }
     match sidecar::write_atomic(&path, &sidecar_packet(settings)) {
         Ok(_) => Ok(Sent::Sidecar(path)),
         Err(XmpError::Io(e)) => {
             tracing::info!(path = %path.display(), "camera raw sidecar not written: {e}");
-            Ok(Sent::Preset {
-                path: write_preset(settings, presets_dir)?,
-                why: Some(format!(
+            preset.write(
+                settings,
+                Some(format!(
                     "{} could not be written beside the photo ({e}).",
                     file_name(&path)
                 )),
-            })
+            )
         }
         Err(e) => Err(e),
     }
+}
+
+/// One photo of a batch: its sliders, the file Photoshop is to open, and
+/// whether that file is a RAW.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BatchItem {
+    pub settings: CameraRaw,
+    pub file: PathBuf,
+    pub is_raw: bool,
+}
+
+/// Send several photos at once (ADR-076). One photo is sent as [`send`]
+/// sends it. With more, the last batch's presets are removed first and
+/// each photo that needs a preset gets its own, `Keepsake - <file name>`
+/// (`(2)` after a name already used in this batch). Returns what was done
+/// for each, in order. No file is ever written beside a photo other than
+/// a RAW's `<stem>.xmp`, and no photo is written.
+pub fn send_many(items: &[BatchItem], presets_dir: &Path) -> Result<Vec<Sent>, XmpError> {
+    if let [one] = items {
+        return Ok(vec![send(
+            &one.settings,
+            &one.file,
+            one.is_raw,
+            presets_dir,
+        )?]);
+    }
+    remove_batch_presets(presets_dir)?;
+    let mut used = std::collections::HashSet::new();
+    let mut out = Vec::with_capacity(items.len());
+    for it in items {
+        let base = batch_preset_name(&it.file);
+        let mut name = base.clone();
+        let mut n = 2;
+        while !used.insert(name.to_lowercase()) {
+            name = format!("{base} ({n})");
+            n += 1;
+        }
+        let slot = PresetSlot {
+            dir: presets_dir,
+            name: Some(name),
+        };
+        out.push(send_to(&it.settings, &it.file, it.is_raw, &slot)?);
+    }
+    Ok(out)
+}
+
+/// Remove the presets of an earlier batch: the `Keepsake - *.xmp` files in
+/// Keepsake's preset group, which only Keepsake writes. The shared
+/// `Keepsake suggestion` and anything else there stay.
+pub fn remove_batch_presets(presets_dir: &Path) -> Result<usize, XmpError> {
+    let dir = presets_dir.join(PRESET_GROUP);
+    let entries = match std::fs::read_dir(&dir) {
+        Ok(e) => e,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(e) => return Err(XmpError::Io(e)),
+    };
+    let mut removed = 0;
+    for e in entries {
+        let e = e.map_err(XmpError::Io)?;
+        let name = e.file_name().to_string_lossy().into_owned();
+        let ext = format!(".{}", sidecar::EXT);
+        if name.starts_with(BATCH_PREFIX)
+            && name.to_lowercase().ends_with(&ext)
+            && e.file_type().map(|t| t.is_file()).unwrap_or(false)
+        {
+            std::fs::remove_file(e.path()).map_err(XmpError::Io)?;
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
+/// One line for a batch: how many went beside their RAW and how many into
+/// presets, and why any RAW got a preset.
+pub fn batch_line(sent: &[Sent]) -> String {
+    if let [one] = sent {
+        return one.line();
+    }
+    let sidecars = sent
+        .iter()
+        .filter(|s| matches!(s, Sent::Sidecar(_)))
+        .count();
+    let presets = sent.len() - sidecars;
+    let mut parts = Vec::new();
+    if sidecars > 0 {
+        parts.push(format!(
+            "{sidecars} RAW {} Camera Raw settings saved beside {}: Photoshop opens {} with them.",
+            if sidecars == 1 {
+                "has its"
+            } else {
+                "have their"
+            },
+            if sidecars == 1 { "it" } else { "them" },
+            if sidecars == 1 { "it" } else { "them" },
+        ));
+    }
+    if presets > 0 {
+        parts.push(format!(
+            "{presets} {} {} own preset: in Camera Raw, open Presets > {PRESET_GROUP} and click the one named after the photo (restart Photoshop if they are not listed).",
+            if presets == 1 { "photo has" } else { "photos have" },
+            if presets == 1 { "its" } else { "their" },
+        ));
+    }
+    for s in sent {
+        if let Sent::Preset { why: Some(w), .. } = s {
+            parts.push(w.clone());
+        }
+    }
+    parts.join(" ")
 }
 
 #[cfg(test)]
