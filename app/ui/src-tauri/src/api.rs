@@ -1882,6 +1882,20 @@ dto! {
         pub problem: Option<String>,
     }
 
+    /// A photo for the Edit suggestions window (ADR-076): its id and the
+    /// name shown for it.
+    pub struct EditPhotoDto {
+        pub id: String,
+        pub title: String,
+    }
+
+    /// One photo's ticked Camera Raw sliders, for Send to Camera Raw on
+    /// several photos (ADR-076).
+    pub struct CameraRawPicksDto {
+        pub id: String,
+        pub picks: Vec<CameraRawDto>,
+    }
+
     /// A photo's edit suggestions. `waiting`: its preview is being made
     /// first (ask again shortly); nothing else is filled in.
     pub struct EditAdviceDto {

@@ -2022,6 +2022,15 @@ button.danger {
 }
 
 /* Edit suggestions (ADR-042) */
+.edit-advice .ea-photos {
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.edit-advice .ea-photos button.on {
+  background: var(--accent-fill);
+  color: var(--accent-text);
+}
 .edit-advice .advice-list {
   margin: 6px 0 10px;
   padding-left: 22px;

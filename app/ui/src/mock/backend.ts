@@ -4117,6 +4117,28 @@ export function installMock(): void {
                 : null,
           };
         }
+        case "edit_suggestions_photos": {
+          const ids = [...new Set(resolve(a.selection as Selection))].filter(
+            (i) => all[i] && all[i].kind !== "video",
+          );
+          if (ids.length === 0) throw "Edit suggestions are for photos: select a photo first.";
+          if (ids.length > 10)
+            throw `Edit suggestions take up to 10 photos at a time: ${ids.length} are selected.`;
+          return ids.map((i) => ({ id: `a${i}`, title: all[i].name }));
+        }
+        case "edit_suggestions_camera_raw_many": {
+          const items = ((a.items ?? []) as { id: string; picks: unknown[] }[]).filter(
+            (x) => x.picks.length > 0,
+          );
+          if (items.length === 0) throw "Tick a suggestion with Camera Raw values first.";
+          const ps = st.settings.openApps.some((x) => /photoshop/i.test(x.app));
+          return (
+            `${items.length} photos have their own preset: in Camera Raw, open Presets > Keepsake and click the one named after the photo.` +
+            (ps
+              ? " Opening them in Photoshop."
+              : " Add Photoshop for this file type in Settings → Open in to open it from here.")
+          );
+        }
         case "edit_suggestions_camera_raw": {
           const it = all[Number(String(a.id).slice(1))];
           if (!it) throw `no item ${String(a.id)}`;

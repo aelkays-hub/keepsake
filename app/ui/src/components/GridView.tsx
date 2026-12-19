@@ -10,6 +10,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { api, events, fileUrl, type Row } from "../api";
+import { MAX_EDIT_PHOTOS } from "../editAdvice";
 import { selectionPayload, useListKeys } from "../edits";
 import * as fmt from "../format";
 import * as sel from "../selection";
@@ -308,16 +309,27 @@ export function GridView({ onOpen }: { onOpen: (i: number) => void }) {
           {
             label: "Edit suggestions…",
             title:
-              video ??
-              "Measure this photo and suggest edits for Photoshop and Topaz Photo (an AI can be asked too)",
+              n > MAX_EDIT_PHOTOS
+                ? `Edit suggestions take up to ${MAX_EDIT_PHOTOS} photos at a time: select fewer`
+                : n > 1
+                  ? "Measure these photos and suggest edits for Photoshop and Topaz Photo, then send them to Camera Raw together"
+                  : (video ??
+                    "Measure this photo and suggest edits for Photoshop and Topaz Photo (an AI can be asked too)"),
             testId: "tile-menu-edit-advice",
-            disabled: video !== null,
+            disabled: n > MAX_EDIT_PHOTOS || (n === 1 && video !== null),
             run: () => {
+              if (n > 1) {
+                dispatch({
+                  t: "editAdvice",
+                  job: { photos: [], selection: selectionPayload(view?.view ?? null, cur) },
+                });
+                return;
+              }
               const r = rows.get(i);
               if (r)
                 dispatch({
                   t: "editAdvice",
-                  photo: { photo: r.id, title: r.name ?? "this photo" },
+                  job: { photos: [{ photo: r.id, title: r.name ?? "this photo" }] },
                 });
             },
           },

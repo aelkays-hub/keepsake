@@ -48,7 +48,9 @@ import type { AircraftReviewItemDto } from "./bindings/AircraftReviewItemDto";
 import type { ScoredMarkDto } from "./bindings/ScoredMarkDto";
 import type { AskingDto } from "./bindings/AskingDto";
 import type { CameraRawDto } from "./bindings/CameraRawDto";
+import type { CameraRawPicksDto } from "./bindings/CameraRawPicksDto";
 import type { EditAdviceDto } from "./bindings/EditAdviceDto";
+import type { EditPhotoDto } from "./bindings/EditPhotoDto";
 import type { EditSuggestionDto } from "./bindings/EditSuggestionDto";
 import type { MeasuredDto } from "./bindings/MeasuredDto";
 import type { FlightExportStatusDto } from "./bindings/FlightExportStatusDto";
@@ -143,6 +145,8 @@ export type {
   EditAdviceDto,
   EditSuggestionDto,
   CameraRawDto,
+  CameraRawPicksDto,
+  EditPhotoDto,
   MeasuredDto,
   AssetMembers,
   BackupOverview,
@@ -574,6 +578,13 @@ export const api = {
   editSuggestionsStop: (id: string) => invoke<void>("edit_suggestions_stop", { id }),
   editSuggestionsCameraRaw: (id: string, picks: CameraRawDto[]) =>
     invoke<string>("edit_suggestions_camera_raw", { id, picks }),
+  /** The photos of a selection for Edit suggestions (ADR-076): videos left
+   * out; more than 10 photos is an error. */
+  editSuggestionsPhotos: (selection: Selection) =>
+    invoke<EditPhotoDto[]>("edit_suggestions_photos", { selection }),
+  /** Send to Camera Raw for several photos at once (ADR-076). */
+  editSuggestionsCameraRawMany: (items: CameraRawPicksDto[]) =>
+    invoke<string>("edit_suggestions_camera_raw_many", { items }),
   /** Name and find (ADR-040). A photo not searched yet is searched now:
    * `searched` is false until it has been (ask again). */
   facesOfPhoto: (id: string, search = true) =>
