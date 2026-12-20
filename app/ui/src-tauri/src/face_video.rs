@@ -262,6 +262,15 @@ pub fn face_video_days(state: State<'_, AppState>, person: i64) -> CmdResult<Fac
     days_dto(&state, person)
 }
 
+/// A key of a day that can be left out: a date, or a photo with no date
+/// (`undated-<photo id>`).
+fn day_key_ok(k: &str) -> bool {
+    match k.strip_prefix(face_video::UNDATED_PREFIX) {
+        Some(id) => id.parse::<AssetId>().is_ok(),
+        None => date_ok(k),
+    }
+}
+
 fn date_ok(d: &str) -> bool {
     chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok()
 }
@@ -277,7 +286,7 @@ pub fn face_video_save(
     let name = person_name(&*open.cat()?, person)?;
     let mut p = face_video::load_picks(&open.lib, &name).map_err(err)?;
     p.person = name;
-    p.removed = picks.removed.into_iter().filter(|d| date_ok(d)).collect();
+    p.removed = picks.removed.into_iter().filter(|d| day_key_ok(d)).collect();
     p.chosen = picks
         .chosen
         .iter()
@@ -419,6 +428,15 @@ pub fn face_video_make(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn photos_with_no_date_can_be_left_out() {
+        let id = AssetId::new_random();
+        assert!(day_key_ok(&face_video::undated_key(id)));
+        assert!(day_key_ok("2020-02-29"));
+        assert!(!day_key_ok("undated-nonsense"));
+        assert!(!day_key_ok("2020-13-01"));
+    }
 
     #[test]
     fn file_names_are_safe() {
