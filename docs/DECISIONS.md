@@ -2658,3 +2658,37 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 - **No new dependency.** The preset UUID uses BLAKE3, already a dependency.
 
 **Tests.** Rust `camera_raw_tests.rs` (4 new: a batch gives each RAW its sidecar and each other photo its own preset, names repeated across folders kept apart, originals untouched, the summary line; a new batch replaces the last batch's presets and keeps the shared one and a user's own; a batch of one is sent as one photo; preset file names are safe). Vitest `editAdvice.test.ts` (3 new: which suggestions Tick all ticks, all ticked, each photo's picks in order). Playwright mocked `edit-advice.spec.ts` (2 new: several photos with tabs, Tick all, untick one, one send with each photo's values; more than 10 greys the entry out).
+
+## ADR-077 — The face video: a person's best photo of each day, lined up, as a video
+
+**Status**: Accepted (2026-12-20, product owner: "a new functionality that looks at the identified faces, uses some kind of AI preferably on the local machine, picks a picture of the identified face from everyday it has had a picture, determine which is the best picture to use for the day, better to have a picture with that one face not multiple faces, then put it in order from oldest to newest and generate a video that shows how the person has changed. I want the ability to pick the face, then edit the pictures to be included (add or remove) then generate the video. for the time being it would be with no soundtrack, but in the future I want to be able to add one"; then the four choices below; then "Build it").
+
+**Context.** Faces are found, described and named on this computer (ADR-040): each face has a box, 5 landmarks (eyes, nose, mouth corners) and a detector score, and the user confirms who it is. Capture days are known (`capture_local_date`). FFmpeg encodes H.264 on the graphics card where it can (ADR-021).
+
+**How it works.**
+1. **Pick the person.** Right-click a person in the sidebar's **By face** tree → **Make a face video…**, or **Face video…** on their row in Tools → Report → Faces. The window can switch to another person with confirmed faces.
+2. **Their photos.** Only their **confirmed** faces, in photos (not videos) with a capture day (`Faces::person_photos`).
+3. **The best of each day** (`face_video::score`), from what is already stored plus the thumbnail; no new model:
+   - **alone in the picture** weighs most (3 of 8): another face at least 40 % as wide (not "not a face") is company; much smaller faces are far off in the background and do not count;
+   - **facing the camera** (1.5): the nose half-way between the eyes;
+   - **upright** (0.5): the eyes level;
+   - **big** (1): the face's width in the thumbnail, full at 160 px;
+   - **sure** (0.5): the detector's score;
+   - **sharp** (1) and **well lit** (0.5): from the face straightened out of the thumbnail (variance of the Laplacian; brightness away from mid-grey). Read only for days with a choice, and only for each such day's 3 best by the other parts; kept in memory while the app runs.
+   So a photo of the person alone wins unless it is much worse in every other way, as asked.
+4. **The window** shows one tile per day, oldest first, with the chosen photo's face. Click a day: its photos, best first (alone or with others, and the score); **Use** another photo, **Use the best**, **Leave this day out** / **Put this day back**. **From** / **To** limit the dates; a slider sets the time per day (0.05–2 s, default 0.2 s); the summary says how many days and how long the video is.
+5. **Picks are saved per person** (`face_video::Picks`) in the library's `recipes/face-videos/<name>-<hash>.json`: only the user's changes (days left out, photos chosen, dates, time per day), so new photos of the person appear by themselves and a rebuild keeps them. A chosen photo no longer the person's falls back to the best. A `music` field is kept for the soundtrack to come, unused.
+6. **Make video** asks where to save (suggesting `<Name> 2014–2026.mp4`) and makes it in the background with progress and **Stop** (`face_video::render::make`):
+   - each day's photo is read (its 2560 px preview when the face is big enough in it, else the full-size picture), turned, scaled and cropped so the 5 landmarks land on the template's places in a **1080 × 1080** frame: the eyes 18 % of the width apart, centred, 42 % down. A big picture is made smaller with a good filter first; outside the picture is black;
+   - **30 frames a second**; each day holds for its time, the first 35 % of it **blending** in from the day before;
+   - raw frames go to FFmpeg's standard input (the graphics card's H.264 encoder where it works, as for proxies), one keyframe a second, `+faststart`, **no sound**, into `<name>.mp4.part`, renamed to the chosen name when complete; stopped or failed, the part file is deleted;
+   - a photo that cannot be read is left out and counted.
+7. Nothing is sent anywhere; originals are never changed; the video is a new file and is not added to the library.
+
+**Decisions.**
+- **On this computer, no new model or dependency**: the face finder's landmarks and score, and a little image arithmetic, do the picking. A model for open eyes or a smile would be a new dependency (to approve) and can be added later; the score is a weighted sum, so a part can be added without changing the rest.
+- **Face lined up, square 1080, 0.2 s a day adjustable, quick blend**: the owner's four choices (the recommended ones). Black, not a blurred fill, outside the picture: simplest, and rare with the face at this size.
+- **Confirmed faces only**: a suggested face may be someone else.
+- **Choosing and making run on threads of their own**, one at a time, as the flight export does (ADR-075), not on the per-photo job queue: one job, not one per photo, and the UI polls its progress.
+
+**Tests.** Rust unit tests in `face_video` (pose, the weights: alone wins unless much worse, sharpness and light, the time per day) and `face_video::render` (where the eyes land, a tilted face in a big photo lined up, the blend between days and a skipped day, the length, FFmpeg's arguments). `face_video_tests.rs`: the best photo of each day with alone first and an undated photo left out, thumbnails read only where a day has a choice; picks saved, found whatever the name's case, applied (removed, chosen, range) and a stale choice falling back, originals untouched; a real 3-day video (when FFmpeg is in `vendor/`): 1080 × 1080, 18 frames, no sound, no part file left, and a stopped one leaving nothing. App: file names made safe. Vitest `faceVideo.test.ts`; Playwright mocked `face-video.spec.ts` (from By face: days, leave one out, time per day, kept on reopening, make; from the Face report: dates limit the days).

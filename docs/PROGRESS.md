@@ -106,6 +106,7 @@
 | — | Flight matching: change the keywords before accepting: the photos' keywords with ✕, the chosen flight's missing keywords proposed in full, your own (any kind; an airport brings its country), written as settled (ADR-075 update) | ✅ Done (CI green on Windows and macOS, PR #146; shipped in 0.15.2) |
 | — | Flight matching: a group's photos as a grid at Accept (thumbnails with the time to the ms; click to open and back; right-click to accept or reject; the main button applies both) | ✅ Done (CI green on Windows and macOS, PR #148; shipped in 0.15.3) |
 | — | Edit suggestions for up to 10 photos at once: a tab each, Tick all, Ask for all, and one Send to Camera Raw with each photo's own values (a preset per non-RAW photo) (ADR-076) | ✅ Done (CI green on Windows and macOS, PR #150; shipped in 0.15.4; the owner found in Photoshop that the photos opened one at a time; fixed to open them together in one Camera Raw window, not yet confirmed in Photoshop) |
+| — | Face video: a person's best photo of each day (alone first), lined up on the eyes, oldest to newest, as a 1080 square MP4; pick the person, leave days out, pick a day's photo, dates, time per day (ADR-077) | 🟡 Built and tested locally on Windows (branch `feat/face-video`); CI and a real library not yet run |
 
 ---
 
@@ -2841,3 +2842,13 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - Version 0.15.4 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: edit suggestions and Send to Camera Raw for up to 10 photos at once (PR #150, ADR-076).
 - No schema change (still v26): a patch version; 0.15.0 to 0.15.4 open the same library.
+
+## Face video (ADR-077) (2026-12-20)
+
+- Asked for: a video of how a person changed, from the best photo of each day they were photographed (preferably with only their face), oldest to newest, picked on this computer; choose the person, add or remove photos, then make it; no soundtrack yet, one later.
+- **Core:** `catalog::Faces::person_photos` (a person's confirmed faces in photos, with the local capture day, other faces at least 40 % as wide, the picture's height). `face_video` (scoring by alone, facing, upright, size, detector score, and sharpness and light from the thumbnail for days with a choice; `days`; `Picks` saved in `recipes/face-videos/`). `face_video::render` (lining up on the landmarks into 1080 × 1080, the blend, FFmpeg from raw frames on standard input into a `.part` file, Stop).
+- **App:** `face_video_choose`, `face_video_status`, `face_video_cancel`, `face_video_days`, `face_video_save`, `face_video_default_name`, `face_video_make` (choosing and making on a thread of their own, polled).
+- **UI:** `FaceVideoWindow` (tiles per day, a day's photos, leave out / put back, Use the best, From / To, time per day, Make video with progress and Stop), opened from the By face tree's new person menu (right-click, Menu key or Shift+F10) and a **Face video…** button per row of the Face report. Mock commands (`named=Sara,Ali` seeds people).
+- Tests, run here (Windows): Rust `face_video` unit tests (10), `face_video_tests` (3, the video made with the vendored FFmpeg), the app's file-name test, safety audit; Vitest `faceVideo.test.ts` (4); Playwright mocked `face-video.spec.ts` (2), and `face-tree`, `face-report` (its row now has the Face video button), `faces`, `a11y`, `menu-reasons`. cargo fmt, clippy `-D warnings`, tsc, ESLint, Prettier clean. Tried in the browser preview against the mock.
+- **Not checked:** CI on Windows and macOS; a real library (the picks and the lined-up frames on real faces, the speed of reading full-size RAWs) — see TEST_ME.md.
+
