@@ -134,6 +134,7 @@ export function FaceReportView() {
                       testId={`facerep-sort-${col}`}
                     />
                   ))}
+                  <th aria-label="Face video" />
                 </tr>
               </thead>
               <tbody>
@@ -150,6 +151,16 @@ export function FaceReportView() {
                     </th>
                     <td className="num">{fmt.count(p.photos)}</td>
                     <td className="num">{fmt.count(p.faces)}</td>
+                    <td>
+                      <button
+                        className="link"
+                        data-testid="facerep-video"
+                        title={`One photo for each day ${p.name} was photographed, oldest first, lined up on the eyes, as a video`}
+                        onClick={() => dispatch({ t: "faceVideo", job: { name: p.name } })}
+                      >
+                        Face video…
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>

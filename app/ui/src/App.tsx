@@ -12,6 +12,7 @@ import { RouteFillWindow } from "./components/RouteFillWindow";
 import { FlickrWindow } from "./components/FlickrWindow";
 import { RouteWindow } from "./components/RouteWindow";
 import { EditAdviceWindow } from "./components/EditAdviceWindow";
+import { FaceVideoWindow } from "./components/FaceVideoWindow";
 import { NameFindWindow } from "./components/NameFindWindow";
 import { BackupScreen } from "./components/BackupScreen";
 import { CalendarView } from "./components/CalendarView";
@@ -242,6 +243,7 @@ function Shell() {
       <AiJobWindow />
       <NameFindWindow />
       <EditAdviceWindow />
+      <FaceVideoWindow />
       <AircraftReviewWindow />
       {s.cloudHint && <CloudHintDialog />}
       <RouteWindow />

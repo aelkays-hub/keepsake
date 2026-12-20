@@ -82,7 +82,7 @@ test("name a look-alike group at once, and hide faces that are not faces", async
 
   // Ann is in the table now, and her photos are named.
   const ann = screen.getByTestId("facerep-row").filter({ hasText: "Ann" });
-  await expect(ann.locator("td")).toHaveText(["3", "3"]);
+  await expect(ann.locator("td")).toHaveText(["3", "3", "Face video…"]);
   await expect(screen.getByTestId("facerep-unnamed-count")).toHaveText(
     "4 faces with no name in 3 photos.",
   );

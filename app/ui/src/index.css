@@ -2812,3 +2812,71 @@ button.link {
   text-align: center;
   font-weight: bold;
 }
+
+/* The face video (ADR-077) */
+.modal.face-video {
+  width: min(960px, calc(100vw - 32px));
+}
+.face-video .fv-tools {
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 8px 0;
+}
+.face-video .fv-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 46vh;
+  overflow: auto;
+}
+.face-video .fv-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+}
+.face-video .fv-day.out {
+  opacity: 0.35;
+}
+.face-video .fv-day.open {
+  outline: 2px solid var(--accent);
+}
+.face-video .fv-date {
+  font-size: 11px;
+}
+.face-video .fv-mark {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  color: var(--accent);
+}
+.face-video .fv-day-detail {
+  margin-top: 10px;
+}
+.face-video .fv-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.face-video .fv-choices button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+}
+.face-video .fv-choices button.on {
+  outline: 2px solid var(--accent);
+}
+.face-video .fv-choice-text {
+  font-size: 12px;
+}

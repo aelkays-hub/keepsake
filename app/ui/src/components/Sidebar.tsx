@@ -54,6 +54,12 @@ interface Entry {
 
 const nodeOf = (e: Entry | undefined): TreeNode | undefined => e?.cal ?? e?.fold ?? e?.name;
 
+/** The person a line of By face names (a named person, at the top), if any. */
+function personOf(e: Entry | undefined): string | null {
+  const d = e?.name?.drop;
+  return e?.name?.depth === 0 && d?.kind === "face" ? d.name : null;
+}
+
 function same(a: Section, b: Section): boolean {
   if (a.kind === "folder" || b.kind === "folder")
     return a.kind === "folder" && b.kind === "folder" && a.id === b.id && a.path === b.path;
@@ -271,8 +277,10 @@ export function Sidebar() {
   const dated = (e: Entry) => (e.cal && e.cal.year !== null ? e.cal : null);
   const menuFor = (entry: Entry, at: number, x: number, y: number) => {
     // "No date" has a menu too (Tag photos), but no Find duplicates: those
-    // are of one day. "Calendar" has none.
-    if (entry.fold || dated(entry) || entry.cal?.key === "undated") setMenu({ x, y, entry, at });
+    // are of one day. "Calendar" has none. A named person in By face has
+    // one too (the face video, ADR-077).
+    if (entry.fold || dated(entry) || entry.cal?.key === "undated" || personOf(entry))
+      setMenu({ x, y, entry, at });
   };
   const move = (to: number) => {
     const i = Math.max(0, Math.min(flat.length - 1, to));
@@ -318,7 +326,7 @@ export function Sidebar() {
     if (
       (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) &&
       entry &&
-      (entry.fold || dated(entry))
+      (entry.fold || dated(entry) || personOf(entry))
     ) {
       const r = nav.current
         ?.querySelector<HTMLButtonElement>(`[data-entry="${focus}"]`)
@@ -434,7 +442,8 @@ export function Sidebar() {
                       }}
                       onFocus={() => setFocus(i)}
                       onContextMenu={(ev) => {
-                        if (!e.fold && !dated(e) && e.cal?.key !== "undated") return;
+                        if (!e.fold && !dated(e) && e.cal?.key !== "undated" && !personOf(e))
+                          return;
                         ev.preventDefault();
                         setFocus(i);
                         menuFor(e, i, ev.clientX, ev.clientY);
@@ -474,6 +483,25 @@ export function Sidebar() {
             </ul>
           </section>
         ),
+      )}
+      {menu && personOf(menu.entry) && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          label={`${menu.entry.label} (person)`}
+          testId="person-menu"
+          items={[
+            { label: "Show", run: () => openEntry(menu.entry) },
+            {
+              label: "Make a face video…",
+              title:
+                "One photo for each day they were photographed, oldest first, lined up on the eyes, as a video",
+              testId: "person-menu-video",
+              run: () => dispatch({ t: "faceVideo", job: { name: personOf(menu.entry) ?? "" } }),
+            },
+          ]}
+          onClose={() => setMenu(null)}
+        />
       )}
       {menu && menu.entry.cal && !menu.entry.fold && (
         <ContextMenu

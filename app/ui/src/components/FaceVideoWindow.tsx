@@ -1,0 +1,422 @@
+// The face video (ADR-077): one photo of a person for each day they were
+// photographed, oldest to newest, lined up on their eyes, as a video of
+// how they changed. Keepsake picks the best photo of each day (alone in
+// the picture first, then facing the camera, sharp and well lit, big);
+// the user can leave days out, pick another photo for a day, limit the
+// dates and set the time per day. Their picks are saved for the person.
+// Make video saves a new MP4; the photos are never changed.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import {
+  api,
+  fileUrl,
+  pickSaveVideo,
+  type FaceVideoDaysDto,
+  type FaceVideoPicksDto,
+  type FaceVideoStatusDto,
+  type PersonDto,
+} from "../api";
+import type { FaceVideoDayDto } from "../bindings/FaceVideoDayDto";
+import type { FaceVideoPhotoDto } from "../bindings/FaceVideoPhotoDto";
+import { cropStyle } from "../faces";
+import { choosePhoto, lengthText, toggleDay } from "../faceVideo";
+import * as fmt from "../format";
+import { useUi } from "../state";
+
+/** How often the window asks where choosing or making stands (ms). */
+const POLL_MS = 400;
+
+function Crop({ p, width, label }: { p: FaceVideoPhotoDto; width: number; label: string }) {
+  const src = fileUrl(p.thumb);
+  return (
+    <span
+      className="face-crop"
+      role="img"
+      aria-label={label}
+      style={{ ...cropStyle(p, width), backgroundImage: src ? `url("${src}")` : undefined }}
+    />
+  );
+}
+
+export function FaceVideoWindow() {
+  const { s, dispatch } = useUi();
+  const job = s.faceVideo;
+  const [people, setPeople] = useState<PersonDto[]>([]);
+  const [person, setPerson] = useState<PersonDto | null>(null);
+  const [status, setStatus] = useState<FaceVideoStatusDto | null>(null);
+  const [data, setData] = useState<FaceVideoDaysDto | null>(null);
+  const [openDay, setOpenDay] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [seconds, setSeconds] = useState<number | null>(null);
+  const timer = useRef(0);
+  const secTimer = useRef(0);
+  const box = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => dispatch({ t: "faceVideo", job: null }), [dispatch]);
+
+  const poll = useCallback((id: number, then: (st: FaceVideoStatusDto) => void) => {
+    window.clearTimeout(timer.current);
+    const look = () =>
+      api
+        .faceVideoStatus()
+        .then((st) => {
+          setStatus(st);
+          if (st.phase === "choosing" || st.phase === "making")
+            timer.current = window.setTimeout(look, POLL_MS);
+          else if (st.person === id) then(st);
+        })
+        .catch((e) => setProblem(String(e)));
+    look();
+  }, []);
+
+  const choose = useCallback(
+    (who: PersonDto) => {
+      setPerson(who);
+      setData(null);
+      setOpenDay(null);
+      setProblem(null);
+      api
+        .faceVideoChoose(who.id)
+        .then(() =>
+          poll(who.id, (st) => {
+            if (st.phase === "ready")
+              api
+                .faceVideoDays(who.id)
+                .then((d) => {
+                  setData(d);
+                  setSeconds(d.picks.secondsPerDay);
+                })
+                .catch((e) => setProblem(String(e)));
+            else if (st.phase === "failed") setProblem(st.error ?? "Choosing the photos failed.");
+          }),
+        )
+        .catch((e) => setProblem(String(e)));
+    },
+    [poll],
+  );
+
+  // Opened for a name: find that person among the named.
+  useEffect(() => {
+    if (!job) return;
+    let live = true;
+    setStatus(null);
+    setData(null);
+    setPerson(null);
+    setProblem(null);
+    api
+      .facesPeople()
+      .then((list) => {
+        if (!live) return;
+        setPeople(list);
+        const key = job.name.trim().toLowerCase();
+        const who = list.find((p) => p.name.trim().toLowerCase() === key);
+        if (who) choose(who);
+        else
+          setProblem(
+            `${job.name} is not named on any face yet. Open a photo of them and choose Name and find first.`,
+          );
+      })
+      .catch((e) => live && setProblem(String(e)));
+    return () => {
+      live = false;
+      window.clearTimeout(timer.current);
+    };
+  }, [job, choose]);
+
+  useEffect(() => {
+    if (job) box.current?.focus();
+  }, [job]);
+
+  const save = useCallback(
+    (picks: FaceVideoPicksDto) => {
+      if (!person) return;
+      api
+        .faceVideoSave(person.id, picks)
+        .then(setData)
+        .catch((e) => setProblem(String(e)));
+    },
+    [person],
+  );
+
+  const setSecondsSoon = (v: number) => {
+    setSeconds(v);
+    window.clearTimeout(secTimer.current);
+    secTimer.current = window.setTimeout(() => {
+      if (data) save({ ...data.picks, secondsPerDay: v });
+    }, 300);
+  };
+
+  const make = () => {
+    if (!person) return;
+    setProblem(null);
+    api
+      .faceVideoDefaultName(person.id)
+      .then((name) => pickSaveVideo(`Save ${person.name}'s face video`, name))
+      .then((path) => {
+        if (!path) return;
+        return api.faceVideoMake(person.id, path).then((st) => {
+          setStatus(st);
+          poll(person.id, (done) => {
+            if (done.phase === "failed") setProblem(done.error ?? "Making the video failed.");
+          });
+        });
+      })
+      .catch((e) => setProblem(String(e)));
+  };
+
+  const day: FaceVideoDayDto | undefined = useMemo(
+    () => data?.days.find((d) => d.date === openDay),
+    [data, openDay],
+  );
+
+  if (!job) return null;
+  const phase = status?.phase ?? "idle";
+  const busy = phase === "choosing" || phase === "making";
+  const first = data?.days[0]?.date ?? "";
+  const last = data?.days[data.days.length - 1]?.date ?? "";
+  const shownSeconds = seconds ?? data?.picks.secondsPerDay ?? 0.2;
+  const removedAny = (data?.picks.removed.length ?? 0) > 0;
+  // People with confirmed faces (and whoever is shown).
+  const choices = people.filter((p) => p.confirmed > 0 || p.id === person?.id);
+
+  return (
+    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <div
+        className="modal face-video"
+        ref={box}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="fv-title"
+        data-testid="face-video"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") close();
+          e.stopPropagation();
+        }}
+      >
+        <h2 id="fv-title">Face video: {person?.name ?? job.name}</h2>
+        <p className="muted">
+          One photo for each day {person?.name ?? job.name} was photographed, oldest first, lined up
+          on the eyes. Keepsake picks the best of each day: alone in the picture first, then facing
+          the camera, sharp and well lit. Click a day to pick another photo or leave it out. Your
+          photos are not changed; the video is a new file.
+        </p>
+
+        {choices.length > 1 && (
+          <label className="row">
+            Person{" "}
+            <select
+              value={person?.id ?? ""}
+              disabled={busy}
+              data-testid="fv-person"
+              onChange={(e) => {
+                const who = people.find((p) => p.id === Number(e.target.value));
+                if (who) choose(who);
+              }}
+            >
+              {!person && <option value="">Choose…</option>}
+              {choices.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        {problem && (
+          <p className="error" role="alert" data-testid="fv-problem">
+            {problem}
+          </p>
+        )}
+
+        {phase === "choosing" && (
+          <div className="row" data-testid="fv-choosing">
+            <span className="grow">
+              Choosing the best photo of each day…
+              {status && status.total > 0 && ` ${status.done} of ${status.total} looked at`}
+            </span>
+            <button onClick={() => void api.faceVideoCancel()}>Stop</button>
+          </div>
+        )}
+
+        {data && phase !== "choosing" && (
+          <>
+            <div className="row fv-tools">
+              <strong className="grow" data-testid="fv-summary">
+                {fmt.plural(data.included, "day")} of {fmt.count(data.days.length)} ·{" "}
+                {lengthText(data.lengthS)}
+              </strong>
+              <label>
+                From{" "}
+                <input
+                  type="date"
+                  min={first}
+                  max={last}
+                  value={data.picks.from ?? ""}
+                  disabled={busy}
+                  data-testid="fv-from"
+                  onChange={(e) => save({ ...data.picks, from: e.target.value || null })}
+                />
+              </label>
+              <label>
+                To{" "}
+                <input
+                  type="date"
+                  min={first}
+                  max={last}
+                  value={data.picks.to ?? ""}
+                  disabled={busy}
+                  data-testid="fv-to"
+                  onChange={(e) => save({ ...data.picks, to: e.target.value || null })}
+                />
+              </label>
+              <label title="How long each day's photo shows">
+                <input
+                  type="range"
+                  min={data.minSeconds}
+                  max={data.maxSeconds}
+                  step={0.05}
+                  value={shownSeconds}
+                  disabled={busy}
+                  data-testid="fv-seconds"
+                  onChange={(e) => setSecondsSoon(Number(e.target.value))}
+                />{" "}
+                <span data-testid="fv-seconds-text">{shownSeconds.toFixed(2)} s per day</span>
+              </label>
+              {removedAny && (
+                <button
+                  disabled={busy}
+                  data-testid="fv-put-back-all"
+                  onClick={() => save({ ...data.picks, removed: [] })}
+                >
+                  Put back all days
+                </button>
+              )}
+            </div>
+
+            {data.days.length === 0 ? (
+              <p className="muted" data-testid="fv-none">
+                None of {data.name}&apos;s confirmed faces is in a photo with a date.
+              </p>
+            ) : (
+              <ol className="fv-days" data-testid="fv-days">
+                {data.days.map((d) => {
+                  const p = d.photos[d.chosen];
+                  return (
+                    <li key={d.date}>
+                      <button
+                        className={`fv-day${d.included ? "" : " out"}${d.date === openDay ? " open" : ""}`}
+                        aria-pressed={d.date === openDay}
+                        title={
+                          d.removed
+                            ? `${d.date}: left out`
+                            : d.included
+                              ? `${d.date}: ${fmt.plural(d.photos.length, "photo")}`
+                              : `${d.date}: outside the dates`
+                        }
+                        data-testid="fv-day"
+                        data-date={d.date}
+                        onClick={() => setOpenDay(d.date === openDay ? null : d.date)}
+                      >
+                        {p && <Crop p={p} width={64} label={`${data.name} on ${d.date}`} />}
+                        <span className="fv-date">{d.date}</span>
+                        {d.chosenByUser && (
+                          <span className="fv-mark" title="You chose this photo">
+                            ★
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+
+            {day && (
+              <div className="card fv-day-detail" data-testid="fv-detail">
+                <div className="row">
+                  <strong className="grow">
+                    {day.date}: {fmt.plural(day.photos.length, "photo")}
+                  </strong>
+                  <button
+                    disabled={busy}
+                    data-testid="fv-toggle-day"
+                    onClick={() => save(toggleDay(data.picks, day.date))}
+                  >
+                    {day.removed ? "Put this day back" : "Leave this day out"}
+                  </button>
+                  {day.chosenByUser && (
+                    <button
+                      disabled={busy}
+                      data-testid="fv-best"
+                      onClick={() => save(choosePhoto(data.picks, day.date, null))}
+                    >
+                      Use the best
+                    </button>
+                  )}
+                </div>
+                <ol className="fv-choices">
+                  {day.photos.map((p, i) => (
+                    <li key={p.faceId}>
+                      <button
+                        className={i === day.chosen ? "on" : ""}
+                        aria-pressed={i === day.chosen}
+                        disabled={busy}
+                        data-testid="fv-choice"
+                        title={`${p.alone ? "Alone" : "With others"}, score ${p.score}`}
+                        onClick={() => save(choosePhoto(data.picks, day.date, p.photo))}
+                      >
+                        <Crop p={p} width={96} label={`Photo ${i + 1} of ${day.date}`} />
+                        <span className="fv-choice-text">
+                          {i === 0 ? "Best · " : ""}
+                          {p.alone ? "alone" : "with others"} · {p.score}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+          </>
+        )}
+
+        {phase === "making" && status && (
+          <div className="row" data-testid="fv-making">
+            <progress max={Math.max(status.total, 1)} value={status.done} />
+            <span className="grow">
+              Making the video: day {Math.min(status.done + 1, status.total)} of {status.total}
+            </span>
+            <button data-testid="fv-stop" onClick={() => void api.faceVideoCancel()}>
+              Stop
+            </button>
+          </div>
+        )}
+        {phase === "made" && status?.path && (
+          <p data-testid="fv-made">
+            Saved {status.path} ({fmt.plural(status.days, "day")}, {lengthText(status.lengthS)}).
+            {status.skipped > 0 &&
+              ` ${fmt.plural(status.skipped, "photo")} could not be read and ${status.skipped === 1 ? "was" : "were"} left out.`}
+          </p>
+        )}
+        {phase === "stopped" && data && (
+          <p className="muted" data-testid="fv-stopped">
+            Stopped: nothing was saved.
+          </p>
+        )}
+
+        <div className="modal-foot">
+          <button onClick={close}>Close</button>
+          <button
+            className="primary"
+            disabled={busy || !data || data.included === 0}
+            data-testid="fv-make"
+            onClick={make}
+          >
+            Make video
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
