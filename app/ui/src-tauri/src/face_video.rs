@@ -286,7 +286,11 @@ pub fn face_video_save(
     let name = person_name(&*open.cat()?, person)?;
     let mut p = face_video::load_picks(&open.lib, &name).map_err(err)?;
     p.person = name;
-    p.removed = picks.removed.into_iter().filter(|d| day_key_ok(d)).collect();
+    p.removed = picks
+        .removed
+        .into_iter()
+        .filter(|d| day_key_ok(d))
+        .collect();
     p.chosen = picks
         .chosen
         .iter()
