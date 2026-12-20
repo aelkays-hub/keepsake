@@ -112,3 +112,28 @@ test("photos with no date come first and move earlier or later", async ({ page }
   await expect(days.nth(1)).toHaveClass(/out/);
   await expect(w.getByTestId("fv-summary")).toHaveText("60 days of 62 · 1:00");
 });
+
+test("the age model puts the photos with no date youngest first", async ({ page }) => {
+  await person(page, "Sara").first().click({ button: "right" });
+  await page.getByTestId("person-menu-video").click();
+  const w = page.getByTestId("face-video");
+  const days = w.getByTestId("fv-day");
+  await expect(days).toHaveCount(62);
+  await expect(w.getByTestId("fv-age")).toContainText("22 MB");
+
+  await w.getByTestId("fv-get-age").click();
+  await expect(w.getByTestId("fv-age")).toBeHidden();
+  await expect(days).toHaveCount(62);
+
+  // Each undated photo now says how old it looks, youngest first.
+  const ages: number[] = [];
+  for (const k of [0, 1]) {
+    await days.nth(k).click();
+    const text = await w.getByTestId("fv-detail").locator("strong").innerText();
+    const m = /looks about (\d+)/.exec(text);
+    expect(m, text).not.toBeNull();
+    ages.push(Number(m?.[1]));
+  }
+  expect(ages[0]).toBeLessThanOrEqual(ages[1]);
+  await expect(w.getByTestId("fv-detail").locator(".fv-choice-text")).toContainText("looks");
+});

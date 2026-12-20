@@ -321,6 +321,7 @@ pub fn run() {
             face_video::face_video_choose,
             face_video::face_video_status,
             face_video::face_video_cancel,
+            face_video::face_video_get_age_model,
             face_video::face_video_days,
             face_video::face_video_save,
             face_video::face_video_default_name,

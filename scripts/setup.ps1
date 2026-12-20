@@ -341,7 +341,8 @@ if ($WithAi) {
         Write-Info "  AI model already present, skipping download."
     }
     # Face models (ADR-040): YuNet (MIT) and SFace (Apache-2.0), OpenCV Zoo
-    # on Hugging Face at pinned revisions. Text models (ADR-041): PP-OCRv5
+    # on Hugging Face at pinned revisions; the face video's age model
+    # (ADR-077): tinylens age-classifier-base (Apache-2.0), int8 ONNX. Text models (ADR-041): PP-OCRv5
     # server detector and English recogniser (Apache-2.0), ONNX from
     # monkt/paddleocr-onnx at a pinned revision.
     $Faces = @(
@@ -351,6 +352,9 @@ if ($WithAi) {
         @{ Dir = "sface-2021dec"; File = "face_recognition_sface_2021dec.onnx";
            Url = "https://huggingface.co/opencv/face_recognition_sface/resolve/3d7082438a6e4551e840c9b2bb60b71e8da4b524/face_recognition_sface_2021dec.onnx";
            SHA = "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79" },
+        @{ Dir = "age-classifier-base-39eea43"; File = "model_quantized.onnx";
+           Url = "https://huggingface.co/tinylens/age-classifier-base/resolve/39eea4360764c0c3df414b8db9ba98cfecb9d876/onnx/model_quantized.onnx";
+           SHA = "0f304d5978f4f67c58b38519d330a448149310282d1b1dac3e401d58ce0f2832" },
         @{ Dir = "ppocr-v5-server-det"; File = "det.onnx";
            Url = "https://huggingface.co/monkt/paddleocr-onnx/resolve/7b02d0a30a07ba2b92ad1ff5a8941ae2c633de65/detection/v5/det.onnx";
            SHA = "61824840edf6e74581898930b8091b1b2318f4b2705a2e8a40ad3de7ac480133" },

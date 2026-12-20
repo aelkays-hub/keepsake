@@ -257,6 +257,8 @@ export interface MockState {
     total: number;
     path: string | null;
     picks: Map<number, MockVideoPicks>;
+    /** The age model was "downloaded". */
+    ageModel: boolean;
   };
   /** Duplicate decisions: `keeper`, `not_kept`, `not_duplicate`. */
   choice: Map<number, string>;
@@ -432,6 +434,7 @@ function mockVideoDays(
   person: number,
   name: string,
   picks: MockVideoPicks,
+  ageModel = false,
 ) {
   const byDay = new Map<string, number[]>();
   for (let i = 0; i < all.length && byDay.size < 60; i++) {
@@ -444,9 +447,12 @@ function mockVideoDays(
   // Up to 4 photos with no date (the mock's undated items, whoever the
   // person), guessed newest file first; the user's
   // order in the places they hold.
+  // With the age model, each looks a made-up age and they go youngest first.
   const guessed: number[] = [];
   for (let i = all.length - 1; i >= 0 && guessed.length < 4; i--)
     if (all[i].t === null && all[i].kind !== "video") guessed.push(i);
+  const ageOf = (i: number) => (ageModel ? ((i * 7) % 40) + 2 : null);
+  if (ageModel) guessed.sort((x, y) => (ageOf(x) ?? 0) - (ageOf(y) ?? 0));
   const saved = picks.undatedOrder.filter((p) => guessed.some((i) => `a${i}` === p));
   let next = 0;
   const undated = guessed
@@ -472,6 +478,7 @@ function mockVideoDays(
             h: 0.45,
             alone: true,
             score: 70,
+            age: ageOf(i),
           },
         ],
         chosen: 0,
@@ -496,6 +503,7 @@ function mockVideoDays(
         h: 0.45,
         alone: k === 0,
         score: 90 - k * 25,
+        age: null as number | null,
       }));
       const want = picks.chosen.find((c) => c.date === date)?.photo;
       const at = photos.findIndex((p) => p.photo === want);
@@ -522,6 +530,8 @@ function mockVideoDays(
     lengthS: (included * frames) / 30,
     minSeconds: 0.05,
     maxSeconds: 2,
+    ageModel,
+    ageModelBytes: 22_392_714,
   };
 }
 
@@ -1081,7 +1091,15 @@ export function installMock(): void {
       .map((n) => n.trim())
       .filter(Boolean)
       .map((name, i) => ({ id: i + 1, name })),
-    faceVideo: { phase: "idle", person: null, done: 0, total: 0, path: null, picks: new Map() },
+    faceVideo: {
+      phase: "idle",
+      person: null,
+      done: 0,
+      total: 0,
+      path: null,
+      picks: new Map(),
+      ageModel: false,
+    },
     choice: new Map(),
     aiRejected: new Map(),
     aiSources: new Map(),
@@ -1852,28 +1870,49 @@ export function installMock(): void {
         }
         case "face_video_choose": {
           const fv = st.faceVideo;
-          if (fv.phase === "choosing" || fv.phase === "making")
+          if (fv.phase === "choosing" || fv.phase === "making" || fv.phase === "getting")
             throw "the face video is busy: wait for it or stop it";
           Object.assign(fv, { phase: "choosing", person: Number(a.person), done: 0, total: 9 });
           return { ...fv, error: null, days: 0, skipped: 0, lengthS: 0, picks: undefined };
+        }
+        case "face_video_get_age_model": {
+          const fv = st.faceVideo;
+          Object.assign(fv, { phase: "getting", done: 0, total: 22_392_714 });
+          return {
+            phase: "getting",
+            person: fv.person,
+            done: 0,
+            total: fv.total,
+            error: null,
+            path: null,
+            days: 0,
+            skipped: 0,
+            lengthS: 0,
+          };
         }
         case "face_video_status":
         case "face_video_cancel": {
           const fv = st.faceVideo;
           if (cmd === "face_video_cancel") {
-            if (fv.phase === "choosing" || fv.phase === "making") fv.phase = "stopped";
+            if (fv.phase === "choosing" || fv.phase === "making" || fv.phase === "getting")
+              fv.phase = "stopped";
             return null;
           }
           // Each look moves it on: choosing is done at once, making a few
           // days at a time.
           if (fv.phase === "choosing") Object.assign(fv, { phase: "ready", done: fv.total });
-          else if (fv.phase === "making") {
+          else if (fv.phase === "getting") {
+            fv.done = Math.min(fv.total, fv.done + 8_000_000);
+            if (fv.done >= fv.total) Object.assign(fv, { phase: "got", ageModel: true });
+          } else if (fv.phase === "making") {
             fv.done = Math.min(fv.total, fv.done + 20);
             if (fv.done >= fv.total) fv.phase = "made";
           }
           const p = st.people.find((x) => x.id === fv.person);
           const d =
-            p && fv.phase === "made" ? mockVideoDays(all, p.id, p.name, mockPicks(st, p.id)) : null;
+            p && fv.phase === "made"
+              ? mockVideoDays(all, p.id, p.name, mockPicks(st, p.id), st.faceVideo.ageModel)
+              : null;
           return {
             phase: fv.phase,
             person: fv.person,
@@ -1900,7 +1939,7 @@ export function installMock(): void {
               secondsPerDay: Math.min(2, Math.max(0.05, n.secondsPerDay)),
             });
           }
-          const d = mockVideoDays(all, id, p.name, mockPicks(st, id));
+          const d = mockVideoDays(all, id, p.name, mockPicks(st, id), st.faceVideo.ageModel);
           if (cmd === "face_video_default_name") {
             const years = d.days
               .filter((x) => x.included && !x.undated)

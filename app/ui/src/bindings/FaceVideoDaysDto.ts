@@ -21,4 +21,13 @@ lengthS: number,
 /**
  * The shortest and longest time per day, in seconds.
  */
-minSeconds: number, maxSeconds: number, };
+minSeconds: number, maxSeconds: number, 
+/**
+ * The age model that orders the photos with no date is on this
+ * computer.
+ */
+ageModel: boolean, 
+/**
+ * Its download size, in bytes.
+ */
+ageModelBytes: number, };

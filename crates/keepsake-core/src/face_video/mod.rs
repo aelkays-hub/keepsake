@@ -29,6 +29,7 @@ use image::{GrayImage, RgbImage};
 use serde::{Deserialize, Serialize};
 
 use crate::ai::embedding::Embedding;
+use crate::ai::faces::age::AgeModel;
 use crate::ai::faces::align;
 use crate::catalog::{AssetId, Catalog, CatalogError, PersonPhoto};
 use crate::library::Library;
@@ -96,6 +97,9 @@ pub struct Scored {
     pub photo: PersonPhoto,
     pub parts: Parts,
     pub score: f32,
+    /// How old the face looks, in years, for photos with no date, once
+    /// [`estimate_ages`] ran with the age model.
+    pub age: Option<f32>,
 }
 
 impl Scored {
@@ -231,6 +235,7 @@ pub fn photos(
                 photo,
                 parts,
                 score,
+                age: None,
             }
         })
         .collect();
@@ -282,6 +287,78 @@ fn read_quality(cat: &mut Catalog, cache: &Cache, p: &PersonPhoto) -> Option<Qua
     let lm = p.face.face.landmarks.map(|[x, y]| [x * w, y * h]);
     let face = align::align(&rgb, &lm)?;
     Some(quality(&face))
+}
+
+/// Estimate how old the face looks in each photo with no date, from its
+/// thumbnail, with the age model (ADR-077). `known` keeps what was
+/// estimated, by face id. `progress(done, total)` counts the photos. A
+/// thumbnail that cannot be read leaves that photo without an age.
+pub fn estimate_ages(
+    cat: &mut Catalog,
+    cache: &Cache,
+    scored: &mut [Scored],
+    model: &mut AgeModel,
+    known: &mut HashMap<i64, f32>,
+    progress: &mut dyn FnMut(u64, u64),
+    cancel: &AtomicBool,
+) -> Result<(), FaceVideoError> {
+    let undated: Vec<usize> = (0..scored.len())
+        .filter(|i| scored[*i].photo.local_date.is_none())
+        .collect();
+    let total = undated.len() as u64;
+    for (done, i) in undated.into_iter().enumerate() {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(FaceVideoError::Cancelled);
+        }
+        progress(done as u64, total);
+        let id = scored[i].photo.face.id;
+        let age = match known.get(&id) {
+            Some(a) => Some(*a),
+            None => {
+                let a = read_age(cat, cache, model, &scored[i].photo);
+                if let Some(a) = a {
+                    known.insert(id, a);
+                }
+                a
+            }
+        };
+        scored[i].age = age;
+    }
+    progress(total, total);
+    Ok(())
+}
+
+fn read_age(
+    cat: &mut Catalog,
+    cache: &Cache,
+    model: &mut AgeModel,
+    p: &PersonPhoto,
+) -> Option<f32> {
+    let img = crate::ai::analyze::thumbnail(cat, cache, p.face.asset_id).ok()?;
+    let rgb = img.to_rgb8();
+    let (w, h) = (rgb.width() as f32, rgb.height() as f32);
+    let f = &p.face.face;
+    match model.estimate(&rgb, [f.x * w, f.y * h, f.w * w, f.h * h]) {
+        Ok(a) => Some(a),
+        Err(e) => {
+            tracing::warn!("face video: no age for face {}: {e}", p.face.id);
+            None
+        }
+    }
+}
+
+/// The guessed order with ages: photos with an age youngest first (the
+/// chain's order between equal ages), after those with none, which keep
+/// the chain's order.
+pub fn by_age(chain: &[usize], ages: &[Option<f32>]) -> Vec<usize> {
+    let mut out = chain.to_vec();
+    out.sort_by(|a, b| match (ages[*a], ages[*b]) {
+        (Some(x), Some(y)) => x.total_cmp(&y),
+        (None, Some(_)) => std::cmp::Ordering::Less,
+        (Some(_), None) => std::cmp::Ordering::Greater,
+        (None, None) => std::cmp::Ordering::Equal,
+    });
+    out
 }
 
 /// What the user changed for one person's video, saved between visits.
@@ -524,7 +601,8 @@ pub fn days(scored: Vec<Scored>, picks: &Picks) -> Vec<Day> {
         .filter_map(embedding)
         .collect();
     let faces: Vec<Option<Embedding>> = undated.iter().map(embedding).collect();
-    let guessed: Vec<AssetId> = guess_order(&reference, &faces)
+    let ages: Vec<Option<f32>> = undated.iter().map(|s| s.age).collect();
+    let guessed: Vec<AssetId> = by_age(&guess_order(&reference, &faces), &ages)
         .into_iter()
         .map(|i| undated[i].asset())
         .collect();
@@ -701,5 +779,13 @@ mod tests {
         assert_eq!(p.seconds(), MAX_SECONDS);
         p.seconds_per_day = Some(f32::NAN);
         assert_eq!(p.seconds(), DEFAULT_SECONDS);
+    }
+
+    #[test]
+    fn ages_put_the_youngest_face_first() {
+        let chain = [3, 0, 2, 1, 4];
+        let ages = [Some(30.0), Some(5.0), None, Some(5.0), Some(12.0)];
+        // No age first (chain order), then by age, the chain between equals.
+        assert_eq!(by_age(&chain, &ages), vec![2, 3, 1, 4, 0]);
     }
 }

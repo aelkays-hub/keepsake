@@ -464,6 +464,7 @@ export const api = {
   faceVideoChoose: (person: number) => invoke<FaceVideoStatusDto>("face_video_choose", { person }),
   faceVideoStatus: () => invoke<FaceVideoStatusDto>("face_video_status"),
   faceVideoCancel: () => invoke<void>("face_video_cancel"),
+  faceVideoGetAgeModel: () => invoke<FaceVideoStatusDto>("face_video_get_age_model"),
   faceVideoDays: (person: number) => invoke<FaceVideoDaysDto>("face_video_days", { person }),
   faceVideoSave: (person: number, picks: FaceVideoPicksDto) =>
     invoke<FaceVideoDaysDto>("face_video_save", { person, picks }),

@@ -35,6 +35,20 @@ pub const RECOGNIZER: ModelFile = ModelFile {
     env: "KEEPSAKE_FACE_RECOGNIZER",
 };
 
+/// How old a face looks (ADR-077), for the face video's photos with no
+/// date: tinylens `age-classifier-base` (Apache-2.0), its int8 ONNX
+/// `onnx/model_quantized.onnx`, Hugging Face `tinylens/age-classifier-base`
+/// at revision `39eea436`. Optional: downloaded only when asked for in
+/// the face video window, never with the two above.
+pub const AGE: ModelFile = ModelFile {
+    dir: "age-classifier-base-39eea43",
+    file: "model_quantized.onnx",
+    url: "https://huggingface.co/tinylens/age-classifier-base/resolve/39eea4360764c0c3df414b8db9ba98cfecb9d876/onnx/model_quantized.onnx",
+    bytes: 22_392_714,
+    blake3: "800e7ab4d118bb5f53ed3d4f832f5280115a3424a9d303407acd706c2fc8148a",
+    env: "KEEPSAKE_FACE_AGE",
+};
+
 /// Both, in the order they are downloaded.
 pub const MODELS: [ModelFile; 2] = [DETECTOR, RECOGNIZER];
 
@@ -63,10 +77,20 @@ pub fn install(cancel: &AtomicBool, progress: &mut dyn FnMut(u64, u64)) -> Resul
     Ok(())
 }
 
-/// Remove both from the user's cache folder. `true` if one was there.
+/// Download the age model ([`AGE`]) into the user's cache folder; kept
+/// as is if already there and matching.
+pub fn install_age(cancel: &AtomicBool, progress: &mut dyn FnMut(u64, u64)) -> Result<(), AiError> {
+    let target = AGE
+        .user_path()
+        .ok_or_else(|| AiError::Download("no cache folder on this computer".into()))?;
+    download_checked(AGE.url, &target, AGE.bytes, AGE.blake3, cancel, progress)
+}
+
+/// Remove the face models, the age model too, from the user's cache
+/// folder. `true` if one was there.
 pub fn remove() -> Result<bool, AiError> {
     let mut any = false;
-    for m in MODELS {
+    for m in [DETECTOR, RECOGNIZER, AGE] {
         if let Some(p) = m.user_path() {
             any |= remove_model_at(&p)?;
         }
@@ -80,7 +104,7 @@ mod tests {
 
     #[test]
     fn the_pins_are_whole() {
-        for m in MODELS {
+        for m in [DETECTOR, RECOGNIZER, AGE] {
             assert_eq!(m.blake3.len(), 64, "{}", m.file);
             assert!(m.url.contains("/resolve/") && m.url.ends_with(m.file));
             // A pinned revision, not a branch.
@@ -88,6 +112,20 @@ mod tests {
             assert_eq!(rev.map(str::len), Some(40), "{}", m.url);
         }
         assert_eq!(TOTAL_BYTES, 232_589 + 38_696_353);
+    }
+
+    /// The age model in `vendor/models/` (setup scripts) matches its pin.
+    #[test]
+    fn the_age_model_pin_matches_the_file() {
+        let Some(f) = crate::probe::tools::vendor_root()
+            .map(|v| v.join("models").join(AGE.dir).join(AGE.file))
+            .filter(|f| f.is_file())
+        else {
+            eprintln!("no age model in vendor/models: skipped");
+            return;
+        };
+        assert_eq!(std::fs::metadata(&f).unwrap().len(), AGE.bytes);
+        assert_eq!(crate::ai::install::file_blake3(&f).unwrap(), AGE.blake3);
     }
 
     #[test]

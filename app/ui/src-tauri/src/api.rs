@@ -2225,6 +2225,9 @@ dto! {
         pub alone: bool,
         /// How good a pick it is, 0–100.
         pub score: u8,
+        /// How old the face looks, in whole years (photos with no date,
+        /// with the age model).
+        pub age: Option<u32>,
     }
 
     /// One day of the face video.
@@ -2279,12 +2282,19 @@ dto! {
         /// The shortest and longest time per day, in seconds.
         pub min_seconds: f32,
         pub max_seconds: f32,
+        /// The age model that orders the photos with no date is on this
+        /// computer.
+        pub age_model: bool,
+        /// Its download size, in bytes.
+        #[ts(type = "number")]
+        pub age_model_bytes: u64,
     }
 
     /// Where choosing the photos or making the video stands.
     pub struct FaceVideoStatusDto {
-        /// `idle`, `choosing`, `making` (running), or `ready` (chosen),
-        /// `made`, `failed`, `stopped`.
+        /// `idle`, `choosing`, `making`, `getting` (the age model)
+        /// (running), or `ready` (chosen), `made`, `got`, `failed`,
+        /// `stopped`.
         pub phase: String,
         #[ts(type = "number | null")]
         pub person: Option<i64>,

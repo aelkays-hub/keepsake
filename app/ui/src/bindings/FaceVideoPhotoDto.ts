@@ -24,4 +24,9 @@ alone: boolean,
 /**
  * How good a pick it is, 0–100.
  */
-score: number, };
+score: number, 
+/**
+ * How old the face looks, in whole years (photos with no date,
+ * with the age model).
+ */
+age: number | null, };

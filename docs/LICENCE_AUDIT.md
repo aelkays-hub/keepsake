@@ -52,10 +52,11 @@ No GPL code is linked (CLAUDE.md, non-negotiable c), so the subscription model d
 | `labels-siglip2-b16-224.bin`, `aircraft-types-siglip2-b16-224.bin` (committed) | Text vectors made from SigLIP 2 | Made from Apache-2.0 weights | ✅ |
 | YuNet 2023mar | Finding faces | MIT | ✅ |
 | SFace 2021dec | Recognising faces | Apache-2.0 (OpenCV Zoo) | ✅ by its licence. ⚠️ Face models are often trained on research-only face datasets. Ask the lawyer whether the Apache-2.0 on the weights is enough. |
+| tinylens age-classifier-base (int8 ONNX) | Face video: ordering photos with no date by how old the face looks (ADR-077) | Apache-2.0 (weights); trained on FairFace (CC BY 4.0) and Open Images faces (CC BY 2.0) | ✅ by its licence, with credit to the datasets (in the notices). Its card asks that it not be used to make decisions about people; Keepsake only sorts the user's own photos. |
 | PP-OCRv5 detector and English recogniser, and their dictionary | Reading registrations | Apache-2.0 | ✅ |
 | YOLOX-s | Finding the aircraft | Apache-2.0 | ✅ |
 
-The models InsightFace, OpenAI CLIP and Apple MobileCLIP were deliberately not used, because their licences are non-commercial or unconfirmed (ADR-035, ADR-040). That choice now pays off.
+The models InsightFace, OpenAI CLIP and Apple MobileCLIP were deliberately not used, because their licences are non-commercial or unconfirmed (ADR-035, ADR-040). For age, MiVOLO (CC BY-NC 4.0 upstream), InsightFace genderage and UTKFace-trained models were not used for the same reason (ADR-077). That choice now pays off.
 
 ## 4. Data built into the app
 
