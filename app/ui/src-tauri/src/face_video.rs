@@ -244,6 +244,7 @@ fn days_dto(state: &AppState, person: i64) -> CmdResult<FaceVideoDaysDto> {
                 chosen: count(d.chosen as u64),
                 chosen_by_user: d.chosen_by_user,
                 undated: d.undated,
+                placed: d.placed,
                 included: d.included,
                 removed: d.removed,
             })

@@ -8,9 +8,9 @@
 //!   thumbnail ([`quality`]), only where a day has a choice.
 //! - [`days`] groups the scored photos by capture day and applies the
 //!   user's [`Picks`]: days removed, another photo chosen, a date range.
-//!   Photos with no date come first, each on its own, as older than the
-//!   first dated day, by file name until the user drags them into
-//!   order.
+//!   Photos with no date are offered apart (copies of one picture once):
+//!   only those the user drags into the film strip go in the video, in
+//!   the strip's order, before the first dated day.
 //! - [`Picks`] are saved per person in the library's recipes folder, so
 //!   they are there next time. They hold only the user's changes: new
 //!   photos of the person appear by themselves.
@@ -362,8 +362,8 @@ pub struct Picks {
     pub seconds_per_day: Option<f32>,
     /// A soundtrack, for later: kept, not used yet.
     pub music: Option<PathBuf>,
-    /// The photos with no date in the order the user put them (oldest
-    /// first); others keep their place by file name.
+    /// The film strip: the photos with no date the user put in the
+    /// video, in their order (oldest first). The others are left out.
     pub undated_order: Vec<AssetId>,
 }
 
@@ -435,30 +435,6 @@ pub fn undated_key(asset: AssetId) -> String {
     format!("{UNDATED_PREFIX}{asset}")
 }
 
-/// `order` with the photos in `saved` put in that order, in the places
-/// they hold in `order`; the others keep their place.
-pub fn apply_saved(order: &[AssetId], saved: &[AssetId]) -> Vec<AssetId> {
-    let in_order: BTreeSet<AssetId> = order.iter().copied().collect();
-    let mut seen = BTreeSet::new();
-    let wanted: Vec<AssetId> = saved
-        .iter()
-        .copied()
-        .filter(|a| in_order.contains(a) && seen.insert(*a))
-        .collect();
-    let wanted_set: BTreeSet<AssetId> = wanted.iter().copied().collect();
-    let mut next = wanted.into_iter();
-    order
-        .iter()
-        .map(|a| {
-            if wanted_set.contains(a) {
-                next.next().unwrap_or(*a)
-            } else {
-                *a
-            }
-        })
-        .collect()
-}
-
 /// Copies of one picture among `photos` (in file-name order): groups of
 /// indexes, each in order, the groups in the order of their first.
 pub fn copies(photos: &[Scored]) -> Vec<Vec<usize>> {
@@ -497,8 +473,11 @@ pub fn copies(photos: &[Scored]) -> Vec<Vec<usize>> {
 pub struct Day {
     /// `YYYY-MM-DD`, or [`undated_key`] for a photo with no date.
     pub date: String,
-    /// A photo with no date (one photo; placed before the dated days).
+    /// A photo with no date (one picture, its copies as its photos).
     pub undated: bool,
+    /// A photo with no date the user put in the film strip: only those
+    /// go in the video, in the strip's order, before the dated days.
+    pub placed: bool,
     /// Its photos, best first.
     pub photos: Vec<Scored>,
     /// The photo used: the user's choice, else the best.
@@ -518,9 +497,9 @@ impl Day {
 }
 
 /// The days, oldest first, with the picks applied: first the photos with
-/// no date, one each, in the user's order (by file name until then)
-/// (included unless left out or a From date is set: they are older than
-/// any date); then the dated days. A chosen photo that is no longer the
+/// no date: those in the film strip in its order (included unless a From
+/// date is set: they are older than any date), then the others by file
+/// name (not included); then the dated days. A chosen photo that is no longer the
 /// person's (unnamed since) falls back to the best.
 pub fn days(scored: Vec<Scored>, picks: &Picks) -> Vec<Day> {
     let mut by_day: BTreeMap<String, Vec<Scored>> = BTreeMap::new();
@@ -552,14 +531,21 @@ pub fn days(scored: Vec<Scored>, picks: &Picks) -> Vec<Day> {
                 .map(|&i| (undated[i].asset(), undated[g[0]].asset()))
         })
         .collect();
+    // The film strip (the user's order; a photo may be named by any copy),
+    // then the rest by file name, not in the video.
     let by_name: Vec<AssetId> = groups.iter().map(|g| undated[g[0]].asset()).collect();
-    let mut saved: Vec<AssetId> = Vec::new();
+    let mut strip: Vec<AssetId> = Vec::new();
     for a in picks.undated_order.iter().filter_map(|a| key_of.get(a)) {
-        if !saved.contains(a) {
-            saved.push(*a);
+        if !strip.contains(a) {
+            strip.push(*a);
         }
     }
-    let order = apply_saved(&by_name, &saved);
+    let placed: BTreeSet<AssetId> = strip.iter().copied().collect();
+    let order: Vec<AssetId> = strip
+        .iter()
+        .copied()
+        .chain(by_name.into_iter().filter(|a| !placed.contains(a)))
+        .collect();
     let mut slots: Vec<Option<Scored>> = undated.into_iter().map(Some).collect();
     let mut by_key: HashMap<AssetId, Vec<Scored>> = groups
         .iter()
@@ -582,17 +568,18 @@ pub fn days(scored: Vec<Scored>, picks: &Picks) -> Vec<Day> {
         .filter_map(|a| by_key.remove(&a).map(|p| (a, p)))
         .map(|(key, photos)| {
             let date = undated_key(key);
-            let removed = picks.removed.contains(&date);
             let user = picks
                 .chosen
                 .get(&date)
                 .and_then(|a| photos.iter().position(|p| p.asset() == *a));
+            let in_strip = placed.contains(&key);
             Day {
-                included: !removed && picks.from.is_none(),
-                removed,
+                included: in_strip && picks.from.is_none(),
+                removed: false,
                 chosen: user.unwrap_or(0),
                 chosen_by_user: user.is_some(),
                 undated: true,
+                placed: in_strip,
                 date,
                 photos,
             }
@@ -617,6 +604,7 @@ pub fn days(scored: Vec<Scored>, picks: &Picks) -> Vec<Day> {
             included,
             removed,
             undated: false,
+            placed: false,
             date,
             photos,
         }
@@ -705,16 +693,6 @@ mod tests {
         assert!(a.light > 0.9, "{a:?}");
         let dark = quality(&RgbImage::new(112, 112));
         assert!(dark.light < 0.01, "{dark:?}");
-    }
-
-    #[test]
-    fn the_users_order_wins_and_new_photos_keep_their_place() {
-        let a: Vec<AssetId> = (0..5).map(|_| AssetId::new_random()).collect();
-        let guessed = vec![a[0], a[1], a[2], a[3]];
-        // The user swapped 1 and 3 earlier; a[4] has gone since.
-        let saved = vec![a[3], a[4], a[1]];
-        assert_eq!(apply_saved(&guessed, &saved), vec![a[0], a[3], a[2], a[1]]);
-        assert_eq!(apply_saved(&guessed, &[]), guessed);
     }
 
     #[test]

@@ -441,50 +441,49 @@ function mockVideoDays(
     if (list.length < 3) list.push(i);
     byDay.set(d, list);
   }
-  // Up to 4 photos with no date (the mock's undated items, whoever the
-  // person), in file order (newest item first here); the user's order in
-  // the places they hold.
-  const guessed: number[] = [];
-  for (let i = all.length - 1; i >= 0 && guessed.length < 4; i--)
-    if (all[i].t === null && all[i].kind !== "video") guessed.push(i);
-  const saved = picks.undatedOrder.filter((p) => guessed.some((i) => `a${i}` === p));
-  let next = 0;
-  const undated = guessed
-    .map((i) => `a${i}`)
-    .map((p) => (saved.includes(p) ? saved[next++] : p))
-    .map((photo) => {
-      const i = Number(photo.slice(1));
-      const date = `undated-${photo}`;
-      const removed = picks.removed.includes(date);
-      // Each has a copy (another file of the same picture), shown once.
-      const photos = [
-        { photo, score: 70 },
-        { photo: `${photo}c`, score: 60 },
-      ].map((c, k) => ({
-        photo: c.photo,
-        faceId: i * 10 + 2 + k,
-        thumb: THUMBS[i % 16],
-        pw: 320,
-        ph: 240,
-        x: 0.3,
-        y: 0.2,
-        w: 0.3,
-        h: 0.45,
-        alone: true,
-        score: c.score,
-      }));
-      const want = picks.chosen.find((c) => c.date === date)?.photo;
-      const at = photos.findIndex((x) => x.photo === want);
-      return {
-        date,
-        undated: true,
-        photos,
-        chosen: Math.max(at, 0),
-        chosenByUser: at >= 0,
-        included: !removed && !picks.from,
-        removed,
-      };
-    });
+  // 6 made-up photos with no date (n0…n5), each with a copy (n0c…):
+  // those in the film strip (the user's order, by either copy) first, the
+  // others after, by name, not in the video.
+  const names = [0, 1, 2, 3, 4, 5].map((k) => `n${k}`);
+  const strip: string[] = [];
+  for (const p of picks.undatedOrder) {
+    const key = p.replace(/c$/, "");
+    if (names.includes(key) && !strip.includes(key)) strip.push(key);
+  }
+  const undated = [...strip, ...names.filter((n) => !strip.includes(n))].map((photo) => {
+    const i = 900 + Number(photo.slice(1));
+    const date = `undated-${photo}`;
+    const placed = strip.includes(photo);
+    // Each has a copy (another file of the same picture), shown once.
+    const photos = [
+      { photo, score: 70 },
+      { photo: `${photo}c`, score: 60 },
+    ].map((c, k) => ({
+      photo: c.photo,
+      faceId: i * 10 + 2 + k,
+      thumb: THUMBS[i % 16],
+      pw: 320,
+      ph: 240,
+      x: 0.3,
+      y: 0.2,
+      w: 0.3,
+      h: 0.45,
+      alone: true,
+      score: c.score,
+    }));
+    const want = picks.chosen.find((c) => c.date === date)?.photo;
+    const at = photos.findIndex((x) => x.photo === want);
+    return {
+      date,
+      undated: true,
+      photos,
+      chosen: Math.max(at, 0),
+      chosenByUser: at >= 0,
+      placed,
+      included: placed && !picks.from,
+      removed: false,
+    };
+  });
   const inRange = (d: string) => (!picks.from || d >= picks.from) && (!picks.to || d <= picks.to);
   const days = [...byDay.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
@@ -508,6 +507,7 @@ function mockVideoDays(
       return {
         date,
         undated: false,
+        placed: false,
         photos,
         chosen: Math.max(at, 0),
         chosenByUser: at >= 0,

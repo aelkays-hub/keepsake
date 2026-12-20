@@ -6,7 +6,7 @@ import type { FaceVideoChoiceDto } from "./FaceVideoChoiceDto";
  */
 export type FaceVideoPicksDto = { removed: Array<string>, chosen: Array<FaceVideoChoiceDto>, from: string | null, to: string | null, secondsPerDay: number, 
 /**
- * The photos with no date in the order the user put them, oldest
- * first.
+ * The film strip: the photos with no date in the video, in the
+ * user's order, oldest first.
  */
 undatedOrder: Array<string>, };

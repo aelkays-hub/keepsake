@@ -27,6 +27,11 @@ chosenByUser: boolean,
  */
 undated: boolean, 
 /**
+ * A photo with no date the user put in the film strip (only those
+ * go in the video).
+ */
+placed: boolean, 
+/**
  * In the video: not removed and inside the date range.
  */
 included: boolean, 

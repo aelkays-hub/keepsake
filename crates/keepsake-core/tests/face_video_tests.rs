@@ -209,11 +209,12 @@ fn each_day_gets_the_best_photo_and_alone_comes_first() {
     assert!(days[0].undated && !days[1].undated);
     assert_eq!(days[1].photos.len(), 2);
     assert_eq!(days[1].photo().asset(), alone);
-    assert!(days.iter().all(|d| d.included && !d.chosen_by_user));
+    assert!(!days[0].included, "not in the film strip: not in the video");
+    assert!(days[1..].iter().all(|d| d.included && !d.chosen_by_user));
 }
 
 #[test]
-fn photos_with_no_date_come_first_by_file_name_in_the_users_order() {
+fn only_photos_with_no_date_in_the_film_strip_are_in_the_video_in_its_order() {
     let names = ["dated.jpg", "a.jpg", "b.jpg", "c.jpg"];
     let mut w = World::new(&names);
     let dated = w.photo("dated.jpg", Some(Y2020), &[the_face(0.0, 0.2)]);
@@ -228,31 +229,40 @@ fn photos_with_no_date_come_first_by_file_name_in_the_users_order() {
         days.iter().map(|d| d.photo().asset()).collect()
     };
 
-    // No guess: by file name, before the dated days.
+    // None in the film strip yet: offered by file name, none in the video.
     let days = face_video::days(scored(&mut w, sara), &Picks::default());
     assert_eq!(order(&days), [a, b, c, dated]);
-    assert!(days.iter().all(|d| d.included));
+    let state = |days: &[face_video::Day]| -> Vec<(bool, bool)> {
+        days.iter().map(|d| (d.placed, d.included)).collect()
+    };
+    assert_eq!(
+        state(&days),
+        [
+            (false, false),
+            (false, false),
+            (false, false),
+            (false, true)
+        ]
+    );
 
-    // The user dragged c before a: b keeps its place.
+    // c then a dragged into the strip: first, in that order; b stays out.
     let mut picks = Picks {
         undated_order: vec![c, a],
         ..Picks::default()
     };
     let days = face_video::days(scored(&mut w, sara), &picks);
-    assert_eq!(order(&days), [c, b, a, dated]);
-
-    // Left out; and a From date leaves out every photo with no date.
-    picks.removed.insert(face_video::undated_key(c));
-    let days = face_video::days(scored(&mut w, sara), &picks);
+    assert_eq!(order(&days), [c, a, b, dated]);
     assert_eq!(
-        days.iter().map(|d| d.included).collect::<Vec<_>>(),
-        [false, true, true, true]
+        state(&days),
+        [(true, true), (true, true), (false, false), (false, true)]
     );
+
+    // A From date leaves out every photo with no date, still in the strip.
     picks.from = Some("2019-01-01".into());
     let days = face_video::days(scored(&mut w, sara), &picks);
     assert_eq!(
-        days.iter().map(|d| d.included).collect::<Vec<_>>(),
-        [false, false, false, true]
+        state(&days),
+        [(true, false), (true, false), (false, false), (false, true)]
     );
 }
 
@@ -454,6 +464,10 @@ fn copies_of_a_photo_with_no_date_show_once() {
     picks.undated_order = vec![b, a];
     let days = face_video::days(scored(&mut w, sara), &picks);
     assert_eq!(days[0].photo().asset(), b, "b first");
+    assert!(
+        days[0].placed && days[1].placed,
+        "a placed by its other copy"
+    );
     assert_eq!(days[1].date, key);
     assert_eq!(days[1].photo().asset(), other);
     assert!(days[1].chosen_by_user);

@@ -23,13 +23,17 @@ import { cropStyle } from "../faces";
 import {
   choosePhoto,
   dayLabel,
-  dropUndated,
   lengthText,
-  moveUndated,
+  placeAt,
+  stripKeys,
   toggleDay,
+  unplace,
 } from "../faceVideo";
 import * as fmt from "../format";
 import { useUi } from "../state";
+
+/** Where a dragged photo with no date would land. */
+type Landing = { to: "strip"; index: number } | { to: "pool" };
 
 /** How often the window asks where choosing or making stands (ms). */
 const POLL_MS = 400;
@@ -56,10 +60,11 @@ export function FaceVideoWindow() {
   const [openDay, setOpenDay] = useState<string | null>(null);
   // A photo with no date being dragged (with mouse events: the app's file
   // drop takes over the browser's drag and drop on Windows), where the
-  // pointer is, and where it would land.
+  // pointer is, and where it would land: a place in the film strip, or
+  // back with the others.
   const [dragged, setDragged] = useState<string | null>(null);
   const [carry, setCarry] = useState<{ x: number; y: number } | null>(null);
-  const [over, setOver] = useState<{ key: string; after: boolean } | null>(null);
+  const [over, setOver] = useState<Landing | null>(null);
   const press = useRef<{ key: string; x: number; y: number; moved: boolean } | null>(null);
   const justDragged = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -184,15 +189,22 @@ export function FaceVideoWindow() {
     [data, openDay],
   );
 
-  // Dragging: past a few pixels the press becomes a drag; the tile with no
-  // date under the pointer takes it, before or after by which half.
+  // Dragging: past a few pixels the press becomes a drag. Over a photo in
+  // the film strip it lands before or after it (by which half); over the
+  // strip elsewhere, last; over the photos with no date, out of the strip.
   useEffect(() => {
-    const where = (x: number, y: number) => {
-      const el = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-undated]");
-      const key = el?.dataset.undated;
-      if (!el || !key || key === press.current?.key) return null;
-      const r = el.getBoundingClientRect();
-      return { key, after: x > r.left + r.width / 2 };
+    const where = (x: number, y: number): Landing | null => {
+      const at = document.elementFromPoint(x, y);
+      const item = at?.closest<HTMLElement>("[data-strip-index]");
+      if (item) {
+        const r = item.getBoundingClientRect();
+        const i = Number(item.dataset.stripIndex);
+        return { to: "strip", index: x > r.left + r.width / 2 ? i + 1 : i };
+      }
+      if (at?.closest("[data-testid=fv-strip]"))
+        return { to: "strip", index: data ? stripKeys(data).length : 0 };
+      if (at?.closest("[data-testid=fv-pool]")) return { to: "pool" };
+      return null;
     };
     const end = () => {
       press.current = null;
@@ -215,10 +227,12 @@ export function FaceVideoWindow() {
       const p = press.current;
       if (!p) return;
       if (p.moved) {
+        // Swallow the click that may follow this release, but no later one.
         justDragged.current = true;
+        window.setTimeout(() => (justDragged.current = false), 0);
         const to = where(e.clientX, e.clientY);
         if (to && data) {
-          const next = dropUndated(data, p.key, to.key, to.after);
+          const next = to.to === "strip" ? placeAt(data, p.key, to.index) : unplace(data, p.key);
           if (next !== data.picks) save(next);
         }
       }
@@ -227,7 +241,6 @@ export function FaceVideoWindow() {
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape" && press.current?.moved) {
         e.stopPropagation();
-        justDragged.current = true;
         end();
       }
     };
@@ -248,9 +261,25 @@ export function FaceVideoWindow() {
   const last = data?.days[data.days.length - 1]?.date ?? "";
   const shownSeconds = seconds ?? data?.picks.secondsPerDay ?? 1;
   const removedAny = (data?.picks.removed.length ?? 0) > 0;
-  const undatedKeys = data?.days.filter((d) => d.undated).map((d) => d.date) ?? [];
-  const undatedAt = day ? undatedKeys.indexOf(day.date) : -1;
-  const undatedCount = undatedKeys.length;
+  const pool = data?.days.filter((d) => d.undated && !d.placed) ?? [];
+  const strip = data?.days.filter((d) => d.undated && d.placed) ?? [];
+  const dated = data?.days.filter((d) => !d.undated) ?? [];
+  const undatedCount = pool.length + strip.length;
+  const draggedPlaced = strip.some((d) => d.date === dragged);
+  // A press on a photo with no date may become a drag; a click opens it.
+  const grab = (d: FaceVideoDayDto) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      if (busy || e.button !== 0) return;
+      press.current = { key: d.date, x: e.clientX, y: e.clientY, moved: false };
+    },
+    onClick: () => {
+      if (justDragged.current) {
+        justDragged.current = false;
+        return;
+      }
+      setOpenDay(d.date === openDay ? null : d.date);
+    },
+  });
   // People with confirmed faces (and whoever is shown).
   const choices = people.filter((p) => p.confirmed > 0 || p.id === person?.id);
 
@@ -276,20 +305,21 @@ export function FaceVideoWindow() {
             role="status"
             style={{ left: carry.x + 14, top: carry.y + 10 }}
           >
-            {over
-              ? over.after
-                ? "Put it after this one"
-                : "Put it before this one"
-              : "Move photo"}
+            {over?.to === "strip"
+              ? `Put it in place ${over.index + 1 - (strip.findIndex((d) => d.date === dragged) >= 0 && strip.findIndex((d) => d.date === dragged) < over.index ? 1 : 0)} of the film strip`
+              : over?.to === "pool" && draggedPlaced
+                ? "Take it out of the film strip"
+                : "Drag it into the film strip"}
           </div>
         )}
         <h2 id="fv-title">Face video: {person?.name ?? job.name}</h2>
         <p className="muted">
           One photo for each day {person?.name ?? job.name} was photographed, oldest first, lined up
           on the eyes. Keepsake picks the best of each day: alone in the picture first, then facing
-          the camera, sharp and well lit. Photos with no date come first, by file name: drag them
-          into order (oldest first), or use Earlier and Later. Click a day to pick another photo or
-          leave it out. Your photos are not changed; the video is a new file.
+          the camera, sharp and well lit. Photos with no date go in only if you drag them into the
+          film strip, in the order you want (oldest first); they play before the first dated day.
+          Click a day to pick another photo or leave it out. Your photos are not changed; the video
+          is a new file.
         </p>
 
         {choices.length > 1 && (
@@ -334,7 +364,7 @@ export function FaceVideoWindow() {
           <>
             <div className="row fv-tools">
               <strong className="grow" data-testid="fv-summary">
-                {fmt.plural(data.included, "day")} of {fmt.count(data.days.length)} ·{" "}
+                {fmt.plural(data.included, "day")} of {fmt.count(dated.length + strip.length)} ·{" "}
                 {lengthText(data.lengthS)}
               </strong>
               <label>
@@ -385,74 +415,152 @@ export function FaceVideoWindow() {
               )}
             </div>
 
-            {data.days.length === 0 ? (
+            {undatedCount > 0 && (
+              <div className="fv-undated">
+                <section
+                  className={`fv-pool${over?.to === "pool" && draggedPlaced ? " fv-target" : ""}`}
+                  data-testid="fv-pool"
+                  aria-label="Photos with no date"
+                >
+                  <h3>
+                    Photos with no date ({fmt.count(pool.length)})
+                    {strip.length > 0 && ` · ${fmt.count(strip.length)} in the film strip`}
+                  </h3>
+                  {pool.length === 0 ? (
+                    <p className="muted">All of them are in the film strip.</p>
+                  ) : (
+                    <ol>
+                      {pool.map((d) => {
+                        const p = d.photos[d.chosen];
+                        return (
+                          <li key={d.date}>
+                            <button
+                              className={`fv-pool-item${d.date === openDay ? " open" : ""}${d.date === dragged ? " lifted" : ""}`}
+                              data-testid="fv-pool-item"
+                              data-date={d.date}
+                              aria-pressed={d.date === openDay}
+                              title="Drag it into the film strip"
+                              {...grab(d)}
+                            >
+                              {p && <Crop p={p} width={96} label={`${data.name}, no date`} />}
+                              {d.photos.length > 1 && (
+                                <span
+                                  className="fv-copies"
+                                  title="Copies of this photo, shown once"
+                                >
+                                  ×{d.photos.length}
+                                </span>
+                              )}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  )}
+                </section>
+                <section
+                  className={`fv-strip${over?.to === "strip" ? " fv-target" : ""}`}
+                  data-testid="fv-strip"
+                  aria-label="Film strip"
+                >
+                  <h3>Film strip: in the video, in this order, before the first dated day</h3>
+                  {strip.length === 0 ? (
+                    <p className="fv-strip-empty muted">
+                      Drag photos here one by one, in the order you want, oldest first.
+                    </p>
+                  ) : (
+                    <ol>
+                      {strip.map((d, i) => {
+                        const p = d.photos[d.chosen];
+                        const line =
+                          over?.to === "strip" && dragged
+                            ? over.index === i
+                              ? " fv-drop-before"
+                              : over.index === strip.length && i === strip.length - 1
+                                ? " fv-drop-after"
+                                : ""
+                            : "";
+                        return (
+                          <li
+                            key={d.date}
+                            data-strip-index={i}
+                            className={line.trim() || undefined}
+                          >
+                            <button
+                              className={`fv-strip-item${d.included ? "" : " out"}${d.date === openDay ? " open" : ""}${d.date === dragged ? " lifted" : ""}`}
+                              data-testid="fv-strip-item"
+                              data-date={d.date}
+                              aria-pressed={d.date === openDay}
+                              title={
+                                d.included
+                                  ? "Drag it to another place, or back to the photos with no date"
+                                  : "Left out while a From date is set"
+                              }
+                              {...grab(d)}
+                            >
+                              <span className="fv-frame-no">{i + 1}</span>
+                              {p && (
+                                <Crop p={p} width={120} label={`${data.name}, no date, ${i + 1}`} />
+                              )}
+                            </button>
+                            <button
+                              className="fv-unplace"
+                              data-testid="fv-unplace"
+                              title="Take it out of the film strip"
+                              aria-label={`Take photo ${i + 1} out of the film strip`}
+                              disabled={busy}
+                              onClick={() => save(unplace(data, d.date))}
+                            >
+                              ×
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  )}
+                </section>
+              </div>
+            )}
+
+            {dated.length === 0 ? (
               <p className="muted" data-testid="fv-none">
                 None of {data.name}&apos;s confirmed faces is in a photo with a date.
               </p>
             ) : (
-              <ol className="fv-days" data-testid="fv-days">
-                {data.days.map((d) => {
-                  const p = d.photos[d.chosen];
-                  return (
-                    <li
-                      key={d.date}
-                      className={
-                        over?.key === d.date && dragged
-                          ? over.after
-                            ? "fv-drop-after"
-                            : "fv-drop-before"
-                          : undefined
-                      }
-                      data-undated={d.undated ? d.date : undefined}
-                    >
-                      <button
-                        onPointerDown={(e) => {
-                          if (!d.undated || busy || e.button !== 0) return;
-                          press.current = { key: d.date, x: e.clientX, y: e.clientY, moved: false };
-                        }}
-                        className={`fv-day${d.included ? "" : " out"}${d.date === openDay ? " open" : ""}`}
-                        aria-pressed={d.date === openDay}
-                        title={
-                          d.removed
-                            ? `${dayLabel(d)}: left out`
-                            : d.undated && d.included
-                              ? "No date: drag it to move it among the photos with no date"
+              <>
+                {undatedCount > 0 && <h3 className="fv-dated-title">Days with a date</h3>}
+                <ol className="fv-days" data-testid="fv-days">
+                  {dated.map((d) => {
+                    const p = d.photos[d.chosen];
+                    return (
+                      <li key={d.date}>
+                        <button
+                          className={`fv-day${d.included ? "" : " out"}${d.date === openDay ? " open" : ""}`}
+                          aria-pressed={d.date === openDay}
+                          title={
+                            d.removed
+                              ? `${d.date}: left out`
                               : d.included
-                                ? `${dayLabel(d)}: ${fmt.plural(d.photos.length, "photo")}`
-                                : d.undated
-                                  ? "No date: left out while a From date is set"
-                                  : `${d.date}: outside the dates`
-                        }
-                        data-testid="fv-day"
-                        data-date={d.date}
-                        onClick={() => {
-                          if (justDragged.current) {
-                            justDragged.current = false;
-                            return;
+                                ? `${d.date}: ${fmt.plural(d.photos.length, "photo")}`
+                                : `${d.date}: outside the dates`
                           }
-                          setOpenDay(d.date === openDay ? null : d.date);
-                        }}
-                      >
-                        {p && (
-                          <Crop
-                            p={p}
-                            width={64}
-                            label={
-                              d.undated ? `${data.name}, no date` : `${data.name} on ${d.date}`
-                            }
-                          />
-                        )}
-                        <span className="fv-date">{dayLabel(d)}</span>
-                        {d.chosenByUser && (
-                          <span className="fv-mark" title="You chose this photo">
-                            ★
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ol>
+                          data-testid="fv-day"
+                          data-date={d.date}
+                          onClick={() => setOpenDay(d.date === openDay ? null : d.date)}
+                        >
+                          {p && <Crop p={p} width={64} label={`${data.name} on ${d.date}`} />}
+                          <span className="fv-date">{d.date}</span>
+                          {d.chosenByUser && (
+                            <span className="fv-mark" title="You chose this photo">
+                              ★
+                            </span>
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </>
             )}
 
             {day && (
@@ -460,44 +568,34 @@ export function FaceVideoWindow() {
                 <div className="row">
                   <strong className="grow">
                     {day.undated
-                      ? day.photos.length > 1
-                        ? `No date: ${day.photos.length} copies of this photo, shown once. Drag its tile, or use Earlier and Later, to put it in order`
-                        : "No date: drag its tile, or use Earlier and Later, to put it in order"
+                      ? `No date${day.photos.length > 1 ? `: ${day.photos.length} copies of this photo, shown once` : ""}${day.placed ? `, number ${strip.findIndex((x) => x.date === day.date) + 1} in the film strip` : ", not in the film strip"}`
                       : `${day.date}: ${fmt.plural(day.photos.length, "photo")}`}
                   </strong>
-                  {day.undated && (
-                    <>
-                      <button
-                        disabled={busy || undatedAt <= 0}
-                        data-testid="fv-earlier"
-                        title="Move it one place earlier (older)"
-                        onClick={() => save(moveUndated(data, day.date, -1))}
-                      >
-                        Earlier
-                      </button>
-                      <button
-                        disabled={busy || undatedAt < 0 || undatedAt >= undatedCount - 1}
-                        data-testid="fv-later"
-                        title="Move it one place later (younger)"
-                        onClick={() => save(moveUndated(data, day.date, 1))}
-                      >
-                        Later
-                      </button>
-                    </>
+                  {day.undated ? (
+                    <button
+                      disabled={busy}
+                      data-testid="fv-place"
+                      onClick={() =>
+                        save(
+                          day.placed
+                            ? unplace(data, day.date)
+                            : placeAt(data, day.date, strip.length),
+                        )
+                      }
+                    >
+                      {day.placed
+                        ? "Take it out of the film strip"
+                        : "Add it to the end of the film strip"}
+                    </button>
+                  ) : (
+                    <button
+                      disabled={busy}
+                      data-testid="fv-toggle-day"
+                      onClick={() => save(toggleDay(data.picks, day.date))}
+                    >
+                      {day.removed ? "Put this day back" : "Leave this day out"}
+                    </button>
                   )}
-                  <button
-                    disabled={busy}
-                    data-testid="fv-toggle-day"
-                    onClick={() => save(toggleDay(data.picks, day.date))}
-                  >
-                    {day.undated
-                      ? day.removed
-                        ? "Put this photo back"
-                        : "Leave this photo out"
-                      : day.removed
-                        ? "Put this day back"
-                        : "Leave this day out"}
-                  </button>
                   {day.chosenByUser && (
                     <button
                       disabled={busy}

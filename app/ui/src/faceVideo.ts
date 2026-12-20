@@ -1,6 +1,6 @@
 // The face video's picks (ADR-077): leaving a day out, choosing a day's
-// photo, moving a photo with no date earlier or later, and the length as
-// text.
+// photo, putting photos with no date in the film strip in order, and the
+// length as text.
 
 import type { FaceVideoDaysDto, FaceVideoPicksDto } from "./api";
 import * as fmt from "./format";
@@ -35,43 +35,44 @@ export function dayLabel(d: { date: string; undated: boolean }): string {
   return d.undated ? "No date" : d.date;
 }
 
-/** The picks with the photo with no date of day `key` moved one place
- * earlier (`-1`) or later (`1`) among the photos with no date; the same
- * picks if it cannot move that way. */
-export function moveUndated(
-  data: Pick<FaceVideoDaysDto, "days" | "picks">,
-  key: string,
-  by: -1 | 1,
-): FaceVideoPicksDto {
-  const order = data.days.filter((d) => d.undated).map((d) => d.date);
-  const i = order.indexOf(key);
-  const j = i + by;
-  if (i < 0 || j < 0 || j >= order.length) return data.picks;
-  [order[i], order[j]] = [order[j], order[i]];
-  return withOrder(data, order);
+/** The film strip's keys (`undated-<photo>`), in order. */
+export function stripKeys(data: Pick<FaceVideoDaysDto, "days">): string[] {
+  return data.days.filter((d) => d.undated && d.placed).map((d) => d.date);
 }
 
-/** The picks with the photo with no date of day `key` dragged onto day
- * `target`, put before it (or after it, `after`); the same picks if
- * either is not a photo with no date, or nothing moves. */
-export function dropUndated(
+/** The picks with the photo with no date of day `key` put in the film
+ * strip at `index` (0: first; the strip's length: last), moved there if it
+ * is in the strip already; the same picks if nothing moves. */
+export function placeAt(
   data: Pick<FaceVideoDaysDto, "days" | "picks">,
   key: string,
-  target: string,
-  after: boolean,
+  index: number,
 ): FaceVideoPicksDto {
-  const order = data.days.filter((d) => d.undated).map((d) => d.date);
-  if (key === target || !order.includes(key) || !order.includes(target)) return data.picks;
-  const rest = order.filter((k) => k !== key);
-  rest.splice(rest.indexOf(target) + (after ? 1 : 0), 0, key);
-  if (rest.every((k, i) => k === order[i])) return data.picks;
-  return withOrder(data, rest);
+  const strip = stripKeys(data);
+  const was = strip.indexOf(key);
+  const rest = strip.filter((k) => k !== key);
+  const at = Math.max(0, Math.min(rest.length, was >= 0 && was < index ? index - 1 : index));
+  rest.splice(at, 0, key);
+  if (rest.length === strip.length && rest.every((k, i) => k === strip[i])) return data.picks;
+  return withStrip(data.picks, rest);
 }
 
-function withOrder(
+/** The picks with the photo with no date of day `key` taken out of the
+ * film strip (back with the others, not in the video). */
+export function unplace(
   data: Pick<FaceVideoDaysDto, "days" | "picks">,
-  order: string[],
+  key: string,
 ): FaceVideoPicksDto {
-  const photoOf = new Map(data.days.map((d) => [d.date, d.photos[d.chosen]?.photo ?? ""]));
-  return { ...data.picks, undatedOrder: order.map((k) => photoOf.get(k) ?? "").filter(Boolean) };
+  const strip = stripKeys(data);
+  if (!strip.includes(key)) return data.picks;
+  return withStrip(
+    data.picks,
+    strip.filter((k) => k !== key),
+  );
+}
+
+const UNDATED = "undated-";
+
+function withStrip(picks: FaceVideoPicksDto, keys: string[]): FaceVideoPicksDto {
+  return { ...picks, undatedOrder: keys.map((k) => k.slice(UNDATED.length)) };
 }

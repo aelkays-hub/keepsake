@@ -106,7 +106,7 @@
 | — | Flight matching: change the keywords before accepting: the photos' keywords with ✕, the chosen flight's missing keywords proposed in full, your own (any kind; an airport brings its country), written as settled (ADR-075 update) | ✅ Done (CI green on Windows and macOS, PR #146; shipped in 0.15.2) |
 | — | Flight matching: a group's photos as a grid at Accept (thumbnails with the time to the ms; click to open and back; right-click to accept or reject; the main button applies both) | ✅ Done (CI green on Windows and macOS, PR #148; shipped in 0.15.3) |
 | — | Edit suggestions for up to 10 photos at once: a tab each, Tick all, Ask for all, and one Send to Camera Raw with each photo's own values (a preset per non-RAW photo) (ADR-076) | ✅ Done (CI green on Windows and macOS, PR #150; shipped in 0.15.4; the owner found in Photoshop that the photos opened one at a time; fixed to open them together in one Camera Raw window, confirmed by the owner in Photoshop on 2026-12-20) |
-| — | Face video: a person's best photo of each day (alone first), lined up on the eyes, oldest to newest, as a 1080 square MP4; pick the person, leave days out, pick a day's photo, dates, time per day; photos with no date first, put in order by dragging (or Earlier / Later); 1 s a day by default (ADR-077) | 🟡 Built and tested locally on Windows (branch `feat/face-video`); CI and a real library not yet run |
+| — | Face video: a person's best photo of each day (alone first), lined up on the eyes, oldest to newest, as a 1080 square MP4; pick the person, leave days out, pick a day's photo, dates, time per day; photos with no date in a panel of their own, dragged into a film strip in the owner's order (only those go in); 1 s a day by default (ADR-077) | 🟡 Built and tested locally on Windows (branch `feat/face-video`); CI and a real library not yet run |
 
 ---
 
@@ -2887,4 +2887,11 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - **Copies:** photos with no date whose difference hashes are within `dhash::NEAR` (from the AI analysis or the thumbnail), or whose image embeddings reach `COSINE_SAME`, are one tile; the best copy shows and the others are alternatives in its detail (`face_video::same_picture`, `copies`). The save command now keeps a chosen copy for a No date tile.
 - Tests, run here (Windows): Rust `face_video` unit 12 (1 new), `face_video_tests` 5 (1 new), safety audit, app tests 187, clippy `-D warnings`, fmt; Playwright mocked `face-video.spec.ts` 4 (copies checked); tsc, ESLint, Prettier.
 - **Not checked:** on the owner's real copies.
+
+## Face video: the film strip for photos with no date (ADR-077) (2026-12-20)
+
+- Asked for: "for the nodate photos, I want a separate panel for those where I drag one by one in to a plain panel in the order I want. Make the screen bigger, give me like a film strip and I drag pics and put them in the order I want".
+- The window is nearly the whole screen. The photos with no date are in a panel of their own; a film strip beside it starts empty, and only the photos dragged into it go in the video, in its order, before the first dated day (`Day::placed`, `FaceVideoDayDto::placed`; `Picks::undated_order` is the strip; `apply_saved`, Earlier / Later and Leave this photo out removed). Drag into a place in the strip, within it, back to the panel, or × to take out; click opens a photo (its copies; a button to add it or take it out). `placeAt`, `unplace`, `stripKeys` in `faceVideo.ts`.
+- Fixed on the way: after a drag released away from the tile, the next click on a photo was swallowed. Also asked: "why is the app stuck": it had been hot-reloading the window while it was being rewritten; restarted.
+- Tests, run here (Windows): Rust `face_video` unit 11, `face_video_tests` 5 (the strip: none placed, placed in order, a From date), safety audit, app tests 187, clippy `-D warnings`, fmt; Vitest `faceVideo.test.ts` 5 (strip helpers); Playwright mocked `face-video.spec.ts` 3 (1 new: into the strip, before / after, reorder, kept, out by drag and ×, Esc, the copies, a From date); tsc, ESLint, Prettier.
 

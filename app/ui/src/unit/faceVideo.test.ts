@@ -4,10 +4,11 @@ import type { FaceVideoPicksDto } from "../api";
 import {
   choosePhoto,
   dayLabel,
-  dropUndated,
   lengthText,
-  moveUndated,
+  placeAt,
+  stripKeys,
   toggleDay,
+  unplace,
 } from "../faceVideo";
 import { initial, reduce } from "../uiModel";
 
@@ -52,41 +53,38 @@ describe("face video picks (ADR-077)", () => {
     expect(reduce(s, { t: "faceVideo", job: null }).faceVideo).toBeNull();
   });
 
-  it("moves a photo with no date earlier or later among the undated", () => {
-    const day = (date: string, undated: boolean, photo: string) => ({
-      date,
-      undated,
-      photos: [{ photo }],
+  it("puts photos with no date in the film strip, in order, and takes them out", () => {
+    const day = (k: string, placed: boolean) => ({
+      date: `undated-${k}`,
+      undated: true,
+      placed,
+      photos: [{ photo: k }],
       chosen: 0,
     });
     const data = {
       picks: picks(),
       days: [
-        day("undated-a1", true, "a1"),
-        day("undated-a2", true, "a2"),
-        day("undated-a3", true, "a3"),
-        day("2020-01-01", false, "a4"),
+        day("a1", true),
+        day("a2", true),
+        day("a3", false),
+        day("a4", false),
+        { date: "2020-01-01", undated: false, placed: false, photos: [], chosen: 0 },
       ],
-    } as unknown as Parameters<typeof moveUndated>[0];
-    expect(moveUndated(data, "undated-a2", -1).undatedOrder).toEqual(["a2", "a1", "a3"]);
-    expect(moveUndated(data, "undated-a2", 1).undatedOrder).toEqual(["a1", "a3", "a2"]);
-    // Not past either end of the undated, and never among the dated.
-    expect(moveUndated(data, "undated-a1", -1)).toBe(data.picks);
-    expect(moveUndated(data, "undated-a3", 1)).toBe(data.picks);
-    // Dragged: before or after another; not onto a dated day or itself.
-    expect(dropUndated(data, "undated-a3", "undated-a1", false).undatedOrder).toEqual([
-      "a3",
-      "a1",
-      "a2",
-    ]);
-    expect(dropUndated(data, "undated-a1", "undated-a3", true).undatedOrder).toEqual([
-      "a2",
-      "a3",
-      "a1",
-    ]);
-    expect(dropUndated(data, "undated-a1", "undated-a2", false)).toBe(data.picks);
-    expect(dropUndated(data, "undated-a1", "2020-01-01", false)).toBe(data.picks);
-    expect(dropUndated(data, "undated-a2", "undated-a2", true)).toBe(data.picks);
+    } as unknown as Parameters<typeof placeAt>[0];
+    expect(stripKeys(data)).toEqual(["undated-a1", "undated-a2"]);
+    // From the others: at the start, between, at the end.
+    expect(placeAt(data, "undated-a3", 0).undatedOrder).toEqual(["a3", "a1", "a2"]);
+    expect(placeAt(data, "undated-a3", 1).undatedOrder).toEqual(["a1", "a3", "a2"]);
+    expect(placeAt(data, "undated-a4", 2).undatedOrder).toEqual(["a1", "a2", "a4"]);
+    // Within the strip: a1 dropped after a2 (place 2 of the old strip).
+    expect(placeAt(data, "undated-a1", 2).undatedOrder).toEqual(["a2", "a1"]);
+    expect(placeAt(data, "undated-a2", 0).undatedOrder).toEqual(["a2", "a1"]);
+    // Dropped where it is: nothing changes.
+    expect(placeAt(data, "undated-a1", 0)).toBe(data.picks);
+    expect(placeAt(data, "undated-a1", 1)).toBe(data.picks);
+    // Out of the strip; one not in it: nothing changes.
+    expect(unplace(data, "undated-a1").undatedOrder).toEqual(["a2"]);
+    expect(unplace(data, "undated-a3")).toBe(data.picks);
     expect(dayLabel({ date: "undated-a1", undated: true })).toBe("No date");
     expect(dayLabel({ date: "2020-01-01", undated: false })).toBe("2020-01-01");
   });
