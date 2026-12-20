@@ -2873,4 +2873,5 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Asked for: "the moving of pictures around the grid should be made easier by draging and dropping".
 - The No date tiles drag onto each other (before or after, by which half), with a line where they will land; `dropUndated` in `faceVideo.ts`. Dated days stay in date order. Earlier / Later stay for the keyboard.
 - Tests, run here (Windows): Vitest `faceVideo.test.ts` 5 (drop cases added); Playwright mocked `face-video.spec.ts` 5 (1 new: drag swaps two, a dated tile takes no drop); tsc, ESLint, Prettier.
+- Fixed the same day: the owner found it did nothing in the app ("drag and drop does not worl"). The browser's drag and drop is taken over by the app's file drop on Windows (as ADR-059's drag to tag found); the drag is now drawn with mouse events, with a label following the pointer and Esc to cancel. The Playwright test now drags with the mouse, as a user does.
 

@@ -2844,8 +2844,9 @@ button.link {
 .face-video .fv-day.out {
   opacity: 0.35;
 }
-.face-video .fv-day[draggable="true"] {
+.face-video [data-undated] .fv-day {
   cursor: grab;
+  touch-action: none;
 }
 .face-video .fv-drop-before {
   box-shadow: -4px 0 0 var(--accent);

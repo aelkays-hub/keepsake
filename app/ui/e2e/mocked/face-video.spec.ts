@@ -146,18 +146,46 @@ test("drag a photo with no date to move it", async ({ page }) => {
   await expect(days).toHaveCount(62);
   const a = await days.nth(0).getAttribute("data-date");
   const b = await days.nth(1).getAttribute("data-date");
-  await expect(days.nth(0)).toHaveAttribute("draggable", "true");
-  await expect(days.nth(2)).toHaveAttribute("draggable", "false");
+  const centre = async (n: number) => {
+    const r = await days.nth(n).boundingBox();
+    if (!r) throw new Error("no tile");
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2, r };
+  };
 
-  // Drop the first on the right half of the second: they swap.
-  const box = await days.nth(1).boundingBox();
-  await days.nth(0).dragTo(days.nth(1), {
-    targetPosition: { x: (box?.width ?? 60) - 4, y: (box?.height ?? 60) / 2 },
-  });
+  // With the mouse (not the browser's drag and drop): press on the first,
+  // move onto the right half of the second, a label says where, release.
+  const from = await centre(0);
+  const to = await centre(1);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.r.x + to.r.width - 4, to.y, { steps: 6 });
+  await expect(w.getByTestId("fv-carry")).toHaveText("Put it after this one");
+  await page.mouse.up();
+  await expect(w.getByTestId("fv-carry")).toBeHidden();
   await expect(days.nth(0)).toHaveAttribute("data-date", b ?? "");
   await expect(days.nth(1)).toHaveAttribute("data-date", a ?? "");
+  await expect(w.getByTestId("fv-detail")).toBeHidden();
 
-  // A dated day cannot be dropped on: nothing moves.
-  await days.nth(1).dragTo(days.nth(5));
-  await expect(days.nth(1)).toHaveAttribute("data-date", a ?? "");
+  // A dated tile neither drags nor takes a drop; Esc drops nothing.
+  const dated = await centre(5);
+  await page.mouse.move(dated.x, dated.y);
+  await page.mouse.down();
+  await page.mouse.move(dated.x + 80, dated.y, { steps: 6 });
+  await expect(w.getByTestId("fv-carry")).toBeHidden();
+  await page.mouse.up();
+  const first = await centre(0);
+  await page.mouse.move(first.x, first.y);
+  await page.mouse.down();
+  await page.mouse.move(dated.x, dated.y, { steps: 6 });
+  await expect(w.getByTestId("fv-carry")).toHaveText("Move photo");
+  await page.mouse.up();
+  await expect(days.nth(0)).toHaveAttribute("data-date", b ?? "");
+  await page.mouse.move(first.x, first.y);
+  await page.mouse.down();
+  await page.mouse.move(to.r.x + to.r.width - 4, to.y, { steps: 6 });
+  await page.keyboard.press("Escape");
+  await expect(w.getByTestId("fv-carry")).toBeHidden();
+  await page.mouse.up();
+  await expect(days.nth(0)).toHaveAttribute("data-date", b ?? "");
+  await expect(w).toBeVisible();
 });

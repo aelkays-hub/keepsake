@@ -57,9 +57,14 @@ export function FaceVideoWindow() {
   const [status, setStatus] = useState<FaceVideoStatusDto | null>(null);
   const [data, setData] = useState<FaceVideoDaysDto | null>(null);
   const [openDay, setOpenDay] = useState<string | null>(null);
-  // A photo with no date being dragged, and where it would land.
+  // A photo with no date being dragged (with mouse events: the app's file
+  // drop takes over the browser's drag and drop on Windows), where the
+  // pointer is, and where it would land.
   const [dragged, setDragged] = useState<string | null>(null);
+  const [carry, setCarry] = useState<{ x: number; y: number } | null>(null);
   const [over, setOver] = useState<{ key: string; after: boolean } | null>(null);
+  const press = useRef<{ key: string; x: number; y: number; moved: boolean } | null>(null);
+  const justDragged = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [seconds, setSeconds] = useState<number | null>(null);
   const timer = useRef(0);
@@ -198,6 +203,63 @@ export function FaceVideoWindow() {
     [data, openDay],
   );
 
+  // Dragging: past a few pixels the press becomes a drag; the tile with no
+  // date under the pointer takes it, before or after by which half.
+  useEffect(() => {
+    const where = (x: number, y: number) => {
+      const el = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-undated]");
+      const key = el?.dataset.undated;
+      if (!el || !key || key === press.current?.key) return null;
+      const r = el.getBoundingClientRect();
+      return { key, after: x > r.left + r.width / 2 };
+    };
+    const end = () => {
+      press.current = null;
+      setDragged(null);
+      setCarry(null);
+      setOver(null);
+    };
+    const move = (e: PointerEvent) => {
+      const p = press.current;
+      if (!p) return;
+      if (!p.moved && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 5) return;
+      if (!p.moved) {
+        p.moved = true;
+        setDragged(p.key);
+      }
+      setCarry({ x: e.clientX, y: e.clientY });
+      setOver(where(e.clientX, e.clientY));
+    };
+    const up = (e: PointerEvent) => {
+      const p = press.current;
+      if (!p) return;
+      if (p.moved) {
+        justDragged.current = true;
+        const to = where(e.clientX, e.clientY);
+        if (to && data) {
+          const next = dropUndated(data, p.key, to.key, to.after);
+          if (next !== data.picks) save(next);
+        }
+      }
+      end();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && press.current?.moved) {
+        e.stopPropagation();
+        justDragged.current = true;
+        end();
+      }
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("keydown", key, true);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("keydown", key, true);
+    };
+  }, [data, save]);
+
   if (!job) return null;
   const phase = status?.phase ?? "idle";
   const busy = phase === "choosing" || phase === "making" || phase === "getting";
@@ -226,6 +288,20 @@ export function FaceVideoWindow() {
           e.stopPropagation();
         }}
       >
+        {dragged && carry && (
+          <div
+            className="drag-carry"
+            data-testid="fv-carry"
+            role="status"
+            style={{ left: carry.x + 14, top: carry.y + 10 }}
+          >
+            {over
+              ? over.after
+                ? "Put it after this one"
+                : "Put it before this one"
+              : "Move photo"}
+          </div>
+        )}
         <h2 id="fv-title">Face video: {person?.name ?? job.name}</h2>
         <p className="muted">
           One photo for each day {person?.name ?? job.name} was photographed, oldest first, lined up
@@ -365,50 +441,18 @@ export function FaceVideoWindow() {
                     <li
                       key={d.date}
                       className={
-                        over?.key === d.date && dragged && dragged !== d.date
+                        over?.key === d.date && dragged
                           ? over.after
                             ? "fv-drop-after"
                             : "fv-drop-before"
                           : undefined
                       }
-                      onDragOver={(e) => {
-                        if (!dragged || !d.undated || busy) return;
-                        e.preventDefault();
-                        e.dataTransfer.dropEffect = "move";
-                        const r = e.currentTarget.getBoundingClientRect();
-                        const after = e.clientX > r.left + r.width / 2;
-                        if (over?.key !== d.date || over.after !== after)
-                          setOver({ key: d.date, after });
-                      }}
-                      onDragLeave={(e) => {
-                        if (!e.currentTarget.contains(e.relatedTarget as Node | null))
-                          setOver((o) => (o?.key === d.date ? null : o));
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        const after =
-                          e.clientX >
-                          e.currentTarget.getBoundingClientRect().left +
-                            e.currentTarget.getBoundingClientRect().width / 2;
-                        if (dragged) {
-                          const next = dropUndated(data, dragged, d.date, after);
-                          if (next !== data.picks) save(next);
-                        }
-                        setDragged(null);
-                        setOver(null);
-                      }}
+                      data-undated={d.undated ? d.date : undefined}
                     >
                       <button
-                        draggable={d.undated && !busy}
-                        onDragStart={(e) => {
-                          if (!d.undated) return;
-                          e.dataTransfer.effectAllowed = "move";
-                          e.dataTransfer.setData("text/plain", d.date);
-                          setDragged(d.date);
-                        }}
-                        onDragEnd={() => {
-                          setDragged(null);
-                          setOver(null);
+                        onPointerDown={(e) => {
+                          if (!d.undated || busy || e.button !== 0) return;
+                          press.current = { key: d.date, x: e.clientX, y: e.clientY, moved: false };
                         }}
                         className={`fv-day${d.included ? "" : " out"}${d.date === openDay ? " open" : ""}`}
                         aria-pressed={d.date === openDay}
@@ -425,7 +469,13 @@ export function FaceVideoWindow() {
                         }
                         data-testid="fv-day"
                         data-date={d.date}
-                        onClick={() => setOpenDay(d.date === openDay ? null : d.date)}
+                        onClick={() => {
+                          if (justDragged.current) {
+                            justDragged.current = false;
+                            return;
+                          }
+                          setOpenDay(d.date === openDay ? null : d.date);
+                        }}
                       >
                         {p && (
                           <Crop
