@@ -185,7 +185,7 @@ fn each_day_gets_the_best_photo_and_alone_comes_first() {
     }
 
     let s = scored(&mut w, sara);
-    assert_eq!(s.len(), 3, "the undated photo is left out");
+    assert_eq!(s.len(), 4, "the undated photo is in");
     let g = s.iter().find(|x| x.asset() == group).unwrap();
     assert_eq!(g.photo.others, 1);
     assert!(
@@ -196,11 +196,78 @@ fn each_day_gets_the_best_photo_and_alone_comes_first() {
     assert!(n.parts.quality.is_none(), "a day with one photo is not");
 
     let days = face_video::days(s, &Picks::default());
-    let dates: Vec<&str> = days.iter().map(|d| d.date.as_str()).collect();
-    assert_eq!(dates, ["2020-01-01", "2020-01-02"]);
-    assert_eq!(days[0].photos.len(), 2);
-    assert_eq!(days[0].photo().asset(), alone);
+    let dates: Vec<String> = days.iter().map(|d| d.date.clone()).collect();
+    assert_eq!(
+        dates,
+        [
+            face_video::undated_key(undated),
+            "2020-01-01".into(),
+            "2020-01-02".into()
+        ],
+        "the photo with no date first"
+    );
+    assert!(days[0].undated && !days[1].undated);
+    assert_eq!(days[1].photos.len(), 2);
+    assert_eq!(days[1].photo().asset(), alone);
     assert!(days.iter().all(|d| d.included && !d.chosen_by_user));
+}
+
+/// A face whose description is at `t` along a drift from one look to
+/// another, as a face changes over the years.
+fn face_at(t: f32) -> NewFace {
+    let mut e = vec![0i8; EMBEDDING_LEN];
+    e[0] = ((t * 1.5).cos() * 100.0).round() as i8;
+    e[1] = ((t * 1.5).sin() * 100.0).round() as i8;
+    NewFace {
+        embedding: e,
+        ..the_face(0.0, 0.2)
+    }
+}
+
+#[test]
+fn photos_with_no_date_come_first_in_a_guessed_order_the_user_can_change() {
+    let names = ["dated.jpg", "a.jpg", "b.jpg", "c.jpg"];
+    let mut w = World::new(&names);
+    // The dated photo is the youngest look (t = 0); the undated ones are
+    // older: a (t = 0.9), b (0.3), c (0.6).
+    let dated = w.photo("dated.jpg", Some(Y2020), &[face_at(0.0)]);
+    let a = w.photo("a.jpg", None, &[face_at(0.9)]);
+    let b = w.photo("b.jpg", None, &[face_at(0.3)]);
+    let c = w.photo("c.jpg", None, &[face_at(0.6)]);
+    let sara = w.name_first_face(dated, "Sara");
+    for p in [a, b, c] {
+        w.name_first_face(p, "Sara");
+    }
+    let order = |days: &[face_video::Day]| -> Vec<AssetId> {
+        days.iter().map(|d| d.photo().asset()).collect()
+    };
+
+    // Oldest first: the furthest from the dated face, then closer.
+    let days = face_video::days(scored(&mut w, sara), &Picks::default());
+    assert_eq!(order(&days), [a, c, b, dated]);
+    assert!(days.iter().all(|d| d.included));
+
+    // The user moved b before a: c keeps its place.
+    let mut picks = Picks {
+        undated_order: vec![b, a],
+        ..Picks::default()
+    };
+    let days = face_video::days(scored(&mut w, sara), &picks);
+    assert_eq!(order(&days), [b, c, a, dated]);
+
+    // Left out; and a From date leaves out every photo with no date.
+    picks.removed.insert(face_video::undated_key(c));
+    let days = face_video::days(scored(&mut w, sara), &picks);
+    assert_eq!(
+        days.iter().map(|d| d.included).collect::<Vec<_>>(),
+        [true, false, true, true]
+    );
+    picks.from = Some("2019-01-01".into());
+    let days = face_video::days(scored(&mut w, sara), &picks);
+    assert_eq!(
+        days.iter().map(|d| d.included).collect::<Vec<_>>(),
+        [false, false, false, true]
+    );
 }
 
 #[test]
@@ -231,7 +298,7 @@ fn picks_remove_days_choose_photos_and_are_saved() {
     picks.chosen.insert("2020-01-01".into(), b);
     picks.removed.insert("2020-01-02".into());
     picks.to = Some("2020-01-02".into());
-    picks.seconds_per_day = 0.5;
+    picks.seconds_per_day = Some(0.5);
     face_video::save_picks(&w.lib, &picks).unwrap();
     // Saved in the library's recipes folder, found whatever the name's case.
     let path = face_video::picks_path(&w.lib, "SARA ");

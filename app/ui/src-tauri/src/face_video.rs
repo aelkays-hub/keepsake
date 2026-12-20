@@ -201,6 +201,7 @@ fn picks_dto(p: &Picks) -> FaceVideoPicksDto {
         from: p.from.clone(),
         to: p.to.clone(),
         seconds_per_day: p.seconds(),
+        undated_order: p.undated_order.iter().map(ToString::to_string).collect(),
     }
 }
 
@@ -242,6 +243,7 @@ fn days_dto(state: &AppState, person: i64) -> CmdResult<FaceVideoDaysDto> {
                     .collect(),
                 chosen: count(d.chosen as u64),
                 chosen_by_user: d.chosen_by_user,
+                undated: d.undated,
                 included: d.included,
                 removed: d.removed,
             })
@@ -285,8 +287,18 @@ pub fn face_video_save(
     let range = |d: Option<String>| d.filter(|d| date_ok(d));
     p.from = range(picks.from);
     p.to = range(picks.to);
-    p.seconds_per_day = picks.seconds_per_day;
-    p.seconds_per_day = p.seconds();
+    // Kept only once moved off the default, so a later default still
+    // reaches people whose slider was never touched.
+    let moved = (picks.seconds_per_day - face_video::DEFAULT_SECONDS).abs() > 0.001;
+    if moved || p.seconds_per_day.is_some() {
+        p.seconds_per_day = Some(picks.seconds_per_day);
+        p.seconds_per_day = Some(p.seconds());
+    }
+    p.undated_order = picks
+        .undated_order
+        .iter()
+        .map(|a| convert::id::<AssetId>(a, "photo"))
+        .collect::<CmdResult<_>>()?;
     face_video::save_picks(&open.lib, &p).map_err(err)?;
     days_dto(&state, person)
 }
@@ -311,7 +323,7 @@ pub fn face_video_default_name(state: State<'_, AppState>, person: i64) -> CmdRe
     let (name, _, days) = days_of(&state, person)?;
     let years: Vec<&str> = days
         .iter()
-        .filter(|d| d.included)
+        .filter(|d| d.included && !d.undated)
         .filter_map(|d| d.date.get(..4))
         .collect();
     let span = match (years.first(), years.last()) {

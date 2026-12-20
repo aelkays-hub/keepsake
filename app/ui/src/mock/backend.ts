@@ -408,6 +408,7 @@ export interface MockVideoPicks {
   from: string | null;
   to: string | null;
   secondsPerDay: number;
+  undatedOrder: string[];
 }
 
 /** A person's saved picks, or the defaults. */
@@ -418,7 +419,8 @@ function mockPicks(st: MockState, person: number): MockVideoPicks {
       chosen: [],
       from: null,
       to: null,
-      secondsPerDay: 0.2,
+      secondsPerDay: 1,
+      undatedOrder: [],
     }
   );
 }
@@ -439,6 +441,45 @@ function mockVideoDays(
     if (list.length < 3) list.push(i);
     byDay.set(d, list);
   }
+  // Up to 4 photos with no date (the mock's undated items, whoever the
+  // person), guessed newest file first; the user's
+  // order in the places they hold.
+  const guessed: number[] = [];
+  for (let i = all.length - 1; i >= 0 && guessed.length < 4; i--)
+    if (all[i].t === null && all[i].kind !== "video") guessed.push(i);
+  const saved = picks.undatedOrder.filter((p) => guessed.some((i) => `a${i}` === p));
+  let next = 0;
+  const undated = guessed
+    .map((i) => `a${i}`)
+    .map((p) => (saved.includes(p) ? saved[next++] : p))
+    .map((photo) => {
+      const i = Number(photo.slice(1));
+      const date = `undated-${photo}`;
+      const removed = picks.removed.includes(date);
+      return {
+        date,
+        undated: true,
+        photos: [
+          {
+            photo,
+            faceId: i * 10 + 1,
+            thumb: THUMBS[i % 16],
+            pw: 320,
+            ph: 240,
+            x: 0.3,
+            y: 0.2,
+            w: 0.3,
+            h: 0.45,
+            alone: true,
+            score: 70,
+          },
+        ],
+        chosen: 0,
+        chosenByUser: false,
+        included: !removed && !picks.from,
+        removed,
+      };
+    });
   const inRange = (d: string) => (!picks.from || d >= picks.from) && (!picks.to || d <= picks.to);
   const days = [...byDay.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
@@ -461,6 +502,7 @@ function mockVideoDays(
       const removed = picks.removed.includes(date);
       return {
         date,
+        undated: false,
         photos,
         chosen: Math.max(at, 0),
         chosenByUser: at >= 0,
@@ -468,6 +510,7 @@ function mockVideoDays(
         removed,
       };
     });
+  days.unshift(...undated);
   const included = days.filter((d) => d.included).length;
   const frames = Math.max(2, Math.round(picks.secondsPerDay * 30));
   return {
@@ -1859,7 +1902,9 @@ export function installMock(): void {
           }
           const d = mockVideoDays(all, id, p.name, mockPicks(st, id));
           if (cmd === "face_video_default_name") {
-            const years = d.days.filter((x) => x.included).map((x) => x.date.slice(0, 4));
+            const years = d.days
+              .filter((x) => x.included && !x.undated)
+              .map((x) => x.date.slice(0, 4));
             const span =
               years.length === 0
                 ? ""

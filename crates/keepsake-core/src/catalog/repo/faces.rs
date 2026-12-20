@@ -97,6 +97,8 @@ pub struct PersonPhoto {
     pub others: u32,
     /// The height of the picture the face was found in (pixels).
     pub picture_height: Option<u32>,
+    /// The photo's file name.
+    pub name: Option<String>,
 }
 
 /// Another face counts as company in a photo from this share of the
@@ -389,7 +391,8 @@ impl<M> Faces<'_, M> {
                     (SELECT count(*) FROM faces o
                       WHERE o.asset_id = f.asset_id AND o.id <> f.id AND o.state <> 'hidden'
                         AND o.w >= f.w * {OTHER_FACE_SHARE}),
-                    (SELECT s.height FROM face_scans s WHERE s.asset_id = f.asset_id)
+                    (SELECT s.height FROM face_scans s WHERE s.asset_id = f.asset_id),
+                    a.primary_name
                FROM faces f JOIN assets a ON a.id = f.asset_id
               WHERE f.person_id = ?1 AND f.state = 'confirmed' AND a.media_kind = 'photo'
               ORDER BY a.capture_ts_ms, f.id"
@@ -401,6 +404,7 @@ impl<M> Faces<'_, M> {
                     local_date: r.get(16)?,
                     others: r.get(17)?,
                     picture_height: r.get(18)?,
+                    name: r.get(19)?,
                 })
             })?
             .collect::<Result<_, _>>()?;

@@ -2237,6 +2237,9 @@ dto! {
         pub chosen: u32,
         /// The user chose it.
         pub chosen_by_user: bool,
+        /// A photo with no date (`date` is then `undated-<photo id>`):
+        /// one photo, placed before the dated days.
+        pub undated: bool,
         /// In the video: not removed and inside the date range.
         pub included: bool,
         /// Removed by the user.
@@ -2256,6 +2259,9 @@ dto! {
         pub from: Option<String>,
         pub to: Option<String>,
         pub seconds_per_day: f32,
+        /// The photos with no date in the order the user put them, oldest
+        /// first.
+        pub undated_order: Vec<String>,
     }
 
     /// The person's days, with their picks applied.

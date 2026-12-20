@@ -106,7 +106,7 @@
 | — | Flight matching: change the keywords before accepting: the photos' keywords with ✕, the chosen flight's missing keywords proposed in full, your own (any kind; an airport brings its country), written as settled (ADR-075 update) | ✅ Done (CI green on Windows and macOS, PR #146; shipped in 0.15.2) |
 | — | Flight matching: a group's photos as a grid at Accept (thumbnails with the time to the ms; click to open and back; right-click to accept or reject; the main button applies both) | ✅ Done (CI green on Windows and macOS, PR #148; shipped in 0.15.3) |
 | — | Edit suggestions for up to 10 photos at once: a tab each, Tick all, Ask for all, and one Send to Camera Raw with each photo's own values (a preset per non-RAW photo) (ADR-076) | ✅ Done (CI green on Windows and macOS, PR #150; shipped in 0.15.4; the owner found in Photoshop that the photos opened one at a time; fixed to open them together in one Camera Raw window, not yet confirmed in Photoshop) |
-| — | Face video: a person's best photo of each day (alone first), lined up on the eyes, oldest to newest, as a 1080 square MP4; pick the person, leave days out, pick a day's photo, dates, time per day (ADR-077) | 🟡 Built and tested locally on Windows (branch `feat/face-video`); CI and a real library not yet run |
+| — | Face video: a person's best photo of each day (alone first), lined up on the eyes, oldest to newest, as a 1080 square MP4; pick the person, leave days out, pick a day's photo, dates, time per day; photos with no date first in a guessed order, Earlier / Later; 1 s a day by default (ADR-077) | 🟡 Built and tested locally on Windows (branch `feat/face-video`); CI and a real library not yet run |
 
 ---
 
@@ -2851,4 +2851,12 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - **UI:** `FaceVideoWindow` (tiles per day, a day's photos, leave out / put back, Use the best, From / To, time per day, Make video with progress and Stop), opened from the By face tree's new person menu (right-click, Menu key or Shift+F10) and a **Face video…** button per row of the Face report. Mock commands (`named=Sara,Ali` seeds people).
 - Tests, run here (Windows): Rust `face_video` unit tests (10), `face_video_tests` (3, the video made with the vendored FFmpeg), the app's file-name test, safety audit; Vitest `faceVideo.test.ts` (4); Playwright mocked `face-video.spec.ts` (2), and `face-tree`, `face-report` (its row now has the Face video button), `faces`, `a11y`, `menu-reasons`. cargo fmt, clippy `-D warnings`, tsc, ESLint, Prettier clean. Tried in the browser preview against the mock.
 - **Not checked:** CI on Windows and macOS; a real library (the picks and the lined-up frames on real faces, the speed of reading full-size RAWs) — see TEST_ME.md.
+
+## Face video: photos with no date, and 1 s a day (ADR-077) (2026-12-20)
+
+- Asked for: photos of the face with no date ordered by judgment, as older than the first dated photo, and included in the video; and a slower default ("the .2 seconds seems a bit tooo fast", then "slower").
+- **Core:** `photos` keeps undated photos; `days` puts each first as its own "day" (`undated_key`), ordered by `guess_order` (a chain of SFace descriptions back from the average face of the 5 earliest dated days; no description first, by file name) with the user's order applied by `apply_saved` (`Picks::undated_order`); a From date leaves them out. `PersonPhoto::name` (the file name). `DEFAULT_SECONDS` 1.0; `Picks::seconds_per_day` is now `Option` (saved only once moved off the default; a file saved before with 0.2 keeps it).
+- **App/UI:** `FaceVideoDayDto::undated`, `FaceVideoPicksDto::undated_order`; tiles say "No date"; **Earlier** / **Later** and **Leave this photo out** for them; the default name's years from dated days only. Mock: the undated items.
+- Tests, run here (Windows): Rust `face_video` unit tests 12 (2 new), `face_video_tests` 4 (1 new, 1 changed), app tests, clippy `-D warnings`, fmt; Vitest `faceVideo.test.ts` 5 (1 new); Playwright mocked `face-video.spec.ts` 3 (1 new, 2 changed). tsc, ESLint, Prettier clean. Looked at in the browser preview.
+- **Not checked:** how good the guessed order is on real undated photos (TEST_ME.md).
 

@@ -22,37 +22,40 @@ test("right-click a person: days, leave one out, the time per day, make the vide
 
   const w = page.getByTestId("face-video");
   await expect(w.getByRole("heading")).toHaveText("Face video: Sara");
-  await expect(w.getByTestId("fv-summary")).toHaveText("60 days of 60 · 12.0 s");
+  // 60 dated days and 2 photos with no date, a second each by default.
+  await expect(w.getByTestId("fv-summary")).toHaveText("62 days of 62 · 1:02");
+  await expect(w.getByTestId("fv-seconds-text")).toHaveText("1.00 s per day");
   const days = w.getByTestId("fv-day");
-  await expect(days).toHaveCount(60);
+  await expect(days).toHaveCount(62);
 
-  // Leave the first day out: it stays shown, faded, and the count drops.
-  await days.first().click();
+  // Leave the first dated day out: it stays shown, faded, and the count drops.
+  const first = days.nth(2);
+  await first.click();
   await expect(w.getByTestId("fv-detail")).toBeVisible();
   await w.getByTestId("fv-toggle-day").click();
-  await expect(w.getByTestId("fv-summary")).toHaveText("59 days of 60 · 11.8 s");
-  await expect(days.first()).toHaveClass(/out/);
+  await expect(w.getByTestId("fv-summary")).toHaveText("61 days of 62 · 1:01");
+  await expect(first).toHaveClass(/out/);
   await expect(w.getByTestId("fv-toggle-day")).toHaveText("Put this day back");
 
   // Half a second a day.
   await w.getByTestId("fv-seconds").fill("0.5");
   await expect(w.getByTestId("fv-seconds-text")).toHaveText("0.50 s per day");
-  await expect(w.getByTestId("fv-summary")).toHaveText("59 days of 60 · 29.5 s");
+  await expect(w.getByTestId("fv-summary")).toHaveText("61 days of 62 · 30.5 s");
 
   // Kept for next time.
   await w.getByRole("button", { name: "Close" }).click();
   await person(page, "Sara").first().click({ button: "right" });
   await page.getByTestId("person-menu-video").click();
-  await expect(w.getByTestId("fv-summary")).toHaveText("59 days of 60 · 29.5 s");
+  await expect(w.getByTestId("fv-summary")).toHaveText("61 days of 62 · 30.5 s");
 
   await w.getByTestId("fv-make").click();
   await expect(w.getByTestId("fv-made")).toHaveText(
-    "Saved C:\\Users\\me\\Videos\\Sara 2015–2021.mp4 (59 days, 29.5 s).",
+    "Saved C:\\Users\\me\\Videos\\Sara 2015–2021.mp4 (61 days, 30.5 s).",
   );
 
   // Put every day back.
   await w.getByTestId("fv-put-back-all").click();
-  await expect(w.getByTestId("fv-summary")).toHaveText("60 days of 60 · 30.0 s");
+  await expect(w.getByTestId("fv-summary")).toHaveText("62 days of 62 · 31.0 s");
 });
 
 test("dates limit the days, and the Face report opens the video too", async ({ page }) => {
@@ -62,11 +65,50 @@ test("dates limit the days, and the Face report opens the video too", async ({ p
   await row.getByTestId("facerep-video").click();
   const w = page.getByTestId("face-video");
   await expect(w.getByRole("heading")).toHaveText("Face video: Ali");
-  await expect(w.getByTestId("fv-summary")).toContainText("of 60");
+  await expect(w.getByTestId("fv-summary")).toContainText("of 62");
   await w.getByTestId("fv-to").fill("2016-12-31");
   await expect(w.getByTestId("fv-day").and(page.locator(".out")).first()).toBeVisible();
   const included = await w.getByTestId("fv-day").and(page.locator(":not(.out)")).count();
-  await expect(w.getByTestId("fv-summary")).toHaveText(new RegExp(`^${included} days of 60 · `));
+  await expect(w.getByTestId("fv-summary")).toHaveText(new RegExp(`^${included} days of 62 · `));
   for (const d of await w.getByTestId("fv-day").and(page.locator(":not(.out)")).all())
-    expect((await d.getAttribute("data-date")) ?? "").toMatch(/^201[56]-/);
+    expect((await d.getAttribute("data-date")) ?? "").toMatch(/^(201[56]-|undated-)/);
+});
+
+test("photos with no date come first and move earlier or later", async ({ page }) => {
+  await person(page, "Sara").first().click({ button: "right" });
+  await page.getByTestId("person-menu-video").click();
+  const w = page.getByTestId("face-video");
+  const days = w.getByTestId("fv-day");
+  await expect(days).toHaveCount(62);
+  await expect(days.nth(0).locator(".fv-date")).toHaveText("No date");
+  await expect(days.nth(1).locator(".fv-date")).toHaveText("No date");
+  await expect(days.nth(2).locator(".fv-date")).toHaveText(/^\d{4}-\d{2}-\d{2}$/);
+  const before = [
+    await days.nth(0).getAttribute("data-date"),
+    await days.nth(1).getAttribute("data-date"),
+  ];
+
+  // The first can only go later; moving it swaps the two.
+  await days.nth(0).click();
+  await expect(w.getByTestId("fv-earlier")).toBeDisabled();
+  await w.getByTestId("fv-later").click();
+  await expect(days.nth(0)).toHaveAttribute("data-date", before[1] ?? "");
+  await expect(days.nth(1)).toHaveAttribute("data-date", before[0] ?? "");
+  await expect(w.getByTestId("fv-later")).toBeDisabled();
+  await expect(w.getByTestId("fv-earlier")).toBeEnabled();
+
+  // Kept for next time.
+  await w.getByRole("button", { name: "Close" }).click();
+  await person(page, "Sara").first().click({ button: "right" });
+  await page.getByTestId("person-menu-video").click();
+  await expect(days.nth(0)).toHaveAttribute("data-date", before[1] ?? "");
+
+  // Leave one out; a From date leaves out every photo with no date.
+  await days.nth(0).click();
+  await expect(w.getByTestId("fv-toggle-day")).toHaveText("Leave this photo out");
+  await w.getByTestId("fv-toggle-day").click();
+  await expect(w.getByTestId("fv-summary")).toHaveText("61 days of 62 · 1:01");
+  await w.getByTestId("fv-from").fill("2015-01-01");
+  await expect(days.nth(1)).toHaveClass(/out/);
+  await expect(w.getByTestId("fv-summary")).toHaveText("60 days of 62 · 1:00");
 });

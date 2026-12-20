@@ -1,7 +1,8 @@
 // The face video's picks (ADR-077): leaving a day out, choosing a day's
-// photo, and the length as text.
+// photo, moving a photo with no date earlier or later, and the length as
+// text.
 
-import type { FaceVideoPicksDto } from "./api";
+import type { FaceVideoDaysDto, FaceVideoPicksDto } from "./api";
 import * as fmt from "./format";
 
 /** `73.0` → `1:13`; under a minute, `12.4 s`. */
@@ -27,4 +28,26 @@ export function choosePhoto(
   if (photo) chosen.push({ date, photo });
   chosen.sort((a, b) => a.date.localeCompare(b.date));
   return { ...p, chosen };
+}
+
+/** A day's label: its date, or "No date". */
+export function dayLabel(d: { date: string; undated: boolean }): string {
+  return d.undated ? "No date" : d.date;
+}
+
+/** The picks with the photo with no date of day `key` moved one place
+ * earlier (`-1`) or later (`1`) among the photos with no date; the same
+ * picks if it cannot move that way. */
+export function moveUndated(
+  data: Pick<FaceVideoDaysDto, "days" | "picks">,
+  key: string,
+  by: -1 | 1,
+): FaceVideoPicksDto {
+  const order = data.days.filter((d) => d.undated).map((d) => d.date);
+  const i = order.indexOf(key);
+  const j = i + by;
+  if (i < 0 || j < 0 || j >= order.length) return data.picks;
+  [order[i], order[j]] = [order[j], order[i]];
+  const photoOf = new Map(data.days.map((d) => [d.date, d.photos[d.chosen]?.photo ?? ""]));
+  return { ...data.picks, undatedOrder: order.map((k) => photoOf.get(k) ?? "").filter(Boolean) };
 }

@@ -20,7 +20,7 @@ import {
 import type { FaceVideoDayDto } from "../bindings/FaceVideoDayDto";
 import type { FaceVideoPhotoDto } from "../bindings/FaceVideoPhotoDto";
 import { cropStyle } from "../faces";
-import { choosePhoto, lengthText, toggleDay } from "../faceVideo";
+import { choosePhoto, dayLabel, lengthText, moveUndated, toggleDay } from "../faceVideo";
 import * as fmt from "../format";
 import { useUi } from "../state";
 
@@ -176,6 +176,9 @@ export function FaceVideoWindow() {
   const last = data?.days[data.days.length - 1]?.date ?? "";
   const shownSeconds = seconds ?? data?.picks.secondsPerDay ?? 0.2;
   const removedAny = (data?.picks.removed.length ?? 0) > 0;
+  const undatedKeys = data?.days.filter((d) => d.undated).map((d) => d.date) ?? [];
+  const undatedAt = day ? undatedKeys.indexOf(day.date) : -1;
+  const undatedCount = undatedKeys.length;
   // People with confirmed faces (and whoever is shown).
   const choices = people.filter((p) => p.confirmed > 0 || p.id === person?.id);
 
@@ -198,8 +201,9 @@ export function FaceVideoWindow() {
         <p className="muted">
           One photo for each day {person?.name ?? job.name} was photographed, oldest first, lined up
           on the eyes. Keepsake picks the best of each day: alone in the picture first, then facing
-          the camera, sharp and well lit. Click a day to pick another photo or leave it out. Your
-          photos are not changed; the video is a new file.
+          the camera, sharp and well lit. Photos with no date come first, in Keepsake&apos;s best
+          guess of their order; move them with Earlier and Later. Click a day to pick another photo
+          or leave it out. Your photos are not changed; the video is a new file.
         </p>
 
         {choices.length > 1 && (
@@ -310,17 +314,27 @@ export function FaceVideoWindow() {
                         aria-pressed={d.date === openDay}
                         title={
                           d.removed
-                            ? `${d.date}: left out`
+                            ? `${dayLabel(d)}: left out`
                             : d.included
-                              ? `${d.date}: ${fmt.plural(d.photos.length, "photo")}`
-                              : `${d.date}: outside the dates`
+                              ? `${dayLabel(d)}: ${fmt.plural(d.photos.length, "photo")}`
+                              : d.undated
+                                ? "No date: left out while a From date is set"
+                                : `${d.date}: outside the dates`
                         }
                         data-testid="fv-day"
                         data-date={d.date}
                         onClick={() => setOpenDay(d.date === openDay ? null : d.date)}
                       >
-                        {p && <Crop p={p} width={64} label={`${data.name} on ${d.date}`} />}
-                        <span className="fv-date">{d.date}</span>
+                        {p && (
+                          <Crop
+                            p={p}
+                            width={64}
+                            label={
+                              d.undated ? `${data.name}, no date` : `${data.name} on ${d.date}`
+                            }
+                          />
+                        )}
+                        <span className="fv-date">{dayLabel(d)}</span>
                         {d.chosenByUser && (
                           <span className="fv-mark" title="You chose this photo">
                             ★
@@ -337,14 +351,42 @@ export function FaceVideoWindow() {
               <div className="card fv-day-detail" data-testid="fv-detail">
                 <div className="row">
                   <strong className="grow">
-                    {day.date}: {fmt.plural(day.photos.length, "photo")}
+                    {day.undated
+                      ? "No date: placed by how the face looks next to the earliest dated photos"
+                      : `${day.date}: ${fmt.plural(day.photos.length, "photo")}`}
                   </strong>
+                  {day.undated && (
+                    <>
+                      <button
+                        disabled={busy || undatedAt <= 0}
+                        data-testid="fv-earlier"
+                        title="Move it one place earlier (older)"
+                        onClick={() => save(moveUndated(data, day.date, -1))}
+                      >
+                        Earlier
+                      </button>
+                      <button
+                        disabled={busy || undatedAt < 0 || undatedAt >= undatedCount - 1}
+                        data-testid="fv-later"
+                        title="Move it one place later (younger)"
+                        onClick={() => save(moveUndated(data, day.date, 1))}
+                      >
+                        Later
+                      </button>
+                    </>
+                  )}
                   <button
                     disabled={busy}
                     data-testid="fv-toggle-day"
                     onClick={() => save(toggleDay(data.picks, day.date))}
                   >
-                    {day.removed ? "Put this day back" : "Leave this day out"}
+                    {day.undated
+                      ? day.removed
+                        ? "Put this photo back"
+                        : "Leave this photo out"
+                      : day.removed
+                        ? "Put this day back"
+                        : "Leave this day out"}
                   </button>
                   {day.chosenByUser && (
                     <button
@@ -367,7 +409,7 @@ export function FaceVideoWindow() {
                         title={`${p.alone ? "Alone" : "With others"}, score ${p.score}`}
                         onClick={() => save(choosePhoto(data.picks, day.date, p.photo))}
                       >
-                        <Crop p={p} width={96} label={`Photo ${i + 1} of ${day.date}`} />
+                        <Crop p={p} width={96} label={`Photo ${i + 1} of ${dayLabel(day)}`} />
                         <span className="fv-choice-text">
                           {i === 0 ? "Best · " : ""}
                           {p.alone ? "alone" : "with others"} · {p.score}

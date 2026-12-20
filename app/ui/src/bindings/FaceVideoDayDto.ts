@@ -22,6 +22,11 @@ chosen: number,
  */
 chosenByUser: boolean, 
 /**
+ * A photo with no date (`date` is then `undated-<photo id>`):
+ * one photo, placed before the dated days.
+ */
+undated: boolean, 
+/**
  * In the video: not removed and inside the date range.
  */
 included: boolean, 

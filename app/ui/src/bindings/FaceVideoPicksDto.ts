@@ -4,4 +4,9 @@ import type { FaceVideoChoiceDto } from "./FaceVideoChoiceDto";
 /**
  * What the user changed, saved for the person.
  */
-export type FaceVideoPicksDto = { removed: Array<string>, chosen: Array<FaceVideoChoiceDto>, from: string | null, to: string | null, secondsPerDay: number, };
+export type FaceVideoPicksDto = { removed: Array<string>, chosen: Array<FaceVideoChoiceDto>, from: string | null, to: string | null, secondsPerDay: number, 
+/**
+ * The photos with no date in the order the user put them, oldest
+ * first.
+ */
+undatedOrder: Array<string>, };

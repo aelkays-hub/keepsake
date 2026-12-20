@@ -13,27 +13,29 @@ On **Windows** and **macOS**, with **Recognise faces** on (Settings → On-devic
 1. Sidebar → **By face**. Right-click the person's name (or select it and press the Menu key / Shift+F10).
    - **Expected:** a menu with **Show** and **Make a face video…**. A year or month line under the person, and **Unnamed faces**, have no such menu.
 2. Choose **Make a face video…**.
-   - **Expected:** a window "Face video: <name>" saying "Choosing the best photo of each day…" with a count and **Stop** (quick if the person has few photos), then a tile per day, oldest first, each showing the person's face, and a line such as "212 days of 212 · 42.4 s".
-3. Click a day where the person was photographed several times, including with other people.
+   - **Expected:** a window "Face video: <name>" saying "Choosing the best photo of each day…" with a count and **Stop** (quick if the person has few photos), then a tile per day, oldest first, each showing the person's face, and a line such as "212 days of 212 · 3:32" (1 s a day by default: the slider says "1.00 s per day"). A person you changed anything for before this update keeps the time saved then (0.20 s): move the slider for them.
+3. If the person has confirmed faces in photos with **no date** (scanned prints, say): they come first, each a tile saying **No date**.
+   - **Expected:** the oldest-looking first, getting closer to the first dated photo (a best guess: check that it is roughly right, especially for childhood photos). Click one: **Earlier** / **Later** move it among the undated ones (Earlier is greyed out on the first, Later on the last). Close and reopen: your order is kept. **Leave this photo out** fades it; setting a **From** date fades all of them.
+4. Click a day where the person was photographed several times, including with other people.
    - **Expected:** a panel with that day's photos, best first; the first says "Best · alone" when there is a photo of them alone. Group photos say "with others" and come later, unless the solo photos are much worse (turned away, blurred, tiny).
-4. Click another photo of that day.
+5. Click another photo of that day.
    - **Expected:** it is outlined, the day's tile shows it with a ★, and **Use the best** appears; clicking that goes back.
-5. Click **Leave this day out**.
+6. Click **Leave this day out**.
    - **Expected:** the tile fades, the count drops by one, the button reads **Put this day back**. **Put back all days** appears at the top.
-6. Set **From** and **To** to a smaller range.
+7. Set **From** and **To** to a smaller range.
    - **Expected:** days outside it fade and the count and length follow. Clear the dates: all come back (except days you left out).
-7. Move the slider to about 0.5 s per day.
+8. Move the slider to about 0.5 s per day.
    - **Expected:** the text says "0.50 s per day" and the length grows to match.
-8. Close the window and open it again for the same person (also try after restarting Keepsake).
+9. Close the window and open it again for the same person (also try after restarting Keepsake).
    - **Expected:** your left-out days, chosen photos, dates and time per day are as you left them. The library folder has a new file under `recipes\face-videos\`.
-9. Click **Make video**.
+10. Click **Make video**.
    - **Expected:** a save dialog suggesting "<Name> <first year>–<last year>.mp4". Save it to your Videos folder. A progress bar "Making the video: day n of N" with **Stop**, then "Saved <path> (N days, length)."
-10. Play the video in your usual player.
+11. Play the video in your usual player.
     - **Expected:** square, 1080 × 1080, no sound; one photo per day oldest to newest, the person's eyes staying in the same place in every frame (head turned upright), a short blend between days, black where a photo does not reach the edge. RAW-only photos may make it slower (each is read at full size once).
-11. Start another video and press **Stop** part way.
+12. Start another video and press **Stop** part way.
     - **Expected:** "Stopped: nothing was saved."; no `.mp4` and no `.mp4.part` file in the folder you chose.
-12. Tools → **Report** → **Faces**: each person's row has **Face video…**, which opens the same window.
-13. Check your photos.
+13. Tools → **Report** → **Faces**: each person's row has **Face video…**, which opens the same window.
+14. Check your photos.
     - **Expected:** no original photo was changed, moved or deleted; the video is a new file and does not appear in the library.
 
 On **macOS**, also check the save dialog and that the video plays in QuickTime Player.
