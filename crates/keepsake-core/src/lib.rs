@@ -9,6 +9,7 @@ pub mod diag;
 pub mod edited_folder;
 pub mod error;
 pub mod external;
+pub mod face_video;
 pub mod fingerprint;
 pub mod flickr;
 pub mod flights;
