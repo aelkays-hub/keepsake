@@ -294,7 +294,7 @@ pub fn face_video_save(
     p.chosen = picks
         .chosen
         .iter()
-        .filter(|c| date_ok(&c.date))
+        .filter(|c| day_key_ok(&c.date))
         .map(|c| Ok((c.date.clone(), convert::id::<AssetId>(&c.photo, "photo")?)))
         .collect::<CmdResult<_>>()?;
     let range = |d: Option<String>| d.filter(|d| date_ok(d));

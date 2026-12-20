@@ -88,6 +88,14 @@ test("photos with no date come first and move earlier or later", async ({ page }
     await days.nth(1).getAttribute("data-date"),
   ];
 
+  // Each stands for 2 copies of one photo, shown once.
+  await days.nth(0).click();
+  await expect(w.getByTestId("fv-detail").locator("strong")).toContainText(
+    "2 copies of this photo, shown once",
+  );
+  await expect(w.getByTestId("fv-detail").locator(".fv-choices li")).toHaveCount(2);
+  await days.nth(0).click();
+
   // The first can only go later; moving it swaps the two.
   await days.nth(0).click();
   await expect(w.getByTestId("fv-earlier")).toBeDisabled();

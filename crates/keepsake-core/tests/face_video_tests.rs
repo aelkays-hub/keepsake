@@ -10,7 +10,7 @@ use std::sync::atomic::AtomicBool;
 
 use image::{DynamicImage, Rgb, RgbImage};
 use keepsake_core::ai::faces::{self, align::TEMPLATE, people, EMBEDDING_LEN};
-use keepsake_core::catalog::{AssetId, CaptureTime, Catalog, NewFace, VolumeKind};
+use keepsake_core::catalog::{AiAnalysis, AssetId, CaptureTime, Catalog, NewFace, VolumeKind};
 use keepsake_core::face_video::{self, render, FaceVideoError, Picks};
 use keepsake_core::library::Library;
 use keepsake_core::rebuild::add_volume;
@@ -396,4 +396,65 @@ fn the_video_is_made_and_a_stopped_one_leaves_nothing() {
     );
     assert!(matches!(r, Err(FaceVideoError::Cancelled)), "{r:?}");
     assert!(!out2.exists() && !render::part_path(&out2).exists());
+}
+
+#[test]
+fn copies_of_a_photo_with_no_date_show_once() {
+    let names = ["dated.jpg", "a.jpg", "a copy.jpg", "b.jpg"];
+    let mut w = World::new(&names);
+    let dated = w.photo("dated.jpg", Some(Y2020), &[the_face(0.0, 0.2)]);
+    let copy = w.photo("a copy.jpg", None, &[the_face(0.0, 0.2)]);
+    let a = w.photo("a.jpg", None, &[the_face(0.0, 0.2)]);
+    let b = w.photo("b.jpg", None, &[the_face(0.0, 0.2)]);
+    let sara = w.name_first_face(dated, "Sara");
+    for p in [a, copy, b] {
+        w.name_first_face(p, "Sara");
+    }
+    // a and its copy are the same picture (their AI analysis: one
+    // difference hash); b another.
+    for (p, dhash) in [
+        (a, 0x00ff_00ff_00ff_00ffu64),
+        (copy, 0x00ff_00ff_00ff_00fe),
+        (b, !0x00ff_00ff_00ff_00ffu64),
+    ] {
+        w.cat
+            .write(|tx| {
+                tx.ai().put_analysis(&AiAnalysis {
+                    asset_id: p,
+                    model: "test@1".into(),
+                    embedding: Vec::new(),
+                    emb_scale: 0.0,
+                    dhash,
+                    made_ms: 0,
+                    tag_list: 0,
+                })
+            })
+            .unwrap();
+    }
+
+    let days = face_video::days(scored(&mut w, sara), &Picks::default());
+    let undated: Vec<&face_video::Day> = days.iter().filter(|d| d.undated).collect();
+    assert_eq!(undated.len(), 2, "the copy is shown once");
+    let both: Vec<AssetId> = undated[0].photos.iter().map(|p| p.asset()).collect();
+    assert_eq!(both.len(), 2);
+    assert!(both.contains(&a) && both.contains(&copy));
+    assert_eq!(
+        undated[0].date,
+        face_video::undated_key(copy),
+        "keyed by the first by name"
+    );
+    assert_eq!(undated[1].photos.len(), 1);
+    assert_eq!(undated[1].photo().asset(), b);
+
+    // The other copy chosen; the order saved by either copy.
+    let mut picks = Picks::default();
+    let key = undated[0].date.clone();
+    let other = undated[0].photos[1].asset();
+    picks.chosen.insert(key.clone(), other);
+    picks.undated_order = vec![b, a];
+    let days = face_video::days(scored(&mut w, sara), &picks);
+    assert_eq!(days[0].photo().asset(), b, "b first");
+    assert_eq!(days[1].date, key);
+    assert_eq!(days[1].photo().asset(), other);
+    assert!(days[1].chosen_by_user);
 }

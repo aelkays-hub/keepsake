@@ -456,26 +456,31 @@ function mockVideoDays(
       const i = Number(photo.slice(1));
       const date = `undated-${photo}`;
       const removed = picks.removed.includes(date);
+      // Each has a copy (another file of the same picture), shown once.
+      const photos = [
+        { photo, score: 70 },
+        { photo: `${photo}c`, score: 60 },
+      ].map((c, k) => ({
+        photo: c.photo,
+        faceId: i * 10 + 2 + k,
+        thumb: THUMBS[i % 16],
+        pw: 320,
+        ph: 240,
+        x: 0.3,
+        y: 0.2,
+        w: 0.3,
+        h: 0.45,
+        alone: true,
+        score: c.score,
+      }));
+      const want = picks.chosen.find((c) => c.date === date)?.photo;
+      const at = photos.findIndex((x) => x.photo === want);
       return {
         date,
         undated: true,
-        photos: [
-          {
-            photo,
-            faceId: i * 10 + 1,
-            thumb: THUMBS[i % 16],
-            pw: 320,
-            ph: 240,
-            x: 0.3,
-            y: 0.2,
-            w: 0.3,
-            h: 0.45,
-            alone: true,
-            score: 70,
-          },
-        ],
-        chosen: 0,
-        chosenByUser: false,
+        photos,
+        chosen: Math.max(at, 0),
+        chosenByUser: at >= 0,
         included: !removed && !picks.from,
         removed,
       };

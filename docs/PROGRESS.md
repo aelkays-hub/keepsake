@@ -2880,3 +2880,11 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Asked for: "the nodate photos need a way that me as the user I will drag and drop them to order rather than you sugget the order cuase the model does not seem to work".
 - The photos with no date now start in **file-name order**; the owner drags them (or Earlier / Later), and the order is saved as before. Both guesses are gone: the face-description chain (`guess_order`) and the age model (`ai::faces::age`, `install::AGE`, `face_video_get_age_model`, the window's Get the age model, its setup-script entry, its notices credit and licence-audit row). No dependency is left from it.
 - Tests, run here (Windows): Rust `face_video` unit 11, `face_video_tests` 4 (the undated test now expects file-name order), safety audit, app tests 187, clippy `-D warnings`, fmt; Vitest `faceVideo.test.ts` 5; Playwright mocked `face-video.spec.ts` 4 (the age model test removed); tsc, ESLint, Prettier; `make-notices.py --check`.
+
+## Face video: copies of a photo with no date show once (ADR-077) (2026-12-20)
+
+- Asked for: "for the no dates photos, I do not want you to put an order, but rather allow me to drag the pictures to an order, also I would like you to eliminates duplicates, just show me one". The order part was already so (file-name order, then the owner's drags); the Keepsake then running predated it and has been restarted.
+- **Copies:** photos with no date whose difference hashes are within `dhash::NEAR` (from the AI analysis or the thumbnail), or whose image embeddings reach `COSINE_SAME`, are one tile; the best copy shows and the others are alternatives in its detail (`face_video::same_picture`, `copies`). The save command now keeps a chosen copy for a No date tile.
+- Tests, run here (Windows): Rust `face_video` unit 12 (1 new), `face_video_tests` 5 (1 new), safety audit, app tests 187, clippy `-D warnings`, fmt; Playwright mocked `face-video.spec.ts` 4 (copies checked); tsc, ESLint, Prettier.
+- **Not checked:** on the owner's real copies.
+

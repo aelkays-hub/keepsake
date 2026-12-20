@@ -460,7 +460,9 @@ export function FaceVideoWindow() {
                 <div className="row">
                   <strong className="grow">
                     {day.undated
-                      ? "No date: drag its tile, or use Earlier and Later, to put it in order"
+                      ? day.photos.length > 1
+                        ? `No date: ${day.photos.length} copies of this photo, shown once. Drag its tile, or use Earlier and Later, to put it in order`
+                        : "No date: drag its tile, or use Earlier and Later, to put it in order"
                       : `${day.date}: ${fmt.plural(day.photos.length, "photo")}`}
                   </strong>
                   {day.undated && (

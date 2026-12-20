@@ -29,6 +29,7 @@ use image::{GrayImage, RgbImage};
 use serde::{Deserialize, Serialize};
 
 use crate::ai::faces::align;
+use crate::ai::{dhash, duplicates};
 use crate::catalog::{AssetId, Catalog, CatalogError, PersonPhoto};
 use crate::library::Library;
 use crate::render::{Cache, RenderError};
@@ -95,6 +96,57 @@ pub struct Scored {
     pub photo: PersonPhoto,
     pub parts: Parts,
     pub score: f32,
+    /// What the whole picture looks like, for photos with no date, to
+    /// find copies of one picture ([`same_picture`]).
+    pub look: Option<Look>,
+}
+
+/// What a whole picture looks like: its difference hash (stored by the
+/// AI analysis, or made from the thumbnail) and, if analysed, its image
+/// embedding.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Look {
+    pub dhash: Option<u64>,
+    pub image: Option<(Vec<i8>, f32)>,
+}
+
+/// Two photos are copies of one picture: the same at a glance (difference
+/// hashes [`dhash::NEAR`] bits apart or closer: copies, resized or
+/// re-saved), or, when both were analysed, image embeddings as alike as
+/// the duplicate finder's "same picture" ([`duplicates::COSINE_SAME`]:
+/// cropped or edited copies).
+pub fn same_picture(a: &Look, b: &Look) -> bool {
+    if let (Some(x), Some(y)) = (a.dhash, b.dhash) {
+        if dhash::distance(x, y) <= dhash::NEAR {
+            return true;
+        }
+    }
+    match (&a.image, &b.image) {
+        (Some((x, xs)), Some((y, ys))) if x.len() == y.len() && !x.is_empty() => {
+            let dot: i32 = x
+                .iter()
+                .zip(y)
+                .map(|(&p, &q)| i32::from(p) * i32::from(q))
+                .sum();
+            dot as f32 * xs * ys >= duplicates::COSINE_SAME
+        }
+        _ => false,
+    }
+}
+
+/// The look of `asset`: from its AI analysis if it has one, else the
+/// difference hash of its thumbnail; empty if neither can be read.
+fn read_look(cat: &mut Catalog, cache: &Cache, asset: AssetId) -> Look {
+    if let Ok(Some(a)) = cat.read(|tx| tx.ai().analysis(asset)) {
+        return Look {
+            dhash: Some(a.dhash),
+            image: Some((a.embedding, a.emb_scale)),
+        };
+    }
+    let dhash = crate::ai::analyze::thumbnail(cat, cache, asset)
+        .ok()
+        .and_then(|img| dhash::dhash(&img).ok());
+    Look { dhash, image: None }
 }
 
 impl Scored {
@@ -230,9 +282,17 @@ pub fn photos(
                 photo,
                 parts,
                 score,
+                look: None,
             }
         })
         .collect();
+    // Photos with no date: what each looks like, to show copies once.
+    for s in scored.iter_mut().filter(|s| s.photo.local_date.is_none()) {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(FaceVideoError::Cancelled);
+        }
+        s.look = Some(read_look(cat, cache, s.asset()));
+    }
 
     // Which photos are worth a look at their thumbnail.
     let mut by_day: BTreeMap<String, Vec<usize>> = BTreeMap::new();
@@ -399,6 +459,39 @@ pub fn apply_saved(order: &[AssetId], saved: &[AssetId]) -> Vec<AssetId> {
         .collect()
 }
 
+/// Copies of one picture among `photos` (in file-name order): groups of
+/// indexes, each in order, the groups in the order of their first.
+pub fn copies(photos: &[Scored]) -> Vec<Vec<usize>> {
+    let n = photos.len();
+    let mut root: Vec<usize> = (0..n).collect();
+    fn find(root: &mut [usize], mut i: usize) -> usize {
+        while root[i] != i {
+            root[i] = root[root[i]];
+            i = root[i];
+        }
+        i
+    }
+    for i in 0..n {
+        for j in (i + 1)..n {
+            let (Some(a), Some(b)) = (&photos[i].look, &photos[j].look) else {
+                continue;
+            };
+            if same_picture(a, b) {
+                let (ri, rj) = (find(&mut root, i), find(&mut root, j));
+                if ri != rj {
+                    root[ri.max(rj)] = ri.min(rj);
+                }
+            }
+        }
+    }
+    let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for i in 0..n {
+        let r = find(&mut root, i);
+        groups.entry(r).or_default().push(i);
+    }
+    groups.into_values().collect()
+}
+
 /// One day of the video.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Day {
@@ -438,7 +531,9 @@ pub fn days(scored: Vec<Scored>, picks: &Picks) -> Vec<Day> {
             None => undated.push(s),
         }
     }
-    // One "day" per photo with no date (its best face of the person).
+    // One "day" per picture with no date (its best face of the person);
+    // copies of one picture are one "day", keyed by the copy first by file
+    // name, with the copies as its photos, best first.
     undated.sort_by(|a, b| {
         a.photo
             .name
@@ -447,26 +542,59 @@ pub fn days(scored: Vec<Scored>, picks: &Picks) -> Vec<Day> {
     });
     let mut seen = BTreeSet::new();
     undated.retain(|s| seen.insert(s.asset()));
+    let groups = copies(&undated);
     // By file name until the user drags them into order (the owner orders
-    // them: no guess).
-    let by_name: Vec<AssetId> = undated.iter().map(Scored::asset).collect();
-    let order = apply_saved(&by_name, &picks.undated_order);
-    let mut by_asset: HashMap<AssetId, Scored> =
-        undated.into_iter().map(|s| (s.asset(), s)).collect();
+    // them: no guess). A saved photo may be any copy of its picture.
+    let key_of: HashMap<AssetId, AssetId> = groups
+        .iter()
+        .flat_map(|g| {
+            g.iter()
+                .map(|&i| (undated[i].asset(), undated[g[0]].asset()))
+        })
+        .collect();
+    let by_name: Vec<AssetId> = groups.iter().map(|g| undated[g[0]].asset()).collect();
+    let mut saved: Vec<AssetId> = Vec::new();
+    for a in picks.undated_order.iter().filter_map(|a| key_of.get(a)) {
+        if !saved.contains(a) {
+            saved.push(*a);
+        }
+    }
+    let order = apply_saved(&by_name, &saved);
+    let mut slots: Vec<Option<Scored>> = undated.into_iter().map(Some).collect();
+    let mut by_key: HashMap<AssetId, Vec<Scored>> = groups
+        .iter()
+        .map(|g| {
+            let mut photos: Vec<Scored> = g.iter().filter_map(|&i| slots[i].take()).collect();
+            photos.sort_by(|a, b| {
+                b.score
+                    .total_cmp(&a.score)
+                    .then(a.photo.name.cmp(&b.photo.name))
+            });
+            let key = key_of
+                .get(&photos[0].asset())
+                .copied()
+                .unwrap_or(photos[0].asset());
+            (key, photos)
+        })
+        .collect();
     let mut out: Vec<Day> = order
         .into_iter()
-        .filter_map(|a| by_asset.remove(&a))
-        .map(|s| {
-            let date = undated_key(s.asset());
+        .filter_map(|a| by_key.remove(&a).map(|p| (a, p)))
+        .map(|(key, photos)| {
+            let date = undated_key(key);
             let removed = picks.removed.contains(&date);
+            let user = picks
+                .chosen
+                .get(&date)
+                .and_then(|a| photos.iter().position(|p| p.asset() == *a));
             Day {
                 included: !removed && picks.from.is_none(),
                 removed,
-                chosen: 0,
-                chosen_by_user: false,
+                chosen: user.unwrap_or(0),
+                chosen_by_user: user.is_some(),
                 undated: true,
                 date,
-                photos: vec![s],
+                photos,
             }
         })
         .collect();
@@ -597,5 +725,30 @@ mod tests {
         assert_eq!(p.seconds(), MAX_SECONDS);
         p.seconds_per_day = Some(f32::NAN);
         assert_eq!(p.seconds(), DEFAULT_SECONDS);
+    }
+
+    #[test]
+    fn copies_are_alike_at_a_glance_or_by_their_embeddings() {
+        let at = |d: u64| Look {
+            dhash: Some(d),
+            image: None,
+        };
+        assert!(same_picture(&at(0b1111), &at(0b1111_0011)), "2 bits apart");
+        assert!(!same_picture(&at(0), &at(u64::MAX)));
+        assert!(
+            !same_picture(&Look::default(), &Look::default()),
+            "nothing to go by"
+        );
+        let img = |v: Vec<i8>| Look {
+            dhash: Some(0),
+            image: Some((v, 0.01)),
+        };
+        let mut far = img(vec![100, 0, 0]);
+        far.dhash = Some(u64::MAX);
+        let mut near = img(vec![99, 10, 0]);
+        near.dhash = Some(u64::MAX >> 32);
+        assert!(same_picture(&far, &near), "cropped: the embeddings agree");
+        near.image = Some((vec![0, 100, 0], 0.01));
+        assert!(!same_picture(&far, &near));
     }
 }
