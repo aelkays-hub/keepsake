@@ -9,7 +9,6 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
-use keepsake_core::ai::faces::{age::AgeModel, install as face_install};
 use keepsake_core::catalog::{AssetId, Catalog};
 use keepsake_core::face_video::{self, render, Day, Picks, Quality, Scored};
 use keepsake_core::render::{source, Cache, RenderTools, Variant};
@@ -46,8 +45,6 @@ static CANCEL: AtomicBool = AtomicBool::new(false);
 static CHOSEN: Mutex<Option<(i64, Vec<Scored>)>> = Mutex::new(None);
 /// Faces' sharpness and light already read, by face id.
 static KNOWN: LazyLock<Mutex<HashMap<i64, Quality>>> = LazyLock::new(Default::default);
-/// Faces' estimated ages, by face id.
-static AGES: LazyLock<Mutex<HashMap<i64, f32>>> = LazyLock::new(Default::default);
 
 fn job() -> MutexGuard<'static, Job> {
     JOB.lock().unwrap_or_else(|e| e.into_inner())
@@ -58,7 +55,7 @@ fn count(n: u64) -> u32 {
 }
 
 fn running(j: &Job) -> bool {
-    matches!(j.phase, "choosing" | "making" | "getting")
+    matches!(j.phase, "choosing" | "making")
 }
 
 fn status_dto() -> FaceVideoStatusDto {
@@ -115,7 +112,7 @@ pub fn face_video_choose(state: State<'_, AppState>, person: i64) -> CmdResult<F
             let result = (|| -> Result<Vec<Scored>, String> {
                 let mut cat = open.lib.open_catalog().map_err(err)?;
                 let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
-                let mut scored = face_video::photos(
+                face_video::photos(
                     &mut cat,
                     &open.cache,
                     person,
@@ -123,29 +120,7 @@ pub fn face_video_choose(state: State<'_, AppState>, person: i64) -> CmdResult<F
                     &mut progress,
                     &CANCEL,
                 )
-                .map_err(err)?;
-                // Ages for the photos with no date, if the age model is
-                // here; without it they keep the guessed order.
-                let undated = scored.iter().any(|s| s.photo.local_date.is_none());
-                if undated && face_install::AGE.find().is_some() {
-                    match AgeModel::load_installed() {
-                        Ok(mut model) => {
-                            let mut ages = AGES.lock().unwrap_or_else(|e| e.into_inner());
-                            face_video::estimate_ages(
-                                &mut cat,
-                                &open.cache,
-                                &mut scored,
-                                &mut model,
-                                &mut ages,
-                                &mut progress,
-                                &CANCEL,
-                            )
-                            .map_err(err)?;
-                        }
-                        Err(e) => tracing::warn!("face video: age model not loaded: {e}"),
-                    }
-                }
-                Ok(scored)
+                .map_err(err)
             })();
             let mut j = job();
             match result {
@@ -163,46 +138,6 @@ pub fn face_video_choose(state: State<'_, AppState>, person: i64) -> CmdResult<F
                     tracing::warn!("face video: choosing failed: {e}");
                     j.phase = "failed";
                     j.error = Some(e);
-                }
-            }
-        });
-    if let Err(e) = spawned {
-        let mut j = job();
-        j.phase = "failed";
-        j.error = Some(e.to_string());
-    }
-    Ok(status_dto())
-}
-
-/// Download the age model that orders the photos with no date, in the
-/// background (`getting`, then `got`).
-#[tauri::command]
-pub fn face_video_get_age_model() -> CmdResult<FaceVideoStatusDto> {
-    {
-        let mut j = job();
-        if running(&j) {
-            return Err("the face video is busy: wait for it or stop it".into());
-        }
-        let person = j.person;
-        *j = Job {
-            phase: "getting",
-            person,
-            ..Default::default()
-        };
-    }
-    CANCEL.store(false, Ordering::SeqCst);
-    let spawned = std::thread::Builder::new()
-        .name("face-video-age-model".into())
-        .spawn(|| {
-            let r = face_install::install_age(&CANCEL, &mut progress);
-            let mut j = job();
-            match r {
-                Ok(()) => j.phase = "got",
-                Err(_) if CANCEL.load(Ordering::SeqCst) => j.phase = "stopped",
-                Err(e) => {
-                    tracing::warn!("face video: age model not downloaded: {e}");
-                    j.phase = "failed";
-                    j.error = Some(e.to_string());
                 }
             }
         });
@@ -249,7 +184,6 @@ fn photo_dto(cat: &Catalog, cache: &Cache, s: &Scored) -> FaceVideoPhotoDto {
         h: f.face.h,
         alone: s.photo.others == 0,
         score: ((s.score / MAX_SCORE).clamp(0.0, 1.0) * 100.0).round() as u8,
-        age: s.age.map(|a| a.round().max(0.0) as u32),
     }
 }
 
@@ -319,8 +253,6 @@ fn days_dto(state: &AppState, person: i64) -> CmdResult<FaceVideoDaysDto> {
         picks: picks_dto(&picks),
         min_seconds: face_video::MIN_SECONDS,
         max_seconds: face_video::MAX_SECONDS,
-        age_model: face_install::AGE.find().is_some(),
-        age_model_bytes: face_install::AGE.bytes,
     })
 }
 

@@ -212,28 +212,14 @@ fn each_day_gets_the_best_photo_and_alone_comes_first() {
     assert!(days.iter().all(|d| d.included && !d.chosen_by_user));
 }
 
-/// A face whose description is at `t` along a drift from one look to
-/// another, as a face changes over the years.
-fn face_at(t: f32) -> NewFace {
-    let mut e = vec![0i8; EMBEDDING_LEN];
-    e[0] = ((t * 1.5).cos() * 100.0).round() as i8;
-    e[1] = ((t * 1.5).sin() * 100.0).round() as i8;
-    NewFace {
-        embedding: e,
-        ..the_face(0.0, 0.2)
-    }
-}
-
 #[test]
-fn photos_with_no_date_come_first_in_a_guessed_order_the_user_can_change() {
+fn photos_with_no_date_come_first_by_file_name_in_the_users_order() {
     let names = ["dated.jpg", "a.jpg", "b.jpg", "c.jpg"];
     let mut w = World::new(&names);
-    // The dated photo is the youngest look (t = 0); the undated ones are
-    // older: a (t = 0.9), b (0.3), c (0.6).
-    let dated = w.photo("dated.jpg", Some(Y2020), &[face_at(0.0)]);
-    let a = w.photo("a.jpg", None, &[face_at(0.9)]);
-    let b = w.photo("b.jpg", None, &[face_at(0.3)]);
-    let c = w.photo("c.jpg", None, &[face_at(0.6)]);
+    let dated = w.photo("dated.jpg", Some(Y2020), &[the_face(0.0, 0.2)]);
+    let c = w.photo("c.jpg", None, &[the_face(0.0, 0.2)]);
+    let a = w.photo("a.jpg", None, &[the_face(0.0, 0.2)]);
+    let b = w.photo("b.jpg", None, &[the_face(0.0, 0.2)]);
     let sara = w.name_first_face(dated, "Sara");
     for p in [a, b, c] {
         w.name_first_face(p, "Sara");
@@ -242,25 +228,25 @@ fn photos_with_no_date_come_first_in_a_guessed_order_the_user_can_change() {
         days.iter().map(|d| d.photo().asset()).collect()
     };
 
-    // Oldest first: the furthest from the dated face, then closer.
+    // No guess: by file name, before the dated days.
     let days = face_video::days(scored(&mut w, sara), &Picks::default());
-    assert_eq!(order(&days), [a, c, b, dated]);
+    assert_eq!(order(&days), [a, b, c, dated]);
     assert!(days.iter().all(|d| d.included));
 
-    // The user moved b before a: c keeps its place.
+    // The user dragged c before a: b keeps its place.
     let mut picks = Picks {
-        undated_order: vec![b, a],
+        undated_order: vec![c, a],
         ..Picks::default()
     };
     let days = face_video::days(scored(&mut w, sara), &picks);
-    assert_eq!(order(&days), [b, c, a, dated]);
+    assert_eq!(order(&days), [c, b, a, dated]);
 
     // Left out; and a From date leaves out every photo with no date.
     picks.removed.insert(face_video::undated_key(c));
     let days = face_video::days(scored(&mut w, sara), &picks);
     assert_eq!(
         days.iter().map(|d| d.included).collect::<Vec<_>>(),
-        [true, false, true, true]
+        [false, true, true, true]
     );
     picks.from = Some("2019-01-01".into());
     let days = face_video::days(scored(&mut w, sara), &picks);

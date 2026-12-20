@@ -59,12 +59,6 @@ DirectML (Windows; loaded at run time, not linked)
 AI models are downloaded by the user, not shipped; each one's licence is
 listed in Keepsake's Settings where it is downloaded (SigLIP 2, PP-OCRv5,
 YOLOX-s and SFace: Apache-2.0; YuNet: MIT).
-
-The face video's age model, tinylens age-classifier-base
-(https://huggingface.co/tinylens/age-classifier-base), is Apache-2.0. It
-was trained on FairFace (Kärkkäinen and Joo, https://github.com/joojs/fairface,
-CC BY 4.0) and on face crops from Open Images V7 (CC BY 2.0 images, CC BY 4.0
-annotations), with a DINOv2 backbone (Apache-2.0).
 """
 
 

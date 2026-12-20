@@ -106,7 +106,7 @@
 | — | Flight matching: change the keywords before accepting: the photos' keywords with ✕, the chosen flight's missing keywords proposed in full, your own (any kind; an airport brings its country), written as settled (ADR-075 update) | ✅ Done (CI green on Windows and macOS, PR #146; shipped in 0.15.2) |
 | — | Flight matching: a group's photos as a grid at Accept (thumbnails with the time to the ms; click to open and back; right-click to accept or reject; the main button applies both) | ✅ Done (CI green on Windows and macOS, PR #148; shipped in 0.15.3) |
 | — | Edit suggestions for up to 10 photos at once: a tab each, Tick all, Ask for all, and one Send to Camera Raw with each photo's own values (a preset per non-RAW photo) (ADR-076) | ✅ Done (CI green on Windows and macOS, PR #150; shipped in 0.15.4; the owner found in Photoshop that the photos opened one at a time; fixed to open them together in one Camera Raw window, confirmed by the owner in Photoshop on 2026-12-20) |
-| — | Face video: a person's best photo of each day (alone first), lined up on the eyes, oldest to newest, as a 1080 square MP4; pick the person, leave days out, pick a day's photo, dates, time per day; photos with no date first, youngest face first with the optional age model, Earlier / Later; 1 s a day by default (ADR-077) | 🟡 Built and tested locally on Windows (branch `feat/face-video`); CI and a real library not yet run |
+| — | Face video: a person's best photo of each day (alone first), lined up on the eyes, oldest to newest, as a 1080 square MP4; pick the person, leave days out, pick a day's photo, dates, time per day; photos with no date first, put in order by dragging (or Earlier / Later); 1 s a day by default (ADR-077) | 🟡 Built and tested locally on Windows (branch `feat/face-video`); CI and a real library not yet run |
 
 ---
 
@@ -2875,3 +2875,8 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Tests, run here (Windows): Vitest `faceVideo.test.ts` 5 (drop cases added); Playwright mocked `face-video.spec.ts` 5 (1 new: drag swaps two, a dated tile takes no drop); tsc, ESLint, Prettier.
 - Fixed the same day: the owner found it did nothing in the app ("drag and drop does not worl"). The browser's drag and drop is taken over by the app's file drop on Windows (as ADR-059's drag to tag found); the drag is now drawn with mouse events, with a label following the pointer and Esc to cancel. The Playwright test now drags with the mouse, as a user does.
 
+## Face video: you order the photos with no date; the age model removed (ADR-077) (2026-12-20)
+
+- Asked for: "the nodate photos need a way that me as the user I will drag and drop them to order rather than you sugget the order cuase the model does not seem to work".
+- The photos with no date now start in **file-name order**; the owner drags them (or Earlier / Later), and the order is saved as before. Both guesses are gone: the face-description chain (`guess_order`) and the age model (`ai::faces::age`, `install::AGE`, `face_video_get_age_model`, the window's Get the age model, its setup-script entry, its notices credit and licence-audit row). No dependency is left from it.
+- Tests, run here (Windows): Rust `face_video` unit 11, `face_video_tests` 4 (the undated test now expects file-name order), safety audit, app tests 187, clippy `-D warnings`, fmt; Vitest `faceVideo.test.ts` 5; Playwright mocked `face-video.spec.ts` 4 (the age model test removed); tsc, ESLint, Prettier; `make-notices.py --check`.

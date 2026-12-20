@@ -9,8 +9,8 @@
 //! - [`days`] groups the scored photos by capture day and applies the
 //!   user's [`Picks`]: days removed, another photo chosen, a date range.
 //!   Photos with no date come first, each on its own, as older than the
-//!   first dated day; their order is a guess ([`guess_order`]) the user
-//!   can correct.
+//!   first dated day, by file name until the user drags them into
+//!   order.
 //! - [`Picks`] are saved per person in the library's recipes folder, so
 //!   they are there next time. They hold only the user's changes: new
 //!   photos of the person appear by themselves.
@@ -28,8 +28,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use image::{GrayImage, RgbImage};
 use serde::{Deserialize, Serialize};
 
-use crate::ai::embedding::Embedding;
-use crate::ai::faces::age::AgeModel;
 use crate::ai::faces::align;
 use crate::catalog::{AssetId, Catalog, CatalogError, PersonPhoto};
 use crate::library::Library;
@@ -97,9 +95,6 @@ pub struct Scored {
     pub photo: PersonPhoto,
     pub parts: Parts,
     pub score: f32,
-    /// How old the face looks, in years, for photos with no date, once
-    /// [`estimate_ages`] ran with the age model.
-    pub age: Option<f32>,
 }
 
 impl Scored {
@@ -235,7 +230,6 @@ pub fn photos(
                 photo,
                 parts,
                 score,
-                age: None,
             }
         })
         .collect();
@@ -289,78 +283,6 @@ fn read_quality(cat: &mut Catalog, cache: &Cache, p: &PersonPhoto) -> Option<Qua
     Some(quality(&face))
 }
 
-/// Estimate how old the face looks in each photo with no date, from its
-/// thumbnail, with the age model (ADR-077). `known` keeps what was
-/// estimated, by face id. `progress(done, total)` counts the photos. A
-/// thumbnail that cannot be read leaves that photo without an age.
-pub fn estimate_ages(
-    cat: &mut Catalog,
-    cache: &Cache,
-    scored: &mut [Scored],
-    model: &mut AgeModel,
-    known: &mut HashMap<i64, f32>,
-    progress: &mut dyn FnMut(u64, u64),
-    cancel: &AtomicBool,
-) -> Result<(), FaceVideoError> {
-    let undated: Vec<usize> = (0..scored.len())
-        .filter(|i| scored[*i].photo.local_date.is_none())
-        .collect();
-    let total = undated.len() as u64;
-    for (done, i) in undated.into_iter().enumerate() {
-        if cancel.load(Ordering::Relaxed) {
-            return Err(FaceVideoError::Cancelled);
-        }
-        progress(done as u64, total);
-        let id = scored[i].photo.face.id;
-        let age = match known.get(&id) {
-            Some(a) => Some(*a),
-            None => {
-                let a = read_age(cat, cache, model, &scored[i].photo);
-                if let Some(a) = a {
-                    known.insert(id, a);
-                }
-                a
-            }
-        };
-        scored[i].age = age;
-    }
-    progress(total, total);
-    Ok(())
-}
-
-fn read_age(
-    cat: &mut Catalog,
-    cache: &Cache,
-    model: &mut AgeModel,
-    p: &PersonPhoto,
-) -> Option<f32> {
-    let img = crate::ai::analyze::thumbnail(cat, cache, p.face.asset_id).ok()?;
-    let rgb = img.to_rgb8();
-    let (w, h) = (rgb.width() as f32, rgb.height() as f32);
-    let f = &p.face.face;
-    match model.estimate(&rgb, [f.x * w, f.y * h, f.w * w, f.h * h]) {
-        Ok(a) => Some(a),
-        Err(e) => {
-            tracing::warn!("face video: no age for face {}: {e}", p.face.id);
-            None
-        }
-    }
-}
-
-/// The guessed order with ages: photos with an age youngest first (the
-/// chain's order between equal ages), after those with none, which keep
-/// the chain's order.
-pub fn by_age(chain: &[usize], ages: &[Option<f32>]) -> Vec<usize> {
-    let mut out = chain.to_vec();
-    out.sort_by(|a, b| match (ages[*a], ages[*b]) {
-        (Some(x), Some(y)) => x.total_cmp(&y),
-        (None, Some(_)) => std::cmp::Ordering::Less,
-        (Some(_), None) => std::cmp::Ordering::Greater,
-        (None, None) => std::cmp::Ordering::Equal,
-    });
-    out
-}
-
 /// What the user changed for one person's video, saved between visits.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -381,7 +303,7 @@ pub struct Picks {
     /// A soundtrack, for later: kept, not used yet.
     pub music: Option<PathBuf>,
     /// The photos with no date in the order the user put them (oldest
-    /// first); others keep their guessed place.
+    /// first); others keep their place by file name.
     pub undated_order: Vec<AssetId>,
 }
 
@@ -453,72 +375,6 @@ pub fn undated_key(asset: AssetId) -> String {
     format!("{UNDATED_PREFIX}{asset}")
 }
 
-/// The photos with no date are ordered from the person's faces on this
-/// many of their earliest dated days.
-pub const REFERENCE_DAYS: usize = 5;
-
-/// The order of photos with no date, oldest first, from their faces'
-/// descriptions (`None`: a face read from another app's sidecar, with no
-/// description) and `reference`, the person's faces on their earliest
-/// dated days.
-///
-/// A chain from the reference back in time: the face most like the
-/// reference, then the one most like that one, and so on. A face changes
-/// little from one step to the next, so each step is likely a little
-/// older; the chain is then turned round. Faces with no description can
-/// not be placed: they come first, in the order given (by file name).
-pub fn guess_order(reference: &[Embedding], faces: &[Option<Embedding>]) -> Vec<usize> {
-    let mut lost: Vec<usize> = Vec::new();
-    let mut left: Vec<usize> = Vec::new();
-    for (i, f) in faces.iter().enumerate() {
-        if f.is_some() {
-            left.push(i);
-        } else {
-            lost.push(i);
-        }
-    }
-    let emb = |i: usize| faces[i].as_ref();
-    // Start from the reference's average face; with no reference, from
-    // the first face with a description.
-    let mut cur: Option<Embedding> = mean(reference);
-    let mut chain: Vec<usize> = Vec::new();
-    while !left.is_empty() {
-        let at = match &cur {
-            Some(c) => left
-                .iter()
-                .enumerate()
-                .max_by(|(_, a), (_, b)| {
-                    let (sa, sb) = (
-                        emb(**a).map_or(-1.0, |e| e.cosine(c)),
-                        emb(**b).map_or(-1.0, |e| e.cosine(c)),
-                    );
-                    sa.total_cmp(&sb).then(b.cmp(a))
-                })
-                .map_or(0, |(k, _)| k),
-            None => 0,
-        };
-        let i = left.remove(at);
-        cur = emb(i).cloned();
-        chain.push(i);
-    }
-    chain.reverse();
-    lost.extend(chain);
-    lost
-}
-
-/// The average of unit vectors, made unit length again.
-fn mean(v: &[Embedding]) -> Option<Embedding> {
-    let first = v.first()?;
-    let mut sum = vec![0f32; first.len()];
-    let n = sum.len();
-    for e in v.iter().filter(|e| e.len() == n) {
-        for (s, x) in sum.iter_mut().zip(e.values()) {
-            *s += x;
-        }
-    }
-    Embedding::new(sum).ok()
-}
-
 /// `order` with the photos in `saved` put in that order, in the places
 /// they hold in `order`; the others keep their place.
 pub fn apply_saved(order: &[AssetId], saved: &[AssetId]) -> Vec<AssetId> {
@@ -569,7 +425,7 @@ impl Day {
 }
 
 /// The days, oldest first, with the picks applied: first the photos with
-/// no date, one each, in the guessed order with the user's corrections
+/// no date, one each, in the user's order (by file name until then)
 /// (included unless left out or a From date is set: they are older than
 /// any date); then the dated days. A chosen photo that is no longer the
 /// person's (unnamed since) falls back to the best.
@@ -591,22 +447,10 @@ pub fn days(scored: Vec<Scored>, picks: &Picks) -> Vec<Day> {
     });
     let mut seen = BTreeSet::new();
     undated.retain(|s| seen.insert(s.asset()));
-    let embedding = |s: &Scored| {
-        Embedding::from_quantized(&s.photo.face.face.embedding, s.photo.face.face.emb_scale).ok()
-    };
-    let reference: Vec<Embedding> = by_day
-        .values()
-        .take(REFERENCE_DAYS)
-        .flatten()
-        .filter_map(embedding)
-        .collect();
-    let faces: Vec<Option<Embedding>> = undated.iter().map(embedding).collect();
-    let ages: Vec<Option<f32>> = undated.iter().map(|s| s.age).collect();
-    let guessed: Vec<AssetId> = by_age(&guess_order(&reference, &faces), &ages)
-        .into_iter()
-        .map(|i| undated[i].asset())
-        .collect();
-    let order = apply_saved(&guessed, &picks.undated_order);
+    // By file name until the user drags them into order (the owner orders
+    // them: no guess).
+    let by_name: Vec<AssetId> = undated.iter().map(Scored::asset).collect();
+    let order = apply_saved(&by_name, &picks.undated_order);
     let mut by_asset: HashMap<AssetId, Scored> =
         undated.into_iter().map(|s| (s.asset(), s)).collect();
     let mut out: Vec<Day> = order
@@ -735,34 +579,8 @@ mod tests {
         assert!(dark.light < 0.01, "{dark:?}");
     }
 
-    fn unit(v: &[f32]) -> Embedding {
-        Embedding::new(v.to_vec()).unwrap()
-    }
-
     #[test]
-    fn undated_faces_are_chained_back_from_the_earliest_dated() {
-        // A face drifting from (1, 0) towards (0, 1) as it gets older:
-        // the reference is the youngest dated face, at (1, 0).
-        let at = |t: f32| unit(&[(t * 1.5).cos(), (t * 1.5).sin(), 0.0]);
-        let reference = vec![at(0.0)];
-        // Given out of order: t = 0.6, 0.2, 1.0, 0.4; and one with no
-        // description.
-        let faces = vec![
-            Some(at(0.6)),
-            Some(at(0.2)),
-            None,
-            Some(at(1.0)),
-            Some(at(0.4)),
-        ];
-        assert_eq!(guess_order(&reference, &faces), vec![2, 3, 0, 4, 1]);
-        // No reference: still a chain, from the first face.
-        let o = guess_order(&[], &[Some(at(0.0)), Some(at(1.0)), Some(at(0.5))]);
-        assert_eq!(o, vec![1, 2, 0]);
-        assert!(guess_order(&reference, &[]).is_empty());
-    }
-
-    #[test]
-    fn the_users_order_wins_and_new_photos_keep_their_guessed_place() {
+    fn the_users_order_wins_and_new_photos_keep_their_place() {
         let a: Vec<AssetId> = (0..5).map(|_| AssetId::new_random()).collect();
         let guessed = vec![a[0], a[1], a[2], a[3]];
         // The user swapped 1 and 3 earlier; a[4] has gone since.
@@ -779,13 +597,5 @@ mod tests {
         assert_eq!(p.seconds(), MAX_SECONDS);
         p.seconds_per_day = Some(f32::NAN);
         assert_eq!(p.seconds(), DEFAULT_SECONDS);
-    }
-
-    #[test]
-    fn ages_put_the_youngest_face_first() {
-        let chain = [3, 0, 2, 1, 4];
-        let ages = [Some(30.0), Some(5.0), None, Some(5.0), Some(12.0)];
-        // No age first (chain order), then by age, the chain between equals.
-        assert_eq!(by_age(&chain, &ages), vec![2, 3, 1, 4, 0]);
     }
 }

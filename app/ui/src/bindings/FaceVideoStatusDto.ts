@@ -5,9 +5,8 @@
  */
 export type FaceVideoStatusDto = { 
 /**
- * `idle`, `choosing`, `making`, `getting` (the age model)
- * (running), or `ready` (chosen), `made`, `got`, `failed`,
- * `stopped`.
+ * `idle`, `choosing`, `making` (running), or `ready` (chosen),
+ * `made`, `failed`, `stopped`.
  */
 phase: string, person: number | null, done: number, total: number, error: string | null, 
 /**

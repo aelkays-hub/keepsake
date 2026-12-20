@@ -12,7 +12,6 @@
 //! graphics card when it works. Nothing here reads originals or the
 //! catalog: the caller passes a picture (a thumbnail).
 
-pub mod age;
 pub mod align;
 pub mod detect;
 pub mod install;

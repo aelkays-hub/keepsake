@@ -46,9 +46,6 @@ function Crop({ p, width, label }: { p: FaceVideoPhotoDto; width: number; label:
   );
 }
 
-/** Bytes as megabytes, `21 MB`. */
-const mb = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
-
 export function FaceVideoWindow() {
   const { s, dispatch } = useUi();
   const job = s.faceVideo;
@@ -79,7 +76,7 @@ export function FaceVideoWindow() {
         .faceVideoStatus()
         .then((st) => {
           setStatus(st);
-          if (st.phase === "choosing" || st.phase === "making" || st.phase === "getting")
+          if (st.phase === "choosing" || st.phase === "making")
             timer.current = window.setTimeout(look, POLL_MS);
           else if (st.person === id) then(st);
         })
@@ -164,22 +161,6 @@ export function FaceVideoWindow() {
     }, 300);
   };
 
-  const getAgeModel = () => {
-    if (!person) return;
-    setProblem(null);
-    api
-      .faceVideoGetAgeModel()
-      .then((st) => {
-        setStatus(st);
-        poll(person.id, (done) => {
-          if (done.phase === "got") choose(person);
-          else if (done.phase === "failed")
-            setProblem(done.error ?? "The age model could not be downloaded.");
-        });
-      })
-      .catch((e) => setProblem(String(e)));
-  };
-
   const make = () => {
     if (!person) return;
     setProblem(null);
@@ -262,7 +243,7 @@ export function FaceVideoWindow() {
 
   if (!job) return null;
   const phase = status?.phase ?? "idle";
-  const busy = phase === "choosing" || phase === "making" || phase === "getting";
+  const busy = phase === "choosing" || phase === "making";
   const first = data?.days.find((d) => !d.undated)?.date ?? "";
   const last = data?.days[data.days.length - 1]?.date ?? "";
   const shownSeconds = seconds ?? data?.picks.secondsPerDay ?? 1;
@@ -306,9 +287,9 @@ export function FaceVideoWindow() {
         <p className="muted">
           One photo for each day {person?.name ?? job.name} was photographed, oldest first, lined up
           on the eyes. Keepsake picks the best of each day: alone in the picture first, then facing
-          the camera, sharp and well lit. Photos with no date come first, in Keepsake&apos;s best
-          guess of their order; drag them to move them, or use Earlier and Later. Click a day to
-          pick another photo or leave it out. Your photos are not changed; the video is a new file.
+          the camera, sharp and well lit. Photos with no date come first, by file name: drag them
+          into order (oldest first), or use Earlier and Later. Click a day to pick another photo or
+          leave it out. Your photos are not changed; the video is a new file.
         </p>
 
         {choices.length > 1 && (
@@ -346,31 +327,6 @@ export function FaceVideoWindow() {
               {status && status.total > 0 && ` ${status.done} of ${status.total} looked at`}
             </span>
             <button onClick={() => void api.faceVideoCancel()}>Stop</button>
-          </div>
-        )}
-
-        {data && phase !== "choosing" && undatedCount > 0 && !data.ageModel && (
-          <div className="row fv-age" data-testid="fv-age">
-            {phase === "getting" ? (
-              <>
-                <span className="grow">
-                  Getting the age model…
-                  {status && status.total > 0 && ` ${mb(status.done)} of ${mb(status.total)}`}
-                </span>
-                <button onClick={() => void api.faceVideoCancel()}>Stop</button>
-              </>
-            ) : (
-              <>
-                <span className="grow muted">
-                  The photos with no date are in a rough order. An age model (
-                  {mb(data.ageModelBytes)}, downloaded once, runs on this computer) can put them
-                  youngest face first.
-                </span>
-                <button data-testid="fv-get-age" onClick={getAgeModel}>
-                  Get the age model
-                </button>
-              </>
-            )}
           </div>
         )}
 
@@ -504,9 +460,7 @@ export function FaceVideoWindow() {
                 <div className="row">
                   <strong className="grow">
                     {day.undated
-                      ? day.photos[0]?.age != null
-                        ? `No date: the face looks about ${day.photos[0].age}, so it is placed among the others by age`
-                        : "No date: placed by how the face looks next to the earliest dated photos"
+                      ? "No date: drag its tile, or use Earlier and Later, to put it in order"
                       : `${day.date}: ${fmt.plural(day.photos.length, "photo")}`}
                   </strong>
                   {day.undated && (
@@ -567,7 +521,6 @@ export function FaceVideoWindow() {
                         <span className="fv-choice-text">
                           {i === 0 ? "Best · " : ""}
                           {p.alone ? "alone" : "with others"} · {p.score}
-                          {p.age != null && ` · looks ${p.age}`}
                         </span>
                       </button>
                     </li>
