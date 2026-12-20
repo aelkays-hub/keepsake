@@ -137,3 +137,27 @@ test("the age model puts the photos with no date youngest first", async ({ page 
   expect(ages[0]).toBeLessThanOrEqual(ages[1]);
   await expect(w.getByTestId("fv-detail").locator(".fv-choice-text")).toContainText("looks");
 });
+
+test("drag a photo with no date to move it", async ({ page }) => {
+  await person(page, "Sara").first().click({ button: "right" });
+  await page.getByTestId("person-menu-video").click();
+  const w = page.getByTestId("face-video");
+  const days = w.getByTestId("fv-day");
+  await expect(days).toHaveCount(62);
+  const a = await days.nth(0).getAttribute("data-date");
+  const b = await days.nth(1).getAttribute("data-date");
+  await expect(days.nth(0)).toHaveAttribute("draggable", "true");
+  await expect(days.nth(2)).toHaveAttribute("draggable", "false");
+
+  // Drop the first on the right half of the second: they swap.
+  const box = await days.nth(1).boundingBox();
+  await days.nth(0).dragTo(days.nth(1), {
+    targetPosition: { x: (box?.width ?? 60) - 4, y: (box?.height ?? 60) / 2 },
+  });
+  await expect(days.nth(0)).toHaveAttribute("data-date", b ?? "");
+  await expect(days.nth(1)).toHaveAttribute("data-date", a ?? "");
+
+  // A dated day cannot be dropped on: nothing moves.
+  await days.nth(1).dragTo(days.nth(5));
+  await expect(days.nth(1)).toHaveAttribute("data-date", a ?? "");
+});

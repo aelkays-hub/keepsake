@@ -2844,6 +2844,15 @@ button.link {
 .face-video .fv-day.out {
   opacity: 0.35;
 }
+.face-video .fv-day[draggable="true"] {
+  cursor: grab;
+}
+.face-video .fv-drop-before {
+  box-shadow: -4px 0 0 var(--accent);
+}
+.face-video .fv-drop-after {
+  box-shadow: 4px 0 0 var(--accent);
+}
 .face-video .fv-day.open {
   outline: 2px solid var(--accent);
 }

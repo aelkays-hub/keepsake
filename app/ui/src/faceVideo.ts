@@ -48,6 +48,30 @@ export function moveUndated(
   const j = i + by;
   if (i < 0 || j < 0 || j >= order.length) return data.picks;
   [order[i], order[j]] = [order[j], order[i]];
+  return withOrder(data, order);
+}
+
+/** The picks with the photo with no date of day `key` dragged onto day
+ * `target`, put before it (or after it, `after`); the same picks if
+ * either is not a photo with no date, or nothing moves. */
+export function dropUndated(
+  data: Pick<FaceVideoDaysDto, "days" | "picks">,
+  key: string,
+  target: string,
+  after: boolean,
+): FaceVideoPicksDto {
+  const order = data.days.filter((d) => d.undated).map((d) => d.date);
+  if (key === target || !order.includes(key) || !order.includes(target)) return data.picks;
+  const rest = order.filter((k) => k !== key);
+  rest.splice(rest.indexOf(target) + (after ? 1 : 0), 0, key);
+  if (rest.every((k, i) => k === order[i])) return data.picks;
+  return withOrder(data, rest);
+}
+
+function withOrder(
+  data: Pick<FaceVideoDaysDto, "days" | "picks">,
+  order: string[],
+): FaceVideoPicksDto {
   const photoOf = new Map(data.days.map((d) => [d.date, d.photos[d.chosen]?.photo ?? ""]));
   return { ...data.picks, undatedOrder: order.map((k) => photoOf.get(k) ?? "").filter(Boolean) };
 }

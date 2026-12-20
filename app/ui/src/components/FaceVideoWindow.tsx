@@ -20,7 +20,14 @@ import {
 import type { FaceVideoDayDto } from "../bindings/FaceVideoDayDto";
 import type { FaceVideoPhotoDto } from "../bindings/FaceVideoPhotoDto";
 import { cropStyle } from "../faces";
-import { choosePhoto, dayLabel, lengthText, moveUndated, toggleDay } from "../faceVideo";
+import {
+  choosePhoto,
+  dayLabel,
+  dropUndated,
+  lengthText,
+  moveUndated,
+  toggleDay,
+} from "../faceVideo";
 import * as fmt from "../format";
 import { useUi } from "../state";
 
@@ -50,6 +57,9 @@ export function FaceVideoWindow() {
   const [status, setStatus] = useState<FaceVideoStatusDto | null>(null);
   const [data, setData] = useState<FaceVideoDaysDto | null>(null);
   const [openDay, setOpenDay] = useState<string | null>(null);
+  // A photo with no date being dragged, and where it would land.
+  const [dragged, setDragged] = useState<string | null>(null);
+  const [over, setOver] = useState<{ key: string; after: boolean } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [seconds, setSeconds] = useState<number | null>(null);
   const timer = useRef(0);
@@ -221,8 +231,8 @@ export function FaceVideoWindow() {
           One photo for each day {person?.name ?? job.name} was photographed, oldest first, lined up
           on the eyes. Keepsake picks the best of each day: alone in the picture first, then facing
           the camera, sharp and well lit. Photos with no date come first, in Keepsake&apos;s best
-          guess of their order; move them with Earlier and Later. Click a day to pick another photo
-          or leave it out. Your photos are not changed; the video is a new file.
+          guess of their order; drag them to move them, or use Earlier and Later. Click a day to
+          pick another photo or leave it out. Your photos are not changed; the video is a new file.
         </p>
 
         {choices.length > 1 && (
@@ -352,18 +362,66 @@ export function FaceVideoWindow() {
                 {data.days.map((d) => {
                   const p = d.photos[d.chosen];
                   return (
-                    <li key={d.date}>
+                    <li
+                      key={d.date}
+                      className={
+                        over?.key === d.date && dragged && dragged !== d.date
+                          ? over.after
+                            ? "fv-drop-after"
+                            : "fv-drop-before"
+                          : undefined
+                      }
+                      onDragOver={(e) => {
+                        if (!dragged || !d.undated || busy) return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = "move";
+                        const r = e.currentTarget.getBoundingClientRect();
+                        const after = e.clientX > r.left + r.width / 2;
+                        if (over?.key !== d.date || over.after !== after)
+                          setOver({ key: d.date, after });
+                      }}
+                      onDragLeave={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+                          setOver((o) => (o?.key === d.date ? null : o));
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const after =
+                          e.clientX >
+                          e.currentTarget.getBoundingClientRect().left +
+                            e.currentTarget.getBoundingClientRect().width / 2;
+                        if (dragged) {
+                          const next = dropUndated(data, dragged, d.date, after);
+                          if (next !== data.picks) save(next);
+                        }
+                        setDragged(null);
+                        setOver(null);
+                      }}
+                    >
                       <button
+                        draggable={d.undated && !busy}
+                        onDragStart={(e) => {
+                          if (!d.undated) return;
+                          e.dataTransfer.effectAllowed = "move";
+                          e.dataTransfer.setData("text/plain", d.date);
+                          setDragged(d.date);
+                        }}
+                        onDragEnd={() => {
+                          setDragged(null);
+                          setOver(null);
+                        }}
                         className={`fv-day${d.included ? "" : " out"}${d.date === openDay ? " open" : ""}`}
                         aria-pressed={d.date === openDay}
                         title={
                           d.removed
                             ? `${dayLabel(d)}: left out`
-                            : d.included
-                              ? `${dayLabel(d)}: ${fmt.plural(d.photos.length, "photo")}`
-                              : d.undated
-                                ? "No date: left out while a From date is set"
-                                : `${d.date}: outside the dates`
+                            : d.undated && d.included
+                              ? "No date: drag it to move it among the photos with no date"
+                              : d.included
+                                ? `${dayLabel(d)}: ${fmt.plural(d.photos.length, "photo")}`
+                                : d.undated
+                                  ? "No date: left out while a From date is set"
+                                  : `${d.date}: outside the dates`
                         }
                         data-testid="fv-day"
                         data-date={d.date}

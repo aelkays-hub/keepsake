@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import type { FaceVideoPicksDto } from "../api";
-import { choosePhoto, dayLabel, lengthText, moveUndated, toggleDay } from "../faceVideo";
+import {
+  choosePhoto,
+  dayLabel,
+  dropUndated,
+  lengthText,
+  moveUndated,
+  toggleDay,
+} from "../faceVideo";
 import { initial, reduce } from "../uiModel";
 
 const picks = (): FaceVideoPicksDto => ({
@@ -66,6 +73,20 @@ describe("face video picks (ADR-077)", () => {
     // Not past either end of the undated, and never among the dated.
     expect(moveUndated(data, "undated-a1", -1)).toBe(data.picks);
     expect(moveUndated(data, "undated-a3", 1)).toBe(data.picks);
+    // Dragged: before or after another; not onto a dated day or itself.
+    expect(dropUndated(data, "undated-a3", "undated-a1", false).undatedOrder).toEqual([
+      "a3",
+      "a1",
+      "a2",
+    ]);
+    expect(dropUndated(data, "undated-a1", "undated-a3", true).undatedOrder).toEqual([
+      "a2",
+      "a3",
+      "a1",
+    ]);
+    expect(dropUndated(data, "undated-a1", "undated-a2", false)).toBe(data.picks);
+    expect(dropUndated(data, "undated-a1", "2020-01-01", false)).toBe(data.picks);
+    expect(dropUndated(data, "undated-a2", "undated-a2", true)).toBe(data.picks);
     expect(dayLabel({ date: "undated-a1", undated: true })).toBe("No date");
     expect(dayLabel({ date: "2020-01-01", undated: false })).toBe("2020-01-01");
   });

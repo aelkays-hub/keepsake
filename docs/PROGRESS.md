@@ -2868,3 +2868,9 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Tests, run here (Windows): Rust `ai::faces` 22 (age: weighted middle, the crop, a real run with the model in `vendor/models`, the pin), `face_video` unit 13 (`by_age`), `face_video_tests` 4, safety audit, app tests 187, clippy `-D warnings`, fmt; Playwright mocked `face-video.spec.ts` 4 (1 new); tsc, ESLint, Prettier; `make-notices.py --check`.
 - **Not checked:** how well it orders real undated photos (TEST_ME.md).
 
+## Face video: drag the photos with no date (ADR-077) (2026-12-20)
+
+- Asked for: "the moving of pictures around the grid should be made easier by draging and dropping".
+- The No date tiles drag onto each other (before or after, by which half), with a line where they will land; `dropUndated` in `faceVideo.ts`. Dated days stay in date order. Earlier / Later stay for the keyboard.
+- Tests, run here (Windows): Vitest `faceVideo.test.ts` 5 (drop cases added); Playwright mocked `face-video.spec.ts` 5 (1 new: drag swaps two, a dated tile takes no drop); tsc, ESLint, Prettier.
+
