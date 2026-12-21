@@ -4,7 +4,9 @@ import type { FaceVideoPicksDto } from "../api";
 import {
   choosePhoto,
   dayLabel,
+  dateOrder,
   lengthText,
+  moveDay,
   placeAt,
   stripKeys,
   toggleDay,
@@ -19,6 +21,7 @@ const picks = (): FaceVideoPicksDto => ({
   to: null,
   secondsPerDay: 1,
   undatedOrder: [],
+  dayOrder: [],
 });
 
 describe("face video picks (ADR-077)", () => {
@@ -87,5 +90,31 @@ describe("face video picks (ADR-077)", () => {
     expect(unplace(data, "undated-a3")).toBe(data.picks);
     expect(dayLabel({ date: "undated-a1", undated: true })).toBe("No date");
     expect(dayLabel({ date: "2020-01-01", undated: false })).toBe("2020-01-01");
+  });
+
+  it("moves a dated day among the dated days, and goes back to date order", () => {
+    const day = (date: string) => ({ date, undated: false, placed: false, photos: [], chosen: 0 });
+    const data = {
+      picks: picks(),
+      days: [
+        { date: "undated-a1", undated: true, placed: true, photos: [], chosen: 0 },
+        day("2020-01-01"),
+        day("2020-02-01"),
+        day("2020-03-01"),
+      ],
+    } as unknown as Parameters<typeof moveDay>[0];
+    expect(moveDay(data, "2020-03-01", 0).dayOrder).toEqual([
+      "2020-03-01",
+      "2020-01-01",
+      "2020-02-01",
+    ]);
+    expect(moveDay(data, "2020-01-01", 3).dayOrder).toEqual([
+      "2020-02-01",
+      "2020-03-01",
+      "2020-01-01",
+    ]);
+    expect(moveDay(data, "2020-01-01", 1)).toBe(data.picks);
+    expect(moveDay(data, "undated-a1", 0)).toBe(data.picks);
+    expect(dateOrder({ ...data.picks, dayOrder: ["2020-02-01"] }).dayOrder).toEqual([]);
   });
 });

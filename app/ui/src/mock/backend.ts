@@ -409,6 +409,7 @@ export interface MockVideoPicks {
   to: string | null;
   secondsPerDay: number;
   undatedOrder: string[];
+  dayOrder: string[];
 }
 
 /** A person's saved picks, or the defaults. */
@@ -421,6 +422,7 @@ function mockPicks(st: MockState, person: number): MockVideoPicks {
       to: null,
       secondsPerDay: 1,
       undatedOrder: [],
+      dayOrder: [],
     }
   );
 }
@@ -515,6 +517,20 @@ function mockVideoDays(
         removed,
       };
     });
+  // The user's order of the dated days: theirs first, any other just
+  // after the last earlier one (as the app does).
+  if (picks.dayOrder.length > 0) {
+    const named = days.filter((d) => picks.dayOrder.includes(d.date));
+    named.sort((a, b) => picks.dayOrder.indexOf(a.date) - picks.dayOrder.indexOf(b.date));
+    for (const d of days.filter((x) => !picks.dayOrder.includes(x.date))) {
+      let at = 0;
+      named.forEach((o, i) => {
+        if (o.date < d.date) at = i + 1;
+      });
+      named.splice(at, 0, d);
+    }
+    days.splice(0, days.length, ...named);
+  }
   days.unshift(...undated);
   const included = days.filter((d) => d.included).length;
   const frames = Math.max(2, Math.round(picks.secondsPerDay * 30));

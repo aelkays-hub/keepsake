@@ -2895,3 +2895,10 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Fixed on the way: after a drag released away from the tile, the next click on a photo was swallowed. Also asked: "why is the app stuck": it had been hot-reloading the window while it was being rewritten; restarted.
 - Tests, run here (Windows): Rust `face_video` unit 11, `face_video_tests` 5 (the strip: none placed, placed in order, a From date), safety audit, app tests 187, clippy `-D warnings`, fmt; Vitest `faceVideo.test.ts` 5 (strip helpers); Playwright mocked `face-video.spec.ts` 3 (1 new: into the strip, before / after, reorder, kept, out by drag and ×, Esc, the copies, a From date); tsc, ESLint, Prettier.
 
+## Face video: dated days in your order; Faces report full width (ADR-077, ADR-068) (2026-12-21)
+
+- Asked for: "I want to be able also to change the order of the dated photos by drag and drop. For the faces with no name report O want you to use bigger thumbnails and use the whole screen".
+- Dated days drag among themselves (mouse events, as the strip); the order is saved (`Picks::day_order`, `FaceVideoPicksDto::day_order`) and the video follows it; a new day goes in after the last earlier one (`in_user_order`). **Back to date order** clears it. `moveDay`, `dateOrder` in `faceVideo.ts`.
+- Report → Faces uses the whole width (`.screen.report-wide`), and the faces with no name are 128 px (were 64).
+- Tests, run here (Windows): Rust `face_video` unit 12 (1 new), `face_video_tests` 5, app 187, clippy `-D warnings`, fmt; Vitest 220 (1 new: moveDay, dateOrder); Playwright mocked `face-video.spec.ts` 4 (1 new: drag dated days, kept, can't go in the strip, back to date order) and `face-report.spec.ts` (full width, 128 px faces); tsc, ESLint, Prettier.
+

@@ -202,6 +202,7 @@ fn picks_dto(p: &Picks) -> FaceVideoPicksDto {
         to: p.to.clone(),
         seconds_per_day: p.seconds(),
         undated_order: p.undated_order.iter().map(ToString::to_string).collect(),
+        day_order: p.day_order.clone(),
     }
 }
 
@@ -313,6 +314,7 @@ pub fn face_video_save(
         .iter()
         .map(|a| convert::id::<AssetId>(a, "photo"))
         .collect::<CmdResult<_>>()?;
+    p.day_order = picks.day_order.into_iter().filter(|d| date_ok(d)).collect();
     face_video::save_picks(&open.lib, &p).map_err(err)?;
     days_dto(&state, person)
 }

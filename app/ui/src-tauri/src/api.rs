@@ -2265,6 +2265,9 @@ dto! {
         /// The film strip: the photos with no date in the video, in the
         /// user's order, oldest first.
         pub undated_order: Vec<String>,
+        /// The dated days in the user's order, once they dragged one
+        /// (empty: date order).
+        pub day_order: Vec<String>,
     }
 
     /// The person's days, with their picks applied.

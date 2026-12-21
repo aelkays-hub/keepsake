@@ -247,6 +247,9 @@ export function FaceReportView() {
   );
 }
 
+/** How wide each face with no name is shown (px). */
+const FACE_PX = 128;
+
 /** The names offered while typing (one list for every batch). */
 const NAMES_LIST = "facerep-names";
 
@@ -339,7 +342,7 @@ function FaceBatch(p: {
             >
               <FaceCrop
                 face={f}
-                width={64}
+                width={FACE_PX}
                 label={`Face from ${f.date ?? "a photo with no date"}`}
               />
               {on && (

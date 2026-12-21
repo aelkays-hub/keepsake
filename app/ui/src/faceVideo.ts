@@ -71,6 +71,28 @@ export function unplace(
   );
 }
 
+/** The picks with dated day `key` moved to place `index` among the dated
+ * days as shown (0: first; their count: last); the same picks if nothing
+ * moves. The whole order is saved; a day added later goes in by date. */
+export function moveDay(
+  data: Pick<FaceVideoDaysDto, "days" | "picks">,
+  key: string,
+  index: number,
+): FaceVideoPicksDto {
+  const keys = data.days.filter((d) => !d.undated).map((d) => d.date);
+  const was = keys.indexOf(key);
+  if (was < 0) return data.picks;
+  const next = keys.filter((k) => k !== key);
+  next.splice(Math.max(0, Math.min(next.length, was < index ? index - 1 : index)), 0, key);
+  if (next.every((k, i) => k === keys[i])) return data.picks;
+  return { ...data.picks, dayOrder: next };
+}
+
+/** The picks with the dated days back in date order. */
+export function dateOrder(picks: FaceVideoPicksDto): FaceVideoPicksDto {
+  return { ...picks, dayOrder: [] };
+}
+
 const UNDATED = "undated-";
 
 function withStrip(picks: FaceVideoPicksDto, keys: string[]): FaceVideoPicksDto {

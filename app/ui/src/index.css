@@ -1830,6 +1830,9 @@ pre.licence-text {
   content-visibility: auto;
   contain-intrinsic-size: auto 220px;
 }
+.screen.report-wide {
+  max-width: none;
+}
 .face-batch h3 {
   margin: 0 0 4px;
   font-size: 13px;
@@ -2943,6 +2946,10 @@ button.link {
   align-items: center;
   gap: 2px;
   padding: 3px;
+}
+.face-video .fv-days .fv-day {
+  cursor: grab;
+  touch-action: none;
 }
 .face-video .fv-day.out {
   opacity: 0.35;

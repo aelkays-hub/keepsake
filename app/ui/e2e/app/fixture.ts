@@ -68,13 +68,41 @@ export class World {
     fs.mkdirSync(path.join(d, "DCIM", "100MSDCF"), { recursive: true });
     for (let i = 0; i < photos; i++) {
       const out = path.join(d, "DCIM", "100MSDCF", `DSC0${1000 + i}.JPG`);
-      execFileSync(ffmpeg, ["-y", "-v", "error", "-f", "lavfi", "-i", `testsrc2=size=${1200 + i * 16}x800`, "-frames:v", "1", out]);
+      execFileSync(ffmpeg, [
+        "-y",
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        `testsrc2=size=${1200 + i * 16}x800`,
+        "-frames:v",
+        "1",
+        out,
+      ]);
     }
     const clip = path.join(d, "PRIVATE", "M4ROOT", "CLIP", "C0001.MP4");
     fs.mkdirSync(path.dirname(clip), { recursive: true });
     execFileSync(ffmpeg, [
-      "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30", "-f", "lavfi", "-i",
-      "sine=sample_rate=48000", "-t", "2", "-c:v", "libopenh264", "-c:a", "aac", "-shortest", clip,
+      "-y",
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "testsrc2=size=1280x720:rate=30",
+      "-f",
+      "lavfi",
+      "-i",
+      "sine=sample_rate=48000",
+      "-t",
+      "2",
+      "-c:v",
+      "libopenh264",
+      "-c:a",
+      "aac",
+      "-shortest",
+      clip,
     ]);
     return d;
   }
@@ -117,7 +145,8 @@ export function stopVite() {
 
 function killTree(pid: number) {
   try {
-    if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
+    if (process.platform === "win32")
+      execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
     else process.kill(pid, "SIGKILL");
   } catch {
     // already gone
@@ -187,7 +216,9 @@ export class App {
     } catch {
       procs = "(tasklist failed)";
     }
-    const log = fs.existsSync(this.log) ? fs.readFileSync(this.log, "utf8").slice(-4000) : "(no log)";
+    const log = fs.existsSync(this.log)
+      ? fs.readFileSync(this.log, "utf8").slice(-4000)
+      : "(no log)";
     return [
       `app: ${this.exited ?? "still running"}`,
       `debug port ${this.port}: ${port}`,

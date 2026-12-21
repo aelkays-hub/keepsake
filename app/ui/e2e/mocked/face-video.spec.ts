@@ -160,3 +160,38 @@ test("photos with no date: drag them into the film strip, in order, and out", as
   await w.getByTestId("fv-from").fill("2015-01-01");
   await expect(strip.nth(0)).toHaveClass(/out/);
 });
+
+test("drag a dated day to change the order, and back to date order", async ({ page }) => {
+  await person(page, "Sara").first().click({ button: "right" });
+  await page.getByTestId("person-menu-video").click();
+  const w = page.getByTestId("face-video");
+  const days = w.getByTestId("fv-day");
+  await expect(days).toHaveCount(60);
+  const order = async () =>
+    (await days.evaluateAll((els) => els.slice(0, 3).map((e) => e.getAttribute("data-date")))).join(
+      " ",
+    );
+  const [d0, d1, d2] = (await order()).split(" ");
+  await expect(w.getByTestId("fv-date-order")).toBeHidden();
+
+  // The third day onto the left half of the first: it goes first.
+  await drag(page, days.nth(2), days.nth(0), 0.1, "Put it in place 1 of the dated days");
+  await expect.poll(order).toBe(`${d2} ${d0} ${d1}`);
+  // The first onto the right half of the third: it goes third.
+  await drag(page, days.nth(0), days.nth(2), 0.9, "Put it in place 3 of the dated days");
+  await expect.poll(order).toBe(`${d0} ${d1} ${d2}`);
+  // A dated day can't go in the film strip.
+  await drag(page, days.nth(1), w.getByTestId("fv-strip"), 0.5, "Move it among the dated days");
+  await expect(w.getByTestId("fv-strip-item")).toHaveCount(0);
+
+  // Kept for next time; then back to date order.
+  await drag(page, days.nth(1), days.nth(0), 0.1, "Put it in place 1 of the dated days");
+  await expect.poll(order).toBe(`${d1} ${d0} ${d2}`);
+  await w.getByRole("button", { name: "Close" }).click();
+  await person(page, "Sara").first().click({ button: "right" });
+  await page.getByTestId("person-menu-video").click();
+  await expect.poll(order).toBe(`${d1} ${d0} ${d2}`);
+  await w.getByTestId("fv-date-order").click();
+  await expect.poll(order).toBe(`${d0} ${d1} ${d2}`);
+  await expect(w.getByTestId("fv-date-order")).toBeHidden();
+});

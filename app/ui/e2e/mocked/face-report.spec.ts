@@ -66,6 +66,11 @@ test("name a look-alike group at once, and hide faces that are not faces", async
   // A group starts ticked; the rest does not.
   await expect(group.getByTestId("facerep-ticked")).toHaveText("4 ticked");
   await expect(batches.nth(1).getByTestId("facerep-ticked")).toHaveText("0 ticked");
+  // The report uses the whole width, with big faces.
+  const wide = await screen.boundingBox();
+  expect(wide?.width ?? 0).toBeGreaterThan(1000);
+  const face = await group.getByTestId("facerep-face").first().locator(".face-crop").boundingBox();
+  expect(face?.width).toBe(128);
 
   // One of them is not her: untick it, then name the rest.
   const last = group.getByTestId("facerep-face").last();

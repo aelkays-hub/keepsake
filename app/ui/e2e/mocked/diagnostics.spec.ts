@@ -4,7 +4,10 @@
 import { expect, test, type Page } from "@playwright/test";
 
 const calls = (page: Page, cmd: string) =>
-  page.evaluate((c) => (window.__mock?.calls ?? []).filter((x) => x.cmd === c).map((x) => x.args), cmd);
+  page.evaluate(
+    (c) => (window.__mock?.calls ?? []).filter((x) => x.cmd === c).map((x) => x.args),
+    cmd,
+  );
 
 test.beforeEach(async ({ context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -51,7 +54,9 @@ test("a UI failure shows the error screen and is logged", async ({ page }) => {
   await page.getByRole("button", { name: "Copy diagnostic report" }).click();
   await expect(page.getByRole("status")).toHaveText("Copied to the clipboard.");
   const logged = await calls(page, "log_ui_error");
-  expect(logged.some((l) => String((l as { message: string }).message).startsWith("render:"))).toBe(true);
+  expect(logged.some((l) => String((l as { message: string }).message).startsWith("render:"))).toBe(
+    true,
+  );
 });
 
 test("uncaught errors and failed promises go to the local log", async ({ page }) => {
@@ -63,6 +68,13 @@ test("uncaught errors and failed promises go to the local log", async ({ page })
     void Promise.reject(new Error("nobody caught this"));
   });
   await expect
-    .poll(async () => (await calls(page, "log_ui_error")).map((l) => (l as { message: string }).message))
-    .toEqual(expect.arrayContaining(["uncaught: boom from a timer", "unhandled promise: nobody caught this"]));
+    .poll(async () =>
+      (await calls(page, "log_ui_error")).map((l) => (l as { message: string }).message),
+    )
+    .toEqual(
+      expect.arrayContaining([
+        "uncaught: boom from a timer",
+        "unhandled promise: nobody caught this",
+      ]),
+    );
 });

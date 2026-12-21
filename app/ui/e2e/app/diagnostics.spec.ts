@@ -51,8 +51,9 @@ test("a crash is reported locally at the next start; the report has real facts",
     await expect(banner).toContainText("Keepsake closed unexpectedly last time.");
     const report: string = await page.evaluate(() =>
       // The same command the Copy button uses.
-      (window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string) => Promise<string> } })
-        .__TAURI_INTERNALS__.invoke("diagnostic_report"),
+      (
+        window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string) => Promise<string> } }
+      ).__TAURI_INTERNALS__.invoke("diagnostic_report"),
     );
     expect(report).toContain("Program: keepsake-app");
     expect(report).toMatch(/exiftool\s+\d+\.\d+/);

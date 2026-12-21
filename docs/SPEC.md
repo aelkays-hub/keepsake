@@ -138,6 +138,7 @@ The MVP ships a working camera-card ingest and a browsable, searchable library. 
 - **Make a face video…** (right-click a person in By face, or Face video… in the Face report; ADR-077): one photo of the person for each day they were photographed, oldest first, lined up on the eyes, as a 1080 × 1080 MP4 with a short blend between days and no sound (a soundtrack is planned).
 - Keepsake picks the best photo of each day on this computer: alone in the picture first, then facing the camera, upright, big, sharp and well lit (from the face data and the thumbnail; no new model).
 - The window shows a tile per day. Click a day to use another of its photos or leave it out; From / To limit the dates; a slider sets the time per day (0.05–2 s, default 1 s). The picks are saved for the person in the library's `recipes/face-videos/`.
+- **Dated days** are in date order until the user drags one to another place; the order is saved and the video follows it, with new days going in by date. **Back to date order** undoes it.
 - **Photos with no date** are in a panel of their own (copies of one picture shown once). Only those the user drags into the **film strip** beside it go in the video, in the strip's order, before the first dated day; the order is saved. Drag within the strip to reorder, back to the panel (or ×) to take one out. Keepsake does not guess their order. A From date leaves them out.
 - **Make video** asks where to save it and makes it in the background, with progress and Stop. Originals are never changed; the video is a new file, not added to the library.
 

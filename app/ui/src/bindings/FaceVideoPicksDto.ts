@@ -9,4 +9,9 @@ export type FaceVideoPicksDto = { removed: Array<string>, chosen: Array<FaceVide
  * The film strip: the photos with no date in the video, in the
  * user's order, oldest first.
  */
-undatedOrder: Array<string>, };
+undatedOrder: Array<string>, 
+/**
+ * The dated days in the user's order, once they dragged one
+ * (empty: date order).
+ */
+dayOrder: Array<string>, };

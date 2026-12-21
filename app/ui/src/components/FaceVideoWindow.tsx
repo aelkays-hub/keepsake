@@ -22,8 +22,10 @@ import type { FaceVideoPhotoDto } from "../bindings/FaceVideoPhotoDto";
 import { cropStyle } from "../faces";
 import {
   choosePhoto,
+  dateOrder,
   dayLabel,
   lengthText,
+  moveDay,
   placeAt,
   stripKeys,
   toggleDay,
@@ -33,7 +35,7 @@ import * as fmt from "../format";
 import { useUi } from "../state";
 
 /** Where a dragged photo with no date would land. */
-type Landing = { to: "strip"; index: number } | { to: "pool" };
+type Landing = { to: "strip"; index: number } | { to: "pool" } | { to: "days"; index: number };
 
 /** How often the window asks where choosing or making stands (ms). */
 const POLL_MS = 400;
@@ -195,6 +197,14 @@ export function FaceVideoWindow() {
   useEffect(() => {
     const where = (x: number, y: number): Landing | null => {
       const at = document.elementFromPoint(x, y);
+      // A dated day moves among the dated days only.
+      if (!press.current?.key.startsWith("undated-")) {
+        const tile = at?.closest<HTMLElement>("[data-day-index]");
+        if (!tile) return null;
+        const r = tile.getBoundingClientRect();
+        const i = Number(tile.dataset.dayIndex);
+        return { to: "days", index: x > r.left + r.width / 2 ? i + 1 : i };
+      }
       const item = at?.closest<HTMLElement>("[data-strip-index]");
       if (item) {
         const r = item.getBoundingClientRect();
@@ -232,7 +242,12 @@ export function FaceVideoWindow() {
         window.setTimeout(() => (justDragged.current = false), 0);
         const to = where(e.clientX, e.clientY);
         if (to && data) {
-          const next = to.to === "strip" ? placeAt(data, p.key, to.index) : unplace(data, p.key);
+          const next =
+            to.to === "days"
+              ? moveDay(data, p.key, to.index)
+              : to.to === "strip"
+                ? placeAt(data, p.key, to.index)
+                : unplace(data, p.key);
           if (next !== data.picks) save(next);
         }
       }
@@ -266,6 +281,12 @@ export function FaceVideoWindow() {
   const dated = data?.days.filter((d) => !d.undated) ?? [];
   const undatedCount = pool.length + strip.length;
   const draggedPlaced = strip.some((d) => d.date === dragged);
+  const draggedAt = (list: FaceVideoDayDto[]) => list.findIndex((d) => d.date === dragged);
+  // The place (from 1) a drop at `index` gives, the dragged one taken out.
+  const placeNo = (list: FaceVideoDayDto[], index: number) => {
+    const at = draggedAt(list);
+    return index + 1 - (at >= 0 && at < index ? 1 : 0);
+  };
   // A press on a photo with no date may become a drag; a click opens it.
   const grab = (d: FaceVideoDayDto) => ({
     onPointerDown: (e: React.PointerEvent) => {
@@ -305,21 +326,25 @@ export function FaceVideoWindow() {
             role="status"
             style={{ left: carry.x + 14, top: carry.y + 10 }}
           >
-            {over?.to === "strip"
-              ? `Put it in place ${over.index + 1 - (strip.findIndex((d) => d.date === dragged) >= 0 && strip.findIndex((d) => d.date === dragged) < over.index ? 1 : 0)} of the film strip`
-              : over?.to === "pool" && draggedPlaced
-                ? "Take it out of the film strip"
-                : "Drag it into the film strip"}
+            {over?.to === "days"
+              ? `Put it in place ${placeNo(dated, over.index)} of the dated days`
+              : over?.to === "strip"
+                ? `Put it in place ${placeNo(strip, over.index)} of the film strip`
+                : over?.to === "pool" && draggedPlaced
+                  ? "Take it out of the film strip"
+                  : dragged?.startsWith("undated-")
+                    ? "Drag it into the film strip"
+                    : "Move it among the dated days"}
           </div>
         )}
         <h2 id="fv-title">Face video: {person?.name ?? job.name}</h2>
         <p className="muted">
           One photo for each day {person?.name ?? job.name} was photographed, oldest first, lined up
           on the eyes. Keepsake picks the best of each day: alone in the picture first, then facing
-          the camera, sharp and well lit. Photos with no date go in only if you drag them into the
-          film strip, in the order you want (oldest first); they play before the first dated day.
-          Click a day to pick another photo or leave it out. Your photos are not changed; the video
-          is a new file.
+          the camera, sharp and well lit. Drag a dated day to change the order. Photos with no date
+          go in only if you drag them into the film strip, in the order you want (oldest first);
+          they play before the first dated day. Click a day to pick another photo or leave it out.
+          Your photos are not changed; the video is a new file.
         </p>
 
         {choices.length > 1 && (
@@ -404,6 +429,16 @@ export function FaceVideoWindow() {
                 />{" "}
                 <span data-testid="fv-seconds-text">{shownSeconds.toFixed(2)} s per day</span>
               </label>
+              {data.picks.dayOrder.length > 0 && (
+                <button
+                  disabled={busy}
+                  data-testid="fv-date-order"
+                  title="Put the dated days back in date order"
+                  onClick={() => save(dateOrder(data.picks))}
+                >
+                  Back to date order
+                </button>
+              )}
               {removedAny && (
                 <button
                   disabled={busy}
@@ -530,23 +565,31 @@ export function FaceVideoWindow() {
               <>
                 {undatedCount > 0 && <h3 className="fv-dated-title">Days with a date</h3>}
                 <ol className="fv-days" data-testid="fv-days">
-                  {dated.map((d) => {
+                  {dated.map((d, i) => {
                     const p = d.photos[d.chosen];
+                    const line =
+                      over?.to === "days" && dragged
+                        ? over.index === i
+                          ? "fv-drop-before"
+                          : over.index === dated.length && i === dated.length - 1
+                            ? "fv-drop-after"
+                            : undefined
+                        : undefined;
                     return (
-                      <li key={d.date}>
+                      <li key={d.date} data-day-index={i} className={line}>
                         <button
-                          className={`fv-day${d.included ? "" : " out"}${d.date === openDay ? " open" : ""}`}
+                          {...grab(d)}
+                          className={`fv-day${d.included ? "" : " out"}${d.date === openDay ? " open" : ""}${d.date === dragged ? " lifted" : ""}`}
                           aria-pressed={d.date === openDay}
                           title={
                             d.removed
                               ? `${d.date}: left out`
                               : d.included
-                                ? `${d.date}: ${fmt.plural(d.photos.length, "photo")}`
+                                ? `${d.date}: ${fmt.plural(d.photos.length, "photo")}. Drag it to change the order`
                                 : `${d.date}: outside the dates`
                           }
                           data-testid="fv-day"
                           data-date={d.date}
-                          onClick={() => setOpenDay(d.date === openDay ? null : d.date)}
                         >
                           {p && <Crop p={p} width={64} label={`${data.name} on ${d.date}`} />}
                           <span className="fv-date">{d.date}</span>

@@ -365,6 +365,9 @@ pub struct Picks {
     /// The film strip: the photos with no date the user put in the
     /// video, in their order (oldest first). The others are left out.
     pub undated_order: Vec<AssetId>,
+    /// The dated days in the user's order, once they dragged one (empty:
+    /// date order). A day not in it (new since) goes in by its date.
+    pub day_order: Vec<String>,
 }
 
 impl Picks {
@@ -609,7 +612,35 @@ pub fn days(scored: Vec<Scored>, picks: &Picks) -> Vec<Day> {
             photos,
         }
     });
-    out.extend(dated);
+    out.extend(in_user_order(dated.collect(), &picks.day_order));
+    out
+}
+
+/// The dated `days` (in date order) in the user's `order`: the days it
+/// names first, as it has them, each other day put in just after the last
+/// of them that is earlier than it (else first).
+fn in_user_order(days: Vec<Day>, order: &[String]) -> Vec<Day> {
+    if order.is_empty() {
+        return days;
+    }
+    let mut by_date: HashMap<String, Day> = HashMap::new();
+    let mut rest: Vec<Day> = Vec::new();
+    let named: BTreeSet<&str> = order.iter().map(String::as_str).collect();
+    for d in days {
+        if named.contains(d.date.as_str()) {
+            by_date.insert(d.date.clone(), d);
+        } else {
+            rest.push(d);
+        }
+    }
+    let mut out: Vec<Day> = order.iter().filter_map(|k| by_date.remove(k)).collect();
+    for d in rest {
+        let at = out
+            .iter()
+            .rposition(|o| o.date < d.date)
+            .map_or(0, |i| i + 1);
+        out.insert(at, d);
+    }
     out
 }
 
@@ -728,5 +759,34 @@ mod tests {
         assert!(same_picture(&far, &near), "cropped: the embeddings agree");
         near.image = Some((vec![0, 100, 0], 0.01));
         assert!(!same_picture(&far, &near));
+    }
+
+    #[test]
+    fn dated_days_keep_the_users_order_and_new_days_go_in_by_date() {
+        let day = |d: &str| Day {
+            date: d.to_string(),
+            photos: Vec::new(),
+            chosen: 0,
+            chosen_by_user: false,
+            included: true,
+            removed: false,
+            undated: false,
+            placed: false,
+        };
+        let dates = |v: Vec<Day>| v.into_iter().map(|d| d.date).collect::<Vec<_>>();
+        let all = || {
+            ["2020-01-01", "2020-02-01", "2020-03-01", "2020-04-01"]
+                .map(day)
+                .to_vec()
+        };
+        // No order: date order.
+        assert_eq!(dates(in_user_order(all(), &[])), dates(all()));
+        // The user's order; 2020-02-01 (not in it) goes before the first
+        // later day; a day gone since is skipped.
+        let order = ["2020-03-01", "2020-01-01", "2019-05-05", "2020-04-01"].map(String::from);
+        assert_eq!(
+            dates(in_user_order(all(), &order)),
+            ["2020-03-01", "2020-01-01", "2020-02-01", "2020-04-01"]
+        );
     }
 }
