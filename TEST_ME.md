@@ -21,7 +21,7 @@ On **Windows** and **macOS**, with **Recognise faces** on (Settings → On-devic
    - Close and reopen: the strip is as you left it. Setting a **From** date fades the strip's frames (left out of the video).
 
 **Report → Faces, Faces with no name (both OSes)**
-- Open Report → Faces. **Expected:** the report fills the whole width of the window (no empty band on the right), and the faces in the look-alike groups and Not grouped are big (128 px wide, twice the old size), wrapping across the screen. Ticking, naming and Not a face work as before.
+- Open Report → Faces. **Expected:** the report fills the whole width of the window (no empty band on the right), and the faces in the look-alike groups and Not grouped are big (128 px wide, twice the old size), wrapping across the screen. Inside each group, and in Not grouped, the faces run oldest to newest, with the faces from photos with no date first (hover a face: its date, or "No date"). Ticking, naming and Not a face work as before.
 4. Click a day where the person was photographed several times, including with other people.
    - **Expected:** a panel with that day's photos, best first; the first says "Best · alone" when there is a photo of them alone. Group photos say "with others" and come later, unless the solo photos are much worse (turned away, blurred, tiny).
 5. Click another photo of that day.

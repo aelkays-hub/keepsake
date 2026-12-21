@@ -2451,7 +2451,7 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 
 **Tests.** Rust (`face_store_tests.rs`, 3): the report's people, photos, faces and unnamed counts (a keyword-only person included); groups of look-alikes, biggest first, one face a photo, small and lone faces left out; naming a group (one face a photo, any case is the same person, a blank name refused), Not a face (twice is a no-op, the name taken off), originals untouched. Vitest (`faceReport.test.ts`, 4). Mocked Playwright (`face-report.spec.ts`, 2): the table, sorting, a name and Unnamed faces opening their photos, back to the face report; a group named with one face unticked, the counts and table after, the leftover face joining the rest, Not a face, the unnamed grid after.
 
-**Amended 2026-12-21** (owner: "For the faces with no name report O want you to use bigger thumbnails and use the whole screen"): Report → Faces uses the whole width of the window, and the faces with no name show at 128 px (were 64).
+**Amended 2026-12-21** (owner: "For the faces with no name report O want you to use bigger thumbnails and use the whole screen"): Report → Faces uses the whole width of the window, and the faces with no name show at 128 px (were 64). Then ("face report should sort the pictures by date with the no date first"): inside each group and Not grouped, the faces are in the order their photos were taken, those with no date first (`byDate`); the groups stay biggest first.
 
 ## ADR-069 — An edited JPG beside its RAW: noticed by itself, its own asset, the RAW's keywords
 

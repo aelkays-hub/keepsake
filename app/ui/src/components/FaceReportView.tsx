@@ -13,6 +13,7 @@ import type { FaceGroupsDto } from "../bindings/FaceGroupsDto";
 import type { FaceReportDto } from "../bindings/FaceReportDto";
 import {
   batches,
+  byDate,
   namedLine,
   namingBatches,
   personValue,
@@ -270,7 +271,9 @@ function FaceBatch(p: {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [limit, setLimit] = useState(p.limit ?? Infinity);
-  const shown = p.faces.slice(0, limit);
+  // By date, the faces with no date first.
+  const sorted = useMemo(() => byDate(p.faces), [p.faces]);
+  const shown = sorted.slice(0, limit);
   const picked = p.faces.filter((f) => ticked.has(f.id));
   const toggle = (id: number) =>
     setTicked((t) => {
