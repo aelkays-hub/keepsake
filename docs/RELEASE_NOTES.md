@@ -1,3 +1,19 @@
+# Keepsake 0.16.1
+
+Version 0.16.1 shows you the whole photo a face is from, and gives you 2 seconds to change your mind when naming faces. It has everything in 0.16.0. No schema change: 0.15.0 to 0.16.1 open the same library.
+
+## New in 0.16.1
+
+**Report → Faces, faces with no name**
+- **Show picture** under a face shows the whole photo it is from, with that face outlined, its file name and its date. **← Back to report** (or Esc) returns to the report as you left it: the same ticks, groups and place on the page.
+- **Name** and **Not a face** now wait 2 seconds before saving, with **Undo** beside them (or press Esc). Undo saves nothing, and your ticks and the name you typed stay. Leaving the report during the 2 seconds saves at once.
+
+## Fixed in 0.16.1
+
+- Faces ticked under **Not grouped** could lose their ticks when a group above was named.
+
+Original photos and videos are never changed.
+
 # Keepsake 0.16.0
 
 Version 0.16.0 makes a face video: one photo of a person for each day, oldest to newest, showing how they changed. It has everything in 0.15.4. No schema change: 0.15.0 to 0.16.0 open the same library.
