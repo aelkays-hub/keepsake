@@ -5,7 +5,7 @@
 // person) or to say they are not faces. Names go to the photos' sidecars
 // and keywords, as naming one face does; the originals are not changed.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { api } from "../api";
 import type { FaceDto } from "../bindings/FaceDto";
@@ -236,7 +236,7 @@ export function FaceReportView() {
             )}
             {groups.alone.length > 0 && (
               <FaceBatch
-                key={`alone-${groups.alone.length}`}
+                key="alone"
                 title={`Not grouped · ${fmt.plural(groups.alone.length, "face")}`}
                 faces={groups.alone}
                 ticked={false}
@@ -256,6 +256,9 @@ export function FaceReportView() {
 
 /** How wide each face with no name is shown (px). */
 const FACE_PX = 128;
+
+/** How long Name and Not a face wait before saving, to be undone (ms). */
+const UNDO_MS = 2000;
 
 /** The names offered while typing (one list for every batch). */
 const NAMES_LIST = "facerep-names";
@@ -279,17 +282,54 @@ function FaceBatch(p: {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [limit, setLimit] = useState(p.limit ?? Infinity);
+  /** Name or Not a face was clicked: what is about to be saved. */
+  const [pending, setPending] = useState<string | null>(null);
+  const waiting = useRef<{ timer: number; save: () => void } | null>(null);
+  const nameBox = useRef<HTMLInputElement>(null);
+  /** Save in 2 seconds, unless undone. */
+  const saveSoon = (line: string, save: () => void) => {
+    if (waiting.current) return;
+    p.onProblem(null);
+    const go = () => {
+      waiting.current = null;
+      setPending(null);
+      save();
+    };
+    waiting.current = { timer: window.setTimeout(go, UNDO_MS), save };
+    setPending(line);
+  };
+  const undo = () => {
+    if (!waiting.current) return;
+    window.clearTimeout(waiting.current.timer);
+    waiting.current = null;
+    setPending(null);
+    nameBox.current?.focus();
+  };
+  // Left before the 2 seconds were up, and not undone: saved now.
+  useEffect(
+    () => () => {
+      const w = waiting.current;
+      if (!w) return;
+      window.clearTimeout(w.timer);
+      waiting.current = null;
+      w.save();
+    },
+    [],
+  );
   // By date, the faces with no date first.
   const sorted = useMemo(() => byDate(p.faces), [p.faces]);
   const shown = sorted.slice(0, limit);
   const picked = p.faces.filter((f) => ticked.has(f.id));
-  const toggle = (id: number) =>
+  const toggle = (id: number) => {
+    // What is about to be saved stays as it was when clicked.
+    if (pending || busy) return;
     setTicked((t) => {
       const n = new Set(t);
       if (n.has(id)) n.delete(id);
       else n.add(id);
       return n;
     });
+  };
 
   const nameThem = async () => {
     const who = name.trim();
@@ -318,6 +358,18 @@ function FaceBatch(p: {
     }
   };
 
+  const askName = () => {
+    const who = name.trim();
+    if (!who || picked.length === 0 || busy) return;
+    const n = namingBatches(p.faces, ticked).flat().length;
+    saveSoon(`Naming ${fmt.plural(n, "face")} as ${who}…`, () => void nameThem());
+  };
+
+  const askNotFaces = () => {
+    if (picked.length === 0 || busy) return;
+    saveSoon(`Marking ${fmt.plural(picked.length, "face")} Not a face…`, () => void notFaces());
+  };
+
   const notFaces = async () => {
     if (picked.length === 0) return;
     p.onProblem(null);
@@ -337,7 +389,16 @@ function FaceBatch(p: {
   };
 
   return (
-    <section className="face-batch" aria-label={p.title} data-testid="facerep-batch">
+    <section
+      className="face-batch"
+      aria-label={p.title}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !pending) return;
+        e.preventDefault();
+        undo();
+      }}
+      data-testid="facerep-batch"
+    >
       <h3>{p.title}</h3>
       <div className="face-row" role="group" aria-label="Faces">
         {shown.map((f) => {
@@ -385,14 +446,18 @@ function FaceBatch(p: {
         </span>
         <button
           onClick={() => setTicked(new Set(p.faces.map((f) => f.id)))}
-          disabled={!!busy || picked.length === p.faces.length}
+          disabled={!!busy || !!pending || picked.length === p.faces.length}
         >
           Tick all
         </button>
-        <button onClick={() => setTicked(new Set())} disabled={!!busy || picked.length === 0}>
+        <button
+          onClick={() => setTicked(new Set())}
+          disabled={!!busy || !!pending || picked.length === 0}
+        >
           Untick all
         </button>
         <input
+          ref={nameBox}
           type="text"
           placeholder="Name…"
           aria-label="Name for the ticked faces"
@@ -400,27 +465,38 @@ function FaceBatch(p: {
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") void nameThem();
+            if (e.key === "Enter") askName();
           }}
+          readOnly={!!pending}
           disabled={!!busy}
           data-testid="facerep-name"
         />
         <button
           className="primary"
-          onClick={() => void nameThem()}
-          disabled={!!busy || !name.trim() || picked.length === 0}
+          onClick={askName}
+          disabled={!!busy || !!pending || !name.trim() || picked.length === 0}
           data-testid="facerep-name-go"
         >
           Name
         </button>
         <button
-          onClick={() => void notFaces()}
-          disabled={!!busy || picked.length === 0}
+          onClick={askNotFaces}
+          disabled={!!busy || !!pending || picked.length === 0}
           title="Hide the ticked faces for good: they are not faces"
           data-testid="facerep-not-face"
         >
           Not a face
         </button>
+        {pending && (
+          <>
+            <span role="status" data-testid="facerep-pending">
+              {pending}
+            </span>
+            <button onClick={undo} title="Nothing is saved yet (Esc)" data-testid="facerep-undo">
+              Undo
+            </button>
+          </>
+        )}
         {busy && <span className="muted">{busy}</span>}
       </div>
     </section>

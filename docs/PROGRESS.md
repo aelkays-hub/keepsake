@@ -108,7 +108,7 @@
 | — | Edit suggestions for up to 10 photos at once: a tab each, Tick all, Ask for all, and one Send to Camera Raw with each photo's own values (a preset per non-RAW photo) (ADR-076) | ✅ Done (CI green on Windows and macOS, PR #150; shipped in 0.15.4; the owner found in Photoshop that the photos opened one at a time; fixed to open them together in one Camera Raw window, confirmed by the owner in Photoshop on 2026-12-20) |
 | — | Face video: a person's best photo of each day (alone first), lined up on the eyes, oldest to newest, as a 1080 square MP4; pick the person, leave days out, pick a day's photo, dates, time per day; photos with no date in a panel of their own, dragged into a film strip in the owner's order (only those go in); 1 s a day by default; dated days drag into the owner's order (ADR-077) | ✅ Done (CI green on Windows and macOS, PR #153; shipped in 0.16.0; the owner has used the window on a real library, a finished video not yet confirmed) |
 | — | Report → Faces: the whole width, faces with no name at 128 px, by date with no date first (ADR-068) | ✅ Done (CI green on Windows and macOS, PR #153; shipped in 0.16.0) |
-| — | Report → Faces: Show picture (the whole photo a face is from, the face outlined) and Back to report (ADR-068) | 🔄 Built and tested on Windows; CI not run yet |
+| — | Report → Faces: Show picture (the whole photo a face is from, the face outlined) and Back to report; Name and Not a face wait 2 seconds, with Undo (ADR-068) | 🔄 Built and tested on Windows; PR #155, CI not finished |
 
 ---
 
@@ -2916,4 +2916,5 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Asked for: "in the face report want to add show picture where that face is and back to report".
 - Each face with no name has **Show picture**: its whole photo over the report, the face outlined, with the file name and date (`FacePicture.tsx`). **Back to report** or Esc comes back with the ticks, the name being typed and the groups as they were.
 - UI only: no Rust, schema or dependency change.
-- Tests, run here (Windows): Playwright mocked `face-report.spec.ts` 3 (1 new), Vitest, tsc, ESLint, Prettier. Not yet tried on a real library; CI not run yet.
+- Then: "befor I commit a face I need a 2 seconds wait to be able to undo": Name and Not a face save after 2 seconds, with Undo (or Esc). Not grouped now keeps its ticks when a face left over from a group joins it.
+- Tests, run here (Windows): Playwright mocked `face-report.spec.ts` 4 (2 new), Vitest, tsc, ESLint, Prettier. Not yet confirmed on a real library; CI not finished.

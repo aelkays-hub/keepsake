@@ -157,3 +157,46 @@ test("show the picture a face is in, and back to the report as it was", async ({
   await expect(picture).toHaveCount(0);
   await expect(screen).toBeVisible();
 });
+
+test("Name and Not a face wait 2 seconds, and Undo saves nothing", async ({ page }) => {
+  const screen = page.getByTestId("report-screen");
+  const batches = screen.getByTestId("facerep-batch");
+  const group = batches.nth(0);
+  const undo = group.getByTestId("facerep-undo");
+  await group.getByTestId("facerep-name").fill("Ann");
+  await group.getByTestId("facerep-name-go").click();
+  await expect(group.getByTestId("facerep-pending")).toHaveText("Naming 4 faces as Ann…");
+  // What is about to be saved cannot change under it.
+  await group.getByTestId("facerep-face").first().click();
+  await expect(group.getByTestId("facerep-ticked")).toHaveText("4 ticked");
+  await undo.click();
+  await expect(undo).toHaveCount(0);
+  await expect(group.getByTestId("facerep-name")).toBeFocused();
+  // Not a face, undone with Esc.
+  await group.getByTestId("facerep-not-face").click();
+  await expect(group.getByTestId("facerep-pending")).toHaveText("Marking 4 faces Not a face…");
+  await undo.focus();
+  await page.keyboard.press("Escape");
+  await expect(undo).toHaveCount(0);
+  await page.waitForTimeout(2500);
+  expect(await calls(page, "faces_name_many")).toHaveLength(0);
+  expect(await calls(page, "faces_not_faces")).toHaveLength(0);
+  await expect(group.getByTestId("facerep-ticked")).toHaveText("4 ticked");
+  await expect(group.getByTestId("facerep-name")).toHaveValue("Ann");
+
+  // Not undone: nothing for the first second or so, then saved, once.
+  await group.getByTestId("facerep-name").press("Enter");
+  await expect(undo).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(await calls(page, "faces_name_many")).toHaveLength(0);
+  await expect(screen.getByTestId("facerep-note")).toHaveText("Named 4 faces as Ann.");
+  expect(await calls(page, "faces_name_many")).toHaveLength(1);
+
+  // Leaving the report before the 2 seconds are up saves at once.
+  const rest = batches.nth(0);
+  await rest.getByTestId("facerep-face").first().click();
+  await rest.getByTestId("facerep-not-face").click();
+  await expect(rest.getByTestId("facerep-undo")).toBeVisible();
+  await screen.getByTestId("report-kind-library").click();
+  await expect.poll(() => calls(page, "faces_not_faces")).toHaveLength(1);
+});
