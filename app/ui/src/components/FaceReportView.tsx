@@ -5,7 +5,15 @@
 // person) or to say they are not faces. Names go to the photos' sidecars
 // and keywords, as naming one face does; the originals are not changed.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { api } from "../api";
 import type { FaceDto } from "../bindings/FaceDto";
@@ -243,6 +251,7 @@ export function FaceReportView() {
                 ticked={false}
                 limit={ALONE_SHOWN}
                 newestFirst
+                barAfterLines={2}
                 onDone={done}
                 onProblem={setProblem}
                 onPicture={setPicture}
@@ -265,6 +274,26 @@ const UNDO_MS = 2000;
 /** The names offered while typing (one list for every batch). */
 const NAMES_LIST = "facerep-names";
 
+/** How many faces fit on a line of `row`, as the window is resized. */
+function useFacesPerLine(row: RefObject<HTMLDivElement>, on: boolean): number {
+  const [n, setN] = useState(1);
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (!on || !el) return;
+    const measure = () => {
+      const tile = el.firstElementChild?.getBoundingClientRect().width;
+      if (!tile) return;
+      const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
+      setN(Math.max(1, Math.floor((el.clientWidth + gap) / (tile + gap))));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [row, on]);
+  return n;
+}
+
 /** A set of faces with ticks, a name and Name / Not a face. */
 function FaceBatch(p: {
   title: string;
@@ -275,6 +304,9 @@ function FaceBatch(p: {
   limit?: number;
   /** Newest photo first; else oldest first. */
   newestFirst?: boolean;
+  /** The name box after this many lines of faces, staying in view below
+   * them; else after the last face. */
+  barAfterLines?: number;
   onDone: (ids: number[], line: string) => void;
   onProblem: (p: string | null) => void;
   /** Show the photo a face is in. */
@@ -327,6 +359,9 @@ function FaceBatch(p: {
     [p.faces, p.newestFirst],
   );
   const shown = sorted.slice(0, limit);
+  const firstLines = useRef<HTMLDivElement>(null);
+  const perLine = useFacesPerLine(firstLines, !!p.barAfterLines);
+  const split = p.barAfterLines ? p.barAfterLines * perLine : Infinity;
   const picked = p.faces.filter((f) => ticked.has(f.id));
   const toggle = (id: number) => {
     // What is about to be saved stays as it was when clicked.
@@ -396,6 +431,101 @@ function FaceBatch(p: {
     }
   };
 
+  const tile = (f: FaceDto) => {
+    const on = ticked.has(f.id);
+    return (
+      <div key={f.id} className="face-tile">
+        <button
+          className="face-pick"
+          aria-pressed={on}
+          title={`${f.date ?? "No date"}${on ? " · ticked" : ""}`}
+          onClick={() => toggle(f.id)}
+          data-testid="facerep-face"
+        >
+          <FaceCrop
+            face={f}
+            width={FACE_PX}
+            label={`Face from ${f.date ?? "a photo with no date"}`}
+          />
+          {on && (
+            <span className="face-tick" aria-hidden={true}>
+              ✓
+            </span>
+          )}
+        </button>
+        <button
+          className="link"
+          onClick={() => p.onPicture(f)}
+          title="Show the whole photo this face is in"
+          data-testid="facerep-picture"
+        >
+          Show picture
+        </button>
+      </div>
+    );
+  };
+  const bar = (
+    <div className={p.barAfterLines ? "actions face-bar" : "actions"} data-testid="facerep-bar">
+      <span className="muted" data-testid="facerep-ticked">
+        {fmt.count(picked.length)} ticked
+      </span>
+      <button
+        onClick={() => setTicked(new Set(p.faces.map((f) => f.id)))}
+        disabled={!!busy || !!pending || picked.length === p.faces.length}
+      >
+        Tick all
+      </button>
+      <button
+        onClick={() => setTicked(new Set())}
+        disabled={!!busy || !!pending || picked.length === 0}
+      >
+        Untick all
+      </button>
+      <input
+        ref={nameBox}
+        type="text"
+        placeholder="Name…"
+        aria-label="Name for the ticked faces"
+        list={NAMES_LIST}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") askName();
+        }}
+        readOnly={!!pending}
+        disabled={!!busy}
+        data-testid="facerep-name"
+      />
+      <button
+        className="primary"
+        onClick={askName}
+        disabled={!!busy || !!pending || !name.trim() || picked.length === 0}
+        data-testid="facerep-name-go"
+      >
+        Name
+      </button>
+      <button
+        onClick={askNotFaces}
+        disabled={!!busy || !!pending || picked.length === 0}
+        title="Hide the ticked faces for good: they are not faces"
+        data-testid="facerep-not-face"
+      >
+        Not a face
+      </button>
+      {pending && (
+        <>
+          <span role="status" data-testid="facerep-pending">
+            {pending}
+          </span>
+          <button onClick={undo} title="Nothing is saved yet (Esc)" data-testid="facerep-undo">
+            Undo
+          </button>
+        </>
+      )}
+      {busy && <span className="muted">{busy}</span>}
+    </div>
+  );
+
   return (
     <section
       className="face-batch"
@@ -408,105 +538,21 @@ function FaceBatch(p: {
       data-testid="facerep-batch"
     >
       <h3>{p.title}</h3>
-      <div className="face-row" role="group" aria-label="Faces">
-        {shown.map((f) => {
-          const on = ticked.has(f.id);
-          return (
-            <div key={f.id} className="face-tile">
-              <button
-                className="face-pick"
-                aria-pressed={on}
-                title={`${f.date ?? "No date"}${on ? " · ticked" : ""}`}
-                onClick={() => toggle(f.id)}
-                data-testid="facerep-face"
-              >
-                <FaceCrop
-                  face={f}
-                  width={FACE_PX}
-                  label={`Face from ${f.date ?? "a photo with no date"}`}
-                />
-                {on && (
-                  <span className="face-tick" aria-hidden={true}>
-                    ✓
-                  </span>
-                )}
-              </button>
-              <button
-                className="link"
-                onClick={() => p.onPicture(f)}
-                title="Show the whole photo this face is in"
-                data-testid="facerep-picture"
-              >
-                Show picture
-              </button>
-            </div>
-          );
-        })}
+      <div className="face-row" role="group" aria-label="Faces" ref={firstLines}>
+        {shown.slice(0, split).map(tile)}
       </div>
+      {p.barAfterLines && bar}
+      {shown.length > split && (
+        <div className="face-row" role="group" aria-label="More faces">
+          {shown.slice(split).map(tile)}
+        </div>
+      )}
       {p.faces.length > shown.length && (
         <button onClick={() => setLimit(Infinity)} data-testid="facerep-more-faces">
           Show all {fmt.count(p.faces.length)}
         </button>
       )}
-      <div className="actions">
-        <span className="muted" data-testid="facerep-ticked">
-          {fmt.count(picked.length)} ticked
-        </span>
-        <button
-          onClick={() => setTicked(new Set(p.faces.map((f) => f.id)))}
-          disabled={!!busy || !!pending || picked.length === p.faces.length}
-        >
-          Tick all
-        </button>
-        <button
-          onClick={() => setTicked(new Set())}
-          disabled={!!busy || !!pending || picked.length === 0}
-        >
-          Untick all
-        </button>
-        <input
-          ref={nameBox}
-          type="text"
-          placeholder="Name…"
-          aria-label="Name for the ticked faces"
-          list={NAMES_LIST}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") askName();
-          }}
-          readOnly={!!pending}
-          disabled={!!busy}
-          data-testid="facerep-name"
-        />
-        <button
-          className="primary"
-          onClick={askName}
-          disabled={!!busy || !!pending || !name.trim() || picked.length === 0}
-          data-testid="facerep-name-go"
-        >
-          Name
-        </button>
-        <button
-          onClick={askNotFaces}
-          disabled={!!busy || !!pending || picked.length === 0}
-          title="Hide the ticked faces for good: they are not faces"
-          data-testid="facerep-not-face"
-        >
-          Not a face
-        </button>
-        {pending && (
-          <>
-            <span role="status" data-testid="facerep-pending">
-              {pending}
-            </span>
-            <button onClick={undo} title="Nothing is saved yet (Esc)" data-testid="facerep-undo">
-              Undo
-            </button>
-          </>
-        )}
-        {busy && <span className="muted">{busy}</span>}
-      </div>
+      {!p.barAfterLines && bar}
     </section>
   );
 }

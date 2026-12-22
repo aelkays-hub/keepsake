@@ -2938,4 +2938,5 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - Asked for: "can we order the pictures that are non grouped faces by date desc?"
 - Not grouped is sorted newest first, faces with no date last (`byDateNewest`). Inside the groups: still oldest first, no date first. UI only.
-- Tests, run here (Windows): Vitest, Playwright mocked `face-report.spec.ts`, tsc, ESLint, Prettier.
+- Then: "for the non grouped faces I would like to have the name entry box after two lines of photos": the box is after two lines (`useFacesPerLine`) and sticks to the top while the rest scrolls. The groups keep theirs at the end.
+- Tests, run here (Windows): Vitest, Playwright mocked `face-report.spec.ts` 5 (1 new), tsc, ESLint, Prettier.
