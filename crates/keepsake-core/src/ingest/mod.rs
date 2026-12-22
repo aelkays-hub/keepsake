@@ -842,15 +842,37 @@ fn hash_source(src: &SourceVolume, rel: &RelPath) -> io::Result<Blake3Hash> {
 }
 
 /// Bring items left behind by an interrupted run into a known state.
+///
+/// A file already at its destination is read in full, on the card and on
+/// the drive, before it counts as reused. With one destination that is only
+/// done for `active` assets (the ones to copy): the card is never safe to
+/// format then, so reading everything imported before would prove nothing.
 fn recover_items(
     cat: &mut Catalog,
+    ctx: &mut RunContext<'_>,
     session: ImportSessionId,
     m: &Mounts,
     items: &[ImportItem],
-    retry_failed: bool,
+    active: &HashSet<String>,
 ) -> Result<(), IngestError> {
     let tag = session_tag(session);
+    let retry_failed = ctx.retry_failed;
+    let wanted = |it: &ImportItem| m.dests.len() > 1 || active.contains(&it.source_key);
+    // Not copied by us: compared with the card, which takes a while.
+    let to_check = items
+        .iter()
+        .filter(|it| it.status == ImportItemStatus::Pending && it.blake3.is_none() && wanted(it))
+        .filter(|it| {
+            m.dest(it.dest_volume_id)
+                .is_some_and(|(_, mount)| it.dest_rel_path.to_fs_path(mount).exists())
+        })
+        .count();
+    let mut checked = 0usize;
     for it in items {
+        // Stopped: what is left stays as it is, for the next run.
+        if ctx.cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            return Ok(());
+        }
         let Some((_, mount)) = m.dest(it.dest_volume_id) else {
             continue;
         };
@@ -893,6 +915,17 @@ fn recover_items(
                     continue;
                 }
                 // A final file is already there.
+                if it.blake3.is_none() {
+                    if !wanted(it) {
+                        continue;
+                    }
+                    if it.status == ImportItemStatus::Pending {
+                        checked += 1;
+                        (ctx.progress)(&Progress::Phase {
+                            name: format!("Checking files already copied: {checked} of {to_check}"),
+                        });
+                    }
+                }
                 let want = match it.blake3 {
                     // We streamed it, renamed it, and died before recording "copied".
                     Some(h) => h,
@@ -1586,10 +1619,6 @@ fn run_session(
 
     // 1. Recover from any interruption.
     let items = cat.read(|tx| tx.imports().items(session))?;
-    recover_items(cat, session, &m, &items, ctx.retry_failed)?;
-
-    // 2. Space check for what is left to copy.
-    let items = cat.read(|tx| tx.imports().items(session))?;
     let active: HashSet<String> = cat
         .read(|tx| tx.imports().assets(session))?
         .into_iter()
@@ -1601,6 +1630,10 @@ fn run_session(
         })
         .map(|a| a.source_key)
         .collect();
+    recover_items(cat, ctx, session, &m, &items, &active)?;
+
+    // 2. Space check for what is left to copy.
+    let items = cat.read(|tx| tx.imports().items(session))?;
     for (vol, mount, _) in &m.dests {
         let need: u64 = items
             .iter()

@@ -6,6 +6,15 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 
 ---
 
+## Import: photos imported before are not read again
+
+On **Windows** and **macOS**, with a card whose photos are mostly imported already.
+
+1. Take a few new photos, put the card in, and import them to **one** destination.
+   - **Expected:** copying starts within a few seconds (it used to sit at 0 for a minute or more on a full card). Only the new photos are copied; the old ones stay as they were.
+2. Optional, with **two** destinations: import a few more.
+   - **Expected:** the progress line first counts "Checking files already copied: 1 of …". **Stop** stops it within a file or so.
+
 ## The face video
 
 On **Windows** and **macOS**, with **Recognise faces** on (Settings → On-device AI) and at least one person named on faces from several different days (Name and find, then Confirm). Ideally someone photographed over a few years, alone in some photos and with others in some.
