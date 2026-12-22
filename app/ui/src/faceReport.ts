@@ -88,3 +88,10 @@ export function byDate<T extends { date: string | null }>(faces: T[]): T[] {
     a.date === b.date ? 0 : a.date === null ? -1 : b.date === null ? 1 : a.date < b.date ? -1 : 1,
   );
 }
+
+/** The same, newest to oldest, those with no date last. */
+export function byDateNewest<T extends { date: string | null }>(faces: T[]): T[] {
+  return [...faces].sort((a, b) =>
+    a.date === b.date ? 0 : a.date === null ? 1 : b.date === null ? -1 : a.date < b.date ? 1 : -1,
+  );
+}

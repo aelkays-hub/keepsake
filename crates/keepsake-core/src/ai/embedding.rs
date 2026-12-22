@@ -65,7 +65,18 @@ impl Embedding {
         if self.0.len() != other.0.len() {
             return 0.0;
         }
-        self.0.iter().zip(&other.0).map(|(a, b)| a * b).sum()
+        // Eight sums side by side, which the compiler turns into vector
+        // instructions: grouping thousands of faces does millions of these.
+        let (a, a_rest) = self.0.as_chunks::<8>();
+        let (b, b_rest) = other.0.as_chunks::<8>();
+        let mut sums = [0f32; 8];
+        for (x, y) in a.iter().zip(b) {
+            for ((s, x), y) in sums.iter_mut().zip(x).zip(y) {
+                *s += x * y;
+            }
+        }
+        let rest: f32 = a_rest.iter().zip(b_rest).map(|(x, y)| x * y).sum();
+        sums.iter().sum::<f32>() + rest
     }
 }
 

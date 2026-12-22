@@ -95,13 +95,13 @@ test("name a look-alike group at once, and hide faces that are not faces", async
   await expect(batches).toHaveCount(1);
   const rest = batches.nth(0);
   await expect(rest.getByRole("heading")).toHaveText("Not grouped · 4 faces");
-  // By date, the faces with no date first.
+  // Newest first, the faces with no date last.
   const dates = (
     await rest
       .getByTestId("facerep-face")
       .evaluateAll((els) => els.map((e) => (e.getAttribute("title") ?? "").split(" ·")[0]))
   ).map((d) => (d === "No date" ? "" : d));
-  expect(dates).toEqual([...dates].sort());
+  expect(dates).toEqual([...dates].sort().reverse());
 
   // Two of the rest are not faces.
   await rest.getByTestId("facerep-face").nth(0).click();
@@ -156,6 +156,35 @@ test("show the picture a face is in, and back to the report as it was", async ({
   await page.keyboard.press("Escape");
   await expect(picture).toHaveCount(0);
   await expect(screen).toBeVisible();
+});
+
+test("Not grouped: the name box comes after two lines of faces", async ({ page }) => {
+  const rest = page.getByTestId("report-screen").getByTestId("facerep-batch").last();
+  await expect(rest.getByRole("heading")).toContainText("Not grouped");
+  // The faces before the box, and after it.
+  const around = () =>
+    rest.evaluate((el) => {
+      const bar = el.querySelector('[data-testid="facerep-bar"]');
+      const faces = [...el.querySelectorAll('[data-testid="facerep-face"]')];
+      const before = faces.filter(
+        (f) => bar && bar.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_PRECEDING,
+      );
+      return [before.length, faces.length - before.length];
+    });
+  const [all, none] = await around();
+  expect(all).toBeGreaterThan(2);
+  expect(none).toBe(0);
+  // One face a line: two of them, the box, then the others.
+  await page.addStyleTag({ content: ".face-batch { max-width: 160px; }" });
+  await expect.poll(around).toEqual([2, all - 2]);
+  await rest.getByTestId("facerep-face").last().click();
+  await expect(rest.getByTestId("facerep-ticked")).toHaveText("1 ticked");
+  // In a short window, scrolled to the last face: the lines before the box
+  // are gone from view, and the box is still there.
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await rest.getByTestId("facerep-picture").last().scrollIntoViewIfNeeded();
+  await expect(rest.getByTestId("facerep-face").nth(1)).not.toBeInViewport();
+  await expect(rest.getByTestId("facerep-name")).toBeInViewport();
 });
 
 test("Name and Not a face wait 2 seconds, and Undo saves nothing", async ({ page }) => {

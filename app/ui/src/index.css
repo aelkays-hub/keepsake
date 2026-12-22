@@ -1849,6 +1849,14 @@ pre.licence-text {
 .face-batch .face-pick[aria-pressed="false"] .face-crop {
   opacity: 0.45;
 }
+/* Not grouped: the name box after two lines, in view while the rest scrolls */
+.face-batch .face-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 0;
+  background: var(--panel);
+}
 .face-tile {
   display: flex;
   flex-direction: column;
