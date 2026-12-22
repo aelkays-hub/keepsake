@@ -24,6 +24,7 @@ import * as fmt from "../format";
 import { faceQuery } from "../nameTree";
 import { useUi } from "../state";
 import { sortRows, type TableSort } from "../tableSort";
+import { FacePicture } from "./FacePicture";
 import { FaceCrop } from "./NameFindWindow";
 import { SortHeader } from "./SortHeader";
 
@@ -45,6 +46,8 @@ export function FaceReportView() {
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [shown, setShown] = useState(GROUPS_SHOWN);
+  /** The face whose whole photo is shown over the report. */
+  const [picture, setPicture] = useState<FaceDto | null>(null);
   const [sort, setSortState] = useState<TableSort>(lastSort);
   const setSort = (t: TableSort) => {
     lastSort = t;
@@ -220,6 +223,7 @@ export function FaceReportView() {
                 ticked
                 onDone={done}
                 onProblem={setProblem}
+                onPicture={setPicture}
               />
             ))}
             {groups.groups.length > shown && (
@@ -239,11 +243,13 @@ export function FaceReportView() {
                 limit={ALONE_SHOWN}
                 onDone={done}
                 onProblem={setProblem}
+                onPicture={setPicture}
               />
             )}
           </>
         )}
       </div>
+      {picture && <FacePicture face={picture} onClose={() => setPicture(null)} />}
     </>
   );
 }
@@ -264,6 +270,8 @@ function FaceBatch(p: {
   limit?: number;
   onDone: (ids: number[], line: string) => void;
   onProblem: (p: string | null) => void;
+  /** Show the photo a face is in. */
+  onPicture: (f: FaceDto) => void;
 }) {
   const [ticked, setTicked] = useState<Set<number>>(
     () => new Set(p.ticked ? p.faces.map((f) => f.id) : []),
@@ -335,25 +343,34 @@ function FaceBatch(p: {
         {shown.map((f) => {
           const on = ticked.has(f.id);
           return (
-            <button
-              key={f.id}
-              className="face-pick"
-              aria-pressed={on}
-              title={`${f.date ?? "No date"}${on ? " · ticked" : ""}`}
-              onClick={() => toggle(f.id)}
-              data-testid="facerep-face"
-            >
-              <FaceCrop
-                face={f}
-                width={FACE_PX}
-                label={`Face from ${f.date ?? "a photo with no date"}`}
-              />
-              {on && (
-                <span className="face-tick" aria-hidden={true}>
-                  ✓
-                </span>
-              )}
-            </button>
+            <div key={f.id} className="face-tile">
+              <button
+                className="face-pick"
+                aria-pressed={on}
+                title={`${f.date ?? "No date"}${on ? " · ticked" : ""}`}
+                onClick={() => toggle(f.id)}
+                data-testid="facerep-face"
+              >
+                <FaceCrop
+                  face={f}
+                  width={FACE_PX}
+                  label={`Face from ${f.date ?? "a photo with no date"}`}
+                />
+                {on && (
+                  <span className="face-tick" aria-hidden={true}>
+                    ✓
+                  </span>
+                )}
+              </button>
+              <button
+                className="link"
+                onClick={() => p.onPicture(f)}
+                title="Show the whole photo this face is in"
+                data-testid="facerep-picture"
+              >
+                Show picture
+              </button>
+            </div>
           );
         })}
       </div>

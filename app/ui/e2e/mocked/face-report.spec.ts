@@ -117,3 +117,43 @@ test("name a look-alike group at once, and hide faces that are not faces", async
   await expect(page.getByTestId("heading")).toHaveText("Report › Unnamed faces");
   await expect(page.getByTestId("count")).toHaveText("2 items");
 });
+
+test("show the picture a face is in, and back to the report as it was", async ({ page }) => {
+  const screen = page.getByTestId("report-screen");
+  const group = screen.getByTestId("facerep-batch").nth(0);
+  // One face unticked and a name half typed: both are still there after.
+  const first = group.getByTestId("facerep-face").first();
+  await first.click();
+  await group.getByTestId("facerep-name").fill("An");
+  const show = group.getByTestId("facerep-picture").nth(1);
+  await show.click();
+
+  const picture = page.getByTestId("face-picture");
+  await expect(picture).toBeVisible();
+  await expect(picture.getByTestId("face-picture-name")).not.toHaveText("");
+  await expect(picture.getByTestId("face-picture-image")).toHaveAttribute("href", /.+/);
+  // The outline is on the picture.
+  const img = await picture.getByTestId("face-picture-image").boundingBox();
+  const box = await picture.getByTestId("face-picture-outline").boundingBox();
+  if (!img || !box) throw new Error("nothing drawn");
+  expect(img.height).toBeGreaterThan(300);
+  expect(box.x).toBeGreaterThanOrEqual(img.x - 3);
+  expect(box.x + box.width).toBeLessThanOrEqual(img.x + img.width + 3);
+  expect(box.width).toBeLessThan(img.width);
+
+  await picture.getByTestId("face-back").click();
+  await expect(picture).toHaveCount(0);
+  await expect(show).toBeFocused();
+  await expect(first).toHaveAttribute("aria-pressed", "false");
+  await expect(group.getByTestId("facerep-ticked")).toHaveText("3 ticked");
+  await expect(group.getByTestId("facerep-name")).toHaveValue("An");
+  // Grouped once: coming back does not group again.
+  expect(await calls(page, "faces_unnamed_groups")).toHaveLength(1);
+
+  // Esc comes back too.
+  await show.click();
+  await expect(picture).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(picture).toHaveCount(0);
+  await expect(screen).toBeVisible();
+});
