@@ -102,6 +102,8 @@ export interface UiState {
   /** Edit suggestions (ADR-042): the photos they are for (up to 10,
    * ADR-076). */
   editAdvice: EditAdviceJob | null;
+  /** The face video (ADR-077): whose. */
+  faceVideo: { name: string } | null;
   /** Read aircraft's review window (ADR-041): what is read. */
   aircraftReview: AircraftJob | null;
   /** Read aircraft with AI (ADR-060): the photo and AI the
@@ -226,6 +228,7 @@ export type Msg =
       } | null;
     }
   | { t: "editAdvice"; job: EditAdviceJob | null }
+  | { t: "faceVideo"; job: { name: string } | null }
   | { t: "aircraftReview"; job: AircraftJob | null }
   | { t: "cloudHint"; ask: CloudHintAsk | null }
   | { t: "route"; job: RouteJob | null }
@@ -257,6 +260,7 @@ export const initial: UiState = {
   aiJob: null,
   nameFind: null,
   editAdvice: null,
+  faceVideo: null,
   aircraftReview: null,
   cloudHint: null,
   route: null,
@@ -410,6 +414,8 @@ export function reduce(s: UiState, m: Msg): UiState {
       return { ...s, nameFind: m.photo };
     case "editAdvice":
       return { ...s, editAdvice: m.job };
+    case "faceVideo":
+      return { ...s, faceVideo: m.job };
     case "aircraftReview":
       return { ...s, aircraftReview: m.job };
     case "cloudHint":

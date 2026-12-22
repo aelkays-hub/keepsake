@@ -66,6 +66,11 @@ test("name a look-alike group at once, and hide faces that are not faces", async
   // A group starts ticked; the rest does not.
   await expect(group.getByTestId("facerep-ticked")).toHaveText("4 ticked");
   await expect(batches.nth(1).getByTestId("facerep-ticked")).toHaveText("0 ticked");
+  // The report uses the whole width, with big faces.
+  const wide = await screen.boundingBox();
+  expect(wide?.width ?? 0).toBeGreaterThan(1000);
+  const face = await group.getByTestId("facerep-face").first().locator(".face-crop").boundingBox();
+  expect(face?.width).toBe(128);
 
   // One of them is not her: untick it, then name the rest.
   const last = group.getByTestId("facerep-face").last();
@@ -82,7 +87,7 @@ test("name a look-alike group at once, and hide faces that are not faces", async
 
   // Ann is in the table now, and her photos are named.
   const ann = screen.getByTestId("facerep-row").filter({ hasText: "Ann" });
-  await expect(ann.locator("td")).toHaveText(["3", "3"]);
+  await expect(ann.locator("td")).toHaveText(["3", "3", "Face video…"]);
   await expect(screen.getByTestId("facerep-unnamed-count")).toHaveText(
     "4 faces with no name in 3 photos.",
   );
@@ -90,6 +95,13 @@ test("name a look-alike group at once, and hide faces that are not faces", async
   await expect(batches).toHaveCount(1);
   const rest = batches.nth(0);
   await expect(rest.getByRole("heading")).toHaveText("Not grouped · 4 faces");
+  // By date, the faces with no date first.
+  const dates = (
+    await rest
+      .getByTestId("facerep-face")
+      .evaluateAll((els) => els.map((e) => (e.getAttribute("title") ?? "").split(" ·")[0]))
+  ).map((d) => (d === "No date" ? "" : d));
+  expect(dates).toEqual([...dates].sort());
 
   // Two of the rest are not faces.
   await rest.getByTestId("facerep-face").nth(0).click();
@@ -97,11 +109,11 @@ test("name a look-alike group at once, and hide faces that are not faces", async
   await rest.getByTestId("facerep-not-face").click();
   await expect(screen.getByTestId("facerep-note")).toHaveText("2 faces marked Not a face.");
   await expect(screen.getByTestId("facerep-unnamed-count")).toHaveText(
-    "2 faces with no name in 1 photo.",
+    "2 faces with no name in 2 photos.",
   );
   await expect(rest.getByRole("heading")).toHaveText("Not grouped · 2 faces");
 
   await screen.getByTestId("facerep-unnamed-open").click();
   await expect(page.getByTestId("heading")).toHaveText("Report › Unnamed faces");
-  await expect(page.getByTestId("count")).toHaveText("1 item");
+  await expect(page.getByTestId("count")).toHaveText("2 items");
 });

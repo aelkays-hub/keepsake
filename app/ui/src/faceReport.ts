@@ -80,3 +80,11 @@ export function namedLine(name: string, faces: number, skipped: number): string 
     ? `${base} ${fmt.plural(skipped, "other face")} in the same photos kept no name.`
     : base;
 }
+
+/** Faces in the order their photos were taken: those with no date first,
+ * then oldest to newest (a sorted copy; same-day faces keep their order). */
+export function byDate<T extends { date: string | null }>(faces: T[]): T[] {
+  return [...faces].sort((a, b) =>
+    a.date === b.date ? 0 : a.date === null ? -1 : b.date === null ? 1 : a.date < b.date ? -1 : 1,
+  );
+}

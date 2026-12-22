@@ -9,6 +9,7 @@ mod commands;
 mod convert;
 mod diagnostics;
 mod edit;
+mod face_video;
 mod faces;
 mod fins;
 mod flickr;
@@ -317,6 +318,13 @@ pub fn run() {
             faces::faces_unnamed_groups,
             faces::faces_name_many,
             faces::faces_not_faces,
+            face_video::face_video_choose,
+            face_video::face_video_status,
+            face_video::face_video_cancel,
+            face_video::face_video_days,
+            face_video::face_video_save,
+            face_video::face_video_default_name,
+            face_video::face_video_make,
         ])
         .build(tauri::generate_context!());
     let app = match result {

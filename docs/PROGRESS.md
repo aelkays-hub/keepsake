@@ -106,6 +106,7 @@
 | — | Flight matching: change the keywords before accepting: the photos' keywords with ✕, the chosen flight's missing keywords proposed in full, your own (any kind; an airport brings its country), written as settled (ADR-075 update) | ✅ Done (CI green on Windows and macOS, PR #146; shipped in 0.15.2) |
 | — | Flight matching: a group's photos as a grid at Accept (thumbnails with the time to the ms; click to open and back; right-click to accept or reject; the main button applies both) | ✅ Done (CI green on Windows and macOS, PR #148; shipped in 0.15.3) |
 | — | Edit suggestions for up to 10 photos at once: a tab each, Tick all, Ask for all, and one Send to Camera Raw with each photo's own values (a preset per non-RAW photo) (ADR-076) | ✅ Done (CI green on Windows and macOS, PR #150; shipped in 0.15.4; the owner found in Photoshop that the photos opened one at a time; fixed to open them together in one Camera Raw window, confirmed by the owner in Photoshop on 2026-12-20) |
+| — | Face video: a person's best photo of each day (alone first), lined up on the eyes, oldest to newest, as a 1080 square MP4; pick the person, leave days out, pick a day's photo, dates, time per day; photos with no date in a panel of their own, dragged into a film strip in the owner's order (only those go in); 1 s a day by default (ADR-077) | 🟡 Built and tested locally on Windows (branch `feat/face-video`); CI and a real library not yet run |
 
 ---
 
@@ -2841,3 +2842,63 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - Version 0.15.4 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: edit suggestions and Send to Camera Raw for up to 10 photos at once (PR #150, ADR-076).
 - No schema change (still v26): a patch version; 0.15.0 to 0.15.4 open the same library.
+
+## Face video (ADR-077) (2026-12-20)
+
+- Asked for: a video of how a person changed, from the best photo of each day they were photographed (preferably with only their face), oldest to newest, picked on this computer; choose the person, add or remove photos, then make it; no soundtrack yet, one later.
+- **Core:** `catalog::Faces::person_photos` (a person's confirmed faces in photos, with the local capture day, other faces at least 40 % as wide, the picture's height). `face_video` (scoring by alone, facing, upright, size, detector score, and sharpness and light from the thumbnail for days with a choice; `days`; `Picks` saved in `recipes/face-videos/`). `face_video::render` (lining up on the landmarks into 1080 × 1080, the blend, FFmpeg from raw frames on standard input into a `.part` file, Stop).
+- **App:** `face_video_choose`, `face_video_status`, `face_video_cancel`, `face_video_days`, `face_video_save`, `face_video_default_name`, `face_video_make` (choosing and making on a thread of their own, polled).
+- **UI:** `FaceVideoWindow` (tiles per day, a day's photos, leave out / put back, Use the best, From / To, time per day, Make video with progress and Stop), opened from the By face tree's new person menu (right-click, Menu key or Shift+F10) and a **Face video…** button per row of the Face report. Mock commands (`named=Sara,Ali` seeds people).
+- Tests, run here (Windows): Rust `face_video` unit tests (10), `face_video_tests` (3, the video made with the vendored FFmpeg), the app's file-name test, safety audit; Vitest `faceVideo.test.ts` (4); Playwright mocked `face-video.spec.ts` (2), and `face-tree`, `face-report` (its row now has the Face video button), `faces`, `a11y`, `menu-reasons`. cargo fmt, clippy `-D warnings`, tsc, ESLint, Prettier clean. Tried in the browser preview against the mock.
+- **Not checked:** CI on Windows and macOS; a real library (the picks and the lined-up frames on real faces, the speed of reading full-size RAWs) — see TEST_ME.md.
+
+## Face video: photos with no date, and 1 s a day (ADR-077) (2026-12-20)
+
+- Asked for: photos of the face with no date ordered by judgment, as older than the first dated photo, and included in the video; and a slower default ("the .2 seconds seems a bit tooo fast", then "slower").
+- **Core:** `photos` keeps undated photos; `days` puts each first as its own "day" (`undated_key`), ordered by `guess_order` (a chain of SFace descriptions back from the average face of the 5 earliest dated days; no description first, by file name) with the user's order applied by `apply_saved` (`Picks::undated_order`); a From date leaves them out. `PersonPhoto::name` (the file name). `DEFAULT_SECONDS` 1.0; `Picks::seconds_per_day` is now `Option` (saved only once moved off the default; a file saved before with 0.2 keeps it).
+- **App/UI:** `FaceVideoDayDto::undated`, `FaceVideoPicksDto::undated_order`; tiles say "No date"; **Earlier** / **Later** and **Leave this photo out** for them; the default name's years from dated days only. Mock: the undated items.
+- Tests, run here (Windows): Rust `face_video` unit tests 12 (2 new), `face_video_tests` 4 (1 new, 1 changed), app tests, clippy `-D warnings`, fmt; Vitest `faceVideo.test.ts` 5 (1 new); Playwright mocked `face-video.spec.ts` 3 (1 new, 2 changed). tsc, ESLint, Prettier clean. Looked at in the browser preview.
+- **Not checked:** how good the guessed order is on real undated photos (TEST_ME.md).
+
+## Face video: the age model for photos with no date (ADR-077) (2026-12-20)
+
+- Asked for: "the no date photos do not seem to be in any specific order...we want the younger face first..."; the licences were checked (MiVOLO CC BY-NC upstream, InsightFace non-commercial, UTKFace-trained models doubtful, Intel adults only) and the owner approved tinylens `age-classifier-base` (Apache-2.0, FairFace CC BY 4.0 and Open Images CC BY).
+- **Core:** `ai::faces::age` (`AgeModel`, the 1.6× face crop, ImageNet input, `expected_age` from 9 bands); `install::AGE` pinned (revision `39eea436`, BLAKE3) and `install_age`, removed with the face models; `face_video::estimate_ages` (thumbnails of the photos with no date) and `by_age` (youngest first).
+- **App/UI:** `face_video_get_age_model` (`getting` / `got`); `FaceVideoDaysDto::age_model`, `age_model_bytes`, `FaceVideoPhotoDto::age`; the window offers **Get the age model (22 MB)**, then orders them again and says "looks about N". Setup scripts fetch it into `vendor/models/`; the notices credit it and its datasets; LICENCE_AUDIT row.
+- Tests, run here (Windows): Rust `ai::faces` 22 (age: weighted middle, the crop, a real run with the model in `vendor/models`, the pin), `face_video` unit 13 (`by_age`), `face_video_tests` 4, safety audit, app tests 187, clippy `-D warnings`, fmt; Playwright mocked `face-video.spec.ts` 4 (1 new); tsc, ESLint, Prettier; `make-notices.py --check`.
+- **Not checked:** how well it orders real undated photos (TEST_ME.md).
+
+## Face video: drag the photos with no date (ADR-077) (2026-12-20)
+
+- Asked for: "the moving of pictures around the grid should be made easier by draging and dropping".
+- The No date tiles drag onto each other (before or after, by which half), with a line where they will land; `dropUndated` in `faceVideo.ts`. Dated days stay in date order. Earlier / Later stay for the keyboard.
+- Tests, run here (Windows): Vitest `faceVideo.test.ts` 5 (drop cases added); Playwright mocked `face-video.spec.ts` 5 (1 new: drag swaps two, a dated tile takes no drop); tsc, ESLint, Prettier.
+- Fixed the same day: the owner found it did nothing in the app ("drag and drop does not worl"). The browser's drag and drop is taken over by the app's file drop on Windows (as ADR-059's drag to tag found); the drag is now drawn with mouse events, with a label following the pointer and Esc to cancel. The Playwright test now drags with the mouse, as a user does.
+
+## Face video: you order the photos with no date; the age model removed (ADR-077) (2026-12-20)
+
+- Asked for: "the nodate photos need a way that me as the user I will drag and drop them to order rather than you sugget the order cuase the model does not seem to work".
+- The photos with no date now start in **file-name order**; the owner drags them (or Earlier / Later), and the order is saved as before. Both guesses are gone: the face-description chain (`guess_order`) and the age model (`ai::faces::age`, `install::AGE`, `face_video_get_age_model`, the window's Get the age model, its setup-script entry, its notices credit and licence-audit row). No dependency is left from it.
+- Tests, run here (Windows): Rust `face_video` unit 11, `face_video_tests` 4 (the undated test now expects file-name order), safety audit, app tests 187, clippy `-D warnings`, fmt; Vitest `faceVideo.test.ts` 5; Playwright mocked `face-video.spec.ts` 4 (the age model test removed); tsc, ESLint, Prettier; `make-notices.py --check`.
+
+## Face video: copies of a photo with no date show once (ADR-077) (2026-12-20)
+
+- Asked for: "for the no dates photos, I do not want you to put an order, but rather allow me to drag the pictures to an order, also I would like you to eliminates duplicates, just show me one". The order part was already so (file-name order, then the owner's drags); the Keepsake then running predated it and has been restarted.
+- **Copies:** photos with no date whose difference hashes are within `dhash::NEAR` (from the AI analysis or the thumbnail), or whose image embeddings reach `COSINE_SAME`, are one tile; the best copy shows and the others are alternatives in its detail (`face_video::same_picture`, `copies`). The save command now keeps a chosen copy for a No date tile.
+- Tests, run here (Windows): Rust `face_video` unit 12 (1 new), `face_video_tests` 5 (1 new), safety audit, app tests 187, clippy `-D warnings`, fmt; Playwright mocked `face-video.spec.ts` 4 (copies checked); tsc, ESLint, Prettier.
+- **Not checked:** on the owner's real copies.
+
+## Face video: the film strip for photos with no date (ADR-077) (2026-12-20)
+
+- Asked for: "for the nodate photos, I want a separate panel for those where I drag one by one in to a plain panel in the order I want. Make the screen bigger, give me like a film strip and I drag pics and put them in the order I want".
+- The window is nearly the whole screen. The photos with no date are in a panel of their own; a film strip beside it starts empty, and only the photos dragged into it go in the video, in its order, before the first dated day (`Day::placed`, `FaceVideoDayDto::placed`; `Picks::undated_order` is the strip; `apply_saved`, Earlier / Later and Leave this photo out removed). Drag into a place in the strip, within it, back to the panel, or × to take out; click opens a photo (its copies; a button to add it or take it out). `placeAt`, `unplace`, `stripKeys` in `faceVideo.ts`.
+- Fixed on the way: after a drag released away from the tile, the next click on a photo was swallowed. Also asked: "why is the app stuck": it had been hot-reloading the window while it was being rewritten; restarted.
+- Tests, run here (Windows): Rust `face_video` unit 11, `face_video_tests` 5 (the strip: none placed, placed in order, a From date), safety audit, app tests 187, clippy `-D warnings`, fmt; Vitest `faceVideo.test.ts` 5 (strip helpers); Playwright mocked `face-video.spec.ts` 3 (1 new: into the strip, before / after, reorder, kept, out by drag and ×, Esc, the copies, a From date); tsc, ESLint, Prettier.
+
+## Face video: dated days in your order; Faces report full width (ADR-077, ADR-068) (2026-12-21)
+
+- Asked for: "I want to be able also to change the order of the dated photos by drag and drop. For the faces with no name report O want you to use bigger thumbnails and use the whole screen".
+- Dated days drag among themselves (mouse events, as the strip); the order is saved (`Picks::day_order`, `FaceVideoPicksDto::day_order`) and the video follows it; a new day goes in after the last earlier one (`in_user_order`). **Back to date order** clears it. `moveDay`, `dateOrder` in `faceVideo.ts`.
+- Report → Faces uses the whole width (`.screen.report-wide`), and the faces with no name are 128 px (were 64).
+- Tests, run here (Windows): Rust `face_video` unit 12 (1 new), `face_video_tests` 5, app 187, clippy `-D warnings`, fmt; Vitest 220 (1 new: moveDay, dateOrder); Playwright mocked `face-video.spec.ts` 4 (1 new: drag dated days, kept, can't go in the strip, back to date order) and `face-report.spec.ts` (full width, 128 px faces); tsc, ESLint, Prettier.
+- Then: "face report should sort the pictures by date with the no date first": each group's faces (and Not grouped) are sorted by date, no date first (`byDate` in `faceReport.ts`; groups stay biggest first). Vitest `faceReport.test.ts` 5 (1 new), Playwright `face-report.spec.ts` 2 (checks the order), tsc, ESLint, Prettier.

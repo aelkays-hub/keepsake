@@ -54,6 +54,9 @@ import type { EditPhotoDto } from "./bindings/EditPhotoDto";
 import type { EditSuggestionDto } from "./bindings/EditSuggestionDto";
 import type { MeasuredDto } from "./bindings/MeasuredDto";
 import type { FlightExportStatusDto } from "./bindings/FlightExportStatusDto";
+import type { FaceVideoDaysDto } from "./bindings/FaceVideoDaysDto";
+import type { FaceVideoPicksDto } from "./bindings/FaceVideoPicksDto";
+import type { FaceVideoStatusDto } from "./bindings/FaceVideoStatusDto";
 import type { FlightImportPreviewDto } from "./bindings/FlightImportPreviewDto";
 import type { FlightImportResultDto } from "./bindings/FlightImportResultDto";
 import type { FlightKeywordsDto } from "./bindings/FlightKeywordsDto";
@@ -129,6 +132,9 @@ export type {
   AircraftStatus,
   FaceDto,
   FacesStatus,
+  FaceVideoDaysDto,
+  FaceVideoPicksDto,
+  FaceVideoStatusDto,
   PersonDto,
   PhotoFacesDto,
   SuggestDto,
@@ -455,6 +461,15 @@ export const api = {
     invoke<FlightExportStatusDto>("flight_export_start", { path, aviationOnly }),
   flightExportStatus: () => invoke<FlightExportStatusDto>("flight_export_status"),
   flightExportCancel: () => invoke<void>("flight_export_cancel"),
+  faceVideoChoose: (person: number) => invoke<FaceVideoStatusDto>("face_video_choose", { person }),
+  faceVideoStatus: () => invoke<FaceVideoStatusDto>("face_video_status"),
+  faceVideoCancel: () => invoke<void>("face_video_cancel"),
+  faceVideoDays: (person: number) => invoke<FaceVideoDaysDto>("face_video_days", { person }),
+  faceVideoSave: (person: number, picks: FaceVideoPicksDto) =>
+    invoke<FaceVideoDaysDto>("face_video_save", { person, picks }),
+  faceVideoDefaultName: (person: number) => invoke<string>("face_video_default_name", { person }),
+  faceVideoMake: (person: number, path: string) =>
+    invoke<FaceVideoStatusDto>("face_video_make", { person, path }),
   flightImportPreview: (path: string) =>
     invoke<FlightImportPreviewDto>("flight_import_preview", { path }),
   flightImportApply: (path: string, fileBlake3: string) =>
@@ -716,6 +731,17 @@ export async function pickFile(title: string): Promise<string | null> {
 export async function pickFolder(title: string): Promise<string | null> {
   const { open } = await import("@tauri-apps/plugin-dialog");
   const r = await open({ directory: true, multiple: false, title });
+  return typeof r === "string" ? r : null;
+}
+
+/** Ask the native dialog where to save an MP4 video (null if cancelled). */
+export async function pickSaveVideo(title: string, defaultPath: string): Promise<string | null> {
+  const { save } = await import("@tauri-apps/plugin-dialog");
+  const r = await save({
+    title,
+    defaultPath,
+    filters: [{ name: "MP4 video", extensions: ["mp4"] }],
+  });
   return typeof r === "string" ? r : null;
 }
 

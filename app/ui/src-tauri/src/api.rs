@@ -2203,3 +2203,105 @@ dto! {
         pub nothing_to_add: u32,
     }
 }
+
+dto! {
+    /// A photo of the person on one day of the face video (ADR-077).
+    pub struct FaceVideoPhotoDto {
+        /// The photo's asset id.
+        pub photo: String,
+        #[ts(type = "number")]
+        pub face_id: i64,
+        /// The photo's thumbnail, if made.
+        pub thumb: Option<String>,
+        /// The picture the face was found in, in pixels, and the face's
+        /// box in 0–1 units of it: to cut the face out.
+        pub pw: u32,
+        pub ph: u32,
+        pub x: f32,
+        pub y: f32,
+        pub w: f32,
+        pub h: f32,
+        /// The person is alone in the picture.
+        pub alone: bool,
+        /// How good a pick it is, 0–100.
+        pub score: u8,
+    }
+
+    /// One day of the face video.
+    pub struct FaceVideoDayDto {
+        /// `YYYY-MM-DD`, local to where the photos were taken.
+        pub date: String,
+        /// Best first.
+        pub photos: Vec<FaceVideoPhotoDto>,
+        /// The photo used (an index into `photos`).
+        pub chosen: u32,
+        /// The user chose it.
+        pub chosen_by_user: bool,
+        /// A photo with no date (`date` is then `undated-<photo id>`):
+        /// one photo, placed before the dated days.
+        pub undated: bool,
+        /// A photo with no date the user put in the film strip (only those
+        /// go in the video).
+        pub placed: bool,
+        /// In the video: not removed and inside the date range.
+        pub included: bool,
+        /// Removed by the user.
+        pub removed: bool,
+    }
+
+    /// A day whose photo the user chose.
+    pub struct FaceVideoChoiceDto {
+        pub date: String,
+        pub photo: String,
+    }
+
+    /// What the user changed, saved for the person.
+    pub struct FaceVideoPicksDto {
+        pub removed: Vec<String>,
+        pub chosen: Vec<FaceVideoChoiceDto>,
+        pub from: Option<String>,
+        pub to: Option<String>,
+        pub seconds_per_day: f32,
+        /// The film strip: the photos with no date in the video, in the
+        /// user's order, oldest first.
+        pub undated_order: Vec<String>,
+        /// The dated days in the user's order, once they dragged one
+        /// (empty: date order).
+        pub day_order: Vec<String>,
+    }
+
+    /// The person's days, with their picks applied.
+    pub struct FaceVideoDaysDto {
+        #[ts(type = "number")]
+        pub person: i64,
+        pub name: String,
+        /// Oldest first.
+        pub days: Vec<FaceVideoDayDto>,
+        pub picks: FaceVideoPicksDto,
+        /// Days in the video.
+        pub included: u32,
+        /// The video's length, in seconds.
+        pub length_s: f32,
+        /// The shortest and longest time per day, in seconds.
+        pub min_seconds: f32,
+        pub max_seconds: f32,
+    }
+
+    /// Where choosing the photos or making the video stands.
+    pub struct FaceVideoStatusDto {
+        /// `idle`, `choosing`, `making` (running), or `ready` (chosen),
+        /// `made`, `failed`, `stopped`.
+        pub phase: String,
+        #[ts(type = "number | null")]
+        pub person: Option<i64>,
+        pub done: u32,
+        pub total: u32,
+        pub error: Option<String>,
+        /// The video, once made.
+        pub path: Option<String>,
+        /// Days in the made video, and days left out (unreadable).
+        pub days: u32,
+        pub skipped: u32,
+        pub length_s: f32,
+    }
+}

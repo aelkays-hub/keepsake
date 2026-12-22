@@ -38,7 +38,11 @@ export function ReportScreen() {
     setKindState(k);
   };
   return (
-    <section className="screen" aria-label="Report" data-testid="report-screen">
+    <section
+      className={`screen${kind === "faces" ? " report-wide" : ""}`}
+      aria-label="Report"
+      data-testid="report-screen"
+    >
       <h1 className="heading">Report</h1>
       <div className="segmented" role="group" aria-label="Report">
         <button

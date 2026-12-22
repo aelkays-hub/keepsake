@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { FaceDto } from "../bindings/FaceDto";
 import {
   batches,
+  byDate,
   namedLine,
   namingBatches,
   personValue,
@@ -80,5 +81,18 @@ describe("the face report", () => {
     expect(namedLine("Sara", 2, 1)).toBe(
       "Named 2 faces as Sara. 1 other face in the same photos kept no name.",
     );
+  });
+
+  it("sorts faces by date, the ones with no date first", () => {
+    const f = (id: number, date: string | null) => ({ id, date });
+    const faces = [
+      f(1, "2021-05-01"),
+      f(2, null),
+      f(3, "2019-01-01"),
+      f(4, "2021-05-01"),
+      f(5, null),
+    ];
+    expect(byDate(faces).map((x) => x.id)).toEqual([2, 5, 3, 1, 4]);
+    expect(faces.map((x) => x.id)).toEqual([1, 2, 3, 4, 5]);
   });
 });

@@ -85,6 +85,26 @@ impl FaceRow {
     }
 }
 
+/// A photo with one of a person's confirmed faces, for the face video
+/// (ADR-077).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PersonPhoto {
+    pub face: FaceRow,
+    /// The capture day, local to where it was taken (`YYYY-MM-DD`).
+    pub local_date: Option<String>,
+    /// Other faces in the photo at least [`OTHER_FACE_SHARE`] as wide as
+    /// this one ("not a face" left out).
+    pub others: u32,
+    /// The height of the picture the face was found in (pixels).
+    pub picture_height: Option<u32>,
+    /// The photo's file name.
+    pub name: Option<String>,
+}
+
+/// Another face counts as company in a photo from this share of the
+/// person's face width: smaller faces are far off in the background.
+pub const OTHER_FACE_SHARE: f64 = 0.4;
+
 /// An asset's face scan.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FaceScan {
@@ -359,6 +379,34 @@ impl<M> Faces<'_, M> {
         ))?;
         let v = st
             .query_map(params![person, state.as_str()], face_row)?
+            .collect::<Result<_, _>>()?;
+        Ok(v)
+    }
+
+    /// The photos with one of `person`'s confirmed faces (videos left
+    /// out), oldest first.
+    pub fn person_photos(&self, person: i64) -> Result<Vec<PersonPhoto>, CatalogError> {
+        let mut st = self.conn.prepare(&format!(
+            "SELECT {FACE_COLS}, a.capture_local_date,
+                    (SELECT count(*) FROM faces o
+                      WHERE o.asset_id = f.asset_id AND o.id <> f.id AND o.state <> 'hidden'
+                        AND o.w >= f.w * {OTHER_FACE_SHARE}),
+                    (SELECT s.height FROM face_scans s WHERE s.asset_id = f.asset_id),
+                    a.primary_name
+               FROM faces f JOIN assets a ON a.id = f.asset_id
+              WHERE f.person_id = ?1 AND f.state = 'confirmed' AND a.media_kind = 'photo'
+              ORDER BY a.capture_ts_ms, f.id"
+        ))?;
+        let v = st
+            .query_map([person], |r| {
+                Ok(PersonPhoto {
+                    face: face_row(r)?,
+                    local_date: r.get(16)?,
+                    others: r.get(17)?,
+                    picture_height: r.get(18)?,
+                    name: r.get(19)?,
+                })
+            })?
             .collect::<Result<_, _>>()?;
         Ok(v)
     }

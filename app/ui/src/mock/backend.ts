@@ -249,6 +249,15 @@ export interface MockState {
   facesMatch: number;
   facesAsked: Set<number>;
   people: { id: number; name: string }[];
+  /** The face video (ADR-077): where it stands, and each person's picks. */
+  faceVideo: {
+    phase: string;
+    person: number | null;
+    done: number;
+    total: number;
+    path: string | null;
+    picks: Map<number, MockVideoPicks>;
+  };
   /** Duplicate decisions: `keeper`, `not_kept`, `not_duplicate`. */
   choice: Map<number, string>;
   /** AI tags removed by the user. */
@@ -391,6 +400,151 @@ function item(i: number, n: number): Item {
 
 const iso = (t: number | null) => (t === null ? null : new Date(t).toISOString().slice(0, 19));
 const day = (t: number | null) => (t === null ? null : new Date(t).toISOString().slice(0, 10));
+
+/** The face video's saved picks (ADR-077). */
+export interface MockVideoPicks {
+  removed: string[];
+  chosen: { date: string; photo: string }[];
+  from: string | null;
+  to: string | null;
+  secondsPerDay: number;
+  undatedOrder: string[];
+  dayOrder: string[];
+}
+
+/** A person's saved picks, or the defaults. */
+function mockPicks(st: MockState, person: number): MockVideoPicks {
+  return (
+    st.faceVideo.picks.get(person) ?? {
+      removed: [],
+      chosen: [],
+      from: null,
+      to: null,
+      secondsPerDay: 1,
+      undatedOrder: [],
+      dayOrder: [],
+    }
+  );
+}
+
+/** A person's days for the face video: some of the dated photos (one in
+ * nine, by the person), up to 1 to 3 a day, best first. */
+function mockVideoDays(
+  all: { t: number | null; kind: string }[],
+  person: number,
+  name: string,
+  picks: MockVideoPicks,
+) {
+  const byDay = new Map<string, number[]>();
+  for (let i = 0; i < all.length && byDay.size < 60; i++) {
+    const d = day(all[i].t);
+    if (!d || all[i].kind === "video" || i % 9 !== person % 9) continue;
+    const list = byDay.get(d) ?? [];
+    if (list.length < 3) list.push(i);
+    byDay.set(d, list);
+  }
+  // 6 made-up photos with no date (n0…n5), each with a copy (n0c…):
+  // those in the film strip (the user's order, by either copy) first, the
+  // others after, by name, not in the video.
+  const names = [0, 1, 2, 3, 4, 5].map((k) => `n${k}`);
+  const strip: string[] = [];
+  for (const p of picks.undatedOrder) {
+    const key = p.replace(/c$/, "");
+    if (names.includes(key) && !strip.includes(key)) strip.push(key);
+  }
+  const undated = [...strip, ...names.filter((n) => !strip.includes(n))].map((photo) => {
+    const i = 900 + Number(photo.slice(1));
+    const date = `undated-${photo}`;
+    const placed = strip.includes(photo);
+    // Each has a copy (another file of the same picture), shown once.
+    const photos = [
+      { photo, score: 70 },
+      { photo: `${photo}c`, score: 60 },
+    ].map((c, k) => ({
+      photo: c.photo,
+      faceId: i * 10 + 2 + k,
+      thumb: THUMBS[i % 16],
+      pw: 320,
+      ph: 240,
+      x: 0.3,
+      y: 0.2,
+      w: 0.3,
+      h: 0.45,
+      alone: true,
+      score: c.score,
+    }));
+    const want = picks.chosen.find((c) => c.date === date)?.photo;
+    const at = photos.findIndex((x) => x.photo === want);
+    return {
+      date,
+      undated: true,
+      photos,
+      chosen: Math.max(at, 0),
+      chosenByUser: at >= 0,
+      placed,
+      included: placed && !picks.from,
+      removed: false,
+    };
+  });
+  const inRange = (d: string) => (!picks.from || d >= picks.from) && (!picks.to || d <= picks.to);
+  const days = [...byDay.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, list]) => {
+      const photos = list.map((i, k) => ({
+        photo: `a${i}`,
+        faceId: i * 10 + 1,
+        thumb: THUMBS[i % 16],
+        pw: 320,
+        ph: 240,
+        x: 0.3,
+        y: 0.2,
+        w: 0.3,
+        h: 0.45,
+        alone: k === 0,
+        score: 90 - k * 25,
+      }));
+      const want = picks.chosen.find((c) => c.date === date)?.photo;
+      const at = photos.findIndex((p) => p.photo === want);
+      const removed = picks.removed.includes(date);
+      return {
+        date,
+        undated: false,
+        placed: false,
+        photos,
+        chosen: Math.max(at, 0),
+        chosenByUser: at >= 0,
+        included: !removed && inRange(date),
+        removed,
+      };
+    });
+  // The user's order of the dated days: theirs first, any other just
+  // after the last earlier one (as the app does).
+  if (picks.dayOrder.length > 0) {
+    const named = days.filter((d) => picks.dayOrder.includes(d.date));
+    named.sort((a, b) => picks.dayOrder.indexOf(a.date) - picks.dayOrder.indexOf(b.date));
+    for (const d of days.filter((x) => !picks.dayOrder.includes(x.date))) {
+      let at = 0;
+      named.forEach((o, i) => {
+        if (o.date < d.date) at = i + 1;
+      });
+      named.splice(at, 0, d);
+    }
+    days.splice(0, days.length, ...named);
+  }
+  days.unshift(...undated);
+  const included = days.filter((d) => d.included).length;
+  const frames = Math.max(2, Math.round(picks.secondsPerDay * 30));
+  return {
+    person,
+    name,
+    days,
+    picks,
+    included,
+    lengthS: (included * frames) / 30,
+    minSeconds: 0.05,
+    maxSeconds: 2,
+  };
+}
 
 /** Tools → Report over the mock items: a RAW item is a RAW+JPEG pair (one
  * photo, two files, the JPEG 6 MB). Same ordering rules as the backend. */
@@ -855,7 +1009,18 @@ export function installMock(): void {
     rating: new Map(),
     label: new Map(),
     comment: new Map(),
-    keywords: new Map(),
+    // The named people (`named=`) are in some photos, as the face video's.
+    keywords: new Map(
+      (params.get("named") ?? "")
+        .split(",")
+        .map((x) => x.trim())
+        .filter(Boolean)
+        .flatMap((name, k) =>
+          Array.from({ length: Math.min(n, 540) }, (_, i) => i)
+            .filter((i) => i % 9 === (k + 1) % 9)
+            .map((i): [number, string[]] => [i, [`People|${name}`]]),
+        ),
+    ),
     unnamedFaces: new Set(),
     noAircraft: false,
     presets: [
@@ -931,7 +1096,13 @@ export function installMock(): void {
     faceRows: new Map(),
     facesMatch: 55,
     facesAsked: new Set(),
-    people: [],
+    // `named=Sara,Ali`: people already named, for the face video.
+    people: (params.get("named") ?? "")
+      .split(",")
+      .map((n) => n.trim())
+      .filter(Boolean)
+      .map((name, i) => ({ id: i + 1, name })),
+    faceVideo: { phase: "idle", person: null, done: 0, total: 0, path: null, picks: new Map() },
     choice: new Map(),
     aiRejected: new Map(),
     aiSources: new Map(),
@@ -1685,8 +1856,12 @@ export function installMock(): void {
         }
         case "library_report":
           return mockReport(all);
-        case "plugin:dialog|save":
+        case "plugin:dialog|save": {
+          const opts = a.options as { defaultPath?: string } | undefined;
+          if (opts?.defaultPath?.endsWith(".mp4"))
+            return `C:\\Users\\me\\Videos\\${opts.defaultPath}`;
           return "C:\\Users\\me\\Documents\\Keepsake report.csv";
+        }
         // Only the fin import's file is answered here (ADR-052).
         case "plugin:dialog|open": {
           const title = String((a.options as { title?: string } | undefined)?.title ?? "");
@@ -1695,6 +1870,92 @@ export function installMock(): void {
             return "C:\\Users\\me\\Documents\\matches.csv";
           if (!title.startsWith("Import fin numbers")) throw new Error(`mock: ${cmd}`);
           return "C:\\Users\\me\\Documents\\fins.csv";
+        }
+        case "face_video_choose": {
+          const fv = st.faceVideo;
+          if (fv.phase === "choosing" || fv.phase === "making")
+            throw "the face video is busy: wait for it or stop it";
+          Object.assign(fv, { phase: "choosing", person: Number(a.person), done: 0, total: 9 });
+          return { ...fv, error: null, days: 0, skipped: 0, lengthS: 0, picks: undefined };
+        }
+        case "face_video_status":
+        case "face_video_cancel": {
+          const fv = st.faceVideo;
+          if (cmd === "face_video_cancel") {
+            if (fv.phase === "choosing" || fv.phase === "making") fv.phase = "stopped";
+            return null;
+          }
+          // Each look moves it on: choosing is done at once, making a few
+          // days at a time.
+          if (fv.phase === "choosing") Object.assign(fv, { phase: "ready", done: fv.total });
+          else if (fv.phase === "making") {
+            fv.done = Math.min(fv.total, fv.done + 20);
+            if (fv.done >= fv.total) fv.phase = "made";
+          }
+          const p = st.people.find((x) => x.id === fv.person);
+          const d =
+            p && fv.phase === "made" ? mockVideoDays(all, p.id, p.name, mockPicks(st, p.id)) : null;
+          return {
+            phase: fv.phase,
+            person: fv.person,
+            done: fv.done,
+            total: fv.total,
+            error: null,
+            path: fv.phase === "made" ? fv.path : null,
+            days: d?.included ?? 0,
+            skipped: 0,
+            lengthS: d?.lengthS ?? 0,
+          };
+        }
+        case "face_video_days":
+        case "face_video_save":
+        case "face_video_default_name":
+        case "face_video_make": {
+          const id = Number(a.person);
+          const p = st.people.find((x) => x.id === id);
+          if (!p) throw "that person is no longer named";
+          if (cmd === "face_video_save") {
+            const n = a.picks as MockVideoPicks;
+            st.faceVideo.picks.set(id, {
+              ...n,
+              secondsPerDay: Math.min(2, Math.max(0.05, n.secondsPerDay)),
+            });
+          }
+          const d = mockVideoDays(all, id, p.name, mockPicks(st, id));
+          if (cmd === "face_video_default_name") {
+            const years = d.days
+              .filter((x) => x.included && !x.undated)
+              .map((x) => x.date.slice(0, 4));
+            const span =
+              years.length === 0
+                ? ""
+                : years[0] === years[years.length - 1]
+                  ? ` ${years[0]}`
+                  : ` ${years[0]}–${years[years.length - 1]}`;
+            return `${p.name}${span}.mp4`;
+          }
+          if (cmd === "face_video_make") {
+            if (d.included === 0) throw "no days are included, so there is nothing to make";
+            Object.assign(st.faceVideo, {
+              phase: "making",
+              person: id,
+              done: 0,
+              total: d.included,
+              path: String(a.path),
+            });
+            return {
+              phase: "making",
+              person: id,
+              done: 0,
+              total: d.included,
+              error: null,
+              path: null,
+              days: 0,
+              skipped: 0,
+              lengthS: 0,
+            };
+          }
+          return d;
         }
         case "flight_export_default_name":
           return "keepsake_flight_export_20261213.csv";

@@ -1,0 +1,474 @@
+//! The face video (ADR-077): a person's photos by day, the best of each
+//! day, the user's picks saved between visits, and the video itself
+//! (when ffmpeg is in `vendor/`).
+
+mod common;
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+
+use image::{DynamicImage, Rgb, RgbImage};
+use keepsake_core::ai::faces::{self, align::TEMPLATE, people, EMBEDDING_LEN};
+use keepsake_core::catalog::{AiAnalysis, AssetId, CaptureTime, Catalog, NewFace, VolumeKind};
+use keepsake_core::face_video::{self, render, FaceVideoError, Picks};
+use keepsake_core::library::Library;
+use keepsake_core::rebuild::add_volume;
+use keepsake_core::render::{Cache, RenderTools, Variant};
+
+const DAY: i64 = 86_400_000;
+/// 2020-01-01 12:00 UTC.
+const Y2020: i64 = 1_577_880_000_000;
+
+struct World {
+    _tmp: tempfile::TempDir,
+    lib: Library,
+    cat: Catalog,
+    media: PathBuf,
+    cache: Cache,
+}
+
+fn jpeg(img: &DynamicImage) -> Vec<u8> {
+    keepsake_core::render::still::encode_jpeg(img).unwrap()
+}
+
+/// A 1024 × 768 picture with the template face, `k` times its size, at
+/// (400, 200): light dots on a mid grey.
+fn face_picture(k: f32) -> (RgbImage, [[f32; 2]; 5]) {
+    let lm = TEMPLATE.map(|[x, y]| [400.0 + x * k, 200.0 + y * k]);
+    let mut img = RgbImage::from_pixel(1024, 768, Rgb([110, 100, 95]));
+    for [x, y] in lm {
+        for dy in -8i32..=8 {
+            for dx in -8i32..=8 {
+                img.put_pixel(
+                    (x as i32 + dx) as u32,
+                    (y as i32 + dy) as u32,
+                    Rgb([240; 3]),
+                );
+            }
+        }
+    }
+    (img, lm)
+}
+
+impl World {
+    fn new(names: &[&str]) -> Self {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().to_path_buf();
+        let lib = Library::create(&root.join("lib")).unwrap();
+        let mut cat = lib.open_catalog().unwrap();
+        let media = root.join("media");
+        std::fs::create_dir_all(&media).unwrap();
+        let (img, _) = face_picture(3.0);
+        for name in names {
+            std::fs::write(
+                media.join(name),
+                jpeg(&DynamicImage::ImageRgb8(img.clone())),
+            )
+            .unwrap();
+        }
+        add_volume(
+            &mut cat,
+            &lib,
+            "Media",
+            VolumeKind::External,
+            &media,
+            true,
+            None,
+        )
+        .unwrap();
+        let cache = Cache::new(root.join("cache"));
+        Self {
+            _tmp: tmp,
+            lib,
+            cat,
+            media,
+            cache,
+        }
+    }
+
+    fn asset(&self, name: &str) -> AssetId {
+        let path = std::fs::canonicalize(self.media.join(name)).unwrap();
+        self.lib.locate(&self.cat, &path).unwrap().unwrap().asset_id
+    }
+
+    /// Give `id` the 1024 × 768 face picture as its thumbnail and preview.
+    fn pictures(&mut self, id: AssetId) {
+        let hash = keepsake_core::render::source::source_hash(&self.cat, id)
+            .unwrap()
+            .unwrap();
+        let (img, _) = face_picture(3.0);
+        let bytes = jpeg(&DynamicImage::ImageRgb8(img));
+        for v in [Variant::Thumb1024, Variant::Preview2560] {
+            self.cache
+                .put_bytes(&mut self.cat, &hash, v, &bytes)
+                .unwrap();
+        }
+    }
+
+    /// `name`, taken at `at`, with these faces (the first is the person's).
+    fn photo(&mut self, name: &str, at: Option<i64>, faces_in: &[NewFace]) -> AssetId {
+        let id = self.asset(name);
+        self.cat
+            .write(|tx| {
+                if let Some(ms) = at {
+                    let mut a = tx.assets().require(id)?;
+                    a.capture = Some(CaptureTime {
+                        utc_ms: ms,
+                        utc_offset_min: Some(0),
+                    });
+                    tx.assets().update(&a)?;
+                }
+                tx.faces()
+                    .save_scan(id, faces::MODEL_ID, 1024, 768, faces_in, 1)
+                    .map(|_| ())
+            })
+            .unwrap();
+        id
+    }
+
+    fn name_first_face(&mut self, photo: AssetId, name: &str) -> i64 {
+        let mut f = self.cat.read(|tx| tx.faces().for_asset(photo)).unwrap();
+        f.sort_by(|a, b| a.face.x.total_cmp(&b.face.x));
+        people::name_face(&self.lib, &mut self.cat, f[0].id, name, 1).unwrap()
+    }
+}
+
+/// The face picture's face as stored (0–1 of 1024 × 768), moved across by
+/// `x` (0–1) and as wide as `w` (0–1).
+fn the_face(x: f32, w: f32) -> NewFace {
+    let (_, lm) = face_picture(3.0);
+    NewFace {
+        x: 400.0 / 1024.0 + x,
+        y: 200.0 / 768.0,
+        w,
+        h: w * 1.3,
+        landmarks: lm.map(|[px, py]| [px / 1024.0 + x, py / 768.0]),
+        score: 0.95,
+        embedding: vec![1; EMBEDDING_LEN],
+        emb_scale: 0.01,
+    }
+}
+
+fn scored(w: &mut World, person: i64) -> Vec<face_video::Scored> {
+    face_video::photos(
+        &mut w.cat,
+        &w.cache,
+        person,
+        &mut HashMap::new(),
+        &mut |_, _| {},
+        &AtomicBool::new(false),
+    )
+    .unwrap()
+}
+
+#[test]
+fn each_day_gets_the_best_photo_and_alone_comes_first() {
+    let names = ["alone.jpg", "group.jpg", "next.jpg", "undated.jpg"];
+    let mut w = World::new(&names);
+    // Day one: alone, and with someone else as big; day two: alone; and
+    // one with no date.
+    let alone = w.photo("alone.jpg", Some(Y2020), &[the_face(0.0, 0.2)]);
+    let group = w.photo(
+        "group.jpg",
+        Some(Y2020 + 3_600_000),
+        &[the_face(0.0, 0.2), the_face(0.4, 0.2)],
+    );
+    let next = w.photo("next.jpg", Some(Y2020 + DAY), &[the_face(0.0, 0.2)]);
+    let undated = w.photo("undated.jpg", None, &[the_face(0.0, 0.2)]);
+    let sara = w.name_first_face(alone, "Sara");
+    for p in [group, next, undated] {
+        assert_eq!(w.name_first_face(p, "Sara"), sara);
+    }
+    for p in [alone, group, next] {
+        w.pictures(p);
+    }
+
+    let s = scored(&mut w, sara);
+    assert_eq!(s.len(), 4, "the undated photo is in");
+    let g = s.iter().find(|x| x.asset() == group).unwrap();
+    assert_eq!(g.photo.others, 1);
+    assert!(
+        g.parts.quality.is_some(),
+        "a day with a choice is looked at"
+    );
+    let n = s.iter().find(|x| x.asset() == next).unwrap();
+    assert!(n.parts.quality.is_none(), "a day with one photo is not");
+
+    let days = face_video::days(s, &Picks::default());
+    let dates: Vec<String> = days.iter().map(|d| d.date.clone()).collect();
+    assert_eq!(
+        dates,
+        [
+            face_video::undated_key(undated),
+            "2020-01-01".into(),
+            "2020-01-02".into()
+        ],
+        "the photo with no date first"
+    );
+    assert!(days[0].undated && !days[1].undated);
+    assert_eq!(days[1].photos.len(), 2);
+    assert_eq!(days[1].photo().asset(), alone);
+    assert!(!days[0].included, "not in the film strip: not in the video");
+    assert!(days[1..].iter().all(|d| d.included && !d.chosen_by_user));
+}
+
+#[test]
+fn only_photos_with_no_date_in_the_film_strip_are_in_the_video_in_its_order() {
+    let names = ["dated.jpg", "a.jpg", "b.jpg", "c.jpg"];
+    let mut w = World::new(&names);
+    let dated = w.photo("dated.jpg", Some(Y2020), &[the_face(0.0, 0.2)]);
+    let c = w.photo("c.jpg", None, &[the_face(0.0, 0.2)]);
+    let a = w.photo("a.jpg", None, &[the_face(0.0, 0.2)]);
+    let b = w.photo("b.jpg", None, &[the_face(0.0, 0.2)]);
+    let sara = w.name_first_face(dated, "Sara");
+    for p in [a, b, c] {
+        w.name_first_face(p, "Sara");
+    }
+    let order = |days: &[face_video::Day]| -> Vec<AssetId> {
+        days.iter().map(|d| d.photo().asset()).collect()
+    };
+
+    // None in the film strip yet: offered by file name, none in the video.
+    let days = face_video::days(scored(&mut w, sara), &Picks::default());
+    assert_eq!(order(&days), [a, b, c, dated]);
+    let state = |days: &[face_video::Day]| -> Vec<(bool, bool)> {
+        days.iter().map(|d| (d.placed, d.included)).collect()
+    };
+    assert_eq!(
+        state(&days),
+        [
+            (false, false),
+            (false, false),
+            (false, false),
+            (false, true)
+        ]
+    );
+
+    // c then a dragged into the strip: first, in that order; b stays out.
+    let mut picks = Picks {
+        undated_order: vec![c, a],
+        ..Picks::default()
+    };
+    let days = face_video::days(scored(&mut w, sara), &picks);
+    assert_eq!(order(&days), [c, a, b, dated]);
+    assert_eq!(
+        state(&days),
+        [(true, true), (true, true), (false, false), (false, true)]
+    );
+
+    // A From date leaves out every photo with no date, still in the strip.
+    picks.from = Some("2019-01-01".into());
+    let days = face_video::days(scored(&mut w, sara), &picks);
+    assert_eq!(
+        state(&days),
+        [(true, false), (true, false), (false, false), (false, true)]
+    );
+}
+
+#[test]
+fn picks_remove_days_choose_photos_and_are_saved() {
+    let names = ["a.jpg", "b.jpg", "c.jpg", "d.jpg"];
+    let mut w = World::new(&names);
+    let a = w.photo("a.jpg", Some(Y2020), &[the_face(0.0, 0.2)]);
+    let b = w.photo("b.jpg", Some(Y2020 + 60_000), &[the_face(0.0, 0.1)]);
+    let c = w.photo("c.jpg", Some(Y2020 + DAY), &[the_face(0.0, 0.2)]);
+    let d = w.photo("d.jpg", Some(Y2020 + 2 * DAY), &[the_face(0.0, 0.2)]);
+    let sara = w.name_first_face(a, "Sara");
+    for p in [b, c, d] {
+        w.name_first_face(p, "Sara");
+    }
+    let originals: Vec<Vec<u8>> = names
+        .iter()
+        .map(|n| std::fs::read(w.media.join(n)).unwrap())
+        .collect();
+
+    let mut picks = face_video::load_picks(&w.lib, "Sara").unwrap();
+    assert_eq!(
+        picks,
+        Picks {
+            person: "Sara".into(),
+            ..Picks::default()
+        }
+    );
+    picks.chosen.insert("2020-01-01".into(), b);
+    picks.removed.insert("2020-01-02".into());
+    picks.to = Some("2020-01-02".into());
+    picks.seconds_per_day = Some(0.5);
+    face_video::save_picks(&w.lib, &picks).unwrap();
+    // Saved in the library's recipes folder, found whatever the name's case.
+    let path = face_video::picks_path(&w.lib, "SARA ");
+    assert!(
+        path.starts_with(w.lib.recipes_dir()) && path.exists(),
+        "{path:?}"
+    );
+    let again = face_video::load_picks(&w.lib, "sara").unwrap();
+    assert_eq!(again, picks);
+
+    let days = face_video::days(scored(&mut w, sara), &again);
+    assert_eq!(days.len(), 3);
+    assert_eq!(days[0].photo().asset(), b);
+    assert!(days[0].chosen_by_user && days[0].included);
+    assert!(days[1].removed && !days[1].included);
+    assert!(!days[2].removed && !days[2].included, "after the range");
+
+    // A chosen photo no longer the person's falls back to the best.
+    let mut gone = again.clone();
+    gone.chosen.insert("2020-01-03".into(), a);
+    let days = face_video::days(scored(&mut w, sara), &gone);
+    assert_eq!(days[2].photo().asset(), d);
+    assert!(!days[2].chosen_by_user);
+
+    for (n, before) in names.iter().zip(originals) {
+        assert_eq!(
+            std::fs::read(w.media.join(n)).unwrap(),
+            before,
+            "{n} changed"
+        );
+    }
+}
+
+fn tools() -> Option<RenderTools> {
+    let (t, ffmpeg) = common::media::tools()?;
+    Some(RenderTools {
+        exiftool: t.exiftool,
+        ffprobe: t.ffprobe,
+        ffmpeg,
+        dcraw: PathBuf::from("none"),
+    })
+}
+
+#[test]
+fn the_video_is_made_and_a_stopped_one_leaves_nothing() {
+    let Some(tools) = tools() else {
+        eprintln!("skipped: no ffmpeg in vendor/");
+        return;
+    };
+    let names = ["a.jpg", "b.jpg", "c.jpg"];
+    let mut w = World::new(&names);
+    let mut inputs = Vec::new();
+    for (i, n) in names.iter().enumerate() {
+        let id = w.photo(n, Some(Y2020 + i as i64 * DAY), &[the_face(0.0, 0.2)]);
+        w.pictures(id);
+        inputs.push(render::Input {
+            asset: id,
+            landmarks: the_face(0.0, 0.2).landmarks,
+        });
+    }
+    let out = w._tmp.path().join("Sara 2020.mp4");
+    let mut steps = Vec::new();
+    let made = render::make(
+        &mut w.cat,
+        &w.lib,
+        &w.cache,
+        &tools,
+        &inputs,
+        0.2,
+        &out,
+        &mut |d, t| steps.push((d, t)),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    assert_eq!((made.days, made.skipped), (3, 0));
+    assert!((made.seconds - 0.6).abs() < 0.01);
+    assert_eq!(steps.last(), Some(&(3, 3)));
+    assert!(out.exists() && !render::part_path(&out).exists());
+
+    // ffprobe: square, 1080, 18 frames, no sound.
+    let probe = std::process::Command::new(&tools.ffprobe)
+        .args([
+            "-v",
+            "error",
+            "-count_frames",
+            "-show_entries",
+            "stream=codec_type,width,height,nb_read_frames",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(&out)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&probe.stdout).trim().to_owned();
+    assert_eq!(text, "video,1080,1080,18", "{text}");
+
+    // Stopped before it starts: no video, no unfinished file.
+    let out2 = w._tmp.path().join("stopped.mp4");
+    let r = render::make(
+        &mut w.cat,
+        &w.lib,
+        &w.cache,
+        &tools,
+        &inputs,
+        0.2,
+        &out2,
+        &mut |_, _| {},
+        &AtomicBool::new(true),
+    );
+    assert!(matches!(r, Err(FaceVideoError::Cancelled)), "{r:?}");
+    assert!(!out2.exists() && !render::part_path(&out2).exists());
+}
+
+#[test]
+fn copies_of_a_photo_with_no_date_show_once() {
+    let names = ["dated.jpg", "a.jpg", "a copy.jpg", "b.jpg"];
+    let mut w = World::new(&names);
+    let dated = w.photo("dated.jpg", Some(Y2020), &[the_face(0.0, 0.2)]);
+    let copy = w.photo("a copy.jpg", None, &[the_face(0.0, 0.2)]);
+    let a = w.photo("a.jpg", None, &[the_face(0.0, 0.2)]);
+    let b = w.photo("b.jpg", None, &[the_face(0.0, 0.2)]);
+    let sara = w.name_first_face(dated, "Sara");
+    for p in [a, copy, b] {
+        w.name_first_face(p, "Sara");
+    }
+    // a and its copy are the same picture (their AI analysis: one
+    // difference hash); b another.
+    for (p, dhash) in [
+        (a, 0x00ff_00ff_00ff_00ffu64),
+        (copy, 0x00ff_00ff_00ff_00fe),
+        (b, !0x00ff_00ff_00ff_00ffu64),
+    ] {
+        w.cat
+            .write(|tx| {
+                tx.ai().put_analysis(&AiAnalysis {
+                    asset_id: p,
+                    model: "test@1".into(),
+                    embedding: Vec::new(),
+                    emb_scale: 0.0,
+                    dhash,
+                    made_ms: 0,
+                    tag_list: 0,
+                })
+            })
+            .unwrap();
+    }
+
+    let days = face_video::days(scored(&mut w, sara), &Picks::default());
+    let undated: Vec<&face_video::Day> = days.iter().filter(|d| d.undated).collect();
+    assert_eq!(undated.len(), 2, "the copy is shown once");
+    let both: Vec<AssetId> = undated[0].photos.iter().map(|p| p.asset()).collect();
+    assert_eq!(both.len(), 2);
+    assert!(both.contains(&a) && both.contains(&copy));
+    assert_eq!(
+        undated[0].date,
+        face_video::undated_key(copy),
+        "keyed by the first by name"
+    );
+    assert_eq!(undated[1].photos.len(), 1);
+    assert_eq!(undated[1].photo().asset(), b);
+
+    // The other copy chosen; the order saved by either copy.
+    let mut picks = Picks::default();
+    let key = undated[0].date.clone();
+    let other = undated[0].photos[1].asset();
+    picks.chosen.insert(key.clone(), other);
+    picks.undated_order = vec![b, a];
+    let days = face_video::days(scored(&mut w, sara), &picks);
+    assert_eq!(days[0].photo().asset(), b, "b first");
+    assert!(
+        days[0].placed && days[1].placed,
+        "a placed by its other copy"
+    );
+    assert_eq!(days[1].date, key);
+    assert_eq!(days[1].photo().asset(), other);
+    assert!(days[1].chosen_by_user);
+}

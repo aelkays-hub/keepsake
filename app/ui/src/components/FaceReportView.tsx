@@ -13,6 +13,7 @@ import type { FaceGroupsDto } from "../bindings/FaceGroupsDto";
 import type { FaceReportDto } from "../bindings/FaceReportDto";
 import {
   batches,
+  byDate,
   namedLine,
   namingBatches,
   personValue,
@@ -134,6 +135,7 @@ export function FaceReportView() {
                       testId={`facerep-sort-${col}`}
                     />
                   ))}
+                  <th aria-label="Face video" />
                 </tr>
               </thead>
               <tbody>
@@ -150,6 +152,16 @@ export function FaceReportView() {
                     </th>
                     <td className="num">{fmt.count(p.photos)}</td>
                     <td className="num">{fmt.count(p.faces)}</td>
+                    <td>
+                      <button
+                        className="link"
+                        data-testid="facerep-video"
+                        title={`One photo for each day ${p.name} was photographed, oldest first, lined up on the eyes, as a video`}
+                        onClick={() => dispatch({ t: "faceVideo", job: { name: p.name } })}
+                      >
+                        Face video…
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -236,6 +248,9 @@ export function FaceReportView() {
   );
 }
 
+/** How wide each face with no name is shown (px). */
+const FACE_PX = 128;
+
 /** The names offered while typing (one list for every batch). */
 const NAMES_LIST = "facerep-names";
 
@@ -256,7 +271,9 @@ function FaceBatch(p: {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [limit, setLimit] = useState(p.limit ?? Infinity);
-  const shown = p.faces.slice(0, limit);
+  // By date, the faces with no date first.
+  const sorted = useMemo(() => byDate(p.faces), [p.faces]);
+  const shown = sorted.slice(0, limit);
   const picked = p.faces.filter((f) => ticked.has(f.id));
   const toggle = (id: number) =>
     setTicked((t) => {
@@ -328,7 +345,7 @@ function FaceBatch(p: {
             >
               <FaceCrop
                 face={f}
-                width={64}
+                width={FACE_PX}
                 label={`Face from ${f.date ?? "a photo with no date"}`}
               />
               {on && (
