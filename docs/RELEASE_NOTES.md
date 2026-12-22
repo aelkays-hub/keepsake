@@ -1,3 +1,24 @@
+# Keepsake 0.16.0
+
+Version 0.16.0 makes a face video: one photo of a person for each day, oldest to newest, showing how they changed. It has everything in 0.15.4. No schema change: 0.15.0 to 0.16.0 open the same library.
+
+## New in 0.16.0
+
+**Face video**
+- Right-click a person in **By face** → **Make a face video…**, or **Face video…** beside them in Report → Faces. It uses the faces you have confirmed as that person.
+- Keepsake picks the best photo of each day, on your computer: alone in the picture first, then facing the camera, big, sharp and well lit.
+- Click a day to choose another of its photos or leave the day out. Limit the dates with **From** and **To**, and set how long each day shows (0.05 to 2 seconds; 1 second to start).
+- **Drag a day** to change the order; **Back to date order** undoes it.
+- **Photos with no date** are in a panel of their own, copies of one photo shown once. Drag the ones you want into the **film strip**, in the order you want: they play before the first dated day. Those you leave in the panel are not in the video.
+- **Make video** saves a square 1080 × 1080 MP4 with the eyes lined up from photo to photo and a short blend between them. There is no sound yet.
+- Your choices are saved for each person.
+
+**Report → Faces**
+- The report uses the whole width of the window, and the faces with no name are twice as big.
+- The faces in each group, and in Not grouped, are in date order, with those from photos with no date first.
+
+Original photos and videos are never changed.
+
 # Keepsake 0.15.4
 
 Version 0.15.4 gives edit suggestions for up to 10 photos at once and sends them to Camera Raw together. It has everything in 0.15.3. No schema change: 0.15.0 to 0.15.4 open the same library.
