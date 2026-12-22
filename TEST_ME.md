@@ -22,6 +22,9 @@ On **Windows** and **macOS**, with **Recognise faces** on (Settings → On-devic
 
 **Report → Faces, Faces with no name (both OSes)**
 - Open Report → Faces. **Expected:** the report fills the whole width of the window (no empty band on the right), and the faces in the look-alike groups and Not grouped are big (128 px wide, twice the old size), wrapping across the screen. Inside each group, and in Not grouped, the faces run oldest to newest, with the faces from photos with no date first (hover a face: its date, or "No date"). Ticking, naming and Not a face work as before.
+- Untick a face, type part of a name, then click **Show picture** under another face. **Expected:** the whole photo fills the window with that face outlined, its file name and date (or "No date") at the top. The outline is on the right face, in upright photos too.
+- Click **← Back to report** (then try again with Esc). **Expected:** the report is where you left it: same place, the face still unticked, the name still typed, no grouping again.
+- Tick a face or two, type a name and click **Name**. **Expected:** "Naming 2 faces as …" with **Undo** for 2 seconds. Click Undo (then try again with Esc): nothing is named, the ticks and the name stay. Click Name again and wait: after 2 seconds they are named. **Not a face** waits and undoes the same way.
 4. Click a day where the person was photographed several times, including with other people.
    - **Expected:** a panel with that day's photos, best first; the first says "Best · alone" when there is a photo of them alone. Group photos say "with others" and come later, unless the solo photos are much worse (turned away, blurred, tiny).
 5. Click another photo of that day.

@@ -2447,11 +2447,13 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 
 **Dependencies.** None new.
 
-**Not done.** Opening a face's photo from its crop; merging two people; a CSV export; grouping more than 8,000 faces at once.
+**Not done.** Merging two people; a CSV export; grouping more than 8,000 faces at once.
 
 **Tests.** Rust (`face_store_tests.rs`, 3): the report's people, photos, faces and unnamed counts (a keyword-only person included); groups of look-alikes, biggest first, one face a photo, small and lone faces left out; naming a group (one face a photo, any case is the same person, a blank name refused), Not a face (twice is a no-op, the name taken off), originals untouched. Vitest (`faceReport.test.ts`, 4). Mocked Playwright (`face-report.spec.ts`, 2): the table, sorting, a name and Unnamed faces opening their photos, back to the face report; a group named with one face unticked, the counts and table after, the leftover face joining the rest, Not a face, the unnamed grid after.
 
 **Amended 2026-12-21** (owner: "For the faces with no name report O want you to use bigger thumbnails and use the whole screen"): Report → Faces uses the whole width of the window, and the faces with no name show at 128 px (were 64). Then ("face report should sort the pictures by date with the no date first"): inside each group and Not grouped, the faces are in the order their photos were taken, those with no date first (`byDate`); the groups stay biggest first.
+
+**Amended 2026-12-22** (owner: "in the face report want to add show picture where that face is and back to report"): **Show picture** under each face with no name shows its whole photo over the report, the face outlined (`FacePicture.tsx`), with **Back to report**. It is drawn over the report rather than opened in the library, because leaving the report loses the ticks and groups the faces again. A button of its own, because a click on the face ticks it. Then ("befor I commit a face I need a 2 seconds wait to be able to undo"): Name and Not a face save after 2 seconds, with **Undo**. Waiting, rather than saving and reversing, means that an undone name never reaches a sidecar or keyword. Leaving the report within the 2 seconds saves at once, since the user did ask for it.
 
 ## ADR-069 — An edited JPG beside its RAW: noticed by itself, its own asset, the RAW's keywords
 

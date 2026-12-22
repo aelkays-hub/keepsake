@@ -117,3 +117,86 @@ test("name a look-alike group at once, and hide faces that are not faces", async
   await expect(page.getByTestId("heading")).toHaveText("Report › Unnamed faces");
   await expect(page.getByTestId("count")).toHaveText("2 items");
 });
+
+test("show the picture a face is in, and back to the report as it was", async ({ page }) => {
+  const screen = page.getByTestId("report-screen");
+  const group = screen.getByTestId("facerep-batch").nth(0);
+  // One face unticked and a name half typed: both are still there after.
+  const first = group.getByTestId("facerep-face").first();
+  await first.click();
+  await group.getByTestId("facerep-name").fill("An");
+  const show = group.getByTestId("facerep-picture").nth(1);
+  await show.click();
+
+  const picture = page.getByTestId("face-picture");
+  await expect(picture).toBeVisible();
+  await expect(picture.getByTestId("face-picture-name")).not.toHaveText("");
+  await expect(picture.getByTestId("face-picture-image")).toHaveAttribute("href", /.+/);
+  // The outline is on the picture.
+  const img = await picture.getByTestId("face-picture-image").boundingBox();
+  const box = await picture.getByTestId("face-picture-outline").boundingBox();
+  if (!img || !box) throw new Error("nothing drawn");
+  expect(img.height).toBeGreaterThan(300);
+  expect(box.x).toBeGreaterThanOrEqual(img.x - 3);
+  expect(box.x + box.width).toBeLessThanOrEqual(img.x + img.width + 3);
+  expect(box.width).toBeLessThan(img.width);
+
+  await picture.getByTestId("face-back").click();
+  await expect(picture).toHaveCount(0);
+  await expect(show).toBeFocused();
+  await expect(first).toHaveAttribute("aria-pressed", "false");
+  await expect(group.getByTestId("facerep-ticked")).toHaveText("3 ticked");
+  await expect(group.getByTestId("facerep-name")).toHaveValue("An");
+  // Grouped once: coming back does not group again.
+  expect(await calls(page, "faces_unnamed_groups")).toHaveLength(1);
+
+  // Esc comes back too.
+  await show.click();
+  await expect(picture).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(picture).toHaveCount(0);
+  await expect(screen).toBeVisible();
+});
+
+test("Name and Not a face wait 2 seconds, and Undo saves nothing", async ({ page }) => {
+  const screen = page.getByTestId("report-screen");
+  const batches = screen.getByTestId("facerep-batch");
+  const group = batches.nth(0);
+  const undo = group.getByTestId("facerep-undo");
+  await group.getByTestId("facerep-name").fill("Ann");
+  await group.getByTestId("facerep-name-go").click();
+  await expect(group.getByTestId("facerep-pending")).toHaveText("Naming 4 faces as Ann…");
+  // What is about to be saved cannot change under it.
+  await group.getByTestId("facerep-face").first().click();
+  await expect(group.getByTestId("facerep-ticked")).toHaveText("4 ticked");
+  await undo.click();
+  await expect(undo).toHaveCount(0);
+  await expect(group.getByTestId("facerep-name")).toBeFocused();
+  // Not a face, undone with Esc.
+  await group.getByTestId("facerep-not-face").click();
+  await expect(group.getByTestId("facerep-pending")).toHaveText("Marking 4 faces Not a face…");
+  await undo.focus();
+  await page.keyboard.press("Escape");
+  await expect(undo).toHaveCount(0);
+  await page.waitForTimeout(2500);
+  expect(await calls(page, "faces_name_many")).toHaveLength(0);
+  expect(await calls(page, "faces_not_faces")).toHaveLength(0);
+  await expect(group.getByTestId("facerep-ticked")).toHaveText("4 ticked");
+  await expect(group.getByTestId("facerep-name")).toHaveValue("Ann");
+
+  // Not undone: nothing for the first second or so, then saved, once.
+  await group.getByTestId("facerep-name").press("Enter");
+  await expect(undo).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(await calls(page, "faces_name_many")).toHaveLength(0);
+  await expect(screen.getByTestId("facerep-note")).toHaveText("Named 4 faces as Ann.");
+  expect(await calls(page, "faces_name_many")).toHaveLength(1);
+
+  // Leaving the report before the 2 seconds are up saves at once.
+  const rest = batches.nth(0);
+  await rest.getByTestId("facerep-face").first().click();
+  await rest.getByTestId("facerep-not-face").click();
+  await expect(rest.getByTestId("facerep-undo")).toBeVisible();
+  await screen.getByTestId("report-kind-library").click();
+  await expect.poll(() => calls(page, "faces_not_faces")).toHaveLength(1);
+});
