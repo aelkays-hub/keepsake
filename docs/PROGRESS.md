@@ -106,7 +106,8 @@
 | — | Flight matching: change the keywords before accepting: the photos' keywords with ✕, the chosen flight's missing keywords proposed in full, your own (any kind; an airport brings its country), written as settled (ADR-075 update) | ✅ Done (CI green on Windows and macOS, PR #146; shipped in 0.15.2) |
 | — | Flight matching: a group's photos as a grid at Accept (thumbnails with the time to the ms; click to open and back; right-click to accept or reject; the main button applies both) | ✅ Done (CI green on Windows and macOS, PR #148; shipped in 0.15.3) |
 | — | Edit suggestions for up to 10 photos at once: a tab each, Tick all, Ask for all, and one Send to Camera Raw with each photo's own values (a preset per non-RAW photo) (ADR-076) | ✅ Done (CI green on Windows and macOS, PR #150; shipped in 0.15.4; the owner found in Photoshop that the photos opened one at a time; fixed to open them together in one Camera Raw window, confirmed by the owner in Photoshop on 2026-12-20) |
-| — | Face video: a person's best photo of each day (alone first), lined up on the eyes, oldest to newest, as a 1080 square MP4; pick the person, leave days out, pick a day's photo, dates, time per day; photos with no date in a panel of their own, dragged into a film strip in the owner's order (only those go in); 1 s a day by default (ADR-077) | 🟡 Built and tested locally on Windows (branch `feat/face-video`); CI and a real library not yet run |
+| — | Face video: a person's best photo of each day (alone first), lined up on the eyes, oldest to newest, as a 1080 square MP4; pick the person, leave days out, pick a day's photo, dates, time per day; photos with no date in a panel of their own, dragged into a film strip in the owner's order (only those go in); 1 s a day by default; dated days drag into the owner's order (ADR-077) | ✅ Done (CI green on Windows and macOS, PR #153; shipped in 0.16.0; the owner has used the window on a real library, a finished video not yet confirmed) |
+| — | Report → Faces: the whole width, faces with no name at 128 px, by date with no date first (ADR-068) | ✅ Done (CI green on Windows and macOS, PR #153; shipped in 0.16.0) |
 
 ---
 
@@ -2902,3 +2903,9 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Report → Faces uses the whole width (`.screen.report-wide`), and the faces with no name are 128 px (were 64).
 - Tests, run here (Windows): Rust `face_video` unit 12 (1 new), `face_video_tests` 5, app 187, clippy `-D warnings`, fmt; Vitest 220 (1 new: moveDay, dateOrder); Playwright mocked `face-video.spec.ts` 4 (1 new: drag dated days, kept, can't go in the strip, back to date order) and `face-report.spec.ts` (full width, 128 px faces); tsc, ESLint, Prettier.
 - Then: "face report should sort the pictures by date with the no date first": each group's faces (and Not grouped) are sorted by date, no date first (`byDate` in `faceReport.ts`; groups stay biggest first). Vitest `faceReport.test.ts` 5 (1 new), Playwright `face-report.spec.ts` 2 (checks the order), tsc, ESLint, Prettier.
+
+## Version 0.16.0 (2026-12-22)
+
+- Version 0.16.0 everywhere (Cargo.toml and Cargo.lock, both package.json files, tauri.conf.json, the mock, SPEC's example) and its release notes: the face video (PR #153, ADR-077) and the bigger, date-ordered faces with no name in Report → Faces (ADR-068).
+- A minor version for a new feature. No schema change (still v26): 0.15.0 to 0.16.0 open the same library.
+- 0.15.4 was published on 2026-12-22 (it had stayed a draft since 2026-12-19).
