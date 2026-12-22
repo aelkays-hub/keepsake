@@ -4,6 +4,7 @@ import type { FaceDto } from "../bindings/FaceDto";
 import {
   batches,
   byDate,
+  byDateNewest,
   namedLine,
   namingBatches,
   personValue,
@@ -93,6 +94,8 @@ describe("the face report", () => {
       f(5, null),
     ];
     expect(byDate(faces).map((x) => x.id)).toEqual([2, 5, 3, 1, 4]);
+    // Newest first: no date goes last, same-day faces keep their order.
+    expect(byDateNewest(faces).map((x) => x.id)).toEqual([1, 4, 3, 2, 5]);
     expect(faces.map((x) => x.id)).toEqual([1, 2, 3, 4, 5]);
   });
 });

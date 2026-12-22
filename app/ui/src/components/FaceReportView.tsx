@@ -14,6 +14,7 @@ import type { FaceReportDto } from "../bindings/FaceReportDto";
 import {
   batches,
   byDate,
+  byDateNewest,
   namedLine,
   namingBatches,
   personValue,
@@ -241,6 +242,7 @@ export function FaceReportView() {
                 faces={groups.alone}
                 ticked={false}
                 limit={ALONE_SHOWN}
+                newestFirst
                 onDone={done}
                 onProblem={setProblem}
                 onPicture={setPicture}
@@ -271,6 +273,8 @@ function FaceBatch(p: {
   ticked: boolean;
   /** Faces shown at first (the rest on asking). */
   limit?: number;
+  /** Newest photo first; else oldest first. */
+  newestFirst?: boolean;
   onDone: (ids: number[], line: string) => void;
   onProblem: (p: string | null) => void;
   /** Show the photo a face is in. */
@@ -316,8 +320,12 @@ function FaceBatch(p: {
     },
     [],
   );
-  // By date, the faces with no date first.
-  const sorted = useMemo(() => byDate(p.faces), [p.faces]);
+  // By date: a group oldest first, after its faces with no date; Not
+  // grouped the other way round.
+  const sorted = useMemo(
+    () => (p.newestFirst ? byDateNewest(p.faces) : byDate(p.faces)),
+    [p.faces, p.newestFirst],
+  );
   const shown = sorted.slice(0, limit);
   const picked = p.faces.filter((f) => ticked.has(f.id));
   const toggle = (id: number) => {

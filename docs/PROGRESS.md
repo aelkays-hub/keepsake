@@ -2933,3 +2933,9 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - On the owner's library (read-only trial): 14,015 of 16,244 faces in 1,759 groups.
 - No schema or dependency change.
 - Tests, run here (Windows): Rust `face_store_tests` 18 (1 new, 1 changed), `face_video_tests` 5, safety audit, `ai::` unit tests, app tests, clippy `-D warnings`, fmt; Vitest 221; Playwright mocked `face-report.spec.ts` 4; tsc, ESLint, Prettier. CI not run yet; not yet tried in the app.
+
+## Face report: Not grouped runs newest first (ADR-068) (2026-12-22)
+
+- Asked for: "can we order the pictures that are non grouped faces by date desc?"
+- Not grouped is sorted newest first, faces with no date last (`byDateNewest`). Inside the groups: still oldest first, no date first. UI only.
+- Tests, run here (Windows): Vitest, Playwright mocked `face-report.spec.ts`, tsc, ESLint, Prettier.

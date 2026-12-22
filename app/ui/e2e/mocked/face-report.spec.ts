@@ -95,13 +95,13 @@ test("name a look-alike group at once, and hide faces that are not faces", async
   await expect(batches).toHaveCount(1);
   const rest = batches.nth(0);
   await expect(rest.getByRole("heading")).toHaveText("Not grouped · 4 faces");
-  // By date, the faces with no date first.
+  // Newest first, the faces with no date last.
   const dates = (
     await rest
       .getByTestId("facerep-face")
       .evaluateAll((els) => els.map((e) => (e.getAttribute("title") ?? "").split(" ·")[0]))
   ).map((d) => (d === "No date" ? "" : d));
-  expect(dates).toEqual([...dates].sort());
+  expect(dates).toEqual([...dates].sort().reverse());
 
   // Two of the rest are not faces.
   await rest.getByTestId("facerep-face").nth(0).click();
