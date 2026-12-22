@@ -1,3 +1,17 @@
+# Keepsake 0.16.2
+
+Version 0.16.2 groups the small faces too, so far fewer faces are left to name one by one. It has everything in 0.16.1. No schema change: 0.15.0 to 0.16.2 open the same library.
+
+## New in 0.16.2
+
+**Report → Faces, faces with no name**
+- **Small faces are grouped too.** They used to be left out, so in a large library most faces ended up in Not grouped. Up to 30,000 faces are now compared at once.
+- The faces in a group are at least 60% alike, or as alike as your **Name and find** setting asks when that is stricter. A group can still hold a wrong face: look through it, and untick the ones that are not the person, before you name it. Name and find works as before.
+- **Not grouped** now shows the newest faces first, and those with no date last.
+- In **Not grouped**, the name box comes after the first two lines of faces, and stays in view while you scroll through the rest.
+
+Original photos and videos are never changed.
+
 # Keepsake 0.16.1
 
 Version 0.16.1 shows you the whole photo a face is from, and gives you 2 seconds to change your mind when naming faces. It has everything in 0.16.0. No schema change: 0.15.0 to 0.16.1 open the same library.
