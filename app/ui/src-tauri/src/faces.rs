@@ -629,7 +629,7 @@ pub fn faces_report(state: State<'_, AppState>) -> CmdResult<FaceReportDto> {
 /// cut-off), to name a group at once. Read-only.
 #[tauri::command(async)]
 pub fn faces_unnamed_groups(state: State<'_, AppState>) -> CmdResult<FaceGroupsDto> {
-    let (cut, pct) = face_match()?;
+    let (cut, _) = face_match()?;
     let open = state.open()?;
     let cat = open.cat()?;
     let g = report::unnamed_groups(&cat, cut).map_err(err)?;
@@ -639,7 +639,7 @@ pub fn faces_unnamed_groups(state: State<'_, AppState>) -> CmdResult<FaceGroupsD
     Ok(FaceGroupsDto {
         groups: g.groups.iter().map(|v| dtos(v)).collect::<CmdResult<_>>()?,
         alone: dtos(&g.alone)?,
-        match_pct: pct,
+        match_pct: (report::group_match(cut) * 100.0).round() as u8,
     })
 }
 

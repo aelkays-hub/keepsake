@@ -211,7 +211,7 @@ export function FaceReportView() {
             <p className="muted">
               {groups.groups.length === 0
                 ? "No faces look alike enough to group."
-                : `${fmt.plural(groups.groups.length, "group")} of faces at least ${groups.matchPct}% alike (Name and find's setting), biggest first.`}{" "}
+                : `${fmt.plural(groups.groups.length, "group")} of faces at least ${groups.matchPct}% alike, biggest first.`}{" "}
               Untick the faces that are not that person, then name the rest. One face a photo is
               named.
             </p>

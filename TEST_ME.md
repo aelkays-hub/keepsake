@@ -25,6 +25,7 @@ On **Windows** and **macOS**, with **Recognise faces** on (Settings → On-devic
 - Untick a face, type part of a name, then click **Show picture** under another face. **Expected:** the whole photo fills the window with that face outlined, its file name and date (or "No date") at the top. The outline is on the right face, in upright photos too.
 - Click **← Back to report** (then try again with Esc). **Expected:** the report is where you left it: same place, the face still unticked, the name still typed, no grouping again.
 - Tick a face or two, type a name and click **Name**. **Expected:** "Naming 2 faces as …" with **Undo** for 2 seconds. Click Undo (then try again with Esc): nothing is named, the ticks and the name stay. Click Name again and wait: after 2 seconds they are named. **Not a face** waits and undoes the same way.
+- With many small faces (background people, group photos): **Expected:** most are in look-alike groups now, and Not grouped is much shorter than before. The line above the groups says "at least 60% alike", or more if Name and find is set stricter. Grouping about 16,000 faces takes a few seconds in the installed app (much longer in a development build).
 4. Click a day where the person was photographed several times, including with other people.
    - **Expected:** a panel with that day's photos, best first; the first says "Best · alone" when there is a photo of them alone. Group photos say "with others" and come later, unless the solo photos are much worse (turned away, blurred, tiny).
 5. Click another photo of that day.

@@ -1038,7 +1038,8 @@ fn unnamed_faces_are_grouped_by_likeness() {
     let mut w = world(7);
     let t = Some(Y2020);
     // p0–p3: one person (p0 has them twice); p4, p5: another; p6: a face
-    // like no other, and one too small to compare.
+    // like no other, and a small one of the first person (too small for
+    // Name and find, but grouped).
     photo_with(
         &mut w,
         "p0.jpg",
@@ -1065,21 +1066,34 @@ fn unnamed_faces_are_grouped_by_likeness() {
         &mut w,
         "p6.jpg",
         t,
-        &[face_with(0.1, stranger(1)), small(face_with(0.6, emb(128)))],
+        &[face_with(0.1, stranger(1)), small(face_with(0.6, emb(126)))],
     );
 
     let g = report::unnamed_groups(&w.cat, people::DEFAULT_MATCH).unwrap();
     let sizes: Vec<usize> = g.groups.iter().map(Vec::len).collect();
-    assert_eq!(sizes, [4, 2], "biggest first");
+    assert_eq!(sizes, [5, 2], "biggest first");
     for grp in &g.groups {
         let mut photos: Vec<AssetId> = grp.iter().map(|f| f.asset_id).collect();
         photos.sort();
         photos.dedup();
         assert_eq!(photos.len(), grp.len(), "one face of a photo per group");
     }
-    assert_eq!(g.alone.len(), 3, "p0's second face, p6 and the small one");
+    assert_eq!(g.alone.len(), 2, "p0's second face and p6's first");
     let total: usize = sizes.iter().sum::<usize>() + g.alone.len();
     assert_eq!(total, 9, "every unnamed face once");
+}
+
+#[test]
+fn groups_are_stricter_than_a_loose_name_and_find() {
+    let mut w = world(2);
+    // 56% alike: Name and find set to its loosest would match them.
+    photo_with(&mut w, "p0.jpg", None, &[face_with(0.1, emb(128))]);
+    photo_with(&mut w, "p1.jpg", None, &[face_with(0.1, emb(100))]);
+    let g = report::unnamed_groups(&w.cat, people::MATCH_RANGE.0).unwrap();
+    assert!(g.groups.is_empty());
+    assert_eq!(g.alone.len(), 2);
+    assert_eq!(report::group_match(0.45), report::GROUP_MIN_MATCH);
+    assert_eq!(report::group_match(0.70), 0.70);
 }
 
 #[test]

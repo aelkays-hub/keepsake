@@ -2708,7 +2708,7 @@ export function installMock(): void {
             return {
               groups: out.sort((x, y) => y.length - x.length).map((g) => g.map(dto)),
               alone: alone.map(dto),
-              matchPct: st.facesMatch,
+              matchPct: Math.max(60, st.facesMatch),
             };
           }
           if (cmd === "faces_name_many") {

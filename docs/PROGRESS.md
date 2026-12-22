@@ -2918,3 +2918,12 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - UI only: no Rust, schema or dependency change.
 - Then: "befor I commit a face I need a 2 seconds wait to be able to undo": Name and Not a face save after 2 seconds, with Undo (or Esc). Not grouped now keeps its ticks when a face left over from a group joins it.
 - Tests, run here (Windows): Playwright mocked `face-report.spec.ts` 4 (2 new), Vitest, tsc, ESLint, Prettier. Not yet confirmed on a real library; CI not finished.
+
+## Face report: small faces are grouped too (ADR-068) (2026-12-22)
+
+- Asked for: "how can we regroup the 16207 faces that are not grouped?" They were under Name and find's 60 px minimum, so never compared.
+- `group_unnamed` compares every face kept (40 px and up), up to 30,000 (was 8,000), at 60% alike or Name and find's setting when stricter. `Embedding::cosine` sums eight at a time (the owner's 16,244 faces: 6.4 s to 2.6 s, release build).
+- Reading the small faces again from the originals was tried on a sample and dropped: hardly better (ADR-068).
+- On the owner's library (read-only trial): 14,015 of 16,244 faces in 1,759 groups.
+- No schema or dependency change.
+- Tests, run here (Windows): Rust `face_store_tests` 18 (1 new, 1 changed), `face_video_tests` 5, safety audit, `ai::` unit tests, app tests, clippy `-D warnings`, fmt; Vitest 221; Playwright mocked `face-report.spec.ts` 4; tsc, ESLint, Prettier. CI not run yet; not yet tried in the app.
