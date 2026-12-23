@@ -38,6 +38,7 @@ pub mod labels;
 pub mod model;
 pub mod prints;
 pub mod suggest;
+pub mod undated;
 
 use std::path::PathBuf;
 

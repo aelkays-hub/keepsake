@@ -15,6 +15,23 @@ On **Windows** and **macOS**.
 2. Choose **All photos**.
    - **Expected:** the count of days grows by that number and the line goes. Close and open again: **All photos** is still chosen.
 
+## Photos with no date
+
+On **Windows** and **macOS**, with faces named in some photos that have no date.
+
+1. Open **Report → No date**.
+   - **Expected:** people are listed on the left, the one with the most photos first. A line counts the faces looked at; you can use the page meanwhile.
+2. When it is finished, pick someone who was a child in some of the photos.
+   - **Expected:** their photos are under ages from younger to older. Some will be wrong.
+3. Tick a wrong one and choose the right age under **Put in…**.
+   - **Expected:** it moves there. **As they look** puts it back.
+4. Tick two photos, type 1987 and click **Set date**.
+   - **Expected:** they move to **Dated by you** at the top.
+5. Pick **People together**, then **Nobody named**.
+   - **Expected:** the first is by who is in the photos, the second by what they look like (such as Beach or Wedding).
+6. Restart Keepsake and open the report again.
+   - **Expected:** nothing is looked at again, except faces whose photo had no thumbnail; your changes are still there.
+
 ## Pictures of pictures
 
 On **Windows** and **macOS**.

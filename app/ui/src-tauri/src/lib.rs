@@ -28,6 +28,7 @@ mod route;
 mod shutdown;
 mod state;
 mod suggest;
+mod undated;
 mod viewer;
 
 use tauri::Manager;
@@ -325,6 +326,12 @@ pub fn run() {
             prints::prints_report,
             prints::prints_of_photo,
             prints::prints_answer,
+            undated::undated_report,
+            undated::undated_look,
+            undated::undated_look_status,
+            undated::undated_look_stop,
+            undated::undated_move,
+            undated::undated_date,
             face_video::face_video_choose,
             face_video::face_video_status,
             face_video::face_video_cancel,

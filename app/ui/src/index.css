@@ -1904,6 +1904,34 @@ pre.licence-text {
   width: 100%;
   box-sizing: border-box;
 }
+/* No date: who, beside their photos */
+.undated {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.undated-groups {
+  position: sticky;
+  top: 0;
+  max-height: 80vh;
+  overflow-y: auto;
+}
+.undated-groups button {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 4px;
+  text-align: left;
+}
+.undated-groups button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.undated-photos {
+  margin: 0;
+  content-visibility: visible;
+}
 /* The whole photo a face is in, over the report */
 .face-picture {
   grid-template-rows: auto minmax(0, 1fr);

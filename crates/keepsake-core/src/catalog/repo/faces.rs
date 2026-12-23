@@ -271,6 +271,19 @@ impl<M> Faces<'_, M> {
         Ok(v)
     }
 
+    /// Every face (the hidden ones too) in the photos with no date, photo
+    /// by photo.
+    pub fn in_undated_photos(&self) -> Result<Vec<FaceRow>, CatalogError> {
+        let mut st = self.conn.prepare(&format!(
+            "SELECT {FACE_COLS} FROM faces f
+              WHERE f.asset_id IN (SELECT a.id FROM assets a
+                                    WHERE a.media_kind = 'photo' AND a.capture_ts_ms IS NULL)
+              ORDER BY f.asset_id, f.id"
+        ))?;
+        let v = st.query_map([], face_row)?.collect::<Result<_, _>>()?;
+        Ok(v)
+    }
+
     /// One face.
     pub fn get(&self, id: i64) -> Result<Option<FaceRow>, CatalogError> {
         Ok(self

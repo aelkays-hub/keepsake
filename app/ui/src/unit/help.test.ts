@@ -78,6 +78,10 @@ describe("help", () => {
       "They are not",
       "Check again",
       "Picture of a picture",
+      "No date",
+      "Put in…",
+      "As they look",
+      "Set date",
     ]) {
       expect(help, `Help: ${label}`).toContain(label);
       expect(app, `App: ${label}`).toContain(label);

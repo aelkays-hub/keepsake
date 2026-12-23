@@ -51,7 +51,7 @@ pub struct FaceBox {
 }
 
 impl FaceBox {
-    pub(super) fn of(f: &NewFace) -> Self {
+    pub(crate) fn of(f: &NewFace) -> Self {
         Self {
             x: f.x,
             y: f.y,

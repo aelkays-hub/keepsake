@@ -137,6 +137,19 @@ pub enum Taken {
     Set(String),
 }
 
+/// The date to save, in full; an error when it is not one.
+fn dated(taken: &Taken, today: chrono::NaiveDate) -> Result<Option<String>, AiError> {
+    match taken {
+        Taken::Set(t) => parse_date(t, today).map(Some).ok_or_else(|| {
+            AiError::Image(format!(
+                "\"{}\" is not a date: type a year (1987), a month (1987-06) or a day (1987-06-12)",
+                t.trim()
+            ))
+        }),
+        _ => Ok(None),
+    }
+}
+
 /// Save the user's answer for `photos`: they are pictures of pictures, they
 /// are not, or (`None`) no answer, so they may be offered again.
 pub fn answer(
@@ -146,15 +159,7 @@ pub fn answer(
     taken: &Taken,
     today: chrono::NaiveDate,
 ) -> Result<(), AiError> {
-    let date = match taken {
-        Taken::Set(t) => Some(parse_date(t, today).ok_or_else(|| {
-            AiError::Image(format!(
-                "\"{}\" is not a date: type a year (1987), a month (1987-06) or a day (1987-06-12)",
-                t.trim()
-            ))
-        })?),
-        _ => None,
-    };
+    let date = dated(taken, today)?;
     // One at a time: two quick answers must not lose one.
     let _one = SAVING.lock().unwrap_or_else(|e| e.into_inner());
     let mut all = Answers::load(lib)?;
@@ -176,6 +181,50 @@ pub fn answer(
                 }
             }
         }
+    }
+    all.save(lib)
+}
+
+/// Save when `photos` were really taken, whether or not they are pictures
+/// of pictures; empty for not known. What was said of that before stays;
+/// for one not answered yet, a scan is one and another photo is not.
+pub fn set_taken(
+    lib: &Library,
+    cat: &Catalog,
+    photos: &[AssetId],
+    typed: &str,
+    today: chrono::NaiveDate,
+) -> Result<(), AiError> {
+    let taken = if typed.trim().is_empty() {
+        Taken::Clear
+    } else {
+        Taken::Set(typed.to_owned())
+    };
+    let date = dated(&taken, today)?;
+    let mut scans = HashSet::new();
+    for p in photos {
+        let camera = cat
+            .read(|tx| tx.assets().get(*p))?
+            .and_then(|a| a.camera_model);
+        if camera.is_some_and(|c| is_scanner(&c)) {
+            scans.insert(*p);
+        }
+    }
+    let _one = SAVING.lock().unwrap_or_else(|e| e.into_inner());
+    let mut all = Answers::load(lib)?;
+    for p in photos {
+        let key = p.to_string();
+        if date.is_none() && !all.photos.contains_key(&key) {
+            continue;
+        }
+        all.photos
+            .entry(key)
+            .or_insert_with(|| Answer {
+                print: scans.contains(p),
+                taken: None,
+            })
+            .taken
+            .clone_from(&date);
     }
     all.save(lib)
 }

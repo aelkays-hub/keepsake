@@ -23,6 +23,8 @@ import type { FaceDto } from "./bindings/FaceDto";
 import type { FaceGroupsDto } from "./bindings/FaceGroupsDto";
 import type { FaceReportDto } from "./bindings/FaceReportDto";
 import type { PrintAnswerDto } from "./bindings/PrintAnswerDto";
+import type { UndatedDto } from "./bindings/UndatedDto";
+import type { UndatedLookDto } from "./bindings/UndatedLookDto";
 import type { PrintsDto } from "./bindings/PrintsDto";
 import type { NameFacesDto } from "./bindings/NameFacesDto";
 import type { FacesStatus } from "./bindings/FacesStatus";
@@ -650,6 +652,16 @@ export const api = {
    * (null). `taken`: the originals' date, "" for not known, null as it is. */
   printsAnswer: (ids: string[], print: boolean | null, taken: string | null = null) =>
     invoke<null>("prints_answer", { ids, print, taken }),
+  /** Report → No date (ADR-081). */
+  undatedReport: () => invoke<UndatedDto>("undated_report"),
+  /** Look at how old the faces look, in the background. */
+  undatedLook: () => invoke<UndatedLookDto>("undated_look"),
+  undatedLookStatus: () => invoke<UndatedLookDto>("undated_look_status"),
+  undatedLookStop: () => invoke<null>("undated_look_stop"),
+  /** Put photos in an age band; null: as they look. */
+  undatedMove: (ids: string[], band: string | null) => invoke<null>("undated_move", { ids, band }),
+  /** When photos were really taken; "" for not known. */
+  undatedDate: (ids: string[], taken: string) => invoke<null>("undated_date", { ids, taken }),
   /** Days with duplicates, from `from` to `to` (`YYYY-MM-DD`; null: no bound). */
   aiDuplicates: (from: string | null = null, to: string | null = null) =>
     invoke<DuplicateSummaryDto>("ai_duplicates", { from, to }),

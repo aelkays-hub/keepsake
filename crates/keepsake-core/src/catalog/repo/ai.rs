@@ -695,6 +695,36 @@ impl<M> Ai<'_, M> {
         Ok(())
     }
 
+    /// The photos with no date, by file name, with their analysis by
+    /// `model` if they have one.
+    pub fn undated_photos(
+        &self,
+        model: &str,
+    ) -> Result<Vec<(PhotoAnalysis, Option<String>)>, CatalogError> {
+        let mut st = self.conn.prepare(
+            "SELECT a.id, a.camera_model, x.embedding, x.emb_scale, a.primary_name
+               FROM assets a
+               LEFT JOIN ai_analysis x ON x.asset_id = a.id AND x.model = ?1
+              WHERE a.media_kind = 'photo' AND a.capture_ts_ms IS NULL
+              ORDER BY a.primary_name, a.id",
+        )?;
+        let v = st
+            .query_map([model], |r| {
+                let e: Option<Vec<u8>> = r.get(2)?;
+                let scale: Option<f64> = r.get(3)?;
+                Ok((
+                    PhotoAnalysis {
+                        id: r.get(0)?,
+                        camera: r.get(1)?,
+                        embedding: e.zip(scale).map(|(e, s)| (blob_i8(e), s as f32)),
+                    },
+                    r.get(4)?,
+                ))
+            })?
+            .collect::<Result<_, _>>()?;
+        Ok(v)
+    }
+
     /// Assets not yet analysed with `model`.
     pub fn without_analysis(&self, model: &str) -> Result<Vec<AssetId>, CatalogError> {
         let mut st = self.conn.prepare(

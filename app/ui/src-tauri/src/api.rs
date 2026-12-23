@@ -536,6 +536,57 @@ dto! {
         pub not: Vec<PrintPhotoDto>,
     }
 
+    /// A photo with no date (ADR-081).
+    pub struct UndatedPhotoDto {
+        pub photo: String,
+        pub name: Option<String>,
+        pub thumb: Option<String>,
+        /// It is from a scanner.
+        pub scan: bool,
+        /// When it was really taken, as the user typed it.
+        pub taken: Option<String>,
+    }
+
+    /// Photos with no date that belong together.
+    pub struct UndatedSectionDto {
+        pub label: String,
+        pub photos: Vec<UndatedPhotoDto>,
+    }
+
+    /// A person, or everyone else.
+    pub struct UndatedGroupDto {
+        /// `person:<name>`, `together` or `others`.
+        pub key: String,
+        pub label: String,
+        /// Sorted by age, so a photo can be put in another band.
+        pub ages: bool,
+        pub sections: Vec<UndatedSectionDto>,
+    }
+
+    /// An age band a photo can be put in.
+    pub struct AgeBandDto {
+        pub key: String,
+        pub label: String,
+    }
+
+    /// Tools → Report → No date (ADR-081).
+    pub struct UndatedDto {
+        pub groups: Vec<UndatedGroupDto>,
+        /// Youngest first.
+        pub bands: Vec<AgeBandDto>,
+        /// Faces whose age has not been looked at.
+        pub to_look: u32,
+    }
+
+    /// Where looking at ages stands.
+    pub struct UndatedLookDto {
+        /// `idle`, `looking`, `done`, `stopped` or `failed`.
+        pub phase: String,
+        pub done: u32,
+        pub total: u32,
+        pub error: Option<String>,
+    }
+
     /// What the user said about one photo (ADR-080).
     pub struct PrintAnswerDto {
         /// It is a picture of a picture, it is not, or not answered.

@@ -254,6 +254,18 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "no-date",
+    title: "Photos with no date: sort them by who and how old",
+    steps: [
+      "Open Tools → Report → No date. Each person on the left has the photos they are the main person in. The first time, Keepsake looks at how old the faces look, on this computer; you can use the page meanwhile.",
+      "A person's photos go from younger to older: Baby or toddler, Child, Teenager, Young adult, Adult, Older adult. It is a guess from the face, and it is often wrong for adults a few years apart.",
+      "In the wrong place? Tick the photos and choose an age under Put in…. As they look goes back to the guess.",
+      "Know when they were taken? Tick them, type a year (1987), a month (1987-06) or a day (1987-06-12) and click Set date. They move to Dated by you, in order.",
+      "People together has the photos where nobody is the main person, by who is in them. Nobody named has the rest, grouped by what they look like.",
+      "The date is kept in your library. The photo file never changes, and the calendar still shows the photo as having no date.",
+    ],
+  },
+  {
     id: "pictures-of-pictures",
     title: "Pictures of pictures: find them and add the real date",
     steps: [

@@ -3,14 +3,15 @@
 or, with `aircraft-types` as the second argument, the aircraft type vectors
 (ADR-041) from crates/keepsake-core/src/ai/aircraft/aircraft-types.tsv, or, with
 `prints`, the pictures-of-pictures vectors (ADR-080) from
-crates/keepsake-core/src/ai/prints.tsv.
+crates/keepsake-core/src/ai/prints.tsv, or, with `ages`, the age vectors (ADR-081)
+from crates/keepsake-core/src/ai/faces/ages.tsv.
 
 Developer-only. Needs: pip install onnxruntime numpy tokenizers
 and the SigLIP 2 text tower and tokenizer from
 onnx-community/siglip2-base-patch16-224-ONNX (revision ba1f3b08):
   onnx/text_model.onnx, tokenizer.json
 
-Usage: python make-label-vectors.py <dir with text_model.onnx and tokenizer.json> [aircraft-types|prints]
+Usage: python make-label-vectors.py <dir with text_model.onnx and tokenizer.json> [aircraft-types|prints|ages]
 
 Output format (little-endian), read by keepsake_core::ai::labels:
   b"KSLV2\\0\\0\\0"   magic
@@ -35,6 +36,7 @@ LISTS = {
         AI / "aircraft/aircraft-types-siglip2-b16-224.bin",
     ),
     "prints": (AI / "prints.tsv", AI / "prints-siglip2-b16-224.bin"),
+    "ages": (AI / "faces/ages.tsv", AI / "faces/ages-siglip2-b16-224.bin"),
 }
 MAX_LEN = 64
 PAD_ID = 0

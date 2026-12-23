@@ -66,6 +66,14 @@ const svg = (h: number) =>
   encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="171"><defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="hsl(${h},60%,55%)"/><stop offset="1" stop-color="hsl(${(h + 60) % 360},60%,35%)"/></linearGradient></defs><rect width="256" height="171" fill="url(#g)"/></svg>`,
   );
+const AGE_BANDS = [
+  { key: "baby", label: "Baby or toddler" },
+  { key: "child", label: "Child" },
+  { key: "teenager", label: "Teenager" },
+  { key: "youngAdult", label: "Young adult" },
+  { key: "adult", label: "Adult" },
+  { key: "olderAdult", label: "Older adult" },
+];
 const THUMBS = Array.from({ length: 16 }, (_, i) => svg(i * 22));
 /** The 1024 px thumbnails: the same picture, marked so tests can tell. */
 const BIG_THUMBS = THUMBS.map((t) => `${t}#large`);
@@ -160,6 +168,8 @@ export interface MockState {
   unnamedFaces: Set<number>;
   /** Pictures of pictures: the answers (ADR-080). */
   prints: Map<number, { print: boolean; taken: string | null }>;
+  /** Report → No date: how the search stands, and photos moved. */
+  undated: { phase: string; done: number; moved: Map<string, string> };
   /** The primary face chosen for a photo (null: nobody). */
   primary: Map<number, number | null>;
   /** The aircraft report has no aircraft keyword (the tree's empty hint). */
@@ -1044,6 +1054,7 @@ export function installMock(): void {
     ),
     unnamedFaces: new Set(),
     prints: new Map(),
+    undated: { phase: "idle", done: 0, moved: new Map() },
     primary: new Map(),
     noAircraft: false,
     presets: [
@@ -2626,6 +2637,80 @@ export function installMock(): void {
           return null;
         case "ai_install_cancel":
           return null;
+        case "undated_report": {
+          // Ann in 20 to 23, two people in 24, nobody in 25 to 27.
+          const u = st.undated;
+          const one = (i: number) => ({
+            photo: `a${i}`,
+            name: all[i].name,
+            thumb: THUMBS[i % 16],
+            scan: i < 24,
+            taken: st.prints.get(i)?.taken ?? null,
+          });
+          const looks: Record<string, string> = { a20: "child", a21: "child" };
+          const bandOf = (id: string) =>
+            u.moved.get(id) ?? (u.phase === "done" ? (looks[id] ?? "adult") : "");
+          const ann = [20, 21, 22, 23].map(one);
+          const sections = [
+            { label: "Dated by you", photos: ann.filter((p) => p.taken) },
+            ...[...AGE_BANDS, { key: "", label: "Age not known" }].map((b) => ({
+              label: b.label,
+              photos: ann.filter((p) => !p.taken && bandOf(p.photo) === b.key),
+            })),
+          ].filter((x) => x.photos.length > 0);
+          return {
+            groups: [
+              { key: "person:Ann", label: "Ann", ages: true, sections },
+              {
+                key: "together",
+                label: "People together",
+                ages: false,
+                sections: [{ label: "Ann, Bob", photos: [one(24)] }],
+              },
+              {
+                key: "others",
+                label: "Nobody named",
+                ages: false,
+                sections: [
+                  { label: "Beach", photos: [25, 26].map(one) },
+                  { label: "Not analysed yet", photos: [one(27)] },
+                ],
+              },
+            ],
+            bands: AGE_BANDS,
+            toLook: u.phase === "done" ? 0 : 4,
+          };
+        }
+        case "undated_look":
+        case "undated_look_status":
+        case "undated_look_stop": {
+          const u = st.undated;
+          if (cmd === "undated_look") Object.assign(u, { phase: "looking", done: 0 });
+          else if (u.phase === "looking") {
+            u.done = Math.min(4, u.done + 2);
+            if (cmd === "undated_look_stop") u.phase = "stopped";
+            else if (u.done === 4) u.phase = "done";
+          }
+          if (cmd === "undated_look_stop") return null;
+          return { phase: u.phase, done: u.done, total: 4, error: null };
+        }
+        case "undated_move": {
+          for (const id of a.ids as string[]) {
+            if (a.band === null) st.undated.moved.delete(id);
+            else st.undated.moved.set(id, a.band as string);
+          }
+          return null;
+        }
+        case "undated_date": {
+          const typed = String(a.taken).trim();
+          if (typed && !/^\d{4}(-\d\d?){0,2}$/.test(typed))
+            throw `"${typed}" is not a date: type a year (1987), a month (1987-06) or a day (1987-06-12)`;
+          for (const id of a.ids as string[]) {
+            const i = Number(id.slice(1));
+            st.prints.set(i, { print: st.prints.get(i)?.print ?? i < 24, taken: typed || null });
+          }
+          return null;
+        }
         case "prints_report": {
           // Photos 4 and 9 look like prints; 12 and 16 are scans.
           const one = (i: number) => ({

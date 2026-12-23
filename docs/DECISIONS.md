@@ -2760,3 +2760,26 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 - No new dependency; the model file is only needed to remake the vectors.
 
 **Tests.** `ai::prints` (dates, scanner names, the vectors), `prints_tests.rs`, `prints.spec.ts` (Playwright).
+
+## ADR-081 — Photos with no date, sorted by who and how old
+
+**Status**: Accepted (2026-12-23, product owner: "could I use AI to somehow sort the pictures with no date? so they are in clusters or groups based on what or who is in them?", then "most of the ones with people have a name already..you can sort them by primary face then by another attribute like which face AI thinks in younger or older").
+
+**Context.** The owner's library has 2,394 photos with no date, 2,021 of them scans. 1,408 have a face, and every face in them is named. An age model was tried for the face video and removed (ADR-077): the exact order it gave was not good enough.
+
+**Measured first** (read-only, on 616 dated faces of 22 people, 8 years or more apart per person): how often the later of two photos of a person is said to be older.
+- The removed age model: 72 % when 3 years or more apart, 75 % when 8 or more.
+- The image model Keepsake already has (SigLIP 2), given the face and phrases for 12 ages: 73 % and 76 %. No better, but nothing to add.
+- In 6 broad bands, of two photos in different bands the later is in the later band 76 % of the time. People who grew up in those years do best, adults worst.
+- A direction learned from the dated faces scored 78 % and 86 %, but it may have learned how cameras changed over those years rather than age, which would mean nothing for scans. Not used.
+
+**Decision.** A report, **No date** (`ai::undated`, `ai::faces::age`).
+- **By primary face** (ADR-078), then **by age band**, youngest first. Bands and not years, as the measurement allows no more. Inside a band the photos are in the order of the estimate.
+- **The user corrects it**: ticked photos are put in another band, which stays; or dated, which puts them first, by date. The date is the one of ADR-080, now also for photos that are not pictures of pictures.
+- **Photos of named people with no primary face** are together by who is in them. **The rest** are in groups that look alike (k-means on the stored embeddings, always the same for the same photos), named after the built-in tag nearest the group's average; groups with the same name are put together.
+- **Ages are looked at once**, when the report is opened, from the thumbnail, on this computer, in the background with Stop.
+- **Kept in `recipes/face-ages.json`**, by photo and face box: no schema change (still v26). Delete all face data deletes it.
+- The face video does not use the ages: there the user sets the order (ADR-077).
+- No new dependency and no new model file.
+
+**Tests.** `ai::faces::age`, `ai::undated` (unit), `undated_tests.rs`, `undated.spec.ts` (Playwright).

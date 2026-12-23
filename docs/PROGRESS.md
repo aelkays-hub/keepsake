@@ -3023,3 +3023,9 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - Asked for by the owner (ADR-077): a photo with no date can be dragged in between two dated days, not only into the film strip. The place is saved. A drag held at the edge of the days scrolls them.
 - Kept in the saved order of days; 0.16.6 and older skip such photos. No schema change, no new dependency.
+
+## Photos with no date, sorted by who and how old (2026-12-23)
+
+- Asked for by the owner (ADR-081): **Report → No date** has each person's photos with no date (by primary face) from younger to older, in 6 age bands; people together; and the rest by what they look like. Ticked photos can be put in another band or dated. A Help topic.
+- The image model already installed estimates the ages, on this computer. Measured on 616 dated faces of the owner's library: of two photos in different bands, the later is in the later band 76 % of the time. Not checked by eye on the photos with no date.
+- Ages are in `recipes/face-ages.json`. No schema change (still v26), no new dependency, no new model.
