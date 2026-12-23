@@ -302,7 +302,7 @@ interface MockFace {
   photo: number;
   who: number;
   k: number;
-  state: "unknown" | "suggested" | "confirmed" | "hidden";
+  state: "unknown" | "suggested" | "confirmed" | "hidden" | "stranger";
   person: number | null;
   likeness: number | null;
   rejected: Set<number>;
@@ -2620,6 +2620,8 @@ export function installMock(): void {
         case "faces_report":
         case "faces_unnamed_groups":
         case "faces_name_many":
+        case "faces_dont_know":
+        case "faces_put_back":
         case "faces_not_faces": {
           if (
             !(st.faces.enabled && st.ai.enabled) &&
@@ -2739,7 +2741,8 @@ export function installMock(): void {
             const photos = new Set<number>();
             for (const id of a.faces as number[]) {
               const f = st.faceRows.get(id);
-              if (!f || f.state === "hidden" || photos.has(f.photo)) continue;
+              if (!f || f.state === "hidden" || f.state === "stranger" || photos.has(f.photo))
+                continue;
               f.person = p.id;
               f.state = "confirmed";
               f.likeness = null;
@@ -2752,14 +2755,20 @@ export function installMock(): void {
             settle(photos);
             return { person: personDto(p), faces: photos.size, photos: photos.size };
           }
-          if (cmd === "faces_not_faces") {
+          if (cmd === "faces_put_back") {
+            const f = st.faceRows.get(Number(a.face));
+            if (f?.state !== "stranger") return false;
+            f.state = "unknown";
+            return true;
+          }
+          if (cmd === "faces_not_faces" || cmd === "faces_dont_know") {
             const photos = new Set<number>();
             let hidden = 0;
             for (const id of a.faces as number[]) {
               const f = st.faceRows.get(id);
-              if (!f || f.state === "hidden") continue;
+              if (!f || f.state === "hidden" || f.state === "stranger") continue;
               hidden += 1;
-              f.state = "hidden";
+              f.state = cmd === "faces_dont_know" ? "stranger" : "hidden";
               f.person = null;
               f.likeness = null;
               photos.add(f.photo);

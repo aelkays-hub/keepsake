@@ -3001,3 +3001,9 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Version 0.16.6 everywhere, and its release notes: the primary face, and Esc after a face's menu (PR #164).
 - No schema change (still v26): 0.15.0 to 0.16.6 open the same library. No new dependency.
 - 0.16.4 was published on 2026-12-23.
+
+## Don't know them: strangers off the faces with no name (2026-12-23)
+
+- Asked for by the owner (ADR-079): **Don't know them** in Report → Faces (with the 2 seconds to undo) and in the viewer's face menu; the viewer can put them back.
+- Such a face is hidden in the catalog, as "not a face" is; which ones are people is in `recipes/strangers.json`. No schema change (still v26), no new dependency.
+- They still count as faces of their photo for the primary face and the face video.

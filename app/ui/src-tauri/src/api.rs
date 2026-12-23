@@ -471,7 +471,8 @@ dto! {
         pub person: Option<String>,
         #[ts(type = "number | null")]
         pub person_id: Option<i64>,
-        /// `unknown`, `suggested` or `confirmed`.
+        /// `unknown`, `suggested` or `confirmed`; `stranger` in a photo's
+        /// faces: someone the user does not know (ADR-079).
         pub state: String,
         /// A suggestion's likeness to the person, 0–100.
         pub likeness: Option<u8>,

@@ -37,7 +37,7 @@ export function PeopleBlock({ id, title }: { id: string; title: string }) {
         .map((f) => [f.personId!, f.person!] as const),
     ),
   ];
-  const unnamed = faces.filter((f) => !f.person).length;
+  const unnamed = faces.filter((f) => !f.person && f.state !== "stranger").length;
   return (
     <div className="block" data-testid="people">
       People

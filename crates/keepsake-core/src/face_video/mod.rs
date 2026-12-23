@@ -29,8 +29,9 @@ use image::{GrayImage, RgbImage};
 use serde::{Deserialize, Serialize};
 
 use crate::ai::faces::align;
+use crate::ai::faces::strangers::Strangers;
 use crate::ai::{dhash, duplicates};
-use crate::catalog::{AssetId, Catalog, CatalogError, PersonPhoto};
+use crate::catalog::{AssetId, Catalog, CatalogError, PersonPhoto, OTHER_FACE_SHARE};
 use crate::library::Library;
 use crate::render::{Cache, RenderError};
 
@@ -263,16 +264,30 @@ pub fn quality(face: &RgbImage) -> Quality {
 /// The person's photos, scored, oldest first (photos with no capture day
 /// too). Days with a choice have their best few photos' thumbnails
 /// read for sharpness and light (`known` keeps what was read, by face id,
-/// so asking again is quick). `progress(done, total)` counts those reads.
+/// so asking again is quick). `strangers`: hidden faces that are people.
+/// `progress(done, total)` counts those reads.
 pub fn photos(
     cat: &mut Catalog,
     cache: &Cache,
     person: i64,
+    strangers: &Strangers,
     known: &mut HashMap<i64, Quality>,
     progress: &mut dyn FnMut(u64, u64),
     cancel: &AtomicBool,
 ) -> Result<Vec<Scored>, FaceVideoError> {
-    let rows = cat.read(|tx| tx.faces().person_photos(person))?;
+    let mut rows = cat.read(|tx| tx.faces().person_photos(person))?;
+    // Someone the user does not know is still beside the person.
+    for p in &mut rows {
+        let photo = p.face.asset_id;
+        if strangers.photos.contains_key(&photo.to_string()) {
+            let least = p.face.face.w * OTHER_FACE_SHARE as f32;
+            let faces = cat.read(|tx| tx.faces().for_asset(photo))?;
+            p.others += faces
+                .iter()
+                .filter(|f| strangers.is(f) && f.face.w >= least)
+                .count() as u32;
+        }
+    }
     let mut scored: Vec<Scored> = rows
         .into_iter()
         .map(|photo| {

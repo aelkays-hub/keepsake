@@ -19,6 +19,7 @@ pub mod people;
 pub mod primary;
 pub mod report;
 pub mod scan;
+pub mod strangers;
 
 use std::path::Path;
 

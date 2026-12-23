@@ -637,6 +637,10 @@ export const api = {
     invoke<NameFacesDto>("faces_name_many", { faces, name }),
   /** "Not a face" on several faces; returns how many were hidden. */
   facesNotFaces: (faces: number[]) => invoke<number>("faces_not_faces", { faces }),
+  /** "Don't know them" (ADR-079): off the faces with no name; how many. */
+  facesDontKnow: (faces: number[]) => invoke<number>("faces_dont_know", { faces }),
+  /** Such a face back with the faces with no name. */
+  facesPutBack: (face: number) => invoke<boolean>("faces_put_back", { face }),
   /** Days with duplicates, from `from` to `to` (`YYYY-MM-DD`; null: no bound). */
   aiDuplicates: (from: string | null = null, to: string | null = null) =>
     invoke<DuplicateSummaryDto>("ai_duplicates", { from, to }),

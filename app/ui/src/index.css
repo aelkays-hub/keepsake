@@ -1941,6 +1941,10 @@ pre.licence-text {
   border-style: dashed;
   border-color: #ffffff;
 }
+.viewer .face-layer .face-box.stranger {
+  border-style: dotted;
+  border-color: #b0b0b0;
+}
 .viewer .face-layer .face-box.suggested {
   border-style: dotted;
 }

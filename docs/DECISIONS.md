@@ -2729,3 +2729,18 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 - **The face video is unchanged**: it already prefers photos where the person is alone, big and facing the camera (ADR-077).
 
 **Tests.** `ai::faces::primary` (alone, bigger, too close, middle over edge, turned away, not a face, the user's choice), `face_store_tests::a_persons_photos_are_told_apart_by_the_primary_face`, `people.spec.ts` (Playwright).
+
+## ADR-079 — "Don't know them": strangers off the faces with no name
+
+**Status**: Accepted (2026-12-23, product owner: "add the Don't know them button").
+
+**Context.** The Face report (ADR-068) lists every face with no name. Strangers could only be taken off it with **Not a face**, which is not true of them: they then no longer counted as faces of their photo for the primary face (ADR-078) and the face video (ADR-077).
+
+**Decision.** **Don't know them** beside Name and Not a face in the report (2 seconds to undo, as those), and in the menu of a face with no confirmed name in the viewer.
+- **In the catalog such a face is `hidden`**, as "not a face" is: not listed, grouped, counted, suggested or found again, with no change to any of those queries. **Which hidden faces are people** is in the library's `recipes/strangers.json`, by photo id and the face's box. No schema change (still v26): older versions open the library and simply show them as hidden.
+- **They are still faces of their photo**: the viewer draws them (grey, dotted), the primary face weighs them, and the face video counts them as someone beside the person.
+- **Taken back** in the viewer: the face's menu → **Put back with the faces with no name**.
+- The file is written before the faces are hidden: if hiding fails, a face is still listed, not lost as "not a face". If the file is lost, they are "not a face". A rebuilt catalog finds them again as faces with no name.
+- Delete all face data deletes the file.
+
+**Tests.** `face_store_tests::people_the_user_does_not_know_leave_the_list_and_can_come_back`, `face-report.spec.ts`, `people.spec.ts` (Playwright).

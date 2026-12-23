@@ -7,6 +7,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use keepsake_core::ai::faces::strangers::{self, Strangers};
 use keepsake_core::ai::faces::{install, people, primary, report, scan};
 use keepsake_core::ai::install as ai_install;
 use keepsake_core::catalog::{AssetId, Catalog, FaceRow, FaceState, SearchQuery};
@@ -320,10 +321,22 @@ pub fn faces_of_photo(
         crate::render::start_service(&app)?;
     }
     let cat = open.cat()?;
+    let strangers = Strangers::load(&open.lib).map_err(err)?;
+    let unknown: Vec<i64> = rows
+        .iter()
+        .filter(|f| strangers.is(f))
+        .map(|f| f.id)
+        .collect();
+    let rows = strangers.reveal(rows);
     let faces = rows
         .iter()
-        .filter(|f| f.state != FaceState::Hidden)
-        .map(|f| face_dto(&cat, &open.cache, f))
+        .map(|f| {
+            let mut d = face_dto(&cat, &open.cache, f)?;
+            if unknown.contains(&f.id) {
+                d.state = "stranger".into();
+            }
+            Ok(d)
+        })
         .collect::<CmdResult<_>>()?;
     let choice = primary::Choices::load(&open.lib).map_err(err)?.of(asset);
     Ok(PhotoFacesDto {
@@ -719,6 +732,23 @@ pub fn faces_name_many(
         faces: out.faces,
         photos: out.photos,
     })
+}
+
+/// "Don't know them" on these faces (ADR-079): off the faces with no name.
+/// Returns how many.
+#[tauri::command(async)]
+pub fn faces_dont_know(state: State<'_, AppState>, faces: Vec<i64>) -> CmdResult<u64> {
+    let open = state.open()?;
+    let mut cat = open.writer()?;
+    strangers::dont_know(&open.lib, &mut cat, &faces).map_err(err)
+}
+
+/// Put a face marked "Don't know them" back with the faces with no name.
+#[tauri::command(async)]
+pub fn faces_put_back(state: State<'_, AppState>, face: i64) -> CmdResult<bool> {
+    let open = state.open()?;
+    let mut cat = open.writer()?;
+    strangers::put_back(&open.lib, &mut cat, face).map_err(err)
 }
 
 /// "Not a face" on several faces at once. Returns how many were hidden.

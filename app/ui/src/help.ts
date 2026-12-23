@@ -132,10 +132,11 @@ export const HELP_TOPICS: HelpTopic[] = [
     steps: [
       "Open Tools → Report → Faces and go to Faces with no name. Faces that look alike are in groups.",
       "Untick any face that is not that person. Not sure? Click Show picture under a face to see the whole photo, then Back to report.",
-      "Type the name in the box and click Name. Not a face hides the ticked ones for good.",
+      "Type the name in the box and click Name. For strangers, click Don't know them: they leave this list. Not a face is for things that are not faces, and hides them for good.",
       "For 2 seconds nothing is saved: click Undo (or press Esc) if it was a mistake.",
       "Faces like no other are under Not grouped, newest first. Tick the ones of one person and name them the same way.",
       "Click Group again to group the faces that are left.",
+      "To take back Don't know them, open the photo, press P, click the face and choose Put back with the faces with no name.",
     ],
   },
   {

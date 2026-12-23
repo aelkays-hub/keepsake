@@ -928,7 +928,9 @@ export function Viewer() {
                             aria-label={
                               (f.person
                                 ? `${f.person}${f.state === "suggested" ? " (suggested)" : ""}`
-                                : "A face with no name") +
+                                : f.state === "stranger"
+                                  ? "Someone you don't know"
+                                  : "A face with no name") +
                               (f.id === primary.face ? ", primary face" : "")
                             }
                             // Not a click on the photo (that zooms).
@@ -1002,7 +1004,12 @@ export function Viewer() {
           <ContextMenu
             x={faceMenu.x}
             y={faceMenu.y}
-            label={faceMenu.face.person ?? "A face with no name"}
+            label={
+              faceMenu.face.person ??
+              (faceMenu.face.state === "stranger"
+                ? "Someone you don't know"
+                : "A face with no name")
+            }
             testId="face-menu"
             onClose={() => {
               setFaceMenu(null);
@@ -1063,6 +1070,29 @@ export function Viewer() {
                     },
                   ]
                 : []),
+              ...(faceMenu.face.state === "stranger"
+                ? [
+                    {
+                      label: "Put back with the faces with no name",
+                      title: "List it in Report → Faces again, to name it",
+                      testId: "face-menu-put-back",
+                      run: () =>
+                        api.facesPutBack(faceMenu.face.id).then(() => dispatch({ t: "edited" })),
+                    },
+                  ]
+                : faceMenu.face.state !== "confirmed"
+                  ? [
+                      {
+                        label: "Don't know them",
+                        title: "A real person, but a stranger: off the faces with no name",
+                        testId: "face-menu-dont-know",
+                        run: () =>
+                          api
+                            .facesDontKnow([faceMenu.face.id])
+                            .then(() => dispatch({ t: "edited" })),
+                      },
+                    ]
+                  : []),
               {
                 label: "Not a face",
                 title: "Hide it for good",

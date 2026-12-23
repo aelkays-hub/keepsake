@@ -26,7 +26,8 @@ x: number, y: number, w: number, h: number,
  */
 person: string | null, personId: number | null, 
 /**
- * `unknown`, `suggested` or `confirmed`.
+ * `unknown`, `suggested` or `confirmed`; `stranger` in a photo's
+ * faces: someone the user does not know (ADR-079).
  */
 state: string, 
 /**

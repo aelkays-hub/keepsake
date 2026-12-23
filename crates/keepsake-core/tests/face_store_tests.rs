@@ -1097,6 +1097,93 @@ fn groups_are_stricter_than_a_loose_name_and_find() {
 }
 
 #[test]
+fn people_the_user_does_not_know_leave_the_list_and_can_come_back() {
+    use keepsake_core::ai::faces::primary;
+    use keepsake_core::ai::faces::strangers::{self, Strangers};
+    let mut w = world(3);
+    let before = hashes(&w.media);
+    let t = Some(Y2020);
+    // p0: Sara, and a stranger as big; p1: a stranger and a poster.
+    let p0 = photo_with(
+        &mut w,
+        "p0.jpg",
+        t,
+        &[face_with(0.1, emb(128)), face_with(0.6, stranger(0))],
+    );
+    let p1 = photo_with(
+        &mut w,
+        "p1.jpg",
+        t,
+        &[face_with(0.1, stranger(0)), face_with(0.6, stranger(1))],
+    );
+    let sara = face_of(&w, p0, 0);
+    people::name_face(&w.lib, &mut w.cat, sara, "Sara", 1).unwrap();
+    let (beside, other, poster) = (face_of(&w, p0, 1), face_of(&w, p1, 0), face_of(&w, p1, 1));
+    let primary_of_sara = |w: &World| primary::photos_of(&w.lib, &w.cat, "Sara").unwrap();
+    assert!(primary_of_sara(&w).is_empty(), "too close to call");
+
+    let ids = [beside, other];
+    assert_eq!(strangers::dont_know(&w.lib, &mut w.cat, &ids).unwrap(), 2);
+    assert_eq!(strangers::dont_know(&w.lib, &mut w.cat, &ids).unwrap(), 0);
+    assert_eq!(people::not_faces(&w.lib, &mut w.cat, &[poster]).unwrap(), 1);
+    let r = report::report(&w.cat).unwrap();
+    assert_eq!((r.unnamed_faces, r.unnamed_photos), (0, 0));
+
+    // Still faces of their photo, unlike the poster: Sara is not alone.
+    let shown = |w: &World, p: AssetId| {
+        let rows = w.cat.read(|tx| tx.faces().for_asset(p)).unwrap();
+        let mut ids: Vec<i64> = Strangers::load(&w.lib)
+            .unwrap()
+            .reveal(rows)
+            .iter()
+            .map(|f| f.id)
+            .collect();
+        ids.sort_unstable();
+        ids
+    };
+    assert_eq!(shown(&w, p0).len(), 2);
+    assert_eq!(shown(&w, p1), [other]);
+    assert!(primary_of_sara(&w).is_empty());
+
+    // Searched again: not back in the list, and still known as a stranger.
+    w.cat
+        .write(|tx| {
+            let again = [face_with(0.101, stranger(0)), face_with(0.6, stranger(1))];
+            tx.faces().save_scan(p1, "m2", 1024, 768, &again, 4)
+        })
+        .unwrap();
+    assert_eq!(report::report(&w.cat).unwrap().unnamed_faces, 0);
+    assert_eq!(shown(&w, p1).len(), 1);
+
+    // Put back: a face with no name. "Not a face" cannot be put back so.
+    assert!(strangers::put_back(&w.lib, &mut w.cat, beside).unwrap());
+    assert!(!strangers::put_back(&w.lib, &mut w.cat, beside).unwrap());
+    assert!(!strangers::put_back(&w.lib, &mut w.cat, poster).unwrap());
+    assert_eq!(report::report(&w.cat).unwrap().unnamed_faces, 1);
+
+    // "Not a face" on a stranger: no longer a face of the photo.
+    let id = shown(&w, p1)[0];
+    people::not_a_face(&w.lib, &mut w.cat, id).unwrap();
+    assert!(shown(&w, p1).is_empty());
+
+    // A named face loses its name with it.
+    assert_eq!(
+        strangers::dont_know(&w.lib, &mut w.cat, &[sara]).unwrap(),
+        1
+    );
+    assert_eq!(keywords_of(&mut w, p0), Vec::<String>::new());
+
+    scan::delete_all(&w.lib, &mut w.cat).unwrap();
+    assert_eq!(Strangers::load(&w.lib).unwrap(), Strangers::default());
+    let originals = |h: Vec<(String, String)>| {
+        h.into_iter()
+            .filter(|(p, _)| !p.ends_with(".xmp"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(originals(hashes(&w.media)), originals(before));
+}
+
+#[test]
 fn a_group_is_named_at_once_and_not_a_face_hides_several() {
     let mut w = world(4);
     let before = hashes(&w.media);

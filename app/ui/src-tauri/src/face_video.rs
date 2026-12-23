@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
+use keepsake_core::ai::faces::strangers::Strangers;
 use keepsake_core::catalog::{AssetId, Catalog};
 use keepsake_core::face_video::{self, render, Day, Picks, Quality, Scored};
 use keepsake_core::render::{source, Cache, RenderTools, Variant};
@@ -111,11 +112,13 @@ pub fn face_video_choose(state: State<'_, AppState>, person: i64) -> CmdResult<F
         .spawn(move || {
             let result = (|| -> Result<Vec<Scored>, String> {
                 let mut cat = open.lib.open_catalog().map_err(err)?;
+                let strangers = Strangers::load(&open.lib).map_err(err)?;
                 let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
                 face_video::photos(
                     &mut cat,
                     &open.cache,
                     person,
+                    &strangers,
                     &mut known,
                     &mut progress,
                     &CANCEL,

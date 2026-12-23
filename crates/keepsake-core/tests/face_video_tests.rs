@@ -150,11 +150,14 @@ fn the_face(x: f32, w: f32) -> NewFace {
     }
 }
 
+use keepsake_core::ai::faces::strangers::Strangers;
+
 fn scored(w: &mut World, person: i64) -> Vec<face_video::Scored> {
     face_video::photos(
         &mut w.cat,
         &w.cache,
         person,
+        &Strangers::default(),
         &mut HashMap::new(),
         &mut |_, _| {},
         &AtomicBool::new(false),

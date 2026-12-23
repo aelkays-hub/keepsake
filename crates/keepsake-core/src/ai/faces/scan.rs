@@ -239,6 +239,7 @@ pub fn delete_all(lib: &crate::library::Library, cat: &mut Catalog) -> Result<u6
         })?;
     }
     super::primary::Choices::delete(lib)?;
+    super::strangers::Strangers::delete(lib)?;
     Ok(cat.write(|tx| tx.faces().delete_all())?)
 }
 

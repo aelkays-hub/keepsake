@@ -319,6 +319,8 @@ pub fn run() {
             faces::faces_unnamed_groups,
             faces::faces_name_many,
             faces::faces_not_faces,
+            faces::faces_dont_know,
+            faces::faces_put_back,
             face_video::face_video_choose,
             face_video::face_video_status,
             face_video::face_video_cancel,

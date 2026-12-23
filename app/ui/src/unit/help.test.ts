@@ -43,6 +43,7 @@ describe("help", () => {
       "Show picture",
       "Back to report",
       "Not a face",
+      "Put back with the faces with no name",
       "Not grouped",
       "Group again",
       "Name and find…",

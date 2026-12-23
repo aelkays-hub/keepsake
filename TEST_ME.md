@@ -6,6 +6,17 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 
 ---
 
+## Don't know them
+
+On **Windows** and **macOS**, with **Recognise faces** on.
+
+1. Open **Report → Faces**. Under **Not grouped**, tick a stranger and click **Don't know them**.
+   - **Expected:** "Marking 1 face Don't know them…" with **Undo** for 2 seconds. Click Undo: nothing changes. Click it again and wait: "1 face marked Don't know them.", the face leaves the list and the count of faces with no name drops by one.
+2. Click **Group again**, or restart Keepsake and open the report.
+   - **Expected:** the face is not back.
+3. Open that photo and press **P**.
+   - **Expected:** the stranger has a grey dotted box. Click it → **Put back with the faces with no name**: the box is dashed white again and the face is back in the report.
+
 ## The primary face
 
 On **Windows** and **macOS**, with **Recognise faces** on and some people named.

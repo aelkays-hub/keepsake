@@ -44,7 +44,7 @@ pub use derivations::{Derivation, Derivations, FROM_RAW};
 pub use events::{EventSpan, Events};
 pub use faces::{
     box_iou, name_key, FaceCounts, FaceRow, FaceScan, FaceState, Faces, NewFace, Person,
-    PersonPhoto, RESTORED_MODEL, SAME_FACE_IOU,
+    PersonPhoto, OTHER_FACE_SHARE, RESTORED_MODEL, SAME_FACE_IOU,
 };
 pub use files::Files;
 pub use flickr::{FlickrQueued, FlickrRepo, FlickrUpload};
