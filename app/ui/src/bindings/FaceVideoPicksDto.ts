@@ -14,4 +14,9 @@ undatedOrder: Array<string>,
  * The dated days in the user's order, once they dragged one
  * (empty: date order).
  */
-dayOrder: Array<string>, };
+dayOrder: Array<string>, 
+/**
+ * Every photo of the person, not only those in which they are
+ * the primary face.
+ */
+allPhotos: boolean, };

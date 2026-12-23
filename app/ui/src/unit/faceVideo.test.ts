@@ -22,6 +22,7 @@ const picks = (): FaceVideoPicksDto => ({
   secondsPerDay: 1,
   undatedOrder: [],
   dayOrder: [],
+  allPhotos: false,
 });
 
 describe("face video picks (ADR-077)", () => {

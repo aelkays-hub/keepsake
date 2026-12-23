@@ -392,6 +392,18 @@ export function FaceVideoWindow() {
                 {fmt.plural(data.included, "day")} of {fmt.count(dated.length + strip.length)} ·{" "}
                 {lengthText(data.lengthS)}
               </strong>
+              <label title="Which of their photos the video may use">
+                Use{" "}
+                <select
+                  value={data.picks.allPhotos ? "all" : "primary"}
+                  disabled={busy}
+                  data-testid="fv-which"
+                  onChange={(e) => save({ ...data.picks, allPhotos: e.target.value === "all" })}
+                >
+                  <option value="primary">Primary face only</option>
+                  <option value="all">All photos</option>
+                </select>
+              </label>
               <label>
                 From{" "}
                 <input
@@ -449,6 +461,13 @@ export function FaceVideoWindow() {
                 </button>
               )}
             </div>
+
+            {data.hiddenDays > 0 && (
+              <p className="muted" data-testid="fv-hidden-days">
+                {fmt.plural(data.hiddenDays, "more day")} with no photo mostly of {data.name}:
+                choose All photos to use {data.hiddenDays === 1 ? "it" : "them"} too.
+              </p>
+            )}
 
             {undatedCount > 0 && (
               <div className="fv-undated">

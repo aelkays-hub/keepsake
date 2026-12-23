@@ -2726,7 +2726,7 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 - **Worked out when asked, never stored**, so a new rule applies to every photo at once.
 - **Choices are in `recipes/primary-faces.json`**, not the catalog: no schema change (still v26), so older versions open the library, and a rebuild or a backup keeps them. A choice is kept by photo id and the face's box, as a face's id changes when its photo is searched again. Delete all face data deletes the file.
 - **Used in**: the viewer (★ on the primary face) and By face (right-click a person → **Show where they are the primary face**), a search over the photo ids worked out from that person's photos (`SearchQuery::only`).
-- **The face video is unchanged**: it already prefers photos where the person is alone, big and facing the camera (ADR-077).
+- **The face video** uses only the photos in which the person is the primary face, by default (amended 2026-12-23, owner: "give me the option to only show where they are the primary face or all, default generate video with primary face"). **All photos** takes the rest too; the choice is kept with the person's other picks (`Picks::all_photos`). A photo chosen for its day by hand, or put in the film strip, stays either way. The window says how many days have no such photo.
 
 **Tests.** `ai::faces::primary` (alone, bigger, too close, middle over edge, turned away, not a face, the user's choice), `face_store_tests::a_persons_photos_are_told_apart_by_the_primary_face`, `people.spec.ts` (Playwright).
 

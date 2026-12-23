@@ -4,7 +4,7 @@
 
 mod common;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 
@@ -214,6 +214,61 @@ fn each_day_gets_the_best_photo_and_alone_comes_first() {
     assert_eq!(days[1].photo().asset(), alone);
     assert!(!days[0].included, "not in the film strip: not in the video");
     assert!(days[1..].iter().all(|d| d.included && !d.chosen_by_user));
+}
+
+#[test]
+fn only_photos_mostly_of_the_person_are_used_unless_all_are_asked_for() {
+    let names = [
+        "alone.jpg",
+        "group.jpg",
+        "crowd.jpg",
+        "strip.jpg",
+        "pool.jpg",
+    ];
+    let mut w = World::new(&names);
+    // Someone nearer the camera beside her.
+    let two = [the_face(0.0, 0.2), the_face(0.25, 0.3)];
+    // Day one: alone and in a group; day two: only in a group; and two
+    // groups with no date.
+    let alone = w.photo("alone.jpg", Some(Y2020), &[the_face(0.0, 0.2)]);
+    let group = w.photo("group.jpg", Some(Y2020 + 3_600_000), &two);
+    let crowd = w.photo("crowd.jpg", Some(Y2020 + DAY), &two);
+    let strip = w.photo("strip.jpg", None, &two);
+    let pool = w.photo("pool.jpg", None, &two);
+    let sara = w.name_first_face(alone, "Sara");
+    for p in [group, crowd, strip, pool] {
+        w.name_first_face(p, "Sara");
+    }
+    let primary: HashSet<AssetId> = faces::primary::photos_of(&w.lib, &w.cat, "Sara")
+        .unwrap()
+        .into_iter()
+        .collect();
+    assert_eq!(primary, HashSet::from([alone]));
+    let s = scored(&mut w, sara);
+    let used = |picks: &Picks| {
+        let (v, left) = face_video::usable(s.clone(), &primary, picks);
+        (
+            v.iter().map(|x| x.asset()).collect::<HashSet<AssetId>>(),
+            left,
+        )
+    };
+
+    assert_eq!(used(&Picks::default()), (HashSet::from([alone]), 1));
+    // Picked by hand: they stay.
+    let mut picks = Picks {
+        undated_order: vec![strip],
+        ..Picks::default()
+    };
+    picks.chosen.insert("2020-01-02".into(), crowd);
+    assert_eq!(used(&picks), (HashSet::from([alone, crowd, strip]), 0));
+    let all = Picks {
+        all_photos: true,
+        ..Picks::default()
+    };
+    assert_eq!(
+        used(&all),
+        (HashSet::from([alone, group, crowd, strip, pool]), 0)
+    );
 }
 
 #[test]

@@ -58,6 +58,8 @@ describe("help", () => {
       "Back to date order",
       "Put back all days",
       "Make video",
+      "Primary face only",
+      "All photos",
       "Look registrations up online",
       "Find the route online",
       "Accept all shown",

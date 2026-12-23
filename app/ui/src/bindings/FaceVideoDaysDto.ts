@@ -15,6 +15,11 @@ days: Array<FaceVideoDayDto>, picks: FaceVideoPicksDto,
  */
 included: number, 
 /**
+ * Dated days not offered: the person is the primary face in none
+ * of that day's photos.
+ */
+hiddenDays: number, 
+/**
  * The video's length, in seconds.
  */
 lengthS: number, 

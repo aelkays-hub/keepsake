@@ -166,6 +166,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: "Faces: make a video of how a person has changed",
     steps: [
       "Name the person in your photos first. Then click By face, right-click their name → Make a face video…",
+      "It uses the photos in which they are the primary face. Choose All photos next to Use to include the others, such as group photos.",
       "Keepsake picks the best photo of each day. Click a day to use another photo, or to leave that day out.",
       "Photos with no date are in their own panel. Drag the ones you want into the Film strip, oldest first; they come before the first dated day.",
       "Drag a dated day to move it. Back to date order undoes that.",
@@ -177,6 +178,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: "face-video-missing",
     title: "Faces: a day is missing from the face video",
     steps: [
+      "Next to Use, choose All photos: with Primary face only, a day with no photo mostly of them is not shown.",
       "Check that the day is not left out, and that From and To take it in. Put back all days brings back the days left out.",
       "Open Settings → Recognise faces. If Search all shows photos still to search, click it and wait.",
       "Open Tools → Report → Faces and name the person's faces from that day. Only named faces are used, not faces that were just found.",

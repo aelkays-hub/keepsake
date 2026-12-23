@@ -21,7 +21,7 @@
 
 pub mod render;
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -383,6 +383,9 @@ pub struct Picks {
     /// The dated days in the user's order, once they dragged one (empty:
     /// date order). A day not in it (new since) goes in by its date.
     pub day_order: Vec<String>,
+    /// Use every photo of the person, not only those in which they are
+    /// the primary face (ADR-078), which is the default.
+    pub all_photos: bool,
 }
 
 impl Picks {
@@ -512,6 +515,40 @@ impl Day {
     pub fn photo(&self) -> &Scored {
         &self.photos[self.chosen]
     }
+}
+
+/// The photos the video may use: those in which the person is the primary
+/// face (`primary`), unless the picks ask for all of them. What the user
+/// picked by hand stays: a photo chosen for its day, or put in the film
+/// strip. Also returns how many dated days that leaves without a photo.
+pub fn usable(
+    scored: Vec<Scored>,
+    primary: &HashSet<AssetId>,
+    picks: &Picks,
+) -> (Vec<Scored>, usize) {
+    if picks.all_photos {
+        return (scored, 0);
+    }
+    let dates = |v: &[Scored]| -> usize {
+        v.iter()
+            .filter_map(|s| s.photo.local_date.as_deref())
+            .collect::<HashSet<_>>()
+            .len()
+    };
+    let all = dates(&scored);
+    let kept: Vec<Scored> = scored
+        .into_iter()
+        .filter(|s| {
+            let a = s.asset();
+            primary.contains(&a)
+                || match &s.photo.local_date {
+                    Some(d) => picks.chosen.get(d) == Some(&a),
+                    None => picks.undated_order.contains(&a),
+                }
+        })
+        .collect();
+    let left = all - dates(&kept);
+    (kept, left)
 }
 
 /// The days, oldest first, with the picks applied: first the photos with

@@ -4,11 +4,12 @@
 //! making run on a thread of their own, one at a time, and the UI polls
 //! where they stand.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
+use keepsake_core::ai::faces::primary;
 use keepsake_core::ai::faces::strangers::Strangers;
 use keepsake_core::catalog::{AssetId, Catalog};
 use keepsake_core::face_video::{self, render, Day, Picks, Quality, Scored};
@@ -42,8 +43,15 @@ static JOB: LazyLock<Mutex<Job>> = LazyLock::new(|| {
     })
 });
 static CANCEL: AtomicBool = AtomicBool::new(false);
-/// The last person's scored photos, kept while the window is used.
-static CHOSEN: Mutex<Option<(i64, Vec<Scored>)>> = Mutex::new(None);
+/// A person's scored photos, and those in which they are the primary face.
+#[derive(Clone)]
+struct Chosen {
+    person: i64,
+    scored: Vec<Scored>,
+    primary: HashSet<AssetId>,
+}
+/// The last person's, kept while the window is used.
+static CHOSEN: Mutex<Option<Chosen>> = Mutex::new(None);
 /// Faces' sharpness and light already read, by face id.
 static KNOWN: LazyLock<Mutex<HashMap<i64, Quality>>> = LazyLock::new(Default::default);
 
@@ -110,11 +118,16 @@ pub fn face_video_choose(state: State<'_, AppState>, person: i64) -> CmdResult<F
     let spawned = std::thread::Builder::new()
         .name("face-video-choose".into())
         .spawn(move || {
-            let result = (|| -> Result<Vec<Scored>, String> {
+            let result = (|| -> Result<Chosen, String> {
                 let mut cat = open.lib.open_catalog().map_err(err)?;
+                let name = person_name(&cat, person)?;
+                let primary = primary::photos_of(&open.lib, &cat, &name)
+                    .map_err(err)?
+                    .into_iter()
+                    .collect();
                 let strangers = Strangers::load(&open.lib).map_err(err)?;
                 let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
-                face_video::photos(
+                let scored = face_video::photos(
                     &mut cat,
                     &open.cache,
                     person,
@@ -123,13 +136,18 @@ pub fn face_video_choose(state: State<'_, AppState>, person: i64) -> CmdResult<F
                     &mut progress,
                     &CANCEL,
                 )
-                .map_err(err)
+                .map_err(err)?;
+                Ok(Chosen {
+                    person,
+                    scored,
+                    primary,
+                })
             })();
             let mut j = job();
             match result {
-                Ok(scored) => {
+                Ok(found) => {
                     if let Ok(mut c) = CHOSEN.lock() {
-                        *c = Some((person, scored));
+                        *c = Some(found);
                     }
                     j.phase = "ready";
                 }
@@ -206,30 +224,35 @@ fn picks_dto(p: &Picks) -> FaceVideoPicksDto {
         seconds_per_day: p.seconds(),
         undated_order: p.undated_order.iter().map(ToString::to_string).collect(),
         day_order: p.day_order.clone(),
+        all_photos: p.all_photos,
     }
 }
 
 /// The scored photos of `person`, once chosen.
-fn chosen(person: i64) -> CmdResult<Vec<Scored>> {
+fn chosen(person: i64) -> CmdResult<Chosen> {
     let c = CHOSEN.lock().unwrap_or_else(|e| e.into_inner());
     match c.as_ref() {
-        Some((p, s)) if *p == person => Ok(s.clone()),
+        Some(c) if c.person == person => Ok(c.clone()),
         _ => Err("the photos are not chosen yet".into()),
     }
 }
 
-fn days_of(state: &AppState, person: i64) -> CmdResult<(String, Picks, Vec<Day>)> {
+/// The person's name, picks and days, and how many dated days have no
+/// photo in which they are the primary face.
+fn days_of(state: &AppState, person: i64) -> CmdResult<(String, Picks, Vec<Day>, usize)> {
     let open = state.open()?;
     let cat = open.cat()?;
     let name = person_name(&cat, person)?;
     let mut picks = face_video::load_picks(&open.lib, &name).map_err(err)?;
     picks.person = name.clone();
-    let days = face_video::days(chosen(person)?, &picks);
-    Ok((name, picks, days))
+    let c = chosen(person)?;
+    let (scored, hidden) = face_video::usable(c.scored, &c.primary, &picks);
+    let days = face_video::days(scored, &picks);
+    Ok((name, picks, days, hidden))
 }
 
 fn days_dto(state: &AppState, person: i64) -> CmdResult<FaceVideoDaysDto> {
-    let (name, picks, days) = days_of(state, person)?;
+    let (name, picks, days, hidden) = days_of(state, person)?;
     let open = state.open()?;
     let cat = open.cat()?;
     let included = days.iter().filter(|d| d.included).count();
@@ -254,6 +277,7 @@ fn days_dto(state: &AppState, person: i64) -> CmdResult<FaceVideoDaysDto> {
             })
             .collect(),
         included: count(included as u64),
+        hidden_days: count(hidden as u64),
         length_s: render::length_s(included, picks.seconds()),
         picks: picks_dto(&picks),
         min_seconds: face_video::MIN_SECONDS,
@@ -318,6 +342,7 @@ pub fn face_video_save(
         .map(|a| convert::id::<AssetId>(a, "photo"))
         .collect::<CmdResult<_>>()?;
     p.day_order = picks.day_order.into_iter().filter(|d| date_ok(d)).collect();
+    p.all_photos = picks.all_photos;
     face_video::save_picks(&open.lib, &p).map_err(err)?;
     days_dto(&state, person)
 }
@@ -339,7 +364,7 @@ fn file_safe(s: &str) -> String {
 /// The file name the save dialog suggests: `Sara 2014–2026.mp4`.
 #[tauri::command(async)]
 pub fn face_video_default_name(state: State<'_, AppState>, person: i64) -> CmdResult<String> {
-    let (name, _, days) = days_of(&state, person)?;
+    let (name, _, days, _) = days_of(&state, person)?;
     let years: Vec<&str> = days
         .iter()
         .filter(|d| d.included && !d.undated)
@@ -374,7 +399,7 @@ pub fn face_video_make(
         s.push(".mp4");
         out = PathBuf::from(s);
     }
-    let (_, picks, days) = days_of(&state, person)?;
+    let (_, picks, days, _) = days_of(&state, person)?;
     let inputs: Vec<render::Input> = days
         .iter()
         .filter(|d| d.included)

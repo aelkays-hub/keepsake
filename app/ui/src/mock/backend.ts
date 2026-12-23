@@ -412,6 +412,7 @@ export interface MockVideoPicks {
   secondsPerDay: number;
   undatedOrder: string[];
   dayOrder: string[];
+  allPhotos: boolean;
 }
 
 /** A person's saved picks, or the defaults. */
@@ -425,6 +426,7 @@ function mockPicks(st: MockState, person: number): MockVideoPicks {
       secondsPerDay: 1,
       undatedOrder: [],
       dayOrder: [],
+      allPhotos: false,
     }
   );
 }
@@ -437,8 +439,10 @@ function mockVideoDays(
   name: string,
   picks: MockVideoPicks,
 ) {
+  // 4 more days with only photos in which they are not the primary face.
+  const most = picks.allPhotos ? 64 : 60;
   const byDay = new Map<string, number[]>();
-  for (let i = 0; i < all.length && byDay.size < 60; i++) {
+  for (let i = 0; i < all.length && byDay.size < most; i++) {
     const d = day(all[i].t);
     if (!d || all[i].kind === "video" || i % 9 !== person % 9) continue;
     const list = byDay.get(d) ?? [];
@@ -542,6 +546,7 @@ function mockVideoDays(
     days,
     picks,
     included,
+    hiddenDays: 64 - most,
     lengthS: (included * frames) / 30,
     minSeconds: 0.05,
     maxSeconds: 2,

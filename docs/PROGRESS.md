@@ -3007,3 +3007,8 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Asked for by the owner (ADR-079): **Don't know them** in Report → Faces (with the 2 seconds to undo) and in the viewer's face menu; the viewer can put them back.
 - Such a face is hidden in the catalog, as "not a face" is; which ones are people is in `recipes/strangers.json`. No schema change (still v26), no new dependency.
 - They still count as faces of their photo for the primary face and the face video.
+
+## Face video: primary face only, or all photos (2026-12-23)
+
+- Asked for by the owner (ADR-078, amended): the video uses the photos in which the person is the primary face by default; **All photos** takes the rest too. Kept per person. The window says how many days are left out.
+- A day's photo chosen by hand and the film strip are kept either way. No schema change, no new dependency.

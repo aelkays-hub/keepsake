@@ -2278,6 +2278,9 @@ dto! {
         /// The dated days in the user's order, once they dragged one
         /// (empty: date order).
         pub day_order: Vec<String>,
+        /// Every photo of the person, not only those in which they are
+        /// the primary face.
+        pub all_photos: bool,
     }
 
     /// The person's days, with their picks applied.
@@ -2290,6 +2293,9 @@ dto! {
         pub picks: FaceVideoPicksDto,
         /// Days in the video.
         pub included: u32,
+        /// Dated days not offered: the person is the primary face in none
+        /// of that day's photos.
+        pub hidden_days: u32,
         /// The video's length, in seconds.
         pub length_s: f32,
         /// The shortest and longest time per day, in seconds.

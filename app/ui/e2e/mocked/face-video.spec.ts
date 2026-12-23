@@ -60,6 +60,26 @@ test("right-click a person: days, leave one out, the time per day, make the vide
   await expect(w.getByTestId("fv-summary")).toHaveText("60 days of 60 · 30.0 s");
 });
 
+test("primary face only by default, or all photos", async ({ page }) => {
+  await person(page, "Sara").first().click({ button: "right" });
+  await page.getByTestId("person-menu-video").click();
+  const w = page.getByTestId("face-video");
+  await expect(w.getByTestId("fv-which")).toHaveValue("primary");
+  await expect(w.getByTestId("fv-summary")).toHaveText("60 days of 60 · 1:00");
+  await expect(w.getByTestId("fv-hidden-days")).toHaveText(
+    "4 more days with no photo mostly of Sara: choose All photos to use them too.",
+  );
+  await w.getByTestId("fv-which").selectOption("All photos");
+  await expect(w.getByTestId("fv-summary")).toHaveText("64 days of 64 · 1:04");
+  await expect(w.getByTestId("fv-hidden-days")).toHaveCount(0);
+
+  // Kept for next time.
+  await w.getByRole("button", { name: "Close" }).click();
+  await person(page, "Sara").first().click({ button: "right" });
+  await page.getByTestId("person-menu-video").click();
+  await expect(w.getByTestId("fv-which")).toHaveValue("all");
+});
+
 test("dates limit the days, and the Face report opens the video too", async ({ page }) => {
   await page.getByTestId("sidebar").getByRole("button", { name: "Report", exact: true }).click();
   await page.getByTestId("report-screen").getByTestId("report-kind-faces").click();

@@ -6,6 +6,15 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 
 ---
 
+## Face video: primary face only, or all photos
+
+On **Windows** and **macOS**.
+
+1. Click **By face**, right-click a person → **Make a face video…**.
+   - **Expected:** **Use** says **Primary face only**, and the days shown are of photos mostly of that person. If some days have none, a line says how many.
+2. Choose **All photos**.
+   - **Expected:** the count of days grows by that number and the line goes. Close and open again: **All photos** is still chosen.
+
 ## Don't know them
 
 On **Windows** and **macOS**, with **Recognise faces** on.
