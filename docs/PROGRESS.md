@@ -2982,6 +2982,11 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - A new unit test fails when a button or menu that Help names is renamed in the app but not in Help.
 - Tests, run here (Windows): Vitest, `help.spec.ts` (Playwright), tsc, ESLint, Prettier.
 
+## Version 0.16.5 (2026-12-23)
+
+- Version 0.16.5 everywhere, and its release notes: Help topics on matching faces and aircraft (PR #163, CI green on Windows and macOS).
+- No schema change (still v26): 0.15.0 to 0.16.5 open the same library. No new dependency.
+
 ## The primary face: who a photo is mostly of (2026-12-23)
 
 - Asked for by the owner (ADR-078): at most one primary face a photo, nobody when it is too close to call. ★ in the viewer, with Make primary, Make secondary and Choose the primary face automatically; By face: right-click a person → Show where they are the primary face. A Help topic.
