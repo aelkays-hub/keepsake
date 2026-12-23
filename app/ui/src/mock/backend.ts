@@ -158,6 +158,8 @@ export interface MockState {
   keywords: Map<number, string[]>;
   /** Photos with a face that has no name (the face tree; ADR-053). */
   unnamedFaces: Set<number>;
+  /** The primary face chosen for a photo (null: nobody). */
+  primary: Map<number, number | null>;
   /** The aircraft report has no aircraft keyword (the tree's empty hint). */
   noAircraft: boolean;
   presets: Preset[];
@@ -1022,6 +1024,7 @@ export function installMock(): void {
         ),
     ),
     unnamedFaces: new Set(),
+    primary: new Map(),
     noAircraft: false,
     presets: [
       {
@@ -1247,6 +1250,18 @@ export function installMock(): void {
     for (const not of q.withoutTags ?? [])
       if (tagsOf(it.i).some((t) => t === not || t.startsWith(`${not}|`))) return false;
     if (q.unnamedFaces && !st.unnamedFaces.has(it.i)) return false;
+    if (q.primaryPerson) {
+      const faces = [...st.faceRows.values()].filter(
+        (f) => f.photo === it.i && f.state !== "hidden",
+      );
+      const id = st.primary.has(it.i)
+        ? st.primary.get(it.i)
+        : faces.length === 1
+          ? faces[0].id
+          : null;
+      const who = faces.find((f) => f.id === id)?.person ?? null;
+      if (st.people.find((p) => p.id === who)?.name !== q.primaryPerson) return false;
+    }
     if (
       q.aircraft &&
       !tagsOf(it.i).some(
@@ -2600,6 +2615,7 @@ export function installMock(): void {
         case "faces_decide":
         case "faces_check":
         case "faces_not_person":
+        case "faces_set_primary":
         case "faces_not_face":
         case "faces_report":
         case "faces_unnamed_groups":
@@ -2758,7 +2774,21 @@ export function installMock(): void {
             const searched = st.facesAsked.has(i);
             if (a.search !== false) st.facesAsked.add(i);
             const shown = searched ? facesOf(i).filter((f) => f.state !== "hidden") : [];
-            return { searched, faces: shown.map(dto) };
+            // Its two faces are as prominent: nobody is primary.
+            const chosen = st.primary.has(i);
+            const auto = shown.length === 1 ? shown[0].id : null;
+            return {
+              searched,
+              faces: shown.map(dto),
+              primary: chosen ? (st.primary.get(i) ?? null) : auto,
+              primaryChosen: chosen,
+            };
+          }
+          if (cmd === "faces_set_primary") {
+            const i = Number(String(a.photo).slice(1));
+            if (a.automatic) st.primary.delete(i);
+            else st.primary.set(i, a.face as number | null);
+            return null;
           }
           if (cmd === "faces_not_person" || cmd === "faces_not_face") {
             const f = st.faceRows.get(Number(a.face));
@@ -2785,6 +2815,10 @@ export function installMock(): void {
             f.state = "confirmed";
             f.likeness = null;
             f.rejected.delete(p.id);
+            // The photo's People keyword follows, as in the app.
+            st.keywords.set(f.photo, [
+              ...new Set([...(st.keywords.get(f.photo) ?? []), `People|${p.name}`]),
+            ]);
             return personDto(p);
           }
           if (cmd === "faces_find") {

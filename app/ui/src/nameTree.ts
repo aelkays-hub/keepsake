@@ -179,6 +179,11 @@ export function faceQuery(name: string | null): Partial<Query> {
   return name === null ? { unnamedFaces: true } : { tags: [`People|${name}`] };
 }
 
+/** The photos a person is the primary face of (ADR-078). */
+export function primaryQuery(name: string): Partial<Query> {
+  return { ...faceQuery(name), primaryPerson: name };
+}
+
 /** A person's photos of a year (or of a month of it); `year` null: those
  * with no date. */
 export function faceDateQuery(

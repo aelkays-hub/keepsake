@@ -314,6 +314,7 @@ pub fn run() {
             faces::faces_check,
             faces::faces_not_person,
             faces::faces_not_face,
+            faces::faces_set_primary,
             faces::faces_report,
             faces::faces_unnamed_groups,
             faces::faces_name_many,

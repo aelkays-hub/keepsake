@@ -238,6 +238,7 @@ pub fn delete_all(lib: &crate::library::Library, cat: &mut Catalog) -> Result<u6
             e => AiError::Image(e.to_string()),
         })?;
     }
+    super::primary::Choices::delete(lib)?;
     Ok(cat.write(|tx| tx.faces().delete_all())?)
 }
 

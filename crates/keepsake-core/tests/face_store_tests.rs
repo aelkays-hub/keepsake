@@ -1149,3 +1149,86 @@ fn a_group_is_named_at_once_and_not_a_face_hides_several() {
     };
     assert_eq!(originals(hashes(&w.media)), originals(before));
 }
+
+#[test]
+fn a_persons_photos_are_told_apart_by_the_primary_face() {
+    use keepsake_core::ai::faces::primary::{self, Choices};
+    use keepsake_core::catalog::SearchQuery;
+    let mut w = World::new(&["alone.jpg", "group.jpg", "behind.jpg"]);
+    let before = hashes(&w.media);
+    let ids = ["alone.jpg", "group.jpg", "behind.jpg"].map(|n| w.asset(n));
+    let [alone, group, behind] = ids;
+    let small = |x: f32| NewFace {
+        h: 0.1,
+        w: 0.07,
+        ..new_face(x)
+    };
+    // Sara is always the face on the left.
+    let sets = [
+        vec![new_face(0.2)],
+        vec![new_face(0.2), new_face(0.6)],
+        vec![small(0.2), new_face(0.6)],
+    ];
+    for (id, set) in ids.iter().zip(&sets) {
+        w.cat
+            .write(|tx| tx.faces().save_scan(*id, "m", 1024, 768, set, 1))
+            .unwrap();
+        let faces = w.cat.read(|tx| tx.faces().for_asset(*id)).unwrap();
+        let left = faces.iter().find(|f| f.face.x < 0.5).unwrap().id;
+        w.cat
+            .write(|tx| {
+                let p = tx.faces().add_person("Sara", 2)?;
+                tx.faces().set_person(left, Some((p, FaceState::Confirmed)))
+            })
+            .unwrap();
+    }
+    let of = |w: &World| primary::photos_of(&w.lib, &w.cat, "sara").unwrap();
+    assert_eq!(of(&w), [alone], "the group is too close to call");
+    assert!(primary::photos_of(&w.lib, &w.cat, "Nobody")
+        .unwrap()
+        .is_empty());
+
+    // The user's choices win, also after the photo is searched again.
+    let sara = |w: &World, id| {
+        let faces = w.cat.read(|tx| tx.faces().for_asset(id)).unwrap();
+        faces.iter().find(|f| f.face.x < 0.5).unwrap().id
+    };
+    primary::choose(&w.lib, &w.cat, behind, Some(sara(&w, behind))).unwrap();
+    primary::choose(&w.lib, &w.cat, alone, None).unwrap();
+    assert_eq!(of(&w), [behind]);
+    w.cat
+        .write(|tx| {
+            tx.faces()
+                .save_scan(behind, "m2", 1024, 768, &[small(0.201), new_face(0.6)], 4)
+        })
+        .unwrap();
+    assert_eq!(of(&w), [behind]);
+    assert!(
+        primary::choose(&w.lib, &w.cat, alone, Some(sara(&w, behind))).is_err(),
+        "a face of another photo"
+    );
+
+    // A search keeps to them, and to none.
+    let found = |only: Vec<AssetId>| {
+        let q = SearchQuery {
+            only: Some(only),
+            ..SearchQuery::default()
+        };
+        w.cat.read(|tx| tx.search().query(&q)).unwrap()
+    };
+    assert_eq!(found(of(&w)), [behind]);
+    assert_eq!(found(vec![alone, group]).len(), 2);
+    assert!(found(Vec::new()).is_empty());
+
+    // Back to automatic; deleting all face data forgets the choices.
+    primary::automatic(&w.lib, behind).unwrap();
+    assert!(of(&w).is_empty());
+    scan::delete_all(&w.lib, &mut w.cat).unwrap();
+    assert_eq!(Choices::load(&w.lib).unwrap(), Choices::default());
+    let originals = |h: Vec<(String, String)>| {
+        h.into_iter()
+            .filter(|(p, _)| !p.ends_with(".xmp"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(originals(hashes(&w.media)), originals(before));
+}
