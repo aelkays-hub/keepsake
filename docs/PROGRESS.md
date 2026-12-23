@@ -2940,3 +2940,9 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Not grouped is sorted newest first, faces with no date last (`byDateNewest`). Inside the groups: still oldest first, no date first. UI only.
 - Then: "for the non grouped faces I would like to have the name entry box after two lines of photos": the box is after two lines (`useFacesPerLine`) and sticks to the top while the rest scrolls. The groups keep theirs at the end.
 - Tests, run here (Windows): Vitest, Playwright mocked `face-report.spec.ts` 5 (1 new), tsc, ESLint, Prettier.
+
+## Version 0.16.2 (2026-12-22)
+
+- Version 0.16.2 everywhere, and its release notes: small faces grouped, Not grouped newest first with its name box after two lines (PR #157, CI green on Windows and macOS, ADR-068).
+- No schema change (still v26): 0.15.0 to 0.16.2 open the same library. No new dependency.
+- 0.16.1 was published on 2026-12-22.
