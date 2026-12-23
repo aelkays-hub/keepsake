@@ -6,6 +6,17 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 
 ---
 
+## Import: new photos are searched for faces
+
+On **Windows** and **macOS**, with **On-device AI** and **Recognise faces** on (Settings).
+
+1. Import a few new photos with people in them, then open Settings → Recognise faces.
+   - **Expected:** without pressing anything, the count of photos searched goes up by the photos imported. "Search all" does not count them any more.
+2. Open **Report → Faces**.
+   - **Expected:** the new faces are among those with no name, to be named as before. Nothing was named by itself.
+3. Turn **Recognise faces** off and import another photo.
+   - **Expected:** it is not searched. Turned on again, "Search all" counts it.
+
 ## Import: photos imported before are not read again
 
 On **Windows** and **macOS**, with a card whose photos are mostly imported already.

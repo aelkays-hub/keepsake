@@ -111,7 +111,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: "ai",
     title: "Tag photos and recognise faces on this computer",
     steps: [
-      "Turn on Settings → On-device AI to tag photos, and Settings → Recognise faces to find faces. It runs on this computer, in the background.",
+      "Turn on Settings → On-device AI to tag photos, and Settings → Recognise faces to find faces. New photos are searched for faces after each import; Search all does the rest. It runs on this computer, in the background.",
       "Name a person from right-click → Name and find…; their photos then appear under By face.",
     ],
   },

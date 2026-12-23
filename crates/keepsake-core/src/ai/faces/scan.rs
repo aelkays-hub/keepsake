@@ -8,6 +8,7 @@
 //! smaller than [`MIN_FACE_PX`] in the thumbnail are not kept: too small
 //! to recognise.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use image::DynamicImage;
@@ -16,9 +17,11 @@ use super::{Face, FaceModels, MODEL_ID};
 use crate::ai::embedding::Embedding;
 use crate::ai::{analyze, Accel, AiError};
 use crate::catalog::{
-    AssetId, Catalog, CatalogError, FaceCounts, NewFace, NewJob, Priority, WriteTx,
+    AssetId, Catalog, CatalogError, FaceCounts, ImportAssetState, ImportSessionId, NewFace, NewJob,
+    Priority, WriteTx,
 };
 use crate::render::Cache;
+use crate::settings::AiSettings;
 
 /// The job kind: search one photo for faces.
 pub const JOB_AI_FACES: &str = "ai.faces";
@@ -178,6 +181,33 @@ pub fn enqueue_unscanned(cat: &mut Catalog) -> Result<u64, AiError> {
     let ids = cat.read(|tx| tx.faces().unscanned_photos(MODEL_ID))?;
     crate::render::enqueue(cat, &ids, Priority::Recent, false)?;
     enqueue(cat, &ids, true)
+}
+
+/// After an import: queue the photos it brought in that were not searched
+/// yet, when On-device AI and Recognise faces are both on (else nothing).
+/// Only this import's photos: the rest of the library waits for Search all.
+/// Call it after [`crate::ingest::run`], which queues their thumbnails.
+pub fn enqueue_imported(
+    cat: &mut Catalog,
+    session: ImportSessionId,
+    ai: &AiSettings,
+) -> Result<u64, AiError> {
+    if !(ai.enabled && ai.faces) {
+        return Ok(0);
+    }
+    let ids = cat.read(|tx| -> Result<Vec<AssetId>, CatalogError> {
+        let imported: HashSet<AssetId> = tx
+            .imports()
+            .assets(session)?
+            .into_iter()
+            .filter(|a| a.state == ImportAssetState::Catalogued)
+            .map(|a| a.asset_id)
+            .collect();
+        let mut ids = tx.faces().unscanned_photos(MODEL_ID)?;
+        ids.retain(|id| imported.contains(id));
+        Ok(ids)
+    })?;
+    enqueue(cat, &ids, false)
 }
 
 /// How far finding faces has got.

@@ -7,13 +7,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use keepsake_core::catalog::{ImportAssetState, ImportDiff, ImportSessionId, VolumeKind};
+use keepsake_core::ai::faces::scan;
+use keepsake_core::catalog::{Catalog, ImportAssetState, ImportDiff, ImportSessionId, VolumeKind};
 use keepsake_core::devices::VolumeIdentity;
 use keepsake_core::ingest::fault::FaultPlan;
 use keepsake_core::ingest::template::Template;
 use keepsake_core::ingest::{self, IngestError, PlanOptions, Progress, RunContext, Selection};
 use keepsake_core::probe::ExifTool;
 use keepsake_core::render::{card, RenderTools};
+use keepsake_core::settings::Settings;
 use keepsake_core::{cards, presets};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -276,6 +278,25 @@ pub fn import_start(
     Ok(())
 }
 
+/// Recognise faces on: search the photos just imported, in the background.
+/// The import itself is done, so a problem here is only logged.
+fn search_for_faces(app: &AppHandle, cat: &mut Catalog, session: ImportSessionId) {
+    let queued = Settings::load()
+        .map_err(err)
+        .and_then(|s| scan::enqueue_imported(cat, session, &s.ai).map_err(err));
+    match queued {
+        Ok(0) => {}
+        Ok(n) => {
+            tracing::info!(photos = n, "searching the imported photos for faces");
+            if let Err(e) = crate::render::start_service(app) {
+                tracing::warn!("render service: {e}");
+            }
+            let _ = app.emit("faces://status", ());
+        }
+        Err(e) => tracing::warn!("imported photos not queued for a face search: {e}"),
+    }
+}
+
 fn run_import(
     app: &AppHandle,
     open: &crate::state::Open,
@@ -393,6 +414,8 @@ fn run_import(
         };
         let res = ingest::run(&mut cat, lib, session, &mut ctx);
         let _ = cards::record_session(lib, &cat, session);
+        // Whatever the outcome: what did come in is searched for faces.
+        search_for_faces(app, &mut cat, session);
         match res {
             Ok(_) => {}
             Err(IngestError::Cancelled) => out.cancelled = true,

@@ -2960,3 +2960,10 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Version 0.16.3 everywhere, and its release notes: photos imported before are not read again when importing to one destination (PR #158, CI green on Windows and macOS). Not timed on a real card yet.
 - No schema change (still v26): 0.15.0 to 0.16.3 open the same library. No new dependency.
 - 0.16.2 was published on 2026-12-22. On the owner's PC Avast ended its unsigned installer on the first, silent run; it installed when the owner ran it.
+
+## New photos are searched for faces after an import (ADR-040) (2026-12-22)
+
+- Asked for: Layla's face video stopped at December 18. The photos of December 19 to 21, imported on December 22, had never been searched for faces: a search only ran when asked. Offered to do it after each import; "Build it".
+- `scan::enqueue_imported` queues an import's photos not searched yet when On-device AI and Recognise faces are on; the app calls it when the import ends. Not for added folders or the CLI. Faces still have to be named by the user.
+- No schema or dependency change.
+- Tests, run here (Windows): `ingest_tests` 27 (1 new), `face_store_tests` 18, app tests, safety audit, clippy `-D warnings`, fmt; Vitest, Playwright mocked `faces.spec.ts`, tsc, ESLint, Prettier.

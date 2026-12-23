@@ -59,8 +59,8 @@ export function FacesSettings() {
       <h2>Recognise faces</h2>
       <p className="muted">
         Finds the faces in your photos so you can name a person and find the other photos they are
-        in. It runs on this computer from the thumbnails: no face is ever sent anywhere, and your
-        originals are never changed.
+        in. New photos are searched after each import. It runs on this computer from the thumbnails:
+        no face is ever sent anywhere, and your originals are never changed.
       </p>
       <label className="check">
         <input
