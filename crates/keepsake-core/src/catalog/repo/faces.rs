@@ -383,6 +383,22 @@ impl<M> Faces<'_, M> {
         Ok(v)
     }
 
+    /// Every face ("not a face" left out) in the photos with one of
+    /// `person`'s confirmed faces, photo by photo: who is primary in each.
+    pub fn in_photos_of(&self, person: i64) -> Result<Vec<FaceRow>, CatalogError> {
+        let mut st = self.conn.prepare(&format!(
+            "SELECT {FACE_COLS} FROM faces f
+              WHERE f.state <> 'hidden' AND f.asset_id IN
+                    (SELECT o.asset_id FROM faces o
+                      WHERE o.person_id = ?1 AND o.state = 'confirmed')
+              ORDER BY f.asset_id, f.id"
+        ))?;
+        let v = st
+            .query_map([person], face_row)?
+            .collect::<Result<_, _>>()?;
+        Ok(v)
+    }
+
     /// The photos with one of `person`'s confirmed faces (videos left
     /// out), oldest first.
     pub fn person_photos(&self, person: i64) -> Result<Vec<PersonPhoto>, CatalogError> {

@@ -150,6 +150,17 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "faces-primary",
+    title: "Faces: the primary face, who a photo is mostly of",
+    steps: [
+      "Each photo can have one primary face: the most prominent one, by its size, where it is in the picture and whether it looks at the camera. The other faces are secondary.",
+      "When the faces are too close to call, as in a posed group, nobody is primary.",
+      "To see a person's own photos, click By face, right-click their name → Show where they are the primary face.",
+      "To see or change it, open a photo and press P: the primary face has a ★. Click a face, then Make primary or Make secondary.",
+      "Choose the primary face automatically, in the same menu, takes your choice back.",
+    ],
+  },
+  {
     id: "face-video",
     title: "Faces: make a video of how a person has changed",
     steps: [

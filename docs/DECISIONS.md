@@ -2707,3 +2707,25 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 - **Choosing and making run on threads of their own**, one at a time, as the flight export does (ADR-075), not on the per-photo job queue: one job, not one per photo, and the UI polls its progress.
 
 **Tests.** Rust unit tests in `face_video` (pose, the weights: alone wins unless much worse, sharpness and light, the time per day) and `face_video::render` (where the eyes land, a tilted face in a big photo lined up, the blend between days and a skipped day, the length, FFmpeg's arguments). `face_video::apply_saved` (the user's order in the places they hold) and `same_picture` (near hashes; embeddings for cropped copies; nothing to go by). `face_video_tests::copies_of_a_photo_with_no_date_show_once` (two copies one tile, keyed by the first by name, another copy chosen, the order saved by either copy). `face_video_tests.rs`: the best photo of each day with alone first and an undated photo first, thumbnails read only where a day has a choice; three undated photos by file name, the user's order kept with the others in place, left out, and all left out by a From date; picks saved, found whatever the name's case, applied (removed, chosen, range) and a stale choice falling back, originals untouched; a real 3-day video (when FFmpeg is in `vendor/`): 1080 × 1080, 18 frames, no sound, no part file left, and a stopped one leaving nothing. App: file names made safe. Vitest `faceVideo.test.ts` (moving an undated photo, labels); Playwright mocked `face-video.spec.ts` (from By face: days, leave one out, time per day, kept on reopening, make; from the Face report: dates limit the days; photos with no date first, Earlier / Later, kept, left out, and by a From date).
+
+---
+
+## ADR-078 — The primary face: who a photo is mostly of
+
+**Status**: Accepted (2026-12-23, product owner: "can we add a feature to classify a face in a picture as primary or secondary?", then "One per photo").
+
+**Context.** Every face has a box, 5 landmarks and a name or none (ADR-040). By face lists every photo a person is in, however small they are in it.
+
+**First plan, dropped before building.** Primary: the biggest face and every other face close to it in size; secondary: those much smaller. Counted on the owner's library (59,725 faces in 29,802 photos), about 1 % of the faces were secondary: people photographed together have faces of about one size.
+
+**Decision.** At most **one primary face a photo**; every other face is secondary (`ai::faces::primary`).
+- **Prominence**: the face's height in the picture, up to 35 % less towards the edges and up to 20 % less when turned away. Sharpness is not used: it would mean reading a thumbnail for every photo.
+- The most prominent face is primary when it is at least **1.2 times** as prominent as the next. Otherwise the photo is too close to call and **nobody** is primary, as in a posed group. A face alone in its photo is primary. "Not a face" is left out; faces with no name count.
+- On the owner's library, of the 12,913 photos with two or more faces, 4,182 (32 %) have a primary face at 1.2; 57 % would at 1.1 and 20 % at 1.3. These are counts, not a check of whether the choice is right: the photos themselves were not looked at.
+- **The user's choice wins**: in the viewer, a face's menu has **Make primary**, **Make secondary** (nobody is primary) and **Choose the primary face automatically**.
+- **Worked out when asked, never stored**, so a new rule applies to every photo at once.
+- **Choices are in `recipes/primary-faces.json`**, not the catalog: no schema change (still v26), so older versions open the library, and a rebuild or a backup keeps them. A choice is kept by photo id and the face's box, as a face's id changes when its photo is searched again. Delete all face data deletes the file.
+- **Used in**: the viewer (★ on the primary face) and By face (right-click a person → **Show where they are the primary face**), a search over the photo ids worked out from that person's photos (`SearchQuery::only`).
+- **The face video is unchanged**: it already prefers photos where the person is alone, big and facing the camera (ADR-077).
+
+**Tests.** `ai::faces::primary` (alone, bigger, too close, middle over edge, turned away, not a face, the user's choice), `face_store_tests::a_persons_photos_are_told_apart_by_the_primary_face`, `people.spec.ts` (Playwright).

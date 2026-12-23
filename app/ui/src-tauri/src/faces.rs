@@ -7,19 +7,20 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use keepsake_core::ai::faces::{install, people, report, scan};
+use keepsake_core::ai::faces::{install, people, primary, report, scan};
 use keepsake_core::ai::install as ai_install;
-use keepsake_core::catalog::{AssetId, Catalog, FaceRow, FaceState};
+use keepsake_core::catalog::{AssetId, Catalog, FaceRow, FaceState, SearchQuery};
 use keepsake_core::render::{source, Cache, Variant};
 use keepsake_core::settings::Settings;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::api::{
     AiInstallProgress, FaceDto, FaceGroupsDto, FaceReportDto, FaceReportPersonDto, FacesStatus,
-    NameFacesDto, NameTreeMonth, NameTreeNode, NameTreeYear, PersonDto, PhotoFacesDto, SuggestDto,
+    NameFacesDto, NameTreeMonth, NameTreeNode, NameTreeYear, PersonDto, PhotoFacesDto, Query,
+    SuggestDto,
 };
 use crate::convert;
-use crate::state::{err, AppState, CmdResult};
+use crate::state::{err, AppState, CmdResult, Open};
 
 /// What the face worker and the download last said.
 #[derive(Default)]
@@ -324,7 +325,44 @@ pub fn faces_of_photo(
         .filter(|f| f.state != FaceState::Hidden)
         .map(|f| face_dto(&cat, &open.cache, f))
         .collect::<CmdResult<_>>()?;
-    Ok(PhotoFacesDto { searched, faces })
+    let choice = primary::Choices::load(&open.lib).map_err(err)?.of(asset);
+    Ok(PhotoFacesDto {
+        searched,
+        faces,
+        primary: primary::primary(&rows, choice),
+        primary_chosen: choice.is_some(),
+    })
+}
+
+/// The search `q` asks for, with a person's primary photos looked up.
+pub fn query(open: &Open, q: &Query) -> CmdResult<SearchQuery> {
+    let mut out = convert::query(q)?;
+    if let Some(name) = q.primary_person.as_deref() {
+        let cat = open.cat()?;
+        out.only = Some(primary::photos_of(&open.lib, &cat, name).map_err(err)?);
+    }
+    Ok(out)
+}
+
+/// Whose photo it is (ADR-078): `face` is the primary one, none: no face
+/// is; `automatic`: worked out again.
+#[tauri::command(async)]
+pub fn faces_set_primary(
+    state: State<'_, AppState>,
+    photo: String,
+    face: Option<i64>,
+    automatic: bool,
+) -> CmdResult<()> {
+    let open = state.open()?;
+    let asset: AssetId = convert::id(&photo, "asset")?;
+    // The writer: one change to the saved choices at a time.
+    let cat = open.writer()?;
+    if automatic {
+        primary::automatic(&open.lib, asset)
+    } else {
+        primary::choose(&open.lib, &cat, asset, face)
+    }
+    .map_err(err)
 }
 
 /// Everyone named, by name.

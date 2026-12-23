@@ -18,7 +18,7 @@ import type { Screen } from "../uiModel";
 import { useCalendarTree, type CalNode } from "../useCalendarTree";
 import { useFolderTree, type FolderTreeNode } from "../useFolderTree";
 import { useNameTree } from "../useNameTree";
-import { isNameTree, sameQuery, type NameNode } from "../nameTree";
+import { isNameTree, primaryQuery, sameQuery, type NameNode } from "../nameTree";
 import { keepScroll, scrollOf, type TreeName } from "../treeMemory";
 
 /** How the Library tree is shown. */
@@ -492,6 +492,24 @@ export function Sidebar() {
           testId="person-menu"
           items={[
             { label: "Show", run: () => openEntry(menu.entry) },
+            {
+              label: "Show where they are the primary face",
+              title:
+                "Only the photos mostly of them: alone, or clearly more prominent than anyone else",
+              testId: "person-menu-primary",
+              run: () => {
+                const name = personOf(menu.entry) ?? "";
+                dispatch({
+                  t: "open",
+                  section: {
+                    kind: "report",
+                    title: `${name} › Primary face`,
+                    query: primaryQuery(name),
+                    fromTree: true,
+                  },
+                });
+              },
+            },
             {
               label: "Make a face video…",
               title:

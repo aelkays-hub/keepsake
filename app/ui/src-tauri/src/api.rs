@@ -90,6 +90,10 @@ dto! {
         #[serde(default)]
         #[ts(optional)]
         pub aircraft: Option<bool>,
+        /// Only the photos this person is the primary face of (ADR-078).
+        #[serde(default)]
+        #[ts(optional)]
+        pub primary_person: Option<String>,
     }
 
     /// On-device AI at a glance (Settings, Duplicates).
@@ -479,6 +483,11 @@ dto! {
     pub struct PhotoFacesDto {
         pub searched: bool,
         pub faces: Vec<FaceDto>,
+        /// The primary face's id (ADR-078), if the photo has one.
+        #[ts(type = "number | null")]
+        pub primary: Option<i64>,
+        /// The user chose it (or that no face is).
+        pub primary_chosen: bool,
     }
 
     /// A named person.

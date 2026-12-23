@@ -4,6 +4,7 @@ import {
   aircraftTreeNodes,
   faceDateQuery,
   faceQuery,
+  primaryQuery,
   faceTreeNodes,
   isNameTree,
   sameQuery,
@@ -151,6 +152,7 @@ describe("trees by name", () => {
   it("by face: each node's search", () => {
     expect(faceQuery("Sara")).toEqual({ tags: ["People|Sara"] });
     expect(faceQuery(null)).toEqual({ unnamedFaces: true });
+    expect(primaryQuery("Sara")).toEqual({ tags: ["People|Sara"], primaryPerson: "Sara" });
     // A month ends on its own last day (a leap year here).
     expect(faceDateQuery(null, 2024, 2)).toEqual({
       unnamedFaces: true,

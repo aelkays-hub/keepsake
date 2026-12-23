@@ -622,6 +622,10 @@ export const api = {
     invoke<[number, number]>("faces_decide", { person, confirm, reject }),
   /** The viewer's face menu: not this person, or not a face (hidden). */
   facesNotPerson: (face: number) => invoke<boolean>("faces_not_person", { face }),
+  /** The photo's primary face (ADR-078): `face`, null for nobody, or
+   * worked out again (`automatic`). */
+  facesSetPrimary: (photo: string, face: number | null, automatic = false) =>
+    invoke<void>("faces_set_primary", { photo, face, automatic }),
   facesNotFace: (face: number) => invoke<void>("faces_not_face", { face }),
   /** Tools → Report → Faces (ADR-068): who is named, in how many photos,
    * and the faces with no name. */

@@ -6,12 +6,27 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 
 ---
 
+## The primary face
+
+On **Windows** and **macOS**, with **Recognise faces** on and some people named.
+
+1. Open a photo of one person with others smaller behind, and press **P**.
+   - **Expected:** the main person's face has a ★ before the name; the others have none.
+2. Open a posed group photo and press **P**.
+   - **Expected:** usually nobody has a ★.
+3. Click one of the faces → **Make primary**.
+   - **Expected:** it gets the ★. Click it again → **Make secondary**: nobody has it. **Choose the primary face automatically** goes back to how it was.
+4. Click **By face**, right-click a person → **Show where they are the primary face**.
+   - **Expected:** only photos mostly of that person, fewer than their count in the tree. Photos where they are small or one of a group are not there.
+5. Restart Keepsake and open the photo from step 3 after making a face primary.
+   - **Expected:** your choice is still there.
+
 ## Help: faces and aircraft
 
 On **Windows** and **macOS**.
 
 1. Open **Help** and type `faces:` in Find.
-   - **Expected:** the five face topics are shown, opened: find the faces, name many at once, find every photo of one person, make a video, a day is missing from the video.
+   - **Expected:** the six face topics are shown, opened: find the faces, name many at once, find every photo of one person, the primary face, make a video, a day is missing from the video.
 2. Type `aircraft:` instead.
    - **Expected:** the six aircraft topics, from reading a registration to matching flights outside Keepsake.
 3. Follow one topic step by step, for example **Faces: name many faces at once**.

@@ -84,6 +84,10 @@ pub struct SearchQuery {
     /// (ADR-043, ADR-063).
     #[serde(default)]
     pub aircraft: bool,
+    /// Only these assets, worked out by the caller (the photos a person is
+    /// the primary face of, ADR-078).
+    #[serde(default)]
+    pub only: Option<Vec<AssetId>>,
 }
 
 /// SQL for the filters of a [`SearchQuery`] over `assets a`: joins, WHERE
@@ -296,6 +300,13 @@ pub(crate) fn filter_sql(q: &SearchQuery) -> Result<FilterSql, CatalogError> {
                      AND fu.state IN ('unknown', 'suggested'))"
                 .into(),
         );
+    }
+    if let Some(ids) = &q.only {
+        let list: Vec<String> = ids.iter().map(ToString::to_string).collect();
+        let json = serde_json::to_string(&list)
+            .map_err(|e| CatalogError::Invalid(format!("the list of photos: {e}")))?;
+        f.wh.push("a.id IN (SELECT unhex(value, '-') FROM json_each(?))".into());
+        f.args.push(Box::new(json));
     }
     Ok(f)
 }

@@ -50,4 +50,8 @@ unnamedFaces?: boolean,
  * Only aircraft photos: the Airplane tag or a keyword under
  * Aircraft, as the aircraft report counts them.
  */
-aircraft?: boolean, };
+aircraft?: boolean, 
+/**
+ * Only the photos this person is the primary face of (ADR-078).
+ */
+primaryPerson?: string, };

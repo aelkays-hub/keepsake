@@ -123,7 +123,7 @@ pub fn view_open(state: State<'_, AppState>, query: Query, sort: SortSpec) -> Cm
     let t0 = std::time::Instant::now();
     let open = state.open()?;
     let t_open = t0.elapsed();
-    let q = convert::query(&query)?;
+    let q = crate::faces::query(&open, &query)?;
     let s = convert::sort(&sort);
     let reader = open.cat()?;
     let t_reader = t0.elapsed();
@@ -197,7 +197,7 @@ pub fn view_recount(
     sort: SortSpec,
 ) -> CmdResult<ViewRecount> {
     let open = state.open()?;
-    let q = convert::query(&query)?;
+    let q = crate::faces::query(&open, &query)?;
     let s = convert::sort(&sort);
     let now = open
         .cat()?
@@ -217,7 +217,7 @@ pub fn calendar(
     level: CalendarLevelDto,
 ) -> CmdResult<Vec<Bucket>> {
     let open = state.open()?;
-    let q = convert::query(&query)?;
+    let q = crate::faces::query(&open, &query)?;
     let buckets = open
         .cat()?
         .read(|tx| tx.browse().calendar(&q, convert::level(level)))
@@ -244,7 +244,7 @@ pub fn folder_tree(
 ) -> CmdResult<Vec<FolderNode>> {
     let open = state.open()?;
     let v: VolumeId = convert::id(&volume, "volume")?;
-    let q = convert::query(&query)?;
+    let q = crate::faces::query(&open, &query)?;
     let rows = open
         .cat()?
         .read(|tx| tx.browse().folders(v, parent.as_deref(), &q))

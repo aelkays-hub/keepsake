@@ -136,6 +136,11 @@ The MVP ships a working camera-card ingest and a browsable, searchable library. 
 - **Show picture** under a face shows the whole photo it is from over the report, that face outlined, with its file name and date. **Back to report** (or Esc) comes back to the report as it was: the ticks, a name being typed, the groups and the place on the page.
 - Originals are never changed: names go to the XMP sidecars.
 
+### Primary face
+- Each photo has at most one **primary face** (ADR-078), who it is mostly of: the most prominent by its size, its place in the picture and whether it looks at the camera. When two are too close to call, as in a posed group, nobody is. The other faces are secondary.
+- The viewer's faces (P) mark it with ★. A face's menu: **Make primary**, **Make secondary** (nobody is), **Choose the primary face automatically**. The user's choice always wins; it is kept in the library's `recipes/primary-faces.json`.
+- By face: right-click a person → **Show where they are the primary face** opens only those photos.
+
 ### Face video
 - **Make a face video…** (right-click a person in By face, or Face video… in the Face report; ADR-077): one photo of the person for each day they were photographed, oldest first, lined up on the eyes, as a 1080 × 1080 MP4 with a short blend between days and no sound (a soundtrack is planned).
 - Keepsake picks the best photo of each day on this computer: alone in the picture first, then facing the camera, upright, big, sharp and well lit (from the face data and the thumbnail; no new model).
@@ -149,7 +154,7 @@ The MVP ships a working camera-card ingest and a browsable, searchable library. 
 
 ### Help and diagnostics
 - Logs and crash reports are kept in a local folder only; there is no telemetry. After a crash the app says so once, at the next start.
-- Tools → **Help** (right after Settings in the sidebar): **How to** topics for the common tasks (importing a card, adding a folder, browsing, searching, rating, the viewer, fixing the time, Open in, backup, duplicates, on-device AI, Flickr, the report; five on faces, from finding them to the face video and a day missing from it; six on aircraft, from Read aircraft to Add route and Flight matching), each a few numbered steps, with Find (every word typed, in the title or the steps); the **keyboard shortcuts** (Ctrl, or ⌘ on a Mac); and **Get help**: the version and Copy diagnostic report. The topics are in `app/ui/src/help.ts`.
+- Tools → **Help** (right after Settings in the sidebar): **How to** topics for the common tasks (importing a card, adding a folder, browsing, searching, rating, the viewer, fixing the time, Open in, backup, duplicates, on-device AI, Flickr, the report; six on faces, from finding them to the face video and a day missing from it; six on aircraft, from Read aircraft to Add route and Flight matching), each a few numbered steps, with Find (every word typed, in the title or the steps); the **keyboard shortcuts** (Ctrl, or ⌘ on a Mac); and **Get help**: the version and Copy diagnostic report. The topics are in `app/ui/src/help.ts`.
 - Settings shows the version (`Keepsake 0.16.4`) under its heading.
 - About shows the copyright (Ahmad Elkays) and the source licence, FSL-1.1-ALv2 (ADR-054). The installers carry the same copyright.
 - "Copy diagnostic report" (Settings, Help, the crash notice and the error screen) copies versions, tools, library counts, settings, the last crash and recent log lines, with the home folder shown as `~`.

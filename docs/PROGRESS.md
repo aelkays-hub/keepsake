@@ -2981,3 +2981,12 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Text only (`app/ui/src/help.ts`): no other change to the app, no schema or dependency change.
 - A new unit test fails when a button or menu that Help names is renamed in the app but not in Help.
 - Tests, run here (Windows): Vitest, `help.spec.ts` (Playwright), tsc, ESLint, Prettier.
+
+## The primary face: who a photo is mostly of (2026-12-23)
+
+- Asked for by the owner (ADR-078): at most one primary face a photo, nobody when it is too close to call. ★ in the viewer, with Make primary, Make secondary and Choose the primary face automatically; By face: right-click a person → Show where they are the primary face. A Help topic.
+- Worked out from stored face data; the owner's choices are in `recipes/primary-faces.json`. No schema change (still v26), no new dependency.
+- The first plan (faces much smaller than the biggest are secondary) was counted on the owner's library first and dropped: about 1 % of the faces.
+- The cut-off (1.2) comes from counts, not from looking at the photos: whether the choices look right is for the owner to say.
+- Fixed on the way: in the viewer, Esc did nothing after a face's menu closed; it works again.
+- Tests, run here (Windows): 7 unit tests, safety audit, `face_store_tests` 19 (1 new), app tests, clippy, fmt, Vitest, Playwright (the 13 face and viewer specs, 117 tests), tsc, ESLint, Prettier.

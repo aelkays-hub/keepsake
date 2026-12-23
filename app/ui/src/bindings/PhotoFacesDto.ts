@@ -4,4 +4,12 @@ import type { FaceDto } from "./FaceDto";
 /**
  * The faces in one photo, and whether it has been searched yet.
  */
-export type PhotoFacesDto = { searched: boolean, faces: Array<FaceDto>, };
+export type PhotoFacesDto = { searched: boolean, faces: Array<FaceDto>, 
+/**
+ * The primary face's id (ADR-078), if the photo has one.
+ */
+primary: number | null, 
+/**
+ * The user chose it (or that no face is).
+ */
+primaryChosen: boolean, };

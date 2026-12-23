@@ -574,6 +574,11 @@ export function Viewer() {
   /** Faces drawn over the photo (P), and the menu of one of them. */
   const [showFaces, setShowFaces] = useState(false);
   const [faces, setFaces] = useState<FaceDto[]>([]);
+  // Who the photo is mostly of (ADR-078), and whether the user said so.
+  const [primary, setPrimary] = useState<{ face: number | null; chosen: boolean }>({
+    face: null,
+    chosen: false,
+  });
   const [faceMenu, setFaceMenu] = useState<{ x: number; y: number; face: FaceDto } | null>(null);
 
   /** The item menu (right-click, Menu key, Shift+F10), where it opens. */
@@ -618,7 +623,11 @@ export function Viewer() {
     let live = true;
     api
       .facesOfPhoto(row.id, false)
-      .then((r) => live && setFaces(r.faces))
+      .then((r) => {
+        if (!live) return;
+        setFaces(r.faces);
+        setPrimary({ face: r.primary, chosen: r.primaryChosen });
+      })
       .catch((e) => {
         if (!live) return;
         setNote(String(e));
@@ -917,9 +926,10 @@ export function Viewer() {
                               borderWidth: 2 / scale,
                             }}
                             aria-label={
-                              f.person
+                              (f.person
                                 ? `${f.person}${f.state === "suggested" ? " (suggested)" : ""}`
-                                : "A face with no name"
+                                : "A face with no name") +
+                              (f.id === primary.face ? ", primary face" : "")
                             }
                             // Not a click on the photo (that zooms).
                             onMouseDown={(e) => e.stopPropagation()}
@@ -935,9 +945,10 @@ export function Viewer() {
                             }}
                             data-testid="face-box"
                           >
-                            {f.person && (
+                            {(f.person || f.id === primary.face) && (
                               <span className="face-label" style={{ fontSize: 12 / scale }}>
-                                {f.person}
+                                {f.id === primary.face && "★ "}
+                                {f.person ?? "Primary"}
                                 {f.state === "suggested" ? "?" : ""}
                               </span>
                             )}
@@ -993,7 +1004,10 @@ export function Viewer() {
             y={faceMenu.y}
             label={faceMenu.face.person ?? "A face with no name"}
             testId="face-menu"
-            onClose={() => setFaceMenu(null)}
+            onClose={() => {
+              setFaceMenu(null);
+              root.current?.focus();
+            }}
             items={[
               {
                 label: faceMenu.face.person ? "Name…" : "Name and find…",
@@ -1016,6 +1030,36 @@ export function Viewer() {
                       testId: "face-menu-not-person",
                       run: () =>
                         api.facesNotPerson(faceMenu.face.id).then(() => dispatch({ t: "edited" })),
+                    },
+                  ]
+                : []),
+              faceMenu.face.id === primary.face
+                ? {
+                    label: "Make secondary",
+                    title: "This photo is not mostly of this face: no face is the primary one",
+                    testId: "face-menu-secondary",
+                    run: () =>
+                      api.facesSetPrimary(row.id, null).then(() => dispatch({ t: "edited" })),
+                  }
+                : {
+                    label: "Make primary",
+                    title: "This photo is mostly of this face; the others are secondary",
+                    testId: "face-menu-primary",
+                    run: () =>
+                      api
+                        .facesSetPrimary(row.id, faceMenu.face.id)
+                        .then(() => dispatch({ t: "edited" })),
+                  },
+              ...(primary.chosen
+                ? [
+                    {
+                      label: "Choose the primary face automatically",
+                      title: "Forget your choice for this photo",
+                      testId: "face-menu-automatic",
+                      run: () =>
+                        api
+                          .facesSetPrimary(row.id, null, true)
+                          .then(() => dispatch({ t: "edited" })),
                     },
                   ]
                 : []),

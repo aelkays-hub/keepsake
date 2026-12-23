@@ -92,7 +92,12 @@ test("faces in the viewer: boxes with names, Not this person, Not a face", async
   // Right-click Sara: Name…, Not Sara, Not a face.
   await sara.click({ button: "right" });
   const menu = page.getByTestId("face-menu");
-  await expect(menu.getByRole("menuitem")).toHaveText(["Name…", "Not Sara", "Not a face"]);
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "Name…",
+    "Not Sara",
+    "Make primary",
+    "Not a face",
+  ]);
   await menu.getByTestId("face-menu-not-person").click();
   await expect(menu).toHaveCount(0);
   await expect(viewer.getByRole("button", { name: "Sara", exact: true })).toHaveCount(0);
@@ -113,4 +118,54 @@ test("faces in the viewer: boxes with names, Not this person, Not a face", async
   await win.getByTestId("nf-close").click();
   await viewer.getByTestId("viewer-show-faces").click();
   await expect(boxes).toHaveCount(0);
+});
+
+test("the primary face: chosen in the viewer, and By face shows a person's own photos", async ({
+  page,
+}) => {
+  await page.goto("/?items=60&faces=on");
+  await expect(page.getByTestId("count")).toHaveText("60 items");
+  const i = await nameSara(page);
+  await page.getByTestId("tile").nth(i).dblclick();
+  const viewer = page.getByTestId("viewer");
+  await page.keyboard.press("p");
+  // Two faces as prominent: nobody is primary, until chosen.
+  await expect(viewer.getByTestId("face-box")).toHaveCount(2);
+  await expect(viewer.getByRole("button", { name: /primary face/ })).toHaveCount(0);
+  await viewer.getByRole("button", { name: "Sara", exact: true }).click();
+  await page.getByTestId("face-menu-primary").click();
+  const sara = viewer.getByRole("button", { name: "Sara, primary face" });
+  await expect(sara).toHaveText("★ Sara");
+  expect(await calls(page, "faces_set_primary")).toMatchObject([{ automatic: false }]);
+  await page.keyboard.press("Escape");
+
+  // By face → Sara → the photos she is the primary face in.
+  const show = async () => {
+    await page.getByTestId("tree-mode").getByRole("button", { name: "By face" }).click();
+    await page
+      .getByTestId("sidebar")
+      .locator("button.cal-node")
+      .filter({ hasText: "Sara" })
+      .first()
+      .click({ button: "right" });
+    await page.getByTestId("person-menu-primary").click();
+  };
+  await show();
+  await expect(page.getByTestId("count")).toHaveText("1 item");
+
+  // Secondary: no longer among them. Automatic takes the choice back.
+  await page.getByTestId("tile").first().dblclick();
+  if ((await viewer.getByTestId("viewer-show-faces").getAttribute("aria-pressed")) !== "true")
+    await page.keyboard.press("p");
+  await sara.click();
+  await page.getByTestId("face-menu-secondary").click();
+  await expect(viewer.getByRole("button", { name: /primary face/ })).toHaveCount(0);
+  await viewer.getByRole("button", { name: "Sara", exact: true }).click();
+  await page.getByTestId("face-menu-automatic").click();
+  await expect
+    .poll(async () => (await calls(page, "faces_set_primary")).at(-1))
+    .toMatchObject({ automatic: true, face: null });
+  await page.keyboard.press("Escape");
+  await show();
+  await expect(page.getByTestId("count")).toHaveText("0 items");
 });
