@@ -1058,3 +1058,74 @@ fn probed_ingest_files_by_capture_date_and_records_metadata() {
     );
     assert!(xmp.contains("<keepsake:Kind>burst</keepsake:Kind>"));
 }
+
+#[test]
+fn imported_photos_are_queued_for_a_face_search_only_with_recognise_faces_on() {
+    use keepsake_core::ai::faces::{self, scan};
+    use keepsake_core::catalog::MediaKind;
+    use keepsake_core::settings::AiSettings;
+
+    let (_t, w) = world();
+    let mut cat = w.lib.open_catalog().unwrap();
+    let s = plan(&w, &mut cat, &w.dests[..1]);
+    run(&w, &mut cat, s);
+    let on = AiSettings {
+        enabled: true,
+        faces: true,
+        ..Default::default()
+    };
+    let queued = |cat: &Catalog, id| {
+        cat.read(|tx| tx.jobs().find(scan::JOB_AI_FACES, id))
+            .unwrap()
+            .is_some()
+    };
+    let (mut photos, mut videos) = (Vec::new(), Vec::new());
+    for a in cat.read(|tx| tx.imports().assets(s)).unwrap() {
+        let asset = cat.read(|tx| tx.assets().get(a.asset_id)).unwrap().unwrap();
+        if asset.media_kind == MediaKind::Photo {
+            photos.push(a.asset_id);
+        } else {
+            videos.push(a.asset_id);
+        }
+    }
+    assert!(photos.len() > 1 && !videos.is_empty());
+
+    // Off (either setting): nothing is queued.
+    for ai in [
+        AiSettings::default(),
+        AiSettings {
+            faces: false,
+            ..on.clone()
+        },
+        AiSettings {
+            enabled: false,
+            ..on.clone()
+        },
+    ] {
+        assert_eq!(scan::enqueue_imported(&mut cat, s, &ai).unwrap(), 0);
+    }
+    assert!(photos.iter().all(|id| !queued(&cat, *id)));
+
+    // On: every photo not searched yet, no video, and not twice.
+    cat.write(|tx| {
+        tx.faces()
+            .save_scan(photos[0], faces::MODEL_ID, 1024, 768, &[], 1)
+            .map(|_| ())
+    })
+    .unwrap();
+    let n = scan::enqueue_imported(&mut cat, s, &on).unwrap();
+    assert_eq!(n, photos.len() as u64 - 1);
+    assert!(!queued(&cat, photos[0]));
+    assert!(photos[1..].iter().all(|id| queued(&cat, *id)));
+    assert!(videos.iter().all(|id| !queued(&cat, *id)));
+    assert_eq!(scan::enqueue_imported(&mut cat, s, &on).unwrap(), 0);
+
+    // Another import leaves the photos of this one alone.
+    cat.write(|tx| tx.jobs().remove_all_queued(scan::JOB_AI_FACES))
+        .unwrap();
+    write_file(&w.card, "DCIM/100MSDCF/DSC00077.JPG", b"a new photo");
+    let s2 = plan(&w, &mut cat, &w.dests[..1]);
+    run(&w, &mut cat, s2);
+    assert_eq!(scan::enqueue_imported(&mut cat, s2, &on).unwrap(), 1);
+    assert!(photos.iter().all(|id| !queued(&cat, *id)));
+}

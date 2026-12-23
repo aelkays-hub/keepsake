@@ -195,9 +195,9 @@ pub struct AiSettings {
     pub enabled: bool,
     /// Use the graphics card when it can (DirectML / CoreML).
     pub gpu: bool,
-    /// Recognise faces (ADR-040): search photos for faces when asked. Off
-    /// until the user turns it on (which downloads the face models); needs
-    /// `enabled`.
+    /// Recognise faces (ADR-040): search photos for faces when asked, and
+    /// new ones after an import. Off until the user turns it on (which
+    /// downloads the face models); needs `enabled`.
     pub faces: bool,
     /// Read aircraft (ADR-041): read the registration, airline and type of
     /// the planes in the photos the user picks. Off until the user turns it

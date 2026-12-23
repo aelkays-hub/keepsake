@@ -1510,6 +1510,7 @@ No new dependencies.
 - **Searching again keeps the user's decisions**: faces with no person are replaced; a named or suggested face stays, and a new face over it (IoU above 0.5) is the same face, not a second one.
 - **Workers that wait for thumbnails** (AI and faces) wait only while a thumbnail worker is still running: when the service stops at an empty queue (CLI, tests), a thumbnail queued after the thumbnail workers ended would otherwise be waited for forever. Searching every photo queues the thumbnails it needs first.
 - **Settings → Recognise faces**: on (downloads the two models, 39 MB, with progress; needs On-device AI), Search all N photos / Stop, Delete all face data (asked first: faces, people and decisions; queued searches dropped), Delete the downloaded face models. CLI: `keepsake ai faces install | scan | status | delete-all --yes`.
+- **After an import** (amended 2026-12-22, owner: "make Keepsake search new photos for faces by itself"): with On-device AI and Recognise faces on, the photos an import brought in are queued for a face search (`scan::enqueue_imported`), whatever the import's outcome. Only that import's photos, never the rest of the library, and nothing is named or suggested. Not for folders added to the library or the CLI's `ingest`: Search all does those.
 - Not yet: names in the sidecars (step 4: Delete all face data will then also clear the face regions it wrote).
 
 **Step 3, as built** (Name and find, `faces::people`):
