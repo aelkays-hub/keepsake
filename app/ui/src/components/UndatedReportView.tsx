@@ -261,6 +261,8 @@ function Photos(p: {
                 aria-pressed={on}
                 aria-label={name}
                 onClick={() => p.onTick([x.photo], !on)}
+                onDoubleClick={() => p.onPicture(x)}
+                title="Click to tick, double-click to show the picture"
               >
                 {src ? <img src={src} alt="" loading="lazy" /> : <span className="print-none" />}
                 {on && (
@@ -269,13 +271,18 @@ function Photos(p: {
                   </span>
                 )}
               </button>
+              <button
+                className="undated-show"
+                onClick={() => p.onPicture(x)}
+                aria-label={`Show picture ${name}`}
+                data-testid="undated-picture"
+              >
+                Show picture
+              </button>
               <span className="print-name" title={name}>
                 {name}
               </span>
               <span className="muted">{x.taken ?? (x.scan ? "Scan" : "Photo")}</span>
-              <button className="link" onClick={() => p.onPicture(x)}>
-                Show picture
-              </button>
             </div>
           );
         })}

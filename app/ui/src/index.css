@@ -1928,6 +1928,17 @@ pre.licence-text {
 .undated-groups button[aria-pressed="true"] {
   border-color: var(--accent);
 }
+.undated .print-tile {
+  position: relative;
+}
+/* On the photo, at its bottom right */
+.undated-show {
+  position: absolute;
+  top: 122px;
+  right: 10px;
+  padding: 3px 8px;
+  font-size: 12px;
+}
 .undated-photos {
   margin: 0;
   content-visibility: visible;

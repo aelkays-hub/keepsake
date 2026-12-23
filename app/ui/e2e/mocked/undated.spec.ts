@@ -47,8 +47,16 @@ test("other groups have no ages, and a photo opens", async ({ page }) => {
   await page.getByTestId("undated-group").filter({ hasText: "Nobody named" }).click();
   await expect(headings(page)).toHaveText(["Beach (2)", "Not analysed yet (1)"]);
   await expect(page.getByTestId("undated-move")).toHaveCount(0);
-  await page.getByTestId("undated-tile").first().getByText("Show picture").click();
+  const tile = page.getByTestId("undated-tile").first();
+  await tile.getByTestId("undated-picture").click();
+  await expect(page.getByTestId("face-picture")).toBeVisible();
+  await page.getByTestId("face-back").click();
+  await expect(page.getByTestId("face-picture")).toHaveCount(0);
+  await expect(headings(page)).toHaveCount(2);
+
+  // A double-click opens it too, and leaves the ticks as they were.
+  await tile.locator(".face-pick").dblclick();
   await expect(page.getByTestId("face-picture")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(headings(page)).toHaveCount(2);
+  await expect(page.getByTestId("undated-ticked")).toHaveText("0 ticked");
 });

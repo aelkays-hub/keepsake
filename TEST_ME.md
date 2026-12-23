@@ -27,9 +27,11 @@ On **Windows** and **macOS**, with faces named in some photos that have no date.
    - **Expected:** it moves there. **As they look** puts it back.
 4. Tick two photos, type 1987 and click **Set date**.
    - **Expected:** they move to **Dated by you** at the top.
-5. Pick **People together**, then **Nobody named**.
+5. Click **Show picture** on a photo, then **← Back to report**. Double-click another photo, then press Esc.
+   - **Expected:** the whole photo opens each time, and you come back to the same person, place and ticks.
+6. Pick **People together**, then **Nobody named**.
    - **Expected:** the first is by who is in the photos, the second by what they look like (such as Beach or Wedding).
-6. Restart Keepsake and open the report again.
+7. Restart Keepsake and open the report again.
    - **Expected:** nothing is looked at again, except faces whose photo had no thumbnail; your changes are still there.
 
 ## Pictures of pictures
