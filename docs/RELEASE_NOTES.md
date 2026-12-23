@@ -1,3 +1,17 @@
+# Keepsake 0.16.5
+
+Version 0.16.5 explains, step by step, how to match faces and aircraft. It has everything in 0.16.4. No schema change: 0.15.0 to 0.16.5 open the same library.
+
+## New in 0.16.5
+
+**Help**
+- **Faces**, five topics: find the faces in your photos, name many at once, find every photo of one person, make a face video, and what to do when a day is missing from the video.
+- **Aircraft**, six topics: read the registration, airline and type, review what was read, ask an online AI about a hard one, find the photos still to identify, add the flight and route, and match flights outside Keepsake.
+- Tagging photos has a topic of its own.
+- They are in Tools → **Help** → How to. Type `faces:` or `aircraft:` in the search box to see only those.
+
+Original photos and videos are never changed.
+
 # Keepsake 0.16.4
 
 Version 0.16.4 searches new photos for faces after each import, so you no longer have to start the search yourself. It has everything in 0.16.3. No schema change: 0.15.0 to 0.16.4 open the same library.
