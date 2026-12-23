@@ -2987,6 +2987,6 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Asked for by the owner (ADR-078): at most one primary face a photo, nobody when it is too close to call. ★ in the viewer, with Make primary, Make secondary and Choose the primary face automatically; By face: right-click a person → Show where they are the primary face. A Help topic.
 - Worked out from stored face data; the owner's choices are in `recipes/primary-faces.json`. No schema change (still v26), no new dependency.
 - The first plan (faces much smaller than the biggest are secondary) was counted on the owner's library first and dropped: about 1 % of the faces.
-- The cut-off (1.2) comes from counts, not from looking at the photos: whether the choices look right is for the owner to say.
+- The cut-off (1.2) comes from counts, not from looking at the photos. The owner tried it on their own library on 2026-12-23 and said the choices look right.
 - Fixed on the way: in the viewer, Esc did nothing after a face's menu closed; it works again.
 - Tests, run here (Windows): 7 unit tests, safety audit, `face_store_tests` 19 (1 new), app tests, clippy, fmt, Vitest, Playwright (the 13 face and viewer specs, 117 tests), tsc, ESLint, Prettier.
