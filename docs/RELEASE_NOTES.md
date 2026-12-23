@@ -1,3 +1,16 @@
+# Keepsake 0.16.4
+
+Version 0.16.4 searches new photos for faces after each import, so you no longer have to start the search yourself. It has everything in 0.16.3. No schema change: 0.15.0 to 0.16.4 open the same library.
+
+## New in 0.16.4
+
+**Faces**
+- **New photos are searched for faces after each import**, when both On-device AI and Recognise faces are on in Settings. The search runs in the background on this computer, and no face is sent anywhere.
+- It covers the photos from that import. For photos imported earlier, and folders you add to the library, use **Search all** in Settings → Recognise faces.
+- You still name the faces yourself. A new day appears in a person's face video once you have named them in a photo from that day.
+
+Original photos and videos are never changed.
+
 # Keepsake 0.16.3
 
 Version 0.16.3 starts an import much sooner when the card still holds photos you have already imported. It has everything in 0.16.2. No schema change: 0.15.0 to 0.16.3 open the same library.

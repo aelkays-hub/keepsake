@@ -2967,3 +2967,9 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - `scan::enqueue_imported` queues an import's photos not searched yet when On-device AI and Recognise faces are on; the app calls it when the import ends. Not for added folders or the CLI. Faces still have to be named by the user.
 - No schema or dependency change.
 - Tests, run here (Windows): `ingest_tests` 27 (1 new), `face_store_tests` 18, app tests, safety audit, clippy `-D warnings`, fmt; Vitest, Playwright mocked `faces.spec.ts`, tsc, ESLint, Prettier.
+
+## Version 0.16.4 (2026-12-23)
+
+- Version 0.16.4 everywhere, and its release notes: new photos are searched for faces after an import (PR #161, CI green on Windows and macOS). Not tried with a real import yet.
+- No schema change (still v26): 0.15.0 to 0.16.4 open the same library. No new dependency.
+- 0.16.3 was published on 2026-12-23.
