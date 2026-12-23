@@ -32,6 +32,8 @@ pub struct Photo {
     pub id: AssetId,
     pub name: Option<String>,
     pub camera: Option<String>,
+    /// Its primary face, when that has a name.
+    pub face: Option<i64>,
     /// When it was really taken, as the user typed it.
     pub taken: Option<String>,
 }
@@ -129,6 +131,7 @@ pub fn sort(lib: &Library, cat: &Catalog) -> Result<Sorted, AiError> {
             id: p.id,
             name,
             camera: p.camera,
+            face: faces.primary.get(&p.id).map(|(f, _)| f.id),
             taken: answers.of(p.id).and_then(|a| a.taken.clone()),
         };
         if let Some((face, who)) = faces.primary.get(&p.id) {

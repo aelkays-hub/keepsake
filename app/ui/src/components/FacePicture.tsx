@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { useFocusTrap } from "../a11y";
+import { leaveBox, useFocusTrap } from "../a11y";
 import { api, fileUrl, type Details, type FaceDto } from "../api";
 import * as fmt from "../format";
 
@@ -14,9 +14,12 @@ type Box = Pick<FaceDto, "x" | "y" | "w" | "h">;
 
 export function FacePicture({
   face,
+  side,
   onClose,
 }: {
   face: Shown & (Box | Partial<Record<keyof Box, undefined>>);
+  /** Beside the photo: to edit it. */
+  side?: React.ReactNode;
   onClose: () => void;
 }) {
   const [d, setD] = useState<Details | null>(null);
@@ -67,7 +70,7 @@ export function FacePicture({
   return (
     <div
       ref={root}
-      className="viewer face-picture"
+      className={`viewer face-picture${side ? " with-side" : ""}`}
       role="dialog"
       aria-modal="true"
       aria-label={face.x === undefined ? "The photo" : "The photo this face is in"}
@@ -76,6 +79,7 @@ export function FacePicture({
         if (e.key !== "Escape") return;
         e.preventDefault();
         e.stopPropagation();
+        leaveBox();
         onClose();
       }}
       data-testid="face-picture"
@@ -126,6 +130,11 @@ export function FacePicture({
           <p className="muted">This photo has no picture to show yet.</p>
         )}
       </div>
+      {side && (
+        <aside className="face-picture-side" aria-label="Edit this photo">
+          {side}
+        </aside>
+      )}
     </div>
   );
 }

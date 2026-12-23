@@ -80,6 +80,7 @@ describe("help", () => {
       "Picture of a picture",
       "No date",
       "Put in…",
+      "Edit tags and names…",
       "As they look",
       "Set date",
     ]) {

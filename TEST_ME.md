@@ -29,9 +29,13 @@ On **Windows** and **macOS**, with faces named in some photos that have no date.
    - **Expected:** they move to **Dated by you** at the top.
 5. Click **Show picture** on a photo, then **← Back to report**. Double-click another photo, then press Esc.
    - **Expected:** the whole photo opens each time, and you come back to the same person, place and ticks.
-6. Pick **People together**, then **Nobody named**.
+6. Click **Show picture** again. On the right, change a name and press Enter, and add a keyword. Go back to the report.
+   - **Expected:** the photo is now with the new person. In the library the photo has the keyword and the name.
+7. Tick two photos and click **Edit tags and names…**. Add a keyword, then click **Done**.
+   - **Expected:** both have it.
+8. Pick **People together**, then **Nobody named**.
    - **Expected:** the first is by who is in the photos, the second by what they look like (such as Beach or Wedding).
-7. Restart Keepsake and open the report again.
+9. Restart Keepsake and open the report again.
    - **Expected:** nothing is looked at again, except faces whose photo had no thumbnail; your changes are still there.
 
 ## Pictures of pictures

@@ -2777,6 +2777,7 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 - **By primary face** (ADR-078), then **by age band**, youngest first. Bands and not years, as the measurement allows no more. Inside a band the photos are in the order of the estimate.
 - **The user corrects it**: ticked photos are put in another band, which stays; or dated, which puts them first, by date. The date is the one of ADR-080, now also for photos that are not pictures of pictures.
 - **Photos of named people with no primary face** are together by who is in them. **The rest** are in groups that look alike (k-means on the stored embeddings, always the same for the same photos), named after the built-in tag nearest the group's average; groups with the same name are put together.
+- **Editing** (owner: "I want to be able to edit tags/names/...."): beside the opened photo, and for the ticked ones together, through the same commands as the inspector and the Faces report. The report is sorted again on coming back, not while editing. A name is saved with Enter or Save, never by leaving the box.
 - **Ages are looked at once**, when the report is opened, from the thumbnail, on this computer, in the background with Stop.
 - **Kept in `recipes/face-ages.json`**, by photo and face box: no schema change (still v26). Delete all face data deletes it.
 - The face video does not use the ages: there the user sets the order (ADR-077).

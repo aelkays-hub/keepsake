@@ -3,7 +3,7 @@
 // the rest by what they look like. Ticked photos can be put in another age
 // band or dated. The photos themselves are never changed.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, fileUrl } from "../api";
 import type { UndatedDto } from "../bindings/UndatedDto";
@@ -11,7 +11,9 @@ import type { UndatedLookDto } from "../bindings/UndatedLookDto";
 import type { UndatedPhotoDto } from "../bindings/UndatedPhotoDto";
 import type { UndatedSectionDto } from "../bindings/UndatedSectionDto";
 import * as fmt from "../format";
+import { leaveBox, useFocusTrap } from "../a11y";
 import { FacePicture } from "./FacePicture";
+import { PhotoEditor } from "./PhotoEditor";
 
 /** Pictures shown at first in a section; then more on asking. */
 const SHOWN = 60;
@@ -29,7 +31,8 @@ export function UndatedReportView() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [picture, setPicture] = useState<UndatedPhotoDto | null>(null);
-
+  /** The ticked photos, being edited together. */
+  const [many, setMany] = useState<UndatedPhotoDto[] | null>(null);
   const load = useCallback(async () => {
     try {
       const x = await api.undatedReport();
@@ -40,6 +43,16 @@ export function UndatedReportView() {
       return null;
     }
   }, []);
+  /** Something was edited: the report is sorted again on coming back. */
+  const edited = useRef(false);
+  const editing = useRef(false);
+  editing.current = picture !== null || many !== null;
+  const onEdited = useCallback(() => {
+    // Saved on the way back (a box left by closing): sorted again now.
+    if (editing.current) edited.current = true;
+    else void load();
+  }, [load]);
+
   // Ages not known yet are looked at once, on opening the report.
   useEffect(() => {
     let live = true;
@@ -81,10 +94,16 @@ export function UndatedReportView() {
     setTicked(new Set());
     setProblem(null);
   };
-  const picked = (group?.sections ?? [])
+  const pickedPhotos = (group?.sections ?? [])
     .flatMap((s) => s.photos)
-    .filter((p) => ticked.has(p.photo))
-    .map((p) => p.photo);
+    .filter((p) => ticked.has(p.photo));
+  const picked = pickedPhotos.map((p) => p.photo);
+  const back = () => {
+    setPicture(null);
+    setMany(null);
+    if (edited.current) void load();
+    edited.current = false;
+  };
   const act = async (what: Promise<unknown>) => {
     setBusy(true);
     setProblem(null);
@@ -161,6 +180,14 @@ export function UndatedReportView() {
               <button onClick={() => setTicked(new Set())} disabled={busy || picked.length === 0}>
                 Untick all
               </button>
+              <button
+                onClick={() => setMany(pickedPhotos)}
+                disabled={busy || picked.length === 0}
+                title="Names, keywords, rating, label and comment of the ticked photos"
+                data-testid="undated-edit"
+              >
+                Edit tags and names…
+              </button>
               {group.ages && (
                 <select
                   aria-label="Put the ticked photos in"
@@ -222,10 +249,45 @@ export function UndatedReportView() {
       {picture && (
         <FacePicture
           face={{ photo: picture.photo, thumb: picture.thumb, pw: 4, ph: 3 }}
-          onClose={() => setPicture(null)}
+          side={<PhotoEditor photos={[picture]} onEdited={onEdited} />}
+          onClose={back}
         />
       )}
+      {many && <EditMany photos={many} onEdited={onEdited} onClose={back} />}
     </>
+  );
+}
+
+function EditMany(p: { photos: UndatedPhotoDto[]; onEdited: () => void; onClose: () => void }) {
+  const root = useRef<HTMLDivElement>(null);
+  useFocusTrap(root);
+  return (
+    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && p.onClose()}>
+      <div
+        ref={root}
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Edit tags and names"
+        tabIndex={-1}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          e.preventDefault();
+          e.stopPropagation();
+          leaveBox();
+          p.onClose();
+        }}
+        data-testid="undated-edit-many"
+      >
+        <h2>Edit {fmt.plural(p.photos.length, "photo")}</h2>
+        <PhotoEditor photos={p.photos} onEdited={p.onEdited} />
+        <div className="modal-foot">
+          <button className="primary" onClick={p.onClose} data-testid="undated-edit-done">
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

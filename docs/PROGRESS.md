@@ -3028,4 +3028,5 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - Asked for by the owner (ADR-081): **Report → No date** has each person's photos with no date (by primary face) from younger to older, in 6 age bands; people together; and the rest by what they look like. Ticked photos can be put in another band or dated. A Help topic.
 - The image model already installed estimates the ages, on this computer. Measured on 616 dated faces of the owner's library: of two photos in different bands, the later is in the later band 76 % of the time. Not checked by eye on the photos with no date.
+- **Show picture** (a button on each photo, or a double-click) opens the whole photo, with names, keywords, AI tags, rating, label, comment and date to edit beside it; **Edit tags and names…** edits the ticked photos together.
 - Ages are in `recipes/face-ages.json`. No schema change (still v26), no new dependency, no new model.

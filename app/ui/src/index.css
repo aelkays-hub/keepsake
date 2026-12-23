@@ -1947,6 +1947,35 @@ pre.licence-text {
 .face-picture {
   grid-template-rows: auto minmax(0, 1fr);
 }
+.face-picture.with-side {
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+.face-picture.with-side > .viewer-bar {
+  grid-column: 1 / -1;
+}
+.face-picture-side {
+  overflow: auto;
+  padding: 10px 12px;
+  background: #17171a;
+  border-left: 1px solid #2a2a30;
+  font-size: 13px;
+  --panel: #0d0d0f;
+  --panel-2: #26262b;
+  --text: #ececf1;
+  --border: #3a3a42;
+  --muted: #9a9aa6;
+  --accent: #8ab4ff;
+}
+.photo-editor-face,
+.photo-editor-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.photo-editor-name input {
+  width: 130px;
+}
 .face-picture-stage {
   display: flex;
   align-items: center;

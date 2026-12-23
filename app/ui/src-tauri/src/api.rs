@@ -541,6 +541,9 @@ dto! {
         pub photo: String,
         pub name: Option<String>,
         pub thumb: Option<String>,
+        /// Its main face, when that has a name: to name it again.
+        #[ts(type = "number | null")]
+        pub face: Option<i64>,
         /// It is from a scanner.
         pub scan: bool,
         /// When it was really taken, as the user typed it.

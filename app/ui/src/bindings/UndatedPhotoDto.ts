@@ -5,6 +5,10 @@
  */
 export type UndatedPhotoDto = { photo: string, name: string | null, thumb: string | null, 
 /**
+ * Its main face, when that has a name: to name it again.
+ */
+face: number | null, 
+/**
  * It is from a scanner.
  */
 scan: boolean, 

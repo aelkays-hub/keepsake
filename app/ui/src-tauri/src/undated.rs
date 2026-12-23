@@ -59,6 +59,7 @@ fn photo_dto(cat: &Catalog, cache: &Cache, p: Photo) -> UndatedPhotoDto {
     UndatedPhotoDto {
         photo: p.id.to_string(),
         name: p.name,
+        face: p.face,
         thumb: hash.and_then(|h| {
             convert::cached(cache, Some(&h), Variant::Thumb256)
                 .or_else(|| convert::cached(cache, Some(&h), Variant::Thumb1024))

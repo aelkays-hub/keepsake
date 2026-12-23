@@ -187,6 +187,10 @@ fn photos_with_no_date_are_sorted_by_primary_face_then_age() {
             vec!["a-old.jpg", "b-baby.jpg", "g-typed.jpg", "h-nothumb.jpg"]
         )]
     );
+    let main = s.people[0].1[0].photos[0].face.unwrap();
+    let main = cat.read(|tx| tx.faces().get(main)).unwrap().unwrap();
+    assert_eq!((main.asset_id, main.person), (old, Some(ann)));
+    assert!(s.together[0].photos[0].face.is_none());
     assert_eq!(
         shape(&s.together),
         [(

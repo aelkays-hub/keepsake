@@ -2644,12 +2644,15 @@ export function installMock(): void {
             photo: `a${i}`,
             name: all[i].name,
             thumb: THUMBS[i % 16],
+            face: i < 24 ? i * 10 + 1 : null,
             scan: i < 24,
             taken: st.prints.get(i)?.taken ?? null,
           });
           const looks: Record<string, string> = { a20: "child", a21: "child" };
           const bandOf = (id: string) =>
             u.moved.get(id) ?? (u.phase === "done" ? (looks[id] ?? "adult") : "");
+          // Their faces were found, or they would not be sorted by them.
+          for (const i of [20, 21, 22, 23, 24]) st.facesAsked.add(i);
           const ann = [20, 21, 22, 23].map(one);
           const sections = [
             { label: "Dated by you", photos: ann.filter((p) => p.taken) },
