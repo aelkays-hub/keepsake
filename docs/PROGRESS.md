@@ -2981,3 +2981,8 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Text only (`app/ui/src/help.ts`): no other change to the app, no schema or dependency change.
 - A new unit test fails when a button or menu that Help names is renamed in the app but not in Help.
 - Tests, run here (Windows): Vitest, `help.spec.ts` (Playwright), tsc, ESLint, Prettier.
+
+## Version 0.16.5 (2026-12-23)
+
+- Version 0.16.5 everywhere, and its release notes: Help topics on matching faces and aircraft (PR #163, CI green on Windows and macOS).
+- No schema change (still v26): 0.15.0 to 0.16.5 open the same library. No new dependency.
