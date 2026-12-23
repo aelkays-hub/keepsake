@@ -626,7 +626,7 @@ CREATE INDEX asset_sequences_seq ON asset_sequences(sequence_id);
 - **Resume**:
   - Temporary files are deleted and those files are copied again from the start.
   - A final file found with a recorded stream hash (crash after the rename) is re-hashed and kept only if it matches; otherwise it's moved aside and copied again.
-  - A final file without a recorded hash is reused only if it equals the source.
+  - A final file without a recorded hash is reused only if it equals the source. **Amended 2026-12-22** (owner: "why is the import so slow"): with one destination, files of assets that are not being copied are no longer read for this. Every import used to read all photos imported before, on the card and on the drive (177 photos, 6.4 GB, 2 min 10 s of a 3 min 35 s import), only to count towards safe to format, which one destination never gives. With two destinations they are still read; the import window now says "Checking files already copied: 12 of 177", and Stop works during it.
   - Cataloguing is simply redone (it is idempotent).
 - **Source**: only reachable through `SourceVolume`, which can open files for reading and nothing else. The card is registered as a read-only volume, so no sidecar is ever written there.
 - **Destinations** are refused when they are inside the source, overlap each other, are on the same file system as the source, or are both on one file system (`GetVolumePathNameW` / `st_dev`). A testing-only flag (`allow_same_filesystem`, CLI `--unsafe-allow-same-disk`, hidden) relaxes this; "safe to format" then counts volumes, not disks. Free space is checked before copying: what's left plus 5 % + 16 MiB (`GetDiskFreeSpaceExW` / `df -Pk`). These two Windows calls are declared directly, so no crate is needed.

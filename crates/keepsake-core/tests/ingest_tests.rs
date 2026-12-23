@@ -301,6 +301,88 @@ fn second_ingest_finds_everything_already_imported() {
     assert!(r.safe_to_format, "{:?}", r.not_safe);
 }
 
+/// Import a card, add one photo to it, and import that photo: the report,
+/// the phases shown, and what became of the files imported before.
+fn import_again(dests: usize) -> (IngestReport, Vec<String>, Vec<ImportItemStatus>) {
+    let (_t, w) = world();
+    let mut cat = w.lib.open_catalog().unwrap();
+    let s1 = plan(&w, &mut cat, &w.dests[..dests]);
+    run(&w, &mut cat, s1);
+    write_file(&w.card, "DCIM/100MSDCF/DSC00077.JPG", b"a new photo");
+    // As the import window does: plan with nothing chosen, then choose.
+    let mut o = opts();
+    o.selection = Selection::Nothing;
+    let s2 = ingest::plan(
+        &mut cat,
+        &w.lib,
+        None,
+        &w.card,
+        "Test card",
+        &w.dests[..dests],
+        &o,
+    )
+    .unwrap();
+    let new: Vec<String> = cat
+        .read(|tx| tx.imports().assets(s2))
+        .unwrap()
+        .into_iter()
+        .filter(|a| a.diff == ImportDiff::New)
+        .map(|a| a.source_key)
+        .collect();
+    assert_eq!(new.len(), 1);
+    ingest::select(&mut cat, s2, &new, true).unwrap();
+    let cancel = AtomicBool::new(false);
+    let mut phases = Vec::new();
+    let mut progress = |p: &ingest::Progress| {
+        if let ingest::Progress::Phase { name } = p {
+            phases.push(name.clone());
+        }
+    };
+    let fault = FaultPlan::none();
+    let mut ctx = RunContext {
+        prober: None,
+        fault: &fault,
+        cancel: &cancel,
+        progress: &mut progress,
+        retry_failed: true,
+    };
+    let r = ingest::run(&mut cat, &w.lib, s2, &mut ctx).unwrap();
+    assert_eq!(r.by_state.get("catalogued"), Some(&1), "the new photo");
+    let old = cat
+        .read(|tx| tx.imports().items(s2))
+        .unwrap()
+        .into_iter()
+        .filter(|i| i.source_key != new[0])
+        .map(|i| i.status)
+        .collect();
+    (r, phases, old)
+}
+
+#[test]
+fn one_destination_does_not_read_photos_imported_before() {
+    let (r, phases, old) = import_again(1);
+    assert!(!r.safe_to_format);
+    assert_eq!(phases, ["catalogue"], "nothing was checked");
+    assert!(!old.is_empty());
+    assert!(old.iter().all(|s| *s == ImportItemStatus::Pending));
+}
+
+#[test]
+fn two_destinations_still_check_photos_imported_before_and_say_so() {
+    let (_, phases, old) = import_again(2);
+    let n = old.len();
+    assert!(old.iter().all(|s| *s == ImportItemStatus::Reused));
+    assert_eq!(phases.len(), n + 1);
+    assert_eq!(
+        phases[0],
+        format!("Checking files already copied: 1 of {n}")
+    );
+    assert_eq!(
+        phases[n - 1],
+        format!("Checking files already copied: {n} of {n}")
+    );
+}
+
 #[test]
 fn unselected_assets_are_reported_and_not_copied() {
     let (_t, w) = world();

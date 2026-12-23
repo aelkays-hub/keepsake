@@ -2946,3 +2946,11 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Version 0.16.2 everywhere, and its release notes: small faces grouped, Not grouped newest first with its name box after two lines (PR #157, CI green on Windows and macOS, ADR-068).
 - No schema change (still v26): 0.15.0 to 0.16.2 open the same library. No new dependency.
 - 0.16.1 was published on 2026-12-22.
+
+## Import: photos imported before are not read again (2026-12-22)
+
+- Asked for: "why is the import so slow". Measured on the owner's import of 19 new photos: 2 min 10 s of 3 min 35 s went on reading the 177 photos already imported, from the card and the drive.
+- `recover_items` reads files already at the destination only for assets being copied when there is one destination. With two it still reads them all, now with progress and Stop.
+- New photos are still read back twice after copying (unchanged).
+- No schema or dependency change.
+- Tests, run here (Windows): `ingest_tests` 26 (2 new), the other suites that import (`auto_import`, `browse`, `fingerprint`, `library_writes`, `render`, `source_safety`, `watch`), safety audit, clippy `-D warnings`, fmt. Not yet timed on a real card.
