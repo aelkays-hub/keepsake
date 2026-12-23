@@ -16,6 +16,62 @@ describe("help", () => {
     expect(ids("zzz nothing")).toEqual([]);
   });
 
+  it("has a topic for each face and aircraft task", () => {
+    const ids = (q: string) => findTopics(HELP_TOPICS, q).map((t) => t.id);
+    expect(ids("face video")).toEqual(expect.arrayContaining(["face-video", "face-video-missing"]));
+    expect(ids("not grouped")).toContain("faces-name");
+    expect(ids("name and find")).toContain("faces-person");
+    expect(ids("add route")).toContain("aircraft-route");
+    expect(ids("nothing named")).toContain("aircraft-fill-in");
+    expect(ids("flight matching")).toContain("flight-matching");
+  });
+
+  // A button or menu renamed in the app must be renamed in Help too.
+  it("names buttons and menus as the app does", () => {
+    const files = import.meta.glob(["../*.ts", "../components/*.tsx", "!../help.ts"], {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    }) as Record<string, string>;
+    const app = Object.values(files).join("\n").replace(/\s+/g, " ");
+    const help = HELP_TOPICS.flatMap((t) => t.steps).join(" ");
+    for (const label of [
+      "Recognise faces",
+      "Search all",
+      "Every photo is searched",
+      "Faces with no name",
+      "Show picture",
+      "Back to report",
+      "Not a face",
+      "Not grouped",
+      "Group again",
+      "Name and find…",
+      "Looser",
+      "Stricter",
+      "Make a face video…",
+      "Film strip",
+      "Back to date order",
+      "Put back all days",
+      "Make video",
+      "Look registrations up online",
+      "Find the route online",
+      "Accept all shown",
+      "Dismiss",
+      "To fill in",
+      "Nothing named",
+      "No flight",
+      "Show its day",
+      "Back to aircraft",
+      "Add route…",
+      "Fill in route keywords",
+      "Flight matching",
+      "Choose file…",
+    ]) {
+      expect(help, `Help: ${label}`).toContain(label);
+      expect(app, `App: ${label}`).toContain(label);
+    }
+  });
+
   it("has unique topic ids and shortcut keys, and no empty topic", () => {
     expect(new Set(HELP_TOPICS.map((t) => t.id)).size).toBe(HELP_TOPICS.length);
     expect(new Set(SHORTCUTS.map((k) => k.keys)).size).toBe(SHORTCUTS.length);
