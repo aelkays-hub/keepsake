@@ -2995,3 +2995,9 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - The cut-off (1.2) comes from counts, not from looking at the photos. The owner tried it on their own library on 2026-12-23 and said the choices look right.
 - Fixed on the way: in the viewer, Esc did nothing after a face's menu closed; it works again.
 - Tests, run here (Windows): 7 unit tests, safety audit, `face_store_tests` 19 (1 new), app tests, clippy, fmt, Vitest, Playwright (the 13 face and viewer specs, 117 tests), tsc, ESLint, Prettier.
+
+## Version 0.16.6 (2026-12-23)
+
+- Version 0.16.6 everywhere, and its release notes: the primary face, and Esc after a face's menu (PR #164).
+- No schema change (still v26): 0.15.0 to 0.16.6 open the same library. No new dependency.
+- 0.16.4 was published on 2026-12-23.
