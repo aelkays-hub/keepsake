@@ -1,3 +1,16 @@
+# Keepsake 0.16.3
+
+Version 0.16.3 starts an import much sooner when the card still holds photos you have already imported. It has everything in 0.16.2. No schema change: 0.15.0 to 0.16.3 open the same library.
+
+## New in 0.16.3
+
+**Import**
+- **Importing to one destination no longer reads your older photos again.** Before copying, Keepsake used to read every photo on the card that was already imported, from the card and from the destination. The fuller the card, the longer it took, with nothing to show for it on screen.
+- **Importing to two destinations** still checks the older photos, and now shows how far it is ("Checking files already copied: 12 of 177"). **Stop** works while it does.
+- New photos are checked as before: each copy is read back twice.
+
+Original photos and videos are never changed.
+
 # Keepsake 0.16.2
 
 Version 0.16.2 groups the small faces too, so far fewer faces are left to name one by one. It has everything in 0.16.1. No schema change: 0.15.0 to 0.16.2 open the same library.
