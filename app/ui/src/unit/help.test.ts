@@ -73,6 +73,11 @@ describe("help", () => {
       "Fill in route keywords",
       "Flight matching",
       "Choose file…",
+      "Pictures of pictures",
+      "To check",
+      "They are not",
+      "Check again",
+      "Picture of a picture",
     ]) {
       expect(help, `Help: ${label}`).toContain(label);
       expect(app, `App: ${label}`).toContain(label);

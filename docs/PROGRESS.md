@@ -3012,3 +3012,9 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - Asked for by the owner (ADR-078, amended): the video uses the photos in which the person is the primary face by default; **All photos** takes the rest too. Kept per person. The window says how many days are left out.
 - A day's photo chosen by hand and the film strip are kept either way. No schema change, no new dependency.
+
+## Pictures of pictures, and when the original was taken (2026-12-23)
+
+- Asked for by the owner (ADR-080): **Report → Pictures of pictures** finds likely ones, to confirm or dismiss, with the original's date (a year, a month or a day). The inspector marks one by hand. A Help topic.
+- Found from the camera (a scanner) and the photo analysis already stored; no photo is read. Answers are in `recipes/pictures-of-pictures.json`. No schema change (still v26), no new dependency.
+- On the owner's library: 2,045 scans and 115 other likely photos. These are counts; how many are right has not been checked.

@@ -2744,3 +2744,19 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 - Delete all face data deletes the file.
 
 **Tests.** `face_store_tests::people_the_user_does_not_know_leave_the_list_and_can_come_back`, `face-report.spec.ts`, `people.spec.ts` (Playwright).
+
+## ADR-080 — Pictures of pictures, and when the original was taken
+
+**Status**: Accepted (2026-12-23, product owner: "There are some pictures of pictures, can we identify those? and I want to add a date that tell me the actual date of the picture", "add this as a new report option").
+
+**Context.** Scans and photographed prints have the date of the scan or none, not the original's. 95 % or more of the owner's photos already have a stored image embedding (ADR-035).
+
+**Decision.** A report, **Pictures of pictures**, offers likely ones; the user confirms or dismisses them and may date the original (`ai::prints`).
+- **Scanners** are known by the camera name: COACH (a chip in film and photo scanners) or a name with "scan". They are offered whatever they look like.
+- **Other photos** are scored by their stored embedding against 16 phrases for prints, frames and album pages and 16 for ordinary photos (`prints.tsv`, vectors made once by `scripts/make-label-vectors.py`). One is offered when a print phrase is at least 1 % likely and beats every ordinary one. SigLIP's probabilities are low for such phrases; the user decides, so the cut-off favours finding more.
+- On the owner's library (124,190 analysed photos) that offers 115 photos not from a scanner, and 2,045 scans. These are counts, not a check of how many are right or missed. The inspector marks a missed one by hand.
+- **The date is a year, a month or a day**, as typed, since often only the year is known. Not after today.
+- **Kept in `recipes/pictures-of-pictures.json`**, by photo id: no schema change (still v26). The photo, its sidecar and its capture date are not changed, so the calendar and the face video still go by the photo's own date.
+- No new dependency; the model file is only needed to remake the vectors.
+
+**Tests.** `ai::prints` (dates, scanner names, the vectors), `prints_tests.rs`, `prints.spec.ts` (Playwright).

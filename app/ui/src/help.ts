@@ -254,6 +254,18 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "pictures-of-pictures",
+    title: "Pictures of pictures: find them and add the real date",
+    steps: [
+      "Open Tools → Report → Pictures of pictures. To check lists the scans, and the photos that look like a print, a framed photo or an album page.",
+      "Type when the original was taken in the box under a picture and press Enter: a year (1987), a month (1987-06) or a day (1987-06-12). That also confirms it.",
+      "For several at once, tick them, type a date if they share one, and click They are. Click They are not for the others.",
+      "Confirmed lists those that are, the ones with no date first. Not one lists the others; Check again puts ticked ones back.",
+      "Keepsake missed one? Select the photo and click Picture of a picture in the inspector.",
+      "The date is kept in your library. The photo file and its own date never change.",
+    ],
+  },
+  {
     id: "flickr",
     title: "Upload to Flickr",
     steps: [

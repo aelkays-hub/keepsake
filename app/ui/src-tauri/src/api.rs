@@ -513,6 +513,36 @@ dto! {
         pub faces: u64,
     }
 
+    /// A photo in Report → Pictures of pictures (ADR-080).
+    pub struct PrintPhotoDto {
+        pub photo: String,
+        pub name: Option<String>,
+        pub thumb: Option<String>,
+        /// The scanner it is from, if it is a scan.
+        pub scanner: Option<String>,
+        /// The photo's own day, `YYYY-MM-DD`.
+        pub date: Option<String>,
+        /// When the original was taken: `1987`, `1987-06` or `1987-06-12`.
+        pub taken: Option<String>,
+    }
+
+    /// Tools → Report → Pictures of pictures (ADR-080).
+    pub struct PrintsDto {
+        /// Likely ones, not answered yet: the likeliest first, then scans.
+        pub likely: Vec<PrintPhotoDto>,
+        /// Those that are: with no date first, then by when taken.
+        pub prints: Vec<PrintPhotoDto>,
+        /// Those the user said are not.
+        pub not: Vec<PrintPhotoDto>,
+    }
+
+    /// What the user said about one photo (ADR-080).
+    pub struct PrintAnswerDto {
+        /// It is a picture of a picture, it is not, or not answered.
+        pub print: Option<bool>,
+        pub taken: Option<String>,
+    }
+
     /// Tools → Report → Faces (ADR-068): who is named, in how many photos,
     /// and the faces with no name yet.
     pub struct FaceReportDto {

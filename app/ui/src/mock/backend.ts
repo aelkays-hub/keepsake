@@ -158,6 +158,8 @@ export interface MockState {
   keywords: Map<number, string[]>;
   /** Photos with a face that has no name (the face tree; ADR-053). */
   unnamedFaces: Set<number>;
+  /** Pictures of pictures: the answers (ADR-080). */
+  prints: Map<number, { print: boolean; taken: string | null }>;
   /** The primary face chosen for a photo (null: nobody). */
   primary: Map<number, number | null>;
   /** The aircraft report has no aircraft keyword (the tree's empty hint). */
@@ -1029,6 +1031,7 @@ export function installMock(): void {
         ),
     ),
     unnamedFaces: new Set(),
+    prints: new Map(),
     primary: new Map(),
     noAircraft: false,
     presets: [
@@ -2611,6 +2614,50 @@ export function installMock(): void {
           return null;
         case "ai_install_cancel":
           return null;
+        case "prints_report": {
+          // Photos 4 and 9 look like prints; 12 and 16 are scans.
+          const one = (i: number) => ({
+            photo: `a${i}`,
+            name: all[i].name,
+            thumb: THUMBS[i % 16],
+            scanner: i === 12 || i === 16 ? "COACH" : null,
+            date: day(all[i].t),
+            taken: st.prints.get(i)?.taken ?? null,
+          });
+          const answered = (print: boolean) =>
+            [...st.prints]
+              .filter(([, x]) => x.print === print)
+              .sort(([i, x], [j, y]) => (x.taken ?? "").localeCompare(y.taken ?? "") || i - j)
+              .map(([i]) => one(i));
+          return {
+            likely: [4, 9, 12, 16].filter((i) => all[i] && !st.prints.has(i)).map(one),
+            prints: answered(true),
+            not: answered(false),
+          };
+        }
+        case "prints_of_photo": {
+          const x = st.prints.get(Number(String(a.id).slice(1)));
+          return { print: x?.print ?? null, taken: x?.taken ?? null };
+        }
+        case "prints_answer": {
+          const typed = a.taken as string | null;
+          if (typed && !/^\d{4}(-\d\d?){0,2}$/.test(typed.trim()))
+            throw `"${typed}" is not a date: type a year (1987), a month (1987-06) or a day (1987-06-12)`;
+          for (const id of a.ids as string[]) {
+            const i = Number(id.slice(1));
+            if (a.print === null) st.prints.delete(i);
+            else
+              st.prints.set(i, {
+                print: a.print as boolean,
+                taken: !a.print
+                  ? null
+                  : typed === null
+                    ? (st.prints.get(i)?.taken ?? null)
+                    : typed.trim() || null,
+              });
+          }
+          return null;
+        }
         case "faces_of_photo":
         case "faces_people":
         case "faces_name":

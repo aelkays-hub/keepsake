@@ -193,6 +193,14 @@ fn i8_blob(v: &[i8]) -> Vec<u8> {
     v.iter().map(|b| b.to_ne_bytes()[0]).collect()
 }
 
+/// A photo's camera and image embedding (see [`Ai::each_photo`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PhotoAnalysis {
+    pub id: AssetId,
+    pub camera: Option<String>,
+    pub embedding: Option<(Vec<i8>, f32)>,
+}
+
 fn blob_i8(v: Vec<u8>) -> Vec<i8> {
     v.into_iter().map(|b| i8::from_ne_bytes([b])).collect()
 }
@@ -647,6 +655,44 @@ impl<M> Ai<'_, M> {
             })?
             .collect::<Result<_, _>>()?;
         Ok(rows)
+    }
+
+    /// The file name an asset is shown by.
+    pub fn photo_name(&self, asset: AssetId) -> Result<Option<String>, CatalogError> {
+        Ok(self
+            .conn
+            .prepare_cached("SELECT primary_name FROM assets WHERE id = ?1")?
+            .query_row([asset], |r| r.get(0))
+            .optional()?
+            .flatten())
+    }
+
+    /// Every photo, newest first, with its analysis by `model` if it has
+    /// one, given to `each` in turn (they are not kept: a big library's
+    /// analyses are some 100 MB).
+    pub fn each_photo(
+        &self,
+        model: &str,
+        mut each: impl FnMut(PhotoAnalysis),
+    ) -> Result<(), CatalogError> {
+        let mut st = self.conn.prepare(
+            "SELECT a.id, a.camera_model, x.embedding, x.emb_scale
+               FROM assets a
+               LEFT JOIN ai_analysis x ON x.asset_id = a.id AND x.model = ?1
+              WHERE a.media_kind = 'photo'
+              ORDER BY a.capture_ts_ms DESC, a.id",
+        )?;
+        let mut rows = st.query([model])?;
+        while let Some(r) = rows.next()? {
+            let e: Option<Vec<u8>> = r.get(2)?;
+            let scale: Option<f64> = r.get(3)?;
+            each(PhotoAnalysis {
+                id: r.get(0)?,
+                camera: r.get(1)?,
+                embedding: e.zip(scale).map(|(e, s)| (blob_i8(e), s as f32)),
+            });
+        }
+        Ok(())
     }
 
     /// Assets not yet analysed with `model`.

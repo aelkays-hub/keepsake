@@ -22,6 +22,8 @@ import type { AiTagsDto } from "./bindings/AiTagsDto";
 import type { FaceDto } from "./bindings/FaceDto";
 import type { FaceGroupsDto } from "./bindings/FaceGroupsDto";
 import type { FaceReportDto } from "./bindings/FaceReportDto";
+import type { PrintAnswerDto } from "./bindings/PrintAnswerDto";
+import type { PrintsDto } from "./bindings/PrintsDto";
 import type { NameFacesDto } from "./bindings/NameFacesDto";
 import type { FacesStatus } from "./bindings/FacesStatus";
 import type { PersonDto } from "./bindings/PersonDto";
@@ -641,6 +643,13 @@ export const api = {
   facesDontKnow: (faces: number[]) => invoke<number>("faces_dont_know", { faces }),
   /** Such a face back with the faces with no name. */
   facesPutBack: (face: number) => invoke<boolean>("faces_put_back", { face }),
+  /** Report → Pictures of pictures (ADR-080). */
+  printsReport: () => invoke<PrintsDto>("prints_report"),
+  printsOfPhoto: (id: string) => invoke<PrintAnswerDto>("prints_of_photo", { id }),
+  /** They are pictures of pictures (true), are not (false), or not answered
+   * (null). `taken`: the originals' date, "" for not known, null as it is. */
+  printsAnswer: (ids: string[], print: boolean | null, taken: string | null = null) =>
+    invoke<null>("prints_answer", { ids, print, taken }),
   /** Days with duplicates, from `from` to `to` (`YYYY-MM-DD`; null: no bound). */
   aiDuplicates: (from: string | null = null, to: string | null = null) =>
     invoke<DuplicateSummaryDto>("ai_duplicates", { from, to }),

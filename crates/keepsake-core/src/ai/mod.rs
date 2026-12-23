@@ -18,6 +18,8 @@
 //! - [`cloud`]: Tag with AI (ADR-036, ADR-038): photos the user picks are
 //!   sent to Claude, ChatGPT or Gemini, and what it gives becomes their
 //!   keywords.
+//! - [`prints`]: pictures of pictures (ADR-080): scans and photographed
+//!   prints, and when the original was taken.
 //! - [`suggest`]: edit suggestions (ADR-042) for one photo, for Photoshop
 //!   and Topaz Photo: measured here, and an AI asked when the user wants.
 //!
@@ -34,6 +36,7 @@ pub mod faces;
 pub mod install;
 pub mod labels;
 pub mod model;
+pub mod prints;
 pub mod suggest;
 
 use std::path::PathBuf;

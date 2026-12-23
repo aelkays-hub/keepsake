@@ -15,6 +15,23 @@ On **Windows** and **macOS**.
 2. Choose **All photos**.
    - **Expected:** the count of days grows by that number and the line goes. Close and open again: **All photos** is still chosen.
 
+## Pictures of pictures
+
+On **Windows** and **macOS**.
+
+1. Open **Report → Pictures of pictures**.
+   - **Expected:** **To check** shows photos of prints, frames and album pages first, then scans. Some will be wrong.
+2. Under a real one, type the year the original was taken and press Enter.
+   - **Expected:** it leaves To check; **Confirmed** goes up by one and shows it with that year.
+3. Type "summer" under another and press Enter.
+   - **Expected:** a message says it is not a date; nothing is saved.
+4. Tick a few that are wrong and click **They are not**.
+   - **Expected:** they leave To check and are under **Not one**. Tick one there and click **Check again**: it is back in To check.
+5. Select any photo in the grid and look at the inspector.
+   - **Expected:** a **Picture of a picture** button. Click it: a date box appears, and the photo is under Confirmed in the report.
+6. Restart Keepsake.
+   - **Expected:** the answers and dates are still there; the photo's own date has not changed.
+
 ## Don't know them
 
 On **Windows** and **macOS**, with **Recognise faces** on.
