@@ -39,6 +39,12 @@ test("Help finds a topic, opens its steps, lists the shortcuts and copies the re
   await expect(topics.first()).toContainText("Fix the time");
   await expect(topics.first()).toContainText("Ctrl+T");
 
+  await page.getByTestId("help-find").fill("face video");
+  await expect(topics.filter({ hasText: "a day is missing" })).toContainText("Search all");
+  await page.getByTestId("help-find").fill("nothing named");
+  await expect(topics).toHaveCount(1);
+  await expect(topics.first()).toContainText("Show its day");
+
   await page.getByTestId("help-find").fill("no such topic");
   await expect(topics).toHaveCount(0);
   await expect(page.getByTestId("help-none")).toBeVisible();

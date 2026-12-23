@@ -6,6 +6,17 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 
 ---
 
+## Help: faces and aircraft
+
+On **Windows** and **macOS**.
+
+1. Open **Help** and type `faces:` in Find.
+   - **Expected:** the five face topics are shown, opened: find the faces, name many at once, find every photo of one person, make a video, a day is missing from the video.
+2. Type `aircraft:` instead.
+   - **Expected:** the six aircraft topics, from reading a registration to matching flights outside Keepsake.
+3. Follow one topic step by step, for example **Faces: name many faces at once**.
+   - **Expected:** every button and menu it names is where it says, with the same name.
+
 ## Import: new photos are searched for faces
 
 On **Windows** and **macOS**, with **On-device AI** and **Recognise faces** on (Settings).
@@ -870,7 +881,7 @@ Same on **Windows** and **macOS**. You need an API key for at least one of Claud
 12. Disconnect the photo's drive (or try a photo whose drive is away) and ask an AI.
     - **Expected:** it is not sent; the window says the full-size picture could not be read and a thumbnail is too small for a registration.
 13. Open **Help** and search for "registration".
-    - **Expected:** the Read aircraft topic has a step about Read aircraft with Claude, ChatGPT or Gemini.
+    - **Expected:** one of the topics is about asking an online AI, with a step for Read aircraft with Claude, ChatGPT or Gemini.
 
 ---
 

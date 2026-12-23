@@ -2973,3 +2973,11 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Version 0.16.4 everywhere, and its release notes: new photos are searched for faces after an import (PR #161, CI green on Windows and macOS). Not tried with a real import yet.
 - No schema change (still v26): 0.15.0 to 0.16.4 open the same library. No new dependency.
 - 0.16.3 was published on 2026-12-23.
+
+## Help: how to match faces and aircraft (2026-12-23)
+
+- Asked for by the owner. Tools → Help had one short topic for faces and one for aircraft, and nothing on the Faces report, the face video, Add route or Flight matching.
+- Now five face topics (find faces, name many at once, find one person, make a face video, a day missing from the video) and six aircraft topics (read, review, ask an online AI, find what is still to identify, add the flight and route, match flights outside Keepsake). Tagging photos has a topic of its own.
+- Text only (`app/ui/src/help.ts`): no other change to the app, no schema or dependency change.
+- A new unit test fails when a button or menu that Help names is renamed in the app but not in Help.
+- Tests, run here (Windows): Vitest, `help.spec.ts` (Playwright), tsc, ESLint, Prettier.
