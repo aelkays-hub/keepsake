@@ -2954,3 +2954,9 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - New photos are still read back twice after copying (unchanged).
 - No schema or dependency change.
 - Tests, run here (Windows): `ingest_tests` 26 (2 new), the other suites that import (`auto_import`, `browse`, `fingerprint`, `library_writes`, `render`, `source_safety`, `watch`), safety audit, clippy `-D warnings`, fmt. Not yet timed on a real card.
+
+## Version 0.16.3 (2026-12-22)
+
+- Version 0.16.3 everywhere, and its release notes: photos imported before are not read again when importing to one destination (PR #158, CI green on Windows and macOS). Not timed on a real card yet.
+- No schema change (still v26): 0.15.0 to 0.16.3 open the same library. No new dependency.
+- 0.16.2 was published on 2026-12-22. On the owner's PC Avast ended its unsigned installer on the first, silent run; it installed when the owner ran it.
