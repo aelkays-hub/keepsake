@@ -1,3 +1,20 @@
+# Keepsake 0.16.6
+
+Version 0.16.6 tells who each photo is mostly of: its primary face. It has everything in 0.16.5. No schema change: 0.15.0 to 0.16.6 open the same library.
+
+## New in 0.16.6
+
+**Faces**
+- **Each photo can have one primary face**, who it is mostly of; every other face in it is secondary. Keepsake picks the most prominent face, by its size, its place in the picture and whether it looks at the camera. When it is too close to call, as in a posed group, nobody is primary.
+- **In the viewer**, press P to show the faces: the primary one has a ★. Click a face to **Make primary** or **Make secondary**; **Choose the primary face automatically** takes your choice back.
+- **By face:** right-click a person → **Show where they are the primary face** opens only the photos that are mostly of them.
+- There is a topic on it in Tools → Help.
+
+**Fixed**
+- In the viewer, Esc did nothing after a face's menu was closed.
+
+Your choices are kept in the library folder. Original photos and videos are never changed.
+
 # Keepsake 0.16.5
 
 Version 0.16.5 explains, step by step, how to match faces and aircraft. It has everything in 0.16.4. No schema change: 0.15.0 to 0.16.5 open the same library.
