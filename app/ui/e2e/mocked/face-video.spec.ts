@@ -215,3 +215,72 @@ test("drag a dated day to change the order, and back to date order", async ({ pa
   await expect.poll(order).toBe(`${d0} ${d1} ${d2}`);
   await expect(w.getByTestId("fv-date-order")).toBeHidden();
 });
+
+test("drag a photo with no date in between two dated days, and out again", async ({ page }) => {
+  await person(page, "Sara").first().click({ button: "right" });
+  await page.getByTestId("person-menu-video").click();
+  const w = page.getByTestId("face-video");
+  const days = w.getByTestId("fv-day");
+  const pool = w.getByTestId("fv-pool-item");
+  await expect(days).toHaveCount(60);
+  const order = async () =>
+    (await days.evaluateAll((els) => els.slice(0, 4).map((e) => e.getAttribute("data-date")))).join(
+      " ",
+    );
+  const [d0, d1, d2, d3] = (await order()).split(" ");
+
+  await drag(page, pool.nth(2), days.nth(0), 0.9, "Put it in place 2 of the dated days");
+  await expect.poll(order).toBe(`${d0} undated-n2 ${d1} ${d2}`);
+  await expect(days.nth(1)).toContainText("No date");
+  await expect(pool).toHaveCount(5);
+  await expect(w.getByTestId("fv-summary")).toHaveText("61 days of 61 · 1:01");
+  await expect(w.getByTestId("fv-date-order")).toBeHidden();
+
+  // Along one place, then kept for next time.
+  await drag(page, days.nth(1), days.nth(2), 0.9, "Put it in place 3 of the dated days");
+  await expect.poll(order).toBe(`${d0} ${d1} undated-n2 ${d2}`);
+  await w.getByRole("button", { name: "Close" }).click();
+  await person(page, "Sara").first().click({ button: "right" });
+  await page.getByTestId("person-menu-video").click();
+  await expect.poll(order).toBe(`${d0} ${d1} undated-n2 ${d2}`);
+
+  // Into the film strip, back in between, and out with the others.
+  await drag(
+    page,
+    days.nth(2),
+    w.getByTestId("fv-strip"),
+    0.5,
+    "Put it in place 1 of the film strip",
+  );
+  await expect.poll(order).toBe(`${d0} ${d1} ${d2} ${d3}`);
+  await drag(
+    page,
+    w.getByTestId("fv-strip-item").nth(0),
+    days.nth(0),
+    0.1,
+    "Put it in place 1 of the dated days",
+  );
+  await expect.poll(order).toBe(`undated-n2 ${d0} ${d1} ${d2}`);
+  await expect(w.getByTestId("fv-strip-item")).toHaveCount(0);
+  await drag(page, days.nth(0), w.getByTestId("fv-pool"), 0.5, "Take it out of the video");
+  await expect.poll(order).toBe(`${d0} ${d1} ${d2} ${d3}`);
+  await expect(pool).toHaveCount(6);
+});
+
+test("a drag held at the bottom edge of the dated days scrolls them", async ({ page }) => {
+  await person(page, "Sara").first().click({ button: "right" });
+  await page.getByTestId("person-menu-video").click();
+  const list = page.getByTestId("fv-days");
+  // Short enough to scroll, whatever the window.
+  await list.evaluate((e) => (e.style.maxHeight = "150px"));
+  const a = await page.getByTestId("fv-pool-item").first().boundingBox();
+  const b = await list.boundingBox();
+  if (!a || !b) throw new Error("not on screen");
+  await page.mouse.move(a.x + 20, a.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height - 8, { steps: 6 });
+  await expect.poll(() => list.evaluate((e) => e.scrollTop)).toBeGreaterThan(100);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(page.getByTestId("fv-pool-item")).toHaveCount(6);
+});

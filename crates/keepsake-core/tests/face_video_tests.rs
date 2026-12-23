@@ -530,3 +530,79 @@ fn copies_of_a_photo_with_no_date_show_once() {
     assert_eq!(days[1].photo().asset(), other);
     assert!(days[1].chosen_by_user);
 }
+
+#[test]
+fn photos_with_no_date_go_in_between_the_dated_days() {
+    let names = ["one.jpg", "two.jpg", "three.jpg", "a.jpg", "b.jpg"];
+    let mut w = World::new(&names);
+    let one = w.photo("one.jpg", Some(Y2020), &[the_face(0.0, 0.2)]);
+    let two = w.photo("two.jpg", Some(Y2020 + DAY), &[the_face(0.0, 0.2)]);
+    let three = w.photo("three.jpg", Some(Y2020 + 2 * DAY), &[the_face(0.0, 0.2)]);
+    let a = w.photo("a.jpg", None, &[the_face(0.0, 0.2)]);
+    let b = w.photo("b.jpg", None, &[the_face(0.0, 0.2)]);
+    let sara = w.name_first_face(one, "Sara");
+    for p in [two, three, a, b] {
+        w.name_first_face(p, "Sara");
+    }
+    let s = scored(&mut w, sara);
+    let shown = |picks: &Picks| -> Vec<(AssetId, bool, bool)> {
+        face_video::days(s.clone(), picks)
+            .iter()
+            .map(|d| (d.photo().asset(), d.between, d.included))
+            .collect()
+    };
+
+    // a after day one; day two is not in the saved order (new since): it
+    // goes in by its date; b stays out.
+    let mut picks = Picks {
+        day_order: vec![
+            "2020-01-01".into(),
+            face_video::undated_key(a),
+            "2020-01-03".into(),
+        ],
+        ..Picks::default()
+    };
+    assert_eq!(
+        shown(&picks),
+        [
+            (b, false, false),
+            (one, false, true),
+            (two, false, true),
+            (a, true, true),
+            (three, false, true)
+        ]
+    );
+    // Not the primary face there: used all the same, as it was put in.
+    let (used, _) = face_video::usable(s.clone(), &HashSet::from([one]), &picks);
+    assert!(used.iter().any(|x| x.asset() == a));
+    assert!(!used.iter().any(|x| x.asset() == b));
+
+    // Outside the dates with the day before it.
+    picks.day_order.insert(1, "2020-01-02".into());
+    picks.from = Some("2020-01-03".into());
+    assert_eq!(
+        shown(&picks)[1..],
+        [
+            (one, false, false),
+            (two, false, false),
+            (a, true, false),
+            (three, false, true)
+        ]
+    );
+    picks.from = Some("2020-01-02".into());
+    assert!(shown(&picks)[3].2);
+
+    // In the film strip as well: only there.
+    picks.from = None;
+    picks.undated_order = vec![a];
+    assert_eq!(
+        shown(&picks),
+        [
+            (a, false, true),
+            (b, false, false),
+            (one, false, true),
+            (two, false, true),
+            (three, false, true)
+        ]
+    );
+}

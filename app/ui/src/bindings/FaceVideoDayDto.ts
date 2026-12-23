@@ -32,6 +32,11 @@ undated: boolean,
  */
 placed: boolean, 
 /**
+ * A photo with no date put in between the dated days, where it
+ * stands in `days`.
+ */
+between: boolean, 
+/**
  * In the video: not removed and inside the date range.
  */
 included: boolean, 

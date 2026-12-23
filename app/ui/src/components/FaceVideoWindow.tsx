@@ -27,6 +27,7 @@ import {
   lengthText,
   moveDay,
   placeAt,
+  reordered,
   stripKeys,
   toggleDay,
   unplace,
@@ -34,8 +35,23 @@ import {
 import * as fmt from "../format";
 import { useUi } from "../state";
 
-/** Where a dragged photo with no date would land. */
+/** Where a dragged photo or day would land. */
 type Landing = { to: "strip"; index: number } | { to: "pool" } | { to: "days"; index: number };
+
+/** This near the top or bottom edge of a list (px), a drag scrolls it. */
+const EDGE_PX = 36;
+/** By this much (px), this often (ms). */
+const SCROLL_PX = 14;
+const SCROLL_MS = 30;
+
+/** Scroll `el` when the pointer is near its top or bottom edge. */
+function scrollAtEdge(el: HTMLElement | null, x: number, y: number) {
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  if (x < r.left || x > r.right || y < r.top || y > r.bottom) return;
+  if (y < r.top + EDGE_PX) el.scrollTop -= SCROLL_PX;
+  else if (y > r.bottom - EDGE_PX) el.scrollTop += SCROLL_PX;
+}
 
 /** How often the window asks where choosing or making stands (ms). */
 const POLL_MS = 400;
@@ -62,8 +78,8 @@ export function FaceVideoWindow() {
   const [openDay, setOpenDay] = useState<string | null>(null);
   // A photo with no date being dragged (with mouse events: the app's file
   // drop takes over the browser's drag and drop on Windows), where the
-  // pointer is, and where it would land: a place in the film strip, or
-  // back with the others.
+  // pointer is, and where it would land: a place in the film strip or
+  // between the dated days, or back with the others.
   const [dragged, setDragged] = useState<string | null>(null);
   const [carry, setCarry] = useState<{ x: number; y: number } | null>(null);
   const [over, setOver] = useState<Landing | null>(null);
@@ -74,6 +90,7 @@ export function FaceVideoWindow() {
   const timer = useRef(0);
   const secTimer = useRef(0);
   const box = useRef<HTMLDivElement>(null);
+  const daysList = useRef<HTMLOListElement>(null);
   const close = useCallback(() => dispatch({ t: "faceVideo", job: null }), [dispatch]);
 
   const poll = useCallback((id: number, then: (st: FaceVideoStatusDto) => void) => {
@@ -192,19 +209,36 @@ export function FaceVideoWindow() {
   );
 
   // Dragging: past a few pixels the press becomes a drag. Over a photo in
-  // the film strip it lands before or after it (by which half); over the
-  // strip elsewhere, last; over the photos with no date, out of the strip.
+  // the film strip or a dated day it lands before or after it (by which
+  // half); between two days, by the nearest; over the strip elsewhere,
+  // last; over the photos with no date, out of the video. At the top or
+  // bottom edge of the days, or of the window, they scroll.
   useEffect(() => {
     const where = (x: number, y: number): Landing | null => {
       const at = document.elementFromPoint(x, y);
-      // A dated day moves among the dated days only.
-      if (!press.current?.key.startsWith("undated-")) {
-        const tile = at?.closest<HTMLElement>("[data-day-index]");
+      const list = at?.closest<HTMLElement>("[data-testid=fv-days]");
+      if (list) {
+        let tile = at?.closest<HTMLElement>("[data-day-index]") ?? null;
+        if (!tile) {
+          // In a gap: the nearest day, one on the same line first.
+          let least = Infinity;
+          for (const li of list.querySelectorAll<HTMLElement>("[data-day-index]")) {
+            const r = li.getBoundingClientRect();
+            const dx = Math.max(r.left - x, 0, x - r.right);
+            const dy = Math.max(r.top - y, 0, y - r.bottom);
+            if (dx + dy * 10 < least) {
+              least = dx + dy * 10;
+              tile = li;
+            }
+          }
+        }
         if (!tile) return null;
         const r = tile.getBoundingClientRect();
         const i = Number(tile.dataset.dayIndex);
         return { to: "days", index: x > r.left + r.width / 2 ? i + 1 : i };
       }
+      // A dated day moves among the dated days only.
+      if (!press.current?.key.startsWith("undated-")) return null;
       const item = at?.closest<HTMLElement>("[data-strip-index]");
       if (item) {
         const r = item.getBoundingClientRect();
@@ -216,8 +250,16 @@ export function FaceVideoWindow() {
       if (at?.closest("[data-testid=fv-pool]")) return { to: "pool" };
       return null;
     };
+    let last: { x: number; y: number } | null = null;
+    const scroll = window.setInterval(() => {
+      if (!press.current?.moved || !last) return;
+      scrollAtEdge(daysList.current, last.x, last.y);
+      scrollAtEdge(box.current, last.x, last.y);
+      setOver(where(last.x, last.y));
+    }, SCROLL_MS);
     const end = () => {
       press.current = null;
+      last = null;
       setDragged(null);
       setCarry(null);
       setOver(null);
@@ -230,7 +272,8 @@ export function FaceVideoWindow() {
         p.moved = true;
         setDragged(p.key);
       }
-      setCarry({ x: e.clientX, y: e.clientY });
+      last = { x: e.clientX, y: e.clientY };
+      setCarry(last);
       setOver(where(e.clientX, e.clientY));
     };
     const up = (e: PointerEvent) => {
@@ -263,6 +306,7 @@ export function FaceVideoWindow() {
     window.addEventListener("pointerup", up);
     window.addEventListener("keydown", key, true);
     return () => {
+      window.clearInterval(scroll);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("keydown", key, true);
@@ -273,14 +317,16 @@ export function FaceVideoWindow() {
   const phase = status?.phase ?? "idle";
   const busy = phase === "choosing" || phase === "making";
   const first = data?.days.find((d) => !d.undated)?.date ?? "";
-  const last = data?.days[data.days.length - 1]?.date ?? "";
+  const last = data?.days.filter((d) => !d.undated).pop()?.date ?? "";
   const shownSeconds = seconds ?? data?.picks.secondsPerDay ?? 1;
   const removedAny = (data?.picks.removed.length ?? 0) > 0;
-  const pool = data?.days.filter((d) => d.undated && !d.placed) ?? [];
+  const pool = data?.days.filter((d) => d.undated && !d.placed && !d.between) ?? [];
   const strip = data?.days.filter((d) => d.undated && d.placed) ?? [];
-  const dated = data?.days.filter((d) => !d.undated) ?? [];
-  const undatedCount = pool.length + strip.length;
-  const draggedPlaced = strip.some((d) => d.date === dragged);
+  // The dated days, and the photos with no date put in between them.
+  const dated = data?.days.filter((d) => !d.undated || d.between) ?? [];
+  const between = dated.filter((d) => d.between);
+  const undatedCount = pool.length + strip.length + between.length;
+  const draggedPlaced = [...strip, ...between].some((d) => d.date === dragged);
   const draggedAt = (list: FaceVideoDayDto[]) => list.findIndex((d) => d.date === dragged);
   // The place (from 1) a drop at `index` gives, the dragged one taken out.
   const placeNo = (list: FaceVideoDayDto[], index: number) => {
@@ -331,9 +377,11 @@ export function FaceVideoWindow() {
               : over?.to === "strip"
                 ? `Put it in place ${placeNo(strip, over.index)} of the film strip`
                 : over?.to === "pool" && draggedPlaced
-                  ? "Take it out of the film strip"
+                  ? between.some((d) => d.date === dragged)
+                    ? "Take it out of the video"
+                    : "Take it out of the film strip"
                   : dragged?.startsWith("undated-")
-                    ? "Drag it into the film strip"
+                    ? "Drag it into the film strip, or between two dated days"
                     : "Move it among the dated days"}
           </div>
         )}
@@ -342,9 +390,9 @@ export function FaceVideoWindow() {
           One photo for each day {person?.name ?? job.name} was photographed, oldest first, lined up
           on the eyes. Keepsake picks the best of each day: alone in the picture first, then facing
           the camera, sharp and well lit. Drag a dated day to change the order. Photos with no date
-          go in only if you drag them into the film strip, in the order you want (oldest first);
-          they play before the first dated day. Click a day to pick another photo or leave it out.
-          Your photos are not changed; the video is a new file.
+          go in only if you drag them: into the film strip, in the order you want (oldest first), to
+          play before the first dated day, or in between two dated days. Click a day to pick another
+          photo or leave it out. Your photos are not changed; the video is a new file.
         </p>
 
         {choices.length > 1 && (
@@ -441,12 +489,12 @@ export function FaceVideoWindow() {
                 />{" "}
                 <span data-testid="fv-seconds-text">{shownSeconds.toFixed(2)} s per day</span>
               </label>
-              {data.picks.dayOrder.length > 0 && (
+              {reordered(data) && (
                 <button
                   disabled={busy}
                   data-testid="fv-date-order"
                   title="Put the dated days back in date order"
-                  onClick={() => save(dateOrder(data.picks))}
+                  onClick={() => save(dateOrder(data))}
                 >
                   Back to date order
                 </button>
@@ -479,9 +527,10 @@ export function FaceVideoWindow() {
                   <h3>
                     Photos with no date ({fmt.count(pool.length)})
                     {strip.length > 0 && ` · ${fmt.count(strip.length)} in the film strip`}
+                    {between.length > 0 && ` · ${fmt.count(between.length)} between the dated days`}
                   </h3>
                   {pool.length === 0 ? (
-                    <p className="muted">All of them are in the film strip.</p>
+                    <p className="muted">All of them are in the video.</p>
                   ) : (
                     <ol>
                       {pool.map((d) => {
@@ -493,7 +542,7 @@ export function FaceVideoWindow() {
                               data-testid="fv-pool-item"
                               data-date={d.date}
                               aria-pressed={d.date === openDay}
-                              title="Drag it into the film strip"
+                              title="Drag it into the film strip, or between two dated days"
                               {...grab(d)}
                             >
                               {p && <Crop p={p} width={96} label={`${data.name}, no date`} />}
@@ -583,7 +632,7 @@ export function FaceVideoWindow() {
             ) : (
               <>
                 {undatedCount > 0 && <h3 className="fv-dated-title">Days with a date</h3>}
-                <ol className="fv-days" data-testid="fv-days">
+                <ol className="fv-days" data-testid="fv-days" ref={daysList}>
                   {dated.map((d, i) => {
                     const p = d.photos[d.chosen];
                     const line =
@@ -598,20 +647,30 @@ export function FaceVideoWindow() {
                       <li key={d.date} data-day-index={i} className={line}>
                         <button
                           {...grab(d)}
-                          className={`fv-day${d.included ? "" : " out"}${d.date === openDay ? " open" : ""}${d.date === dragged ? " lifted" : ""}`}
+                          className={`fv-day${d.between ? " fv-between" : ""}${d.included ? "" : " out"}${d.date === openDay ? " open" : ""}${d.date === dragged ? " lifted" : ""}`}
                           aria-pressed={d.date === openDay}
                           title={
-                            d.removed
-                              ? `${d.date}: left out`
-                              : d.included
-                                ? `${d.date}: ${fmt.plural(d.photos.length, "photo")}. Drag it to change the order`
-                                : `${d.date}: outside the dates`
+                            d.between
+                              ? "No date. Drag it to another place, or back to the photos with no date"
+                              : d.removed
+                                ? `${d.date}: left out`
+                                : d.included
+                                  ? `${d.date}: ${fmt.plural(d.photos.length, "photo")}. Drag it to change the order`
+                                  : `${d.date}: outside the dates`
                           }
                           data-testid="fv-day"
                           data-date={d.date}
                         >
-                          {p && <Crop p={p} width={64} label={`${data.name} on ${d.date}`} />}
-                          <span className="fv-date">{d.date}</span>
+                          {p && (
+                            <Crop
+                              p={p}
+                              width={64}
+                              label={
+                                d.undated ? `${data.name}, no date` : `${data.name} on ${d.date}`
+                              }
+                            />
+                          )}
+                          <span className="fv-date">{dayLabel(d)}</span>
                           {d.chosenByUser && (
                             <span className="fv-mark" title="You chose this photo">
                               ★
@@ -630,7 +689,7 @@ export function FaceVideoWindow() {
                 <div className="row">
                   <strong className="grow">
                     {day.undated
-                      ? `No date${day.photos.length > 1 ? `: ${day.photos.length} copies of this photo, shown once` : ""}${day.placed ? `, number ${strip.findIndex((x) => x.date === day.date) + 1} in the film strip` : ", not in the film strip"}`
+                      ? `No date${day.photos.length > 1 ? `: ${day.photos.length} copies of this photo, shown once` : ""}${day.placed ? `, number ${strip.findIndex((x) => x.date === day.date) + 1} in the film strip` : day.between ? ", between the dated days" : ", not in the film strip"}`
                       : `${day.date}: ${fmt.plural(day.photos.length, "photo")}`}
                   </strong>
                   {day.undated ? (
@@ -639,7 +698,7 @@ export function FaceVideoWindow() {
                       data-testid="fv-place"
                       onClick={() =>
                         save(
-                          day.placed
+                          day.placed || day.between
                             ? unplace(data, day.date)
                             : placeAt(data, day.date, strip.length),
                         )
@@ -647,7 +706,9 @@ export function FaceVideoWindow() {
                     >
                       {day.placed
                         ? "Take it out of the film strip"
-                        : "Add it to the end of the film strip"}
+                        : day.between
+                          ? "Take it out of the video"
+                          : "Add it to the end of the film strip"}
                     </button>
                   ) : (
                     <button

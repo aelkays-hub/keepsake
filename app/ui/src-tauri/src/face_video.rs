@@ -272,6 +272,7 @@ fn days_dto(state: &AppState, person: i64) -> CmdResult<FaceVideoDaysDto> {
                 chosen_by_user: d.chosen_by_user,
                 undated: d.undated,
                 placed: d.placed,
+                between: d.between,
                 included: d.included,
                 removed: d.removed,
             })
@@ -341,7 +342,11 @@ pub fn face_video_save(
         .iter()
         .map(|a| convert::id::<AssetId>(a, "photo"))
         .collect::<CmdResult<_>>()?;
-    p.day_order = picks.day_order.into_iter().filter(|d| date_ok(d)).collect();
+    p.day_order = picks
+        .day_order
+        .into_iter()
+        .filter(|d| day_key_ok(d))
+        .collect();
     p.all_photos = picks.all_photos;
     face_video::save_picks(&open.lib, &p).map_err(err)?;
     days_dto(&state, person)

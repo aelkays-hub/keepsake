@@ -381,7 +381,9 @@ pub struct Picks {
     /// video, in their order (oldest first). The others are left out.
     pub undated_order: Vec<AssetId>,
     /// The dated days in the user's order, once they dragged one (empty:
-    /// date order). A day not in it (new since) goes in by its date.
+    /// date order). A day not in it (new since) goes in by its date. A
+    /// photo with no date they put in between is there by its
+    /// [`undated_key`].
     pub day_order: Vec<String>,
     /// Use every photo of the person, not only those in which they are
     /// the primary face (ADR-078), which is the default.
@@ -395,6 +397,11 @@ impl Picks {
             Some(s) if s.is_finite() => s.clamp(MIN_SECONDS, MAX_SECONDS),
             _ => DEFAULT_SECONDS,
         }
+    }
+
+    /// The photos with no date put in between the dated days, in order.
+    pub fn between(&self) -> impl Iterator<Item = AssetId> + '_ {
+        self.day_order.iter().filter_map(|k| undated_asset(k))
     }
 
     /// Is `date` inside the date range?
@@ -456,6 +463,11 @@ pub fn undated_key(asset: AssetId) -> String {
     format!("{UNDATED_PREFIX}{asset}")
 }
 
+/// The photo an [`undated_key`] is of.
+fn undated_asset(key: &str) -> Option<AssetId> {
+    key.strip_prefix(UNDATED_PREFIX)?.parse().ok()
+}
+
 /// Copies of one picture among `photos` (in file-name order): groups of
 /// indexes, each in order, the groups in the order of their first.
 pub fn copies(photos: &[Scored]) -> Vec<Vec<usize>> {
@@ -499,6 +511,9 @@ pub struct Day {
     /// A photo with no date the user put in the film strip: only those
     /// go in the video, in the strip's order, before the dated days.
     pub placed: bool,
+    /// A photo with no date the user put in between the dated days
+    /// ([`Picks::day_order`]): in the video there.
+    pub between: bool,
     /// Its photos, best first.
     pub photos: Vec<Scored>,
     /// The photo used: the user's choice, else the best.
@@ -519,8 +534,8 @@ impl Day {
 
 /// The photos the video may use: those in which the person is the primary
 /// face (`primary`), unless the picks ask for all of them. What the user
-/// picked by hand stays: a photo chosen for its day, or put in the film
-/// strip. Also returns how many dated days that leaves without a photo.
+/// picked by hand stays: a photo chosen for its day, or one with no date
+/// put in the film strip or between the days. Also returns how many dated days that leaves without a photo.
 pub fn usable(
     scored: Vec<Scored>,
     primary: &HashSet<AssetId>,
@@ -543,7 +558,7 @@ pub fn usable(
             primary.contains(&a)
                 || match &s.photo.local_date {
                     Some(d) => picks.chosen.get(d) == Some(&a),
-                    None => picks.undated_order.contains(&a),
+                    None => picks.undated_order.contains(&a) || picks.between().any(|b| b == a),
                 }
         })
         .collect();
@@ -554,7 +569,8 @@ pub fn usable(
 /// The days, oldest first, with the picks applied: first the photos with
 /// no date: those in the film strip in its order (included unless a From
 /// date is set: they are older than any date), then the others by file
-/// name (not included); then the dated days. A chosen photo that is no longer the
+/// name (not included); then the dated days, with the photos with no date
+/// the user put in between them. A chosen photo that is no longer the
 /// person's (unnamed since) falls back to the best.
 pub fn days(scored: Vec<Scored>, picks: &Picks) -> Vec<Day> {
     let mut by_day: BTreeMap<String, Vec<Scored>> = BTreeMap::new();
@@ -635,6 +651,7 @@ pub fn days(scored: Vec<Scored>, picks: &Picks) -> Vec<Day> {
                 chosen_by_user: user.is_some(),
                 undated: true,
                 placed: in_strip,
+                between: false,
                 date,
                 photos,
             }
@@ -660,11 +677,43 @@ pub fn days(scored: Vec<Scored>, picks: &Picks) -> Vec<Day> {
             removed,
             undated: false,
             placed: false,
+            between: false,
             date,
             photos,
         }
     });
-    out.extend(in_user_order(dated.collect(), &picks.day_order));
+    let mut dated: Vec<Day> = dated.collect();
+    // Photos with no date put in between the days (any copy may be named);
+    // one in the film strip stays there.
+    let order: Vec<String> = picks
+        .day_order
+        .iter()
+        .map(|k| {
+            undated_asset(k)
+                .and_then(|a| key_of.get(&a))
+                .map_or_else(|| k.clone(), |a| undated_key(*a))
+        })
+        .collect();
+    if !dated.is_empty() {
+        let named: HashSet<&str> = order.iter().map(String::as_str).collect();
+        let (between, rest): (Vec<Day>, Vec<Day>) = out
+            .into_iter()
+            .partition(|d| !d.placed && named.contains(d.date.as_str()));
+        out = rest;
+        dated.extend(between.into_iter().map(|d| Day { between: true, ..d }));
+    }
+    let mut dated = in_user_order(dated, &order);
+    // Such a photo is in the video when the dated day before it (the first
+    // one, for those before it) is inside the range.
+    let mut day = dated.iter().find(|d| !d.undated).map(|d| d.date.clone());
+    for d in &mut dated {
+        if d.undated {
+            d.included = day.as_deref().is_some_and(|x| picks.in_range(x));
+        } else {
+            day = Some(d.date.clone());
+        }
+    }
+    out.extend(dated);
     out
 }
 
@@ -824,6 +873,7 @@ mod tests {
             removed: false,
             undated: false,
             placed: false,
+            between: false,
         };
         let dates = |v: Vec<Day>| v.into_iter().map(|d| d.date).collect::<Vec<_>>();
         let all = || {

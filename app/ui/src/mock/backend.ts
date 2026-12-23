@@ -490,6 +490,7 @@ function mockVideoDays(
       chosen: Math.max(at, 0),
       chosenByUser: at >= 0,
       placed,
+      between: false,
       included: placed && !picks.from,
       removed: false,
     };
@@ -518,6 +519,7 @@ function mockVideoDays(
         date,
         undated: false,
         placed: false,
+        between: false,
         photos,
         chosen: Math.max(at, 0),
         chosenByUser: at >= 0,
@@ -525,6 +527,11 @@ function mockVideoDays(
         removed,
       };
     });
+  // Photos with no date put in between the dated days.
+  for (const u of undated.filter((d) => !d.placed && picks.dayOrder.includes(d.date))) {
+    undated.splice(undated.indexOf(u), 1);
+    days.push({ ...u, between: true });
+  }
   // The user's order of the dated days: theirs first, any other just
   // after the last earlier one (as the app does).
   if (picks.dayOrder.length > 0) {
@@ -533,11 +540,16 @@ function mockVideoDays(
     for (const d of days.filter((x) => !picks.dayOrder.includes(x.date))) {
       let at = 0;
       named.forEach((o, i) => {
-        if (o.date < d.date) at = i + 1;
+        if (!o.undated && o.date < d.date) at = i + 1;
       });
       named.splice(at, 0, d);
     }
     days.splice(0, days.length, ...named);
+  }
+  let near = days.find((d) => !d.undated)?.date ?? "";
+  for (const d of days) {
+    if (d.undated) d.included = inRange(near);
+    else near = d.date;
   }
   days.unshift(...undated);
   const included = days.filter((d) => d.included).length;

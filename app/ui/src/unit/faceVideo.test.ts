@@ -8,6 +8,7 @@ import {
   lengthText,
   moveDay,
   placeAt,
+  reordered,
   stripKeys,
   toggleDay,
   unplace,
@@ -115,7 +116,50 @@ describe("face video picks (ADR-077)", () => {
       "2020-01-01",
     ]);
     expect(moveDay(data, "2020-01-01", 1)).toBe(data.picks);
-    expect(moveDay(data, "undated-a1", 0)).toBe(data.picks);
-    expect(dateOrder({ ...data.picks, dayOrder: ["2020-02-01"] }).dayOrder).toEqual([]);
+    expect(moveDay(data, "2019-01-01", 0)).toBe(data.picks);
+    expect(reordered(data)).toBe(false);
+    const moved = { ...data, days: [data.days[3], data.days[1], data.days[2]] };
+    expect(reordered(moved)).toBe(true);
+    expect(dateOrder(moved).dayOrder).toEqual([]);
+  });
+
+  it("puts a photo with no date in between the dated days, and takes it out", () => {
+    const day = (date: string, at: "strip" | "between" | null = null) => ({
+      date,
+      undated: date.startsWith("undated-"),
+      placed: at === "strip",
+      between: at === "between",
+      photos: [],
+      chosen: 0,
+    });
+    type Data = Parameters<typeof moveDay>[0];
+    const [d1, d2, d3] = ["2020-01-01", "2020-02-01", "2020-03-01"];
+    const before = {
+      picks: { ...picks(), undatedOrder: ["a1"] },
+      days: [day("undated-a1", "strip"), day("undated-a2"), day(d1), day(d2), day(d3)],
+    } as unknown as Data;
+    // From the others, and from the strip (which it leaves).
+    expect(moveDay(before, "undated-a2", 1).dayOrder).toEqual([d1, "undated-a2", d2, d3]);
+    expect(moveDay(before, "undated-a1", 3)).toMatchObject({
+      dayOrder: [d1, d2, d3, "undated-a1"],
+      undatedOrder: [],
+    });
+    const order = [d1, "undated-a2", d2, d3];
+    const data = {
+      picks: { ...picks(), dayOrder: order },
+      days: [day("undated-a1"), day(d1), day("undated-a2", "between"), day(d2), day(d3)],
+    } as unknown as Data;
+    expect(reordered(data)).toBe(false);
+    expect(moveDay(data, "undated-a2", 4).dayOrder).toEqual([d1, d2, d3, "undated-a2"]);
+    expect(moveDay(data, "undated-a2", 1)).toBe(data.picks);
+    // Out of the video, or into the strip: just the dates again.
+    expect(unplace(data, "undated-a2").dayOrder).toEqual([]);
+    expect(placeAt(data, "undated-a2", 0)).toMatchObject({ dayOrder: [], undatedOrder: ["a2"] });
+    // Back to date order: it stays after the day it follows.
+    const moved = {
+      ...data,
+      days: [day(d3), day(d1), day("undated-a2", "between"), day(d2)],
+    } as unknown as Data;
+    expect(dateOrder(moved).dayOrder).toEqual(order);
   });
 });

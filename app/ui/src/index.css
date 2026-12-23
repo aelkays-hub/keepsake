@@ -3031,6 +3031,9 @@ button.link {
   cursor: grab;
   touch-action: none;
 }
+.face-video .fv-day.fv-between {
+  border-style: dashed;
+}
 .face-video .fv-day.out {
   opacity: 0.35;
 }

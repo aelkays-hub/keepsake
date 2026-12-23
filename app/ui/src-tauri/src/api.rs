@@ -2283,6 +2283,9 @@ dto! {
         /// A photo with no date the user put in the film strip (only those
         /// go in the video).
         pub placed: bool,
+        /// A photo with no date put in between the dated days, where it
+        /// stands in `days`.
+        pub between: bool,
         /// In the video: not removed and inside the date range.
         pub included: bool,
         /// Removed by the user.

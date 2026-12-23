@@ -3018,3 +3018,8 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Asked for by the owner (ADR-080): **Report → Pictures of pictures** finds likely ones, to confirm or dismiss, with the original's date (a year, a month or a day). The inspector marks one by hand. A Help topic.
 - Found from the camera (a scanner) and the photo analysis already stored; no photo is read. Answers are in `recipes/pictures-of-pictures.json`. No schema change (still v26), no new dependency.
 - On the owner's library: 2,045 scans and 115 other likely photos. These are counts; how many are right has not been checked.
+
+## Face video: photos with no date in between the dated days (2026-12-23)
+
+- Asked for by the owner (ADR-077): a photo with no date can be dragged in between two dated days, not only into the film strip. The place is saved. A drag held at the edge of the days scrolls them.
+- Kept in the saved order of days; 0.16.6 and older skip such photos. No schema change, no new dependency.
