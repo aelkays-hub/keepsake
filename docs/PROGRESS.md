@@ -2925,6 +2925,28 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - No schema change (still v26): 0.15.0 to 0.16.1 open the same library. No new dependency.
 - 0.16.0 was published on 2026-12-22.
 
+## Face report: small faces are grouped too (ADR-068) (2026-12-22)
+
+- Asked for: "how can we regroup the 16207 faces that are not grouped?" They were under Name and find's 60 px minimum, so never compared.
+- `group_unnamed` compares every face kept (40 px and up), up to 30,000 (was 8,000), at 60% alike or Name and find's setting when stricter. `Embedding::cosine` sums eight at a time (the owner's 16,244 faces: 6.4 s to 2.6 s, release build).
+- Reading the small faces again from the originals was tried on a sample and dropped: hardly better (ADR-068).
+- On the owner's library (read-only trial): 14,015 of 16,244 faces in 1,759 groups.
+- No schema or dependency change.
+- Tests, run here (Windows): Rust `face_store_tests` 18 (1 new, 1 changed), `face_video_tests` 5, safety audit, `ai::` unit tests, app tests, clippy `-D warnings`, fmt; Vitest 221; Playwright mocked `face-report.spec.ts` 4; tsc, ESLint, Prettier. CI not run yet; not yet tried in the app.
+
+## Face report: Not grouped runs newest first (ADR-068) (2026-12-22)
+
+- Asked for: "can we order the pictures that are non grouped faces by date desc?"
+- Not grouped is sorted newest first, faces with no date last (`byDateNewest`). Inside the groups: still oldest first, no date first. UI only.
+- Then: "for the non grouped faces I would like to have the name entry box after two lines of photos": the box is after two lines (`useFacesPerLine`) and sticks to the top while the rest scrolls. The groups keep theirs at the end.
+- Tests, run here (Windows): Vitest, Playwright mocked `face-report.spec.ts` 5 (1 new), tsc, ESLint, Prettier.
+
+## Version 0.16.2 (2026-12-22)
+
+- Version 0.16.2 everywhere, and its release notes: small faces grouped, Not grouped newest first with its name box after two lines (PR #157, CI green on Windows and macOS, ADR-068).
+- No schema change (still v26): 0.15.0 to 0.16.2 open the same library. No new dependency.
+- 0.16.1 was published on 2026-12-22.
+
 ## Import: photos imported before are not read again (2026-12-22)
 
 - Asked for: "why is the import so slow". Measured on the owner's import of 19 new photos: 2 min 10 s of 3 min 35 s went on reading the 177 photos already imported, from the card and the drive.

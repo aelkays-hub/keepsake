@@ -8,14 +8,14 @@
 //!   ADR-053, so a row opens the same photos) and their confirmed faces;
 //!   the photos with an unnamed face and how many faces that is.
 //! - [`group_unnamed`]: the unnamed faces in groups of look-alikes,
-//!   biggest first; the rest (too small to compare, no description, or
-//!   like no other) are left alone.
+//!   biggest first; the rest (no description, or like no other) are left
+//!   alone.
 //!
 //! Read-only: nothing is named here.
 
 use std::collections::{HashMap, HashSet};
 
-use super::people::{big_enough, clamp_match};
+use super::people::clamp_match;
 use super::MODEL_ID;
 use crate::ai::embedding::Embedding;
 use crate::ai::AiError;
@@ -77,7 +77,20 @@ pub fn report(cat: &Catalog) -> Result<FaceReport, AiError> {
 
 /// At most this many unnamed faces are grouped (the biggest): grouping
 /// takes longer the more there are, and the rest wait for the next time.
-pub const GROUP_MAX: usize = 8000;
+pub const GROUP_MAX: usize = 30_000;
+
+/// Faces in a group are at least this alike, or as alike as Name and find
+/// is set to when that is stricter. Name and find compares with a person
+/// already named; here groups grow on their own, and at its looser
+/// settings two people run together: of 1,495 named faces, a group's faces
+/// were all one person's for 78% at 0.45, 89% at 0.55 and 94% at 0.60.
+pub const GROUP_MIN_MATCH: f32 = 0.60;
+
+/// How alike a group's faces are at least, when Name and find is set to
+/// `cut`.
+pub fn group_match(cut: f32) -> f32 {
+    clamp_match(cut).max(GROUP_MIN_MATCH)
+}
 
 /// The unnamed faces sorted into look-alikes.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -101,18 +114,21 @@ impl Group {
     }
 }
 
-/// Put `faces` (the unnamed ones) into groups of faces at least `cut`
-/// alike (cosine to the group's average face, as Name and find measures
+/// Put `faces` (the unnamed ones) into groups of faces at least
+/// [`group_match`] of `cut` alike (cosine to the group's average face, as Name and find measures
 /// a person's). Each face joins the group it is most like that has no
 /// face of its photo yet, or starts one; then each face is placed again
 /// with the groups' final averages, so the order they came in matters
-/// little. Groups of one are not groups.
+/// little. Groups of one are not groups. Small faces are compared too
+/// (every face kept is at least [`super::scan::MIN_FACE_PX`] wide): of
+/// 1,496 named faces under Name and find's minimum, 99% were grouped
+/// with their own person's.
 pub fn group_unnamed(faces: Vec<FaceRow>, cut: f32) -> FaceGroups {
-    let cut = clamp_match(cut);
+    let cut = group_match(cut);
     let (mut usable, mut alone): (Vec<(FaceRow, Embedding)>, Vec<FaceRow>) =
         (Vec::new(), Vec::new());
     for f in faces {
-        let e = (f.model == MODEL_ID && big_enough(&f))
+        let e = (f.model == MODEL_ID)
             .then(|| Embedding::from_quantized(&f.face.embedding, f.face.emb_scale).ok())
             .flatten()
             .filter(|e| !e.is_empty());
@@ -169,15 +185,15 @@ pub fn group_unnamed(faces: Vec<FaceRow>, cut: f32) -> FaceGroups {
     // Most alike first, so a photo's best face wins its place.
     let mut order: Vec<(usize, usize, f32)> = Vec::new();
     for (i, (_, e)) in usable.iter().enumerate() {
-        let mut likes: Vec<(usize, f32)> = fixed_centres
-            .iter()
-            .enumerate()
-            .map(|(g, c)| (g, c.cosine(e)))
-            .filter(|(_, l)| *l >= cut)
-            .collect();
-        likes.sort_by(|a, b| b.1.total_cmp(&a.1));
-        if let Some((g, l)) = likes.first() {
-            order.push((i, *g, *l));
+        let mut best: Option<(usize, f32)> = None;
+        for (g, c) in fixed_centres.iter().enumerate() {
+            let l = c.cosine(e);
+            if l >= cut && best.is_none_or(|(_, b)| l > b) {
+                best = Some((g, l));
+            }
+        }
+        if let Some((g, l)) = best {
+            order.push((i, g, l));
         }
     }
     order.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)));
