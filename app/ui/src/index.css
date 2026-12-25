@@ -2118,12 +2118,41 @@ button.danger {
   text-align: center;
   color: var(--text);
 }
+/* The screen fills the window; its days, groups and picture each scroll. */
+.dup-screen {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  max-width: none;
+  height: 100%;
+  min-height: 420px;
+  padding-bottom: 12px;
+}
 .dup-layout {
   display: grid;
-  grid-template-columns: minmax(180px, 240px) 1fr;
+  grid-template-columns: minmax(150px, 210px) minmax(0, 1fr) minmax(280px, 42%);
+  grid-template-rows: minmax(0, 1fr);
   gap: 12px;
   min-height: 0;
   flex: 1;
+}
+.dup-days,
+.dup-picture {
+  overflow: auto;
+  min-height: 0;
+}
+.dup-picture {
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.dup-picture img {
+  display: block;
+  width: 100%;
+  max-height: 42vh;
+  object-fit: contain;
+  background: var(--panel-2);
 }
 .dup-days ul {
   list-style: none;

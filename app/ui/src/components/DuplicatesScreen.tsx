@@ -8,8 +8,12 @@
 // Keyboard: ←/→ move between items of a group, ↑/↓ between groups,
 // K keeps the focused item, N marks the group "not duplicates",
 // U undoes the group's decision.
+//
+// The days, the groups and the picture scroll apart. The picture on the
+// right is the item clicked or moved to (at first, the one to keep), with
+// its tags, rating and the rest to edit.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   api,
@@ -17,11 +21,14 @@ import {
   type AiRangeStatus,
   type AiStatus,
   type DuplicateGroupDto,
+  type DuplicateMemberDto,
   type DuplicateSummaryDto,
 } from "../api";
 import { aiProgress, dayTitle, memberBadge, rangeProgress } from "../ai";
 import * as fmt from "../format";
+import { usePreview } from "../preview";
 import { useUi } from "../state";
+import { PhotoEditor } from "./PhotoEditor";
 
 function timeOf(ms: number | null): string {
   if (ms === null) return "";
@@ -30,6 +37,41 @@ function timeOf(ms: number | null): string {
     minute: "2-digit",
     second: "2-digit",
   });
+}
+
+/** Group `g`'s one to keep. */
+function at(groups: DuplicateGroupDto[], g: number): { g: number; m: number } {
+  const group = groups[g];
+  return { g, m: Math.max(0, group?.members.findIndex((m) => m.id === group.keeper) ?? 0) };
+}
+
+/** The picture shown on the right, and its tags, rating and the rest. */
+function Shown({ m, onEdited }: { m: DuplicateMemberDto; onEdited: () => void }) {
+  const { details, problem } = usePreview(m.id);
+  const src = fileUrl(details?.preview ?? m.thumb);
+  const photo = useMemo(() => [{ photo: m.id, face: null }], [m.id]);
+  return (
+    <aside className="dup-picture" aria-label="The picture" data-testid="dup-picture">
+      {src ? (
+        <img src={src} alt={m.name} />
+      ) : (
+        <p className="muted">This photo has no picture to show yet.</p>
+      )}
+      <p>
+        <strong data-testid="dup-picture-name">{m.name}</strong>{" "}
+        <span className="muted">
+          {details?.captured && fmt.dateTime(details.captured)}
+          {details && !details.online && " · its drive is unplugged"}
+        </span>
+      </p>
+      {problem && (
+        <p className="error" role="alert">
+          {problem}
+        </p>
+      )}
+      <PhotoEditor photos={photo} onEdited={onEdited} />
+    </aside>
+  );
 }
 
 export function DuplicatesScreen() {
@@ -58,6 +100,7 @@ export function DuplicatesScreen() {
   }, [range]);
   useEffect(loadSummary, [loadSummary]);
 
+  const newDay = useRef(true);
   const loadDay = useCallback(() => {
     if (!day) {
       setGroups(null);
@@ -65,11 +108,17 @@ export function DuplicatesScreen() {
     }
     api
       .aiDuplicateDay(day)
-      .then(setGroups)
+      .then((list) => {
+        setGroups(list);
+        // Another day: its first group's keeper is shown.
+        if (newDay.current) setFocus(at(list, 0));
+        newDay.current = false;
+      })
       .catch((e) => setProblem(String(e)));
   }, [day]);
   useEffect(() => {
-    setFocus({ g: 0, m: 0 });
+    newDay.current = true;
+    setGroups(null);
     loadDay();
   }, [loadDay]);
   // While the dates are being analysed, look again every few seconds.
@@ -120,14 +169,22 @@ export function DuplicatesScreen() {
     if (e.key === "ArrowRight")
       setFocus({ g: focus.g, m: Math.min(focus.m + 1, g.members.length - 1) });
     else if (e.key === "ArrowLeft") setFocus({ g: focus.g, m: Math.max(focus.m - 1, 0) });
-    else if (e.key === "ArrowDown") setFocus({ g: Math.min(focus.g + 1, groups.length - 1), m: 0 });
-    else if (e.key === "ArrowUp") setFocus({ g: Math.max(focus.g - 1, 0), m: 0 });
+    else if (e.key === "ArrowDown") setFocus(at(groups, Math.min(focus.g + 1, groups.length - 1)));
+    else if (e.key === "ArrowUp") setFocus(at(groups, Math.max(focus.g - 1, 0)));
     else if (k === "k" && g.members[focus.m]) keep(g, g.members[focus.m].id);
     else if (k === "n") notDuplicates(g);
     else if (k === "u") undo(g);
     else return;
     e.preventDefault();
   };
+
+  const shownGroup = groups?.[Math.min(focus.g, groups.length - 1)];
+  const shown = shownGroup?.members[Math.min(focus.m, shownGroup.members.length - 1)];
+  // Moved to with the arrows: brought into sight, in its own list only.
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    list.current?.querySelector(".focused")?.scrollIntoView({ block: "nearest" });
+  }, [focus]);
 
   const dayInfo = useMemo(() => sum?.days.find((d) => d.date === day) ?? null, [sum, day]);
 
@@ -153,7 +210,7 @@ export function DuplicatesScreen() {
     );
 
   return (
-    <section className="screen" aria-label="Duplicates" data-testid="duplicates-screen">
+    <section className="screen dup-screen" aria-label="Duplicates" data-testid="duplicates-screen">
       <h1 className="heading" data-testid="dup-title">
         Duplicates{range ? ` · ${range.title}` : ""}
       </h1>
@@ -212,6 +269,7 @@ export function DuplicatesScreen() {
           </nav>
           <div
             className="dup-groups"
+            ref={list}
             tabIndex={0}
             onKeyDown={onKey}
             aria-label={
@@ -268,7 +326,13 @@ export function DuplicatesScreen() {
                   })}
                 </div>
                 <div className="row">
-                  <button onClick={() => keep(g, g.keeper)} data-testid="dup-keep-suggested">
+                  <button
+                    onClick={() => {
+                      setFocus(at(groups, gi));
+                      keep(g, g.keeper);
+                    }}
+                    data-testid="dup-keep-suggested"
+                  >
                     Keep the {g.decided ? "kept" : "suggested"} one
                   </button>
                   <button onClick={() => notDuplicates(g)} data-testid="dup-not-duplicates">
@@ -283,6 +347,7 @@ export function DuplicatesScreen() {
               </div>
             ))}
           </div>
+          {shown && <Shown key={shown.id} m={shown} onEdited={loadDay} />}
         </div>
       )}
     </section>

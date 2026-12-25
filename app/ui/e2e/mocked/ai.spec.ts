@@ -56,6 +56,54 @@ test("duplicates: pick a keeper, the rest are not kept and can be hidden", async
   await expect(page.getByTestId("count")).toHaveText("1,000 items");
 });
 
+test("duplicates: the picture is shown big and edited beside its group", async ({ page }) => {
+  await page.setViewportSize({ width: 1300, height: 640 });
+  await open(page);
+  await tool(page, "Duplicates");
+  const screen = page.getByTestId("duplicates-screen");
+  const shown = screen.getByTestId("dup-picture-name");
+  // At first, the one Keepsake would keep.
+  const tiles = screen.getByTestId("dup-group").first().getByTestId("dup-member");
+  const name = async (i: number) =>
+    (await tiles.nth(i).locator("img").getAttribute("alt")) ?? "none";
+  await expect(shown).toHaveText(await name(0));
+
+  // The arrows show another without keeping it; a click keeps and shows.
+  await screen.getByTestId("dup-groups").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(shown).toHaveText(await name(1));
+  expect(await calls(page, "ai_pick_keeper")).toEqual([]);
+  await tiles.nth(2).click();
+  await expect(shown).toHaveText(await name(2));
+
+  // Its stars and keywords are edited there; the tile follows.
+  const panel = screen.getByTestId("dup-picture");
+  await panel.getByRole("radio", { name: "5 stars" }).click();
+  await expect(tiles.nth(2)).toContainText("★★★★★");
+  await panel.getByTestId("photo-editor-keyword").fill("Best");
+  await panel.getByTestId("photo-editor-keyword").press("Enter");
+  await expect(panel.getByRole("list", { name: "Keywords" })).toContainText("Best");
+  await expect(panel.getByTestId("print-taken")).toHaveCount(0);
+
+  // The groups scroll; the days, the picture and the page stay.
+  const groups = screen.getByTestId("dup-groups");
+  const tops = () =>
+    screen.evaluate((e) =>
+      [e.parentElement, e.querySelector(".dup-days"), e.querySelector(".dup-picture")].map(
+        (x) => x?.scrollTop,
+      ),
+    );
+  const before = await tops();
+  await groups.evaluate((e) => e.scrollTo(0, 200));
+  expect(await groups.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+  expect(await tops()).toEqual(before);
+  const main = await screen.evaluate((e) => {
+    const m = e.parentElement as HTMLElement;
+    return m.scrollHeight - m.clientHeight;
+  });
+  expect(main).toBeLessThanOrEqual(0);
+});
+
 test("duplicates with AI off point to Settings", async ({ page }) => {
   await open(page, "&ai=off");
   await tool(page, "Duplicates");

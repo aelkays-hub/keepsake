@@ -1,5 +1,5 @@
-// Editing photos opened from Report → No date (ADR-081): who is in them,
-// their keywords, rating, label and comment, as the inspector does for the
+// Editing photos opened from Report → No date (ADR-081), or picked in
+// Duplicates: who is in them, their keywords, rating, label and comment, as the inspector does for the
 // grid's selection. One photo: each face has its name. Several: every edit
 // is for all of them, and a name is for the main face of each. Edits go
 // through core to the sidecars; the photos themselves never change.
@@ -19,13 +19,12 @@ import { TakenBox } from "./TakenBox";
 /** The faces drawn beside their names (px wide). */
 const FACE_PX = 56;
 
-export function PhotoEditor({
-  photos,
-  onEdited,
-}: {
-  photos: UndatedPhotoDto[];
-  onEdited: () => void;
-}) {
+/** A photo to edit; `taken` only where the date can be typed. */
+export type EditedPhoto = Pick<UndatedPhotoDto, "photo" | "face"> & {
+  taken?: UndatedPhotoDto["taken"];
+};
+
+export function PhotoEditor({ photos, onEdited }: { photos: EditedPhoto[]; onEdited: () => void }) {
   const { s, dispatch } = useUi();
   const many = photos.length > 1;
   const one = photos[0];
@@ -41,7 +40,7 @@ export function PhotoEditor({
   const [noFaces, setNoFaces] = useState<string | null>(null);
   const [people, setPeople] = useState<string[]>([]);
   const [suggest, setSuggest] = useState<string[]>([]);
-  const [taken, setTaken] = useState(one.taken);
+  const [taken, setTaken] = useState(one.taken ?? null);
   const [comment, setComment] = useState("");
   /** The comment typed and not saved yet. */
   const [dirty, setDirty] = useState(false);
@@ -246,7 +245,7 @@ export function PhotoEditor({
           data-testid="photo-editor-comment"
         />
       </label>
-      {!many && (
+      {!many && one.taken !== undefined && (
         <div className="block">
           When it was taken
           <TakenBox

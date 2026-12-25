@@ -6,8 +6,9 @@
 import { useEffect, useRef, useState } from "react";
 
 import { leaveBox, useFocusTrap } from "../a11y";
-import { api, fileUrl, type Details, type FaceDto } from "../api";
+import { fileUrl, type FaceDto } from "../api";
 import * as fmt from "../format";
+import { usePreview } from "../preview";
 
 type Shown = Pick<FaceDto, "photo" | "thumb" | "pw" | "ph">;
 type Box = Pick<FaceDto, "x" | "y" | "w" | "h">;
@@ -22,37 +23,12 @@ export function FacePicture({
   side?: React.ReactNode;
   onClose: () => void;
 }) {
-  const [d, setD] = useState<Details | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  // The thumbnail shows until there is a preview.
+  const { details: d, problem } = usePreview(face.photo);
   const root = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   useFocusTrap(root);
   useEffect(() => back.current?.focus(), []);
-
-  useEffect(() => {
-    let live = true;
-    api
-      .details(face.photo)
-      .then((x) => live && setD(x))
-      .catch((e) => live && setProblem(String(e)));
-    return () => {
-      live = false;
-    };
-  }, [face.photo]);
-
-  // No preview yet: have it made, and look again (as the viewer does).
-  // The thumbnail shows meanwhile.
-  useEffect(() => {
-    if (!d || !d.online || d.preview) return;
-    void api.renderSetVisible([d.id]).catch(() => undefined);
-    const t = setInterval(() => {
-      api
-        .details(d.id)
-        .then((x) => x.preview && setD(x))
-        .catch(() => undefined);
-    }, 2000);
-    return () => clearInterval(t);
-  }, [d]);
 
   const src = fileUrl(d?.preview ?? face.thumb);
   // The picture's own shape: the size recorded with a face can be a guess.
