@@ -2319,12 +2319,17 @@ dto! {
         pub alone: bool,
         /// How good a pick it is, 0–100.
         pub score: u8,
+        /// The date the user typed for it, else its capture day.
+        pub date: Option<String>,
     }
 
     /// One day of the face video.
     pub struct FaceVideoDayDto {
-        /// `YYYY-MM-DD`, local to where the photos were taken.
+        /// `YYYY-MM-DD`, local to where the photos were taken; `year-YYYY`
+        /// in the video of a photo a year.
         pub date: String,
+        /// What to call it, when not by `date`: a year, or a typed month.
+        pub label: Option<String>,
         /// Best first.
         pub photos: Vec<FaceVideoPhotoDto>,
         /// The photo used (an index into `photos`).
@@ -2368,6 +2373,13 @@ dto! {
         /// Every photo of the person, not only those in which they are
         /// the primary face.
         pub all_photos: bool,
+        /// Which video (ADR-082): `days` (a photo a day), `years` (a photo
+        /// a year) or `year` (the days of `year`).
+        pub mode: String,
+        pub year: Option<i32>,
+        /// The time of year looked in first for a photo a year (1–12);
+        /// null: the one most years have.
+        pub month: Option<u32>,
     }
 
     /// The person's days, with their picks applied.
@@ -2388,6 +2400,13 @@ dto! {
         /// The shortest and longest time per day, in seconds.
         pub min_seconds: f32,
         pub max_seconds: f32,
+        /// Not in `days` mode: the years with a photo, oldest first; the
+        /// year shown; the month looked around; and how many pictures have
+        /// no date at all, so are not offered.
+        pub years: Vec<i32>,
+        pub year: Option<i32>,
+        pub month: Option<u32>,
+        pub no_date: u32,
     }
 
     /// Where choosing the photos or making the video stands.
@@ -2406,5 +2425,53 @@ dto! {
         pub days: u32,
         pub skipped: u32,
         pub length_s: f32,
+    }
+}
+
+dto! {
+    /// A burst, to make a smooth video of (ADR-082).
+    pub struct BurstDto {
+        /// Its first photo's asset id.
+        pub id: String,
+        /// `YYYY-MM-DD`, local to where it was taken.
+        pub date: Option<String>,
+        #[ts(type = "number")]
+        pub time_ms: i64,
+        /// Its first photo's file name.
+        pub name: String,
+        pub camera: Option<String>,
+        /// `aircraft`, `people` or `other`: what most of it shows.
+        pub kind: String,
+        pub photos: u32,
+        /// Photos a second, and how long it took.
+        pub rate: f32,
+        pub seconds: f32,
+        /// The thumbnail of its middle photo, if made.
+        pub thumb: Option<String>,
+    }
+
+    /// A photo of a burst.
+    pub struct BurstPhotoDto {
+        pub photo: String,
+        pub name: String,
+        pub thumb: Option<String>,
+    }
+
+    /// Where making a burst's video stands.
+    pub struct BurstVideoStatusDto {
+        /// `idle`, `making`, `made`, `failed` or `stopped`.
+        pub phase: String,
+        /// The burst's id.
+        pub burst: Option<String>,
+        pub done: u32,
+        pub total: u32,
+        pub error: Option<String>,
+        /// The video, once made.
+        pub path: Option<String>,
+        pub length_s: f32,
+        /// Photos that could not be read (left out), and those taken from
+        /// their thumbnail (their drive is unplugged).
+        pub skipped: u32,
+        pub small: u32,
     }
 }

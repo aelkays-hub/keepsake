@@ -26,4 +26,10 @@ lengthS: number,
 /**
  * The shortest and longest time per day, in seconds.
  */
-minSeconds: number, maxSeconds: number, };
+minSeconds: number, maxSeconds: number, 
+/**
+ * Not in `days` mode: the years with a photo, oldest first; the
+ * year shown; the month looked around; and how many pictures have
+ * no date at all, so are not offered.
+ */
+years: Array<number>, year: number | null, month: number | null, noDate: number, };

@@ -4,6 +4,7 @@ mod aircraft;
 pub mod api;
 mod ask;
 mod background;
+mod burst_video;
 mod cloud;
 mod commands;
 mod convert;
@@ -332,6 +333,11 @@ pub fn run() {
             undated::undated_look_stop,
             undated::undated_move,
             undated::undated_date,
+            burst_video::burst_list,
+            burst_video::burst_photos,
+            burst_video::burst_video_make,
+            burst_video::burst_video_status,
+            burst_video::burst_video_cancel,
             face_video::face_video_choose,
             face_video::face_video_status,
             face_video::face_video_cancel,

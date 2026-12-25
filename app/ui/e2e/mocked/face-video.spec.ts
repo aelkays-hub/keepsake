@@ -284,3 +284,47 @@ test("a drag held at the bottom edge of the dated days scrolls them", async ({ p
   await page.mouse.up();
   await expect(page.getByTestId("fv-pool-item")).toHaveCount(6);
 });
+
+test("a photo a year, from a time of year, and the days of one year", async ({ page }) => {
+  await person(page, "Sara").first().click({ button: "right" });
+  await page.getByTestId("person-menu-video").click();
+  const w = page.getByTestId("face-video");
+  await expect(w.getByTestId("fv-day")).toHaveCount(60);
+  await w.getByTestId("fv-mode").selectOption({ label: "One a year" });
+
+  // A year each; no film strip, no dates to set; those with no date are said.
+  await expect(w.getByTestId("fv-summary")).toHaveText("7 years of 7 · 7.0 s");
+  await expect(w.getByTestId("fv-pool")).toHaveCount(0);
+  await expect(w.getByTestId("fv-from")).toHaveCount(0);
+  await expect(w.getByTestId("fv-no-date")).toContainText("6 photos of Sara have no date");
+  await expect(w.getByTestId("fv-month").locator("option").first()).toHaveText(
+    "Automatic (around June)",
+  );
+  const years = w.getByTestId("fv-day");
+  await expect(years.first()).toHaveAttribute("data-date", "year-2015");
+
+  // Another photo of a year, and a year left out.
+  await years.nth(1).click();
+  await expect(w.getByTestId("fv-detail")).toContainText("2016:");
+  await w.getByTestId("fv-choice").nth(1).click();
+  await expect(years.nth(1)).toContainText("★");
+  await w.getByTestId("fv-toggle-day").click();
+  await expect(w.getByTestId("fv-summary")).toHaveText("6 years of 7 · 6.0 s");
+  await w.getByTestId("fv-month").selectOption({ label: "Around December" });
+  await w.getByTestId("fv-make").click();
+  await expect(w.getByTestId("fv-made")).toHaveText(
+    "Saved C:\\Users\\me\\Videos\\Sara 2015–2021, a photo a year.mp4 (6 years, 6.0 s).",
+  );
+
+  // One year: the last at first, then another.
+  await w.getByTestId("fv-mode").selectOption({ label: "Every day of one year" });
+  await expect(w.getByTestId("fv-year")).toHaveValue("2021");
+  await w.getByTestId("fv-year").selectOption("2016");
+  await expect(years.first()).toHaveAttribute("data-date", /^2016-/);
+  for (const d of await years.all()) await expect(d).toHaveAttribute("data-date", /^2016-/);
+
+  // Back to a photo a day: all as it was.
+  await w.getByTestId("fv-mode").selectOption({ label: "One a day" });
+  await expect(w.getByTestId("fv-summary")).toHaveText("60 days of 60 · 1:00");
+  await expect(w.getByTestId("fv-pool-item")).toHaveCount(6);
+});

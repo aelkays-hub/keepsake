@@ -30,9 +30,23 @@ export function choosePhoto(
   return { ...p, chosen };
 }
 
-/** A day's label: its date, or "No date". */
-export function dayLabel(d: { date: string; undated: boolean }): string {
-  return d.undated ? "No date" : d.date;
+/** A day's label: its date, "No date", or what the app calls it (a year,
+ * a typed month). */
+export function dayLabel(d: { date: string; undated: boolean; label: string | null }): string {
+  return d.undated ? "No date" : (d.label ?? d.date);
+}
+
+/** The videos there are (ADR-082), by the picks' `mode`. */
+export const VIDEO_MODES: [string, string][] = [
+  ["days", "One a day"],
+  ["years", "One a year"],
+  ["year", "Every day of one year"],
+];
+
+/** The days shown put back, those of the other videos left as they are. */
+export function putBackAll(data: Pick<FaceVideoDaysDto, "days" | "picks">): FaceVideoPicksDto {
+  const shown = new Set(data.days.map((d) => d.date));
+  return { ...data.picks, removed: data.picks.removed.filter((k) => !shown.has(k)) };
 }
 
 /** The film strip's keys (`undated-<photo>`), in order. */

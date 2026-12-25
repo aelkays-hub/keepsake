@@ -8,6 +8,7 @@ import {
   lengthText,
   moveDay,
   placeAt,
+  putBackAll,
   reordered,
   stripKeys,
   toggleDay,
@@ -24,9 +25,18 @@ const picks = (): FaceVideoPicksDto => ({
   undatedOrder: [],
   dayOrder: [],
   allPhotos: false,
+  mode: "days",
+  year: null,
+  month: null,
 });
 
 describe("face video picks (ADR-077)", () => {
+  it("puts back the days shown, not those of another video (ADR-082)", () => {
+    const p = { ...picks(), removed: ["2020-01-05", "year-2014", "year-2015"] };
+    const days = ["year-2014", "year-2015", "year-2016"].map((date) => ({ date }));
+    expect(putBackAll({ picks: p, days: days as never }).removed).toEqual(["2020-01-05"]);
+  });
+
   it("leaves a day out and puts it back, in date order", () => {
     let p = toggleDay(picks(), "2020-03-02");
     p = toggleDay(p, "2020-01-05");
@@ -90,8 +100,9 @@ describe("face video picks (ADR-077)", () => {
     // Out of the strip; one not in it: nothing changes.
     expect(unplace(data, "undated-a1").undatedOrder).toEqual(["a2"]);
     expect(unplace(data, "undated-a3")).toBe(data.picks);
-    expect(dayLabel({ date: "undated-a1", undated: true })).toBe("No date");
-    expect(dayLabel({ date: "2020-01-01", undated: false })).toBe("2020-01-01");
+    expect(dayLabel({ date: "year-2014", undated: false, label: "2014" })).toBe("2014");
+    expect(dayLabel({ date: "undated-a1", undated: true, label: null })).toBe("No date");
+    expect(dayLabel({ date: "2020-01-01", undated: false, label: null })).toBe("2020-01-01");
   });
 
   it("moves a dated day among the dated days, and goes back to date order", () => {

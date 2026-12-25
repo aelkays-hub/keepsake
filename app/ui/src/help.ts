@@ -103,8 +103,10 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: "Find duplicates",
     steps: [
       "With On-device AI turned on, right-click a year, month or day in the sidebar → Find duplicates, or open Tools → Duplicates for every day already analysed.",
-      "In each group of near-identical shots, pick the one to keep (K). The others are marked not kept and can be hidden with the toolbar's Hide not kept.",
-      "Nothing is moved or deleted.",
+      "In each group of near-identical shots, pick the one to keep (K). The others are marked not kept.",
+      "The picture you click shows big on the right, with its tags, rating and the rest to edit.",
+      "Tick Hide duplicates in the library, or Hide duplicates in the library's toolbar, to see only the ones kept. Untick it to see them all again.",
+      "Your photo files are never changed, moved or deleted, and Burst videos still use every photo.",
     ],
   },
   {
@@ -172,6 +174,30 @@ export const HELP_TOPICS: HelpTopic[] = [
       "Drag a dated day to move it. Back to date order undoes that.",
       "Set the dates with From and To, and how long each day shows with the slider.",
       "Click Make video and choose where to save it.",
+    ],
+  },
+  {
+    id: "face-video-years",
+    title: "Faces: a video with one photo a year, or of one year",
+    steps: [
+      "Open the person's face video, and next to Pictures choose One a year, or Every day of one year.",
+      "One a year takes each year's best photo, from the same time of year where there is one. Automatic uses the time of year most years have; choose another month next to Time of year.",
+      "For Every day of one year, choose the year next to it.",
+      "Click a year or a day to use another photo, or to leave it out.",
+      "Photos with no date are used once you give them one, even just a year: Tools → Report → No date. For a picture of an old picture, the date you typed counts, not the day it was copied.",
+      "Click Make video. One a day brings back the video of every day, as you left it.",
+    ],
+  },
+  {
+    id: "burst-video",
+    title: "Make a smooth video from a burst",
+    steps: [
+      "Open Tools → Burst videos. Keepsake lists the bursts in your library, newest first; choose Aircraft, People or Other.",
+      "Click a burst, then Flip through to see its photos one after another.",
+      "Click a photo that spoils it, then Leave this photo out.",
+      "Choose the speed: Real speed, Half speed or Quarter speed.",
+      "Click Make burst video and choose where to save it. Every photo is whole, nothing is cropped, and Keepsake makes the pictures in between so that it runs smoothly.",
+      "It uses every photo of the burst, also those marked not kept in Duplicates, and changes none of your choices there.",
     ],
   },
   {

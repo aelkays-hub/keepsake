@@ -2,7 +2,7 @@
 // (bursts, re-shoots, the same shot saved twice), found by the on-device
 // AI for the dates the user asked about (right-click a year, month or day
 // in the sidebar → Find duplicates), or every analysed day. Pick the one to keep; the others are marked "not kept" and can be
-// hidden from the library with the toolbar's "Hide not kept". Nothing is
+// hidden from the library with "Hide duplicates", here or in the toolbar. Nothing is
 // moved or deleted.
 //
 // Keyboard: ←/→ move between items of a group, ↑/↓ between groups,
@@ -217,9 +217,26 @@ export function DuplicatesScreen() {
       <p className="muted">
         Near-identical RAW photos taken on the same day (a JPEG with the same name as a RAW is an
         edited copy, so JPEG-only photos and videos are not compared). Pick the one to keep: the
-        others are marked “not kept” (the toolbar’s Hide not kept leaves them out of the library).
-        No file is moved or deleted.
+        others are marked “not kept”. Your photo files are never changed, moved or deleted, and
+        Burst videos still use every photo.
       </p>
+      <label
+        className="dup-hide"
+        title="The same as Hide duplicates in the library's toolbar. Untick to see them again"
+      >
+        <input
+          type="checkbox"
+          checked={!!s.filters.hideNotKept}
+          onChange={(e) =>
+            dispatch({
+              t: "filters",
+              filters: { ...s.filters, hideNotKept: e.target.checked || undefined },
+            })
+          }
+          data-testid="dup-hide-not-kept"
+        />{" "}
+        Hide duplicates in the library: show only the ones kept
+      </label>
       <div className="row">
         <p className="muted" role="status" data-testid="dup-ai-status">
           {range && rangeSt

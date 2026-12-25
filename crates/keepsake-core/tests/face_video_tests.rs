@@ -167,7 +167,13 @@ fn scored(w: &mut World, person: i64) -> Vec<face_video::Scored> {
 
 #[test]
 fn each_day_gets_the_best_photo_and_alone_comes_first() {
-    let names = ["alone.jpg", "group.jpg", "next.jpg", "undated.jpg"];
+    let names = [
+        "alone.jpg",
+        "group.jpg",
+        "next.jpg",
+        "undated.jpg",
+        "later.jpg",
+    ];
     let mut w = World::new(&names);
     // Day one: alone, and with someone else as big; day two: alone; and
     // one with no date.
@@ -179,16 +185,18 @@ fn each_day_gets_the_best_photo_and_alone_comes_first() {
     );
     let next = w.photo("next.jpg", Some(Y2020 + DAY), &[the_face(0.0, 0.2)]);
     let undated = w.photo("undated.jpg", None, &[the_face(0.0, 0.2)]);
+    // In another month, to be left out of the days below.
+    let later = w.photo("later.jpg", Some(Y2020 + 60 * DAY), &[the_face(0.0, 0.2)]);
     let sara = w.name_first_face(alone, "Sara");
-    for p in [group, next, undated] {
+    for p in [group, next, undated, later] {
         assert_eq!(w.name_first_face(p, "Sara"), sara);
     }
-    for p in [alone, group, next] {
+    for p in [alone, group, next, later] {
         w.pictures(p);
     }
 
-    let s = scored(&mut w, sara);
-    assert_eq!(s.len(), 4, "the undated photo is in");
+    let mut s = scored(&mut w, sara);
+    assert_eq!(s.len(), 5, "the undated photo is in");
     let g = s.iter().find(|x| x.asset() == group).unwrap();
     assert_eq!(g.photo.others, 1);
     assert!(
@@ -196,8 +204,17 @@ fn each_day_gets_the_best_photo_and_alone_comes_first() {
         "a day with a choice is looked at"
     );
     let n = s.iter().find(|x| x.asset() == next).unwrap();
-    assert!(n.parts.quality.is_none(), "a day with one photo is not");
+    assert!(
+        n.parts.quality.is_some(),
+        "alone on its day, but not in its month: a photo a year chooses there"
+    );
+    let n = s.iter().find(|x| x.asset() == later).unwrap();
+    assert!(
+        n.parts.quality.is_none(),
+        "the only photo of its month is not"
+    );
 
+    s.retain(|x| x.asset() != later);
     let days = face_video::days(s, &Picks::default());
     let dates: Vec<String> = days.iter().map(|d| d.date.clone()).collect();
     assert_eq!(
@@ -605,4 +622,114 @@ fn photos_with_no_date_go_in_between_the_dated_days() {
             (three, false, true)
         ]
     );
+}
+
+#[test]
+fn a_photo_a_year_is_from_the_same_time_of_year_and_typed_dates_count() {
+    use keepsake_core::ai::prints::{self, Answers};
+    use keepsake_core::face_video::plan::{plan, Mode};
+
+    let names = [
+        "2020 june.jpg",
+        "2020 june crowd.jpg",
+        "2020 december.jpg",
+        "2021 may.jpg",
+        "2022 december.jpg",
+        "typed june.jpg",
+        "typed year.jpg",
+        "nothing.jpg",
+    ];
+    let mut w = World::new(&names);
+    let one = [the_face(0.0, 0.2)];
+    let two = [the_face(0.0, 0.2), the_face(0.4, 0.2)];
+    // 2020-06-01, 2020-12-01, 2021-05-01, 2022-12-01.
+    let june20 = w.photo(names[0], Some(Y2020 + 152 * DAY), &one);
+    let crowd = w.photo(names[1], Some(Y2020 + 153 * DAY), &two);
+    let december20 = w.photo(names[2], Some(Y2020 + 335 * DAY), &one);
+    let may21 = w.photo(names[3], Some(Y2020 + 486 * DAY), &two);
+    let december22 = w.photo(names[4], Some(Y2020 + 1065 * DAY), &one);
+    // A scan: its capture day is that of the scan; and two with no date.
+    let june10 = w.photo(names[5], Some(Y2020 + 1066 * DAY), &one);
+    let year12 = w.photo(names[6], None, &one);
+    let nothing = w.photo(names[7], None, &one);
+    let sara = w.name_first_face(june20, "Sara");
+    for p in [
+        crowd, december20, may21, december22, june10, year12, nothing,
+    ] {
+        w.name_first_face(p, "Sara");
+    }
+    let today = chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+    prints::set_taken(&w.lib, &w.cat, &[june10], "2010-06", today).unwrap();
+    prints::set_taken(&w.lib, &w.cat, &[year12], "2012", today).unwrap();
+    let typed = Answers::load(&w.lib).unwrap();
+    let s = scored(&mut w, sara);
+
+    let mut picks = Picks {
+        mode: Mode::Years,
+        all_photos: true,
+        ..Picks::default()
+    };
+    let p = plan(s.clone(), &picks, &typed);
+    let shown = |p: &face_video::plan::Plan| -> Vec<(String, AssetId)> {
+        p.days
+            .iter()
+            .map(|d| (d.date.clone(), d.photo().asset()))
+            .collect()
+    };
+    // Around June there is one in three years, the most; the others have
+    // what they have. Alone in the picture beats the crowd.
+    assert!(matches!(p.month, Some(5 | 6)), "{:?}", p.month);
+    let year = |y: &str, a: AssetId| (format!("year-{y}"), a);
+    assert_eq!(
+        shown(&p),
+        [
+            year("2010", june10),
+            year("2012", year12),
+            year("2020", june20),
+            year("2021", may21),
+            year("2022", december22),
+        ]
+    );
+    assert_eq!(p.no_date, 1);
+    assert_eq!(p.years, [2010, 2012, 2020, 2021, 2022]);
+    assert!(p.days.iter().all(|d| d.included));
+
+    // December asked for: 2020 changes. A year left out, another photo.
+    picks.month = Some(12);
+    picks.removed.insert("year-2012".into());
+    picks.chosen.insert("year-2021".into(), may21);
+    let p = plan(s.clone(), &picks, &typed);
+    assert_eq!(p.days[2].photo().asset(), december20);
+    assert!(!p.days[1].included && p.days[3].chosen_by_user);
+
+    // One year: its days, the last year unless another is asked for.
+    picks.mode = Mode::Year;
+    let p = plan(s.clone(), &picks, &typed);
+    assert_eq!(p.year, Some(2022));
+    picks.year = Some(2020);
+    let p = plan(s.clone(), &picks, &typed);
+    let dates: Vec<&str> = p.days.iter().map(|d| d.date.as_str()).collect();
+    assert_eq!(dates, ["2020-06-01", "2020-06-02", "2020-12-01"]);
+    // Typed with a month only: on its own, called by it.
+    picks.year = Some(2010);
+    let p = plan(s, &picks, &typed);
+    assert_eq!(p.days.len(), 1);
+    assert_eq!(p.days[0].label.as_deref(), Some("2010-06"));
+    assert_eq!(p.days[0].date, face_video::undated_key(june10));
+
+    // The choice is saved; picks from before it are a photo a day.
+    face_video::save_picks(
+        &w.lib,
+        &Picks {
+            person: "Sara".into(),
+            ..picks.clone()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        face_video::load_picks(&w.lib, "Sara").unwrap().mode,
+        Mode::Year
+    );
+    let old: Picks = serde_json::from_str(r#"{"person":"Sara"}"#).unwrap();
+    assert_eq!(old.mode, Mode::Days);
 }

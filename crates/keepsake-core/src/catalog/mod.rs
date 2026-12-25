@@ -27,6 +27,7 @@ pub use ids::{
 pub use migrations::LATEST_VERSION;
 pub use model::*;
 pub use repo::FinRow;
+pub use repo::Shot;
 pub use repo::{box_iou, name_key, OTHER_FACE_SHARE, RESTORED_MODEL, SAME_FACE_IOU};
 pub use repo::{
     Ai, AiCounts, AircraftGroup, AircraftReadRow, AircraftReport, AircraftReportRepo, AircraftRow,

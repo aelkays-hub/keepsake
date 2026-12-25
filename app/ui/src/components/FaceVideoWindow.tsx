@@ -5,6 +5,10 @@
 // the user can leave days out, pick another photo for a day, limit the
 // dates and set the time per day. Their picks are saved for the person.
 // Make video saves a new MP4; the photos are never changed.
+//
+// Two other videos of the person (ADR-082): one photo a year, or the days
+// of one year, by the dates the user typed where there are any. Those are
+// in date order: nothing is dragged there.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -27,10 +31,12 @@ import {
   lengthText,
   moveDay,
   placeAt,
+  putBackAll,
   reordered,
   stripKeys,
   toggleDay,
   unplace,
+  VIDEO_MODES,
 } from "../faceVideo";
 import * as fmt from "../format";
 import { useUi } from "../state";
@@ -319,7 +325,11 @@ export function FaceVideoWindow() {
   const first = data?.days.find((d) => !d.undated)?.date ?? "";
   const last = data?.days.filter((d) => !d.undated).pop()?.date ?? "";
   const shownSeconds = seconds ?? data?.picks.secondsPerDay ?? 1;
-  const removedAny = (data?.picks.removed.length ?? 0) > 0;
+  const mode = data?.picks.mode ?? "days";
+  const daily = mode === "days";
+  const unit = mode === "years" ? "year" : "day";
+  const who = person?.name ?? job.name;
+  const removedAny = data?.days.some((d) => d.removed) ?? false;
   const pool = data?.days.filter((d) => d.undated && !d.placed && !d.between) ?? [];
   const strip = data?.days.filter((d) => d.undated && d.placed) ?? [];
   // The dated days, and the photos with no date put in between them.
@@ -336,7 +346,7 @@ export function FaceVideoWindow() {
   // A press on a photo with no date may become a drag; a click opens it.
   const grab = (d: FaceVideoDayDto) => ({
     onPointerDown: (e: React.PointerEvent) => {
-      if (busy || e.button !== 0) return;
+      if (busy || !daily || e.button !== 0) return;
       press.current = { key: d.date, x: e.clientX, y: e.clientY, moved: false };
     },
     onClick: () => {
@@ -386,13 +396,29 @@ export function FaceVideoWindow() {
           </div>
         )}
         <h2 id="fv-title">Face video: {person?.name ?? job.name}</h2>
-        <p className="muted">
-          One photo for each day {person?.name ?? job.name} was photographed, oldest first, lined up
-          on the eyes. Keepsake picks the best of each day: alone in the picture first, then facing
-          the camera, sharp and well lit. Drag a dated day to change the order. Photos with no date
-          go in only if you drag them: into the film strip, in the order you want (oldest first), to
-          play before the first dated day, or in between two dated days. Click a day to pick another
-          photo or leave it out. Your photos are not changed; the video is a new file.
+        <p className="muted" data-testid="fv-about">
+          {daily ? (
+            <>
+              One photo for each day {who} was photographed, oldest first, lined up on the eyes.
+              Keepsake picks the best of each day: alone in the picture first, then facing the
+              camera, sharp and well lit. Drag a dated day to change the order. Photos with no date
+              go in only if you drag them: into the film strip, in the order you want (oldest
+              first), to play before the first dated day, or in between two dated days.
+            </>
+          ) : mode === "years" ? (
+            <>
+              The best photo of {who} in each year, oldest first, lined up on the eyes: from the
+              same time of year where there is one, else the best of that year. A date you typed for
+              a photo counts as its date.
+            </>
+          ) : (
+            <>
+              The best photo of each day {who} was photographed in one year, lined up on the eyes. A
+              date you typed for a photo counts as its date.
+            </>
+          )}{" "}
+          Click a {unit} to pick another photo or leave it out. Your photos are not changed; the
+          video is a new file.
         </p>
 
         {choices.length > 1 && (
@@ -437,9 +463,72 @@ export function FaceVideoWindow() {
           <>
             <div className="row fv-tools">
               <strong className="grow" data-testid="fv-summary">
-                {fmt.plural(data.included, "day")} of {fmt.count(dated.length + strip.length)} ·{" "}
+                {fmt.plural(data.included, unit)} of {fmt.count(dated.length + strip.length)} ·{" "}
                 {lengthText(data.lengthS)}
               </strong>
+              <label title="Which photos the video goes through">
+                Pictures{" "}
+                <select
+                  value={mode}
+                  disabled={busy}
+                  data-testid="fv-mode"
+                  onChange={(e) => {
+                    setOpenDay(null);
+                    save({ ...data.picks, mode: e.target.value });
+                  }}
+                >
+                  {VIDEO_MODES.map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {mode === "year" && data.year !== null && (
+                <label>
+                  Year{" "}
+                  <select
+                    value={data.year}
+                    disabled={busy}
+                    data-testid="fv-year"
+                    onChange={(e) => {
+                      setOpenDay(null);
+                      save({ ...data.picks, year: Number(e.target.value) });
+                    }}
+                  >
+                    {data.years.map((y) => (
+                      <option key={y} value={y}>
+                        {y}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {mode === "years" && (
+                <label title="Photos from this month, the one before or the one after come first">
+                  Time of year{" "}
+                  <select
+                    value={data.picks.month ?? ""}
+                    disabled={busy}
+                    data-testid="fv-month"
+                    onChange={(e) =>
+                      save({ ...data.picks, month: e.target.value ? Number(e.target.value) : null })
+                    }
+                  >
+                    <option value="">
+                      Automatic
+                      {data.picks.month === null && data.month !== null
+                        ? ` (around ${fmt.monthName(data.month)})`
+                        : ""}
+                    </option>
+                    {Array.from({ length: 12 }, (_, i) => (
+                      <option key={i} value={i + 1}>
+                        Around {fmt.monthName(i + 1)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label title="Which of their photos the video may use">
                 Use{" "}
                 <select
@@ -452,31 +541,35 @@ export function FaceVideoWindow() {
                   <option value="all">All photos</option>
                 </select>
               </label>
-              <label>
-                From{" "}
-                <input
-                  type="date"
-                  min={first}
-                  max={last}
-                  value={data.picks.from ?? ""}
-                  disabled={busy}
-                  data-testid="fv-from"
-                  onChange={(e) => save({ ...data.picks, from: e.target.value || null })}
-                />
-              </label>
-              <label>
-                To{" "}
-                <input
-                  type="date"
-                  min={first}
-                  max={last}
-                  value={data.picks.to ?? ""}
-                  disabled={busy}
-                  data-testid="fv-to"
-                  onChange={(e) => save({ ...data.picks, to: e.target.value || null })}
-                />
-              </label>
-              <label title="How long each day's photo shows">
+              {daily && (
+                <label>
+                  From{" "}
+                  <input
+                    type="date"
+                    min={first}
+                    max={last}
+                    value={data.picks.from ?? ""}
+                    disabled={busy}
+                    data-testid="fv-from"
+                    onChange={(e) => save({ ...data.picks, from: e.target.value || null })}
+                  />
+                </label>
+              )}
+              {daily && (
+                <label>
+                  To{" "}
+                  <input
+                    type="date"
+                    min={first}
+                    max={last}
+                    value={data.picks.to ?? ""}
+                    disabled={busy}
+                    data-testid="fv-to"
+                    onChange={(e) => save({ ...data.picks, to: e.target.value || null })}
+                  />
+                </label>
+              )}
+              <label title={`How long each ${unit}'s photo shows`}>
                 <input
                   type="range"
                   min={data.minSeconds}
@@ -487,9 +580,11 @@ export function FaceVideoWindow() {
                   data-testid="fv-seconds"
                   onChange={(e) => setSecondsSoon(Number(e.target.value))}
                 />{" "}
-                <span data-testid="fv-seconds-text">{shownSeconds.toFixed(2)} s per day</span>
+                <span data-testid="fv-seconds-text">
+                  {shownSeconds.toFixed(2)} s per {unit}
+                </span>
               </label>
-              {reordered(data) && (
+              {daily && reordered(data) && (
                 <button
                   disabled={busy}
                   data-testid="fv-date-order"
@@ -503,9 +598,9 @@ export function FaceVideoWindow() {
                 <button
                   disabled={busy}
                   data-testid="fv-put-back-all"
-                  onClick={() => save({ ...data.picks, removed: [] })}
+                  onClick={() => save(putBackAll(data))}
                 >
-                  Put back all days
+                  {daily ? "Put back all days" : "Put them all back"}
                 </button>
               )}
             </div>
@@ -514,6 +609,15 @@ export function FaceVideoWindow() {
               <p className="muted" data-testid="fv-hidden-days">
                 {fmt.plural(data.hiddenDays, "more day")} with no photo mostly of {data.name}:
                 choose All photos to use {data.hiddenDays === 1 ? "it" : "them"} too.
+              </p>
+            )}
+
+            {data.noDate > 0 && (
+              <p className="muted" data-testid="fv-no-date">
+                {fmt.plural(data.noDate, "photo")} of {data.name}{" "}
+                {data.noDate === 1 ? "has" : "have"} no date, so {data.noDate === 1 ? "is" : "are"}{" "}
+                not here. Give {data.noDate === 1 ? "it" : "them"} one, even just a year, in Tools →
+                Report → No date.
               </p>
             )}
 
@@ -627,7 +731,11 @@ export function FaceVideoWindow() {
 
             {dated.length === 0 ? (
               <p className="muted" data-testid="fv-none">
-                None of {data.name}&apos;s confirmed faces is in a photo with a date.
+                None of {data.name}&apos;s confirmed faces is in a photo with a date
+                {daily || data.picks.allPhotos
+                  ? ""
+                  : " in which they are the primary face: try All photos"}
+                .
               </p>
             ) : (
               <>
@@ -653,9 +761,9 @@ export function FaceVideoWindow() {
                             d.between
                               ? "No date. Drag it to another place, or back to the photos with no date"
                               : d.removed
-                                ? `${d.date}: left out`
+                                ? `${dayLabel(d)}: left out`
                                 : d.included
-                                  ? `${d.date}: ${fmt.plural(d.photos.length, "photo")}. Drag it to change the order`
+                                  ? `${dayLabel(d)}: ${fmt.plural(d.photos.length, "photo")}.${daily ? " Drag it to change the order" : ""}`
                                   : `${d.date}: outside the dates`
                           }
                           data-testid="fv-day"
@@ -666,11 +774,15 @@ export function FaceVideoWindow() {
                               p={p}
                               width={64}
                               label={
-                                d.undated ? `${data.name}, no date` : `${data.name} on ${d.date}`
+                                d.undated
+                                  ? `${data.name}, no date`
+                                  : `${data.name} on ${mode === "years" ? (p.date ?? dayLabel(d)) : dayLabel(d)}`
                               }
                             />
                           )}
-                          <span className="fv-date">{dayLabel(d)}</span>
+                          <span className="fv-date">
+                            {mode === "years" ? (p?.date ?? dayLabel(d)) : dayLabel(d)}
+                          </span>
                           {d.chosenByUser && (
                             <span className="fv-mark" title="You chose this photo">
                               ★
@@ -690,7 +802,7 @@ export function FaceVideoWindow() {
                   <strong className="grow">
                     {day.undated
                       ? `No date${day.photos.length > 1 ? `: ${day.photos.length} copies of this photo, shown once` : ""}${day.placed ? `, number ${strip.findIndex((x) => x.date === day.date) + 1} in the film strip` : day.between ? ", between the dated days" : ", not in the film strip"}`
-                      : `${day.date}: ${fmt.plural(day.photos.length, "photo")}`}
+                      : `${dayLabel(day)}: ${fmt.plural(day.photos.length, "photo")}`}
                   </strong>
                   {day.undated ? (
                     <button
@@ -716,7 +828,7 @@ export function FaceVideoWindow() {
                       data-testid="fv-toggle-day"
                       onClick={() => save(toggleDay(data.picks, day.date))}
                     >
-                      {day.removed ? "Put this day back" : "Leave this day out"}
+                      {day.removed ? `Put this ${unit} back` : `Leave this ${unit} out`}
                     </button>
                   )}
                   {day.chosenByUser && (
@@ -743,6 +855,7 @@ export function FaceVideoWindow() {
                         <Crop p={p} width={96} label={`Photo ${i + 1} of ${dayLabel(day)}`} />
                         <span className="fv-choice-text">
                           {i === 0 ? "Best · " : ""}
+                          {!daily && p.date ? `${p.date} · ` : ""}
                           {p.alone ? "alone" : "with others"} · {p.score}
                         </span>
                       </button>
@@ -758,7 +871,7 @@ export function FaceVideoWindow() {
           <div className="row" data-testid="fv-making">
             <progress max={Math.max(status.total, 1)} value={status.done} />
             <span className="grow">
-              Making the video: day {Math.min(status.done + 1, status.total)} of {status.total}
+              Making the video: {unit} {Math.min(status.done + 1, status.total)} of {status.total}
             </span>
             <button data-testid="fv-stop" onClick={() => void api.faceVideoCancel()}>
               Stop
@@ -767,7 +880,7 @@ export function FaceVideoWindow() {
         )}
         {phase === "made" && status?.path && (
           <p data-testid="fv-made">
-            Saved {status.path} ({fmt.plural(status.days, "day")}, {lengthText(status.lengthS)}).
+            Saved {status.path} ({fmt.plural(status.days, unit)}, {lengthText(status.lengthS)}).
             {status.skipped > 0 &&
               ` ${fmt.plural(status.skipped, "photo")} could not be read and ${status.skipped === 1 ? "was" : "were"} left out.`}
           </p>

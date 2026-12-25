@@ -280,7 +280,7 @@ export function Toolbar() {
       </select>
       <label
         className="filter"
-        title="Leave out items you marked “not kept” on the Duplicates screen"
+        title="Leave out the photos marked “not kept” on the Duplicates screen. Untick to see them again: no file is touched"
       >
         <input
           type="checkbox"
@@ -288,7 +288,7 @@ export function Toolbar() {
           onChange={(e) => set({ hideNotKept: e.target.checked || undefined })}
           data-testid="hide-not-kept"
         />
-        Hide not kept
+        Hide duplicates
       </label>
       {active && (
         <button

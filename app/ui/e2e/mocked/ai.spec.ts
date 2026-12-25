@@ -49,8 +49,10 @@ test("duplicates: pick a keeper, the rest are not kept and can be hidden", async
 
   // Keep again, then hide the not-kept items in the library.
   await groups.first().getByTestId("dup-keep-suggested").click();
+  await screen.getByTestId("dup-hide-not-kept").check();
+  await expect(screen, "still on Duplicates").toBeVisible();
   await tool(page, "All items");
-  await page.getByTestId("hide-not-kept").check();
+  await expect(page.getByTestId("hide-not-kept")).toBeChecked();
   await expect(page.getByTestId("count")).toHaveText("998 items");
   await page.getByTestId("hide-not-kept").uncheck();
   await expect(page.getByTestId("count")).toHaveText("1,000 items");

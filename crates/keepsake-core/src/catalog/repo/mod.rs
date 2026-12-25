@@ -62,7 +62,7 @@ pub use recipes::Recipes;
 pub use renditions::Renditions;
 pub use report::{DriveRow, LibraryReport, Report, ReportRow, UNKNOWN};
 pub use search::{Search, SearchQuery};
-pub use sequences::Sequences;
+pub use sequences::{Sequences, Shot};
 pub use sidecars::Sidecars;
 pub use tags::Tags;
 pub use volumes::Volumes;

@@ -1,6 +1,7 @@
 pub mod ai;
 pub mod ask;
 pub mod backup;
+pub mod bursts;
 pub mod cards;
 pub mod catalog;
 pub mod corpus;

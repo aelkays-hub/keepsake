@@ -11,6 +11,8 @@
 //!   Photos with no date are offered apart (copies of one picture once):
 //!   only those the user drags into the film strip go in the video, in
 //!   the strip's order, before the first dated day.
+//! - [`plan`] offers two other videos of the person: one photo a year, or
+//!   the days of one year. There a date the user typed for a photo counts.
 //! - [`Picks`] are saved per person in the library's recipes folder, so
 //!   they are there next time. They hold only the user's changes: new
 //!   photos of the person appear by themselves.
@@ -19,6 +21,7 @@
 //! Originals are never read for scoring (thumbnails only) and never
 //! changed; the video is a new file.
 
+pub mod plan;
 pub mod render;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -322,6 +325,19 @@ pub fn photos(
         idx.sort_by(|a, b| scored[*b].score.total_cmp(&scored[*a].score));
         look.extend(idx.into_iter().take(QUALITY_TOP));
     }
+    // For a photo a year, the best of each month too.
+    let mut by_month: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for (i, s) in scored.iter().enumerate() {
+        if let Some(m) = s.photo.local_date.as_deref().and_then(|d| d.get(..7)) {
+            by_month.entry(m).or_default().push(i);
+        }
+    }
+    for mut idx in by_month.into_values().filter(|v| v.len() > 1) {
+        idx.sort_by(|a, b| scored[*b].score.total_cmp(&scored[*a].score));
+        look.extend(idx.into_iter().take(QUALITY_TOP));
+    }
+    look.sort_unstable();
+    look.dedup();
     let total = look.len() as u64;
     for (done, i) in look.into_iter().enumerate() {
         if cancel.load(Ordering::Relaxed) {
@@ -388,6 +404,14 @@ pub struct Picks {
     /// Use every photo of the person, not only those in which they are
     /// the primary face (ADR-078), which is the default.
     pub all_photos: bool,
+    /// Which video: a photo a day, a photo a year, or one year's days.
+    pub mode: plan::Mode,
+    /// The year of [`plan::Mode::Year`] (none, or one with no photos: the
+    /// last one there is).
+    pub year: Option<i32>,
+    /// The time of year (month 1–12) [`plan::Mode::Years`] looks in first
+    /// (none: the one most years have).
+    pub month: Option<u32>,
 }
 
 impl Picks {
@@ -514,6 +538,8 @@ pub struct Day {
     /// A photo with no date the user put in between the dated days
     /// ([`Picks::day_order`]): in the video there.
     pub between: bool,
+    /// What to call it, when not by its date (a year, or a typed month).
+    pub label: Option<String>,
     /// Its photos, best first.
     pub photos: Vec<Scored>,
     /// The photo used: the user's choice, else the best.
@@ -555,6 +581,9 @@ pub fn usable(
         .into_iter()
         .filter(|s| {
             let a = s.asset();
+            if picks.mode != plan::Mode::Days {
+                return primary.contains(&a) || picks.chosen.values().any(|c| *c == a);
+            }
             primary.contains(&a)
                 || match &s.photo.local_date {
                     Some(d) => picks.chosen.get(d) == Some(&a),
@@ -562,7 +591,11 @@ pub fn usable(
                 }
         })
         .collect();
-    let left = all - dates(&kept);
+    let left = if picks.mode == plan::Mode::Days {
+        all - dates(&kept)
+    } else {
+        0
+    };
     (kept, left)
 }
 
@@ -652,6 +685,7 @@ pub fn days(scored: Vec<Scored>, picks: &Picks) -> Vec<Day> {
                 undated: true,
                 placed: in_strip,
                 between: false,
+                label: None,
                 date,
                 photos,
             }
@@ -678,6 +712,7 @@ pub fn days(scored: Vec<Scored>, picks: &Picks) -> Vec<Day> {
             undated: false,
             placed: false,
             between: false,
+            label: None,
             date,
             photos,
         }
@@ -874,6 +909,7 @@ mod tests {
             undated: false,
             placed: false,
             between: false,
+            label: None,
         };
         let dates = |v: Vec<Day>| v.into_iter().map(|d| d.date).collect::<Vec<_>>();
         let all = || {

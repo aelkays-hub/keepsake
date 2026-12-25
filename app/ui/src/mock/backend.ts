@@ -272,6 +272,8 @@ export interface MockState {
     path: string | null;
     picks: Map<number, MockVideoPicks>;
   };
+  /** The burst video being made (ADR-082). */
+  burst: { phase: string; id: string | null; done: number; total: number; path: string | null };
   /** Duplicate decisions: `keeper`, `not_kept`, `not_duplicate`. */
   choice: Map<number, string>;
   /** AI tags removed by the user. */
@@ -415,6 +417,13 @@ function item(i: number, n: number): Item {
 const iso = (t: number | null) => (t === null ? null : new Date(t).toISOString().slice(0, 19));
 const day = (t: number | null) => (t === null ? null : new Date(t).toISOString().slice(0, 10));
 
+/** The made-up bursts (ADR-082), newest first. */
+const MOCK_BURSTS = [
+  { from: 100, photos: 12, rate: 3, kind: "aircraft", date: "2024-07-20" },
+  { from: 200, photos: 8, rate: 5, kind: "people", date: "2023-05-06" },
+  { from: 300, photos: 6, rate: 2, kind: "other", date: "2022-01-02" },
+];
+
 /** The face video's saved picks (ADR-077). */
 export interface MockVideoPicks {
   removed: string[];
@@ -425,6 +434,9 @@ export interface MockVideoPicks {
   undatedOrder: string[];
   dayOrder: string[];
   allPhotos: boolean;
+  mode: string;
+  year: number | null;
+  month: number | null;
 }
 
 /** A person's saved picks, or the defaults. */
@@ -439,6 +451,9 @@ function mockPicks(st: MockState, person: number): MockVideoPicks {
       undatedOrder: [],
       dayOrder: [],
       allPhotos: false,
+      mode: "days",
+      year: null,
+      month: null,
     }
   );
 }
@@ -490,11 +505,13 @@ function mockVideoDays(
       h: 0.45,
       alone: true,
       score: c.score,
+      date: null as string | null,
     }));
     const want = picks.chosen.find((c) => c.date === date)?.photo;
     const at = photos.findIndex((x) => x.photo === want);
     return {
       date,
+      label: null as string | null,
       undated: true,
       photos,
       chosen: Math.max(at, 0),
@@ -521,12 +538,14 @@ function mockVideoDays(
         h: 0.45,
         alone: k === 0,
         score: 90 - k * 25,
+        date: date as string | null,
       }));
       const want = picks.chosen.find((c) => c.date === date)?.photo;
       const at = photos.findIndex((p) => p.photo === want);
       const removed = picks.removed.includes(date);
       return {
         date,
+        label: null as string | null,
         undated: false,
         placed: false,
         between: false,
@@ -537,6 +556,55 @@ function mockVideoDays(
         removed,
       };
     });
+  if (picks.mode !== "days") {
+    // A photo a year, or one year's days (ADR-082). A mock simplification:
+    // the time of year is around June, or the one asked for.
+    const years = [...new Set(days.map((d) => Number(d.date.slice(0, 4))))];
+    const year = picks.year ?? years[years.length - 1];
+    const month = picks.month ?? 6;
+    const near = (d: string | null) => (Math.abs(Number(d?.slice(5, 7)) - month) <= 1 ? 1 : 0);
+    const shown =
+      picks.mode === "year"
+        ? days
+            .filter((d) => d.date.startsWith(`${year}-`))
+            .map((d) => ({ ...d, included: !d.removed }))
+        : years.map((y) => {
+            const date = `year-${y}`;
+            const photos = days
+              .filter((d) => d.date.startsWith(`${y}-`))
+              .flatMap((d) => d.photos)
+              .sort((a, b) => near(b.date) - near(a.date) || b.score - a.score);
+            const want = picks.chosen.find((c) => c.date === date)?.photo;
+            const at = photos.findIndex((p) => p.photo === want);
+            const removed = picks.removed.includes(date);
+            return {
+              ...days[0],
+              date,
+              label: String(y),
+              photos,
+              chosen: Math.max(at, 0),
+              chosenByUser: at >= 0,
+              included: !removed,
+              removed,
+            };
+          });
+    const n = shown.filter((d) => d.included).length;
+    return {
+      person,
+      name,
+      days: shown,
+      picks,
+      included: n,
+      hiddenDays: 0,
+      lengthS: (n * Math.max(2, Math.round(picks.secondsPerDay * 30))) / 30,
+      minSeconds: 0.05,
+      maxSeconds: 2,
+      years,
+      year: picks.mode === "year" ? year : null,
+      month: picks.mode === "years" ? month : null,
+      noDate: 6,
+    };
+  }
   // Photos with no date put in between the dated days.
   for (const u of undated.filter((d) => !d.placed && picks.dayOrder.includes(d.date))) {
     undated.splice(undated.indexOf(u), 1);
@@ -574,6 +642,10 @@ function mockVideoDays(
     lengthS: (included * frames) / 30,
     minSeconds: 0.05,
     maxSeconds: 2,
+    years: [] as number[],
+    year: null,
+    month: null,
+    noDate: 0,
   };
 }
 
@@ -1137,6 +1209,7 @@ export function installMock(): void {
       .filter(Boolean)
       .map((name, i) => ({ id: i + 1, name })),
     faceVideo: { phase: "idle", person: null, done: 0, total: 0, path: null, picks: new Map() },
+    burst: { phase: "idle", id: null, done: 0, total: 0, path: null },
     choice: new Map(),
     aiRejected: new Map(),
     aiSources: new Map(),
@@ -1917,6 +1990,61 @@ export function installMock(): void {
           if (!title.startsWith("Import fin numbers")) throw new Error(`mock: ${cmd}`);
           return "C:\\Users\\me\\Documents\\fins.csv";
         }
+        // Three made-up bursts of the first photos: 12 of an aircraft, 8 of
+        // people, 6 of something else.
+        case "burst_list":
+          return MOCK_BURSTS.map((b) => ({
+            id: `a${b.from}`,
+            date: b.date,
+            timeMs: Date.parse(b.date),
+            name: `DSC0${b.from}.ARW`,
+            camera: "ILCE-1",
+            kind: b.kind,
+            photos: b.photos,
+            rate: b.rate,
+            seconds: (b.photos - 1) / b.rate,
+            thumb: THUMBS[b.from % 16],
+          }));
+        case "burst_photos": {
+          const b = MOCK_BURSTS.find((x) => `a${x.from}` === a.burst);
+          if (!b) throw "that burst is no longer there: open Burst videos again";
+          return Array.from({ length: b.photos }, (_, k) => ({
+            photo: `a${b.from + k}`,
+            name: `DSC0${b.from + k}.ARW`,
+            thumb: THUMBS[(b.from + k) % 16],
+          }));
+        }
+        case "burst_video_cancel":
+          if (st.burst.phase === "making") st.burst.phase = "stopped";
+          return null;
+        case "burst_video_make":
+        case "burst_video_status": {
+          const v = st.burst;
+          if (cmd === "burst_video_make") {
+            const b = MOCK_BURSTS.find((x) => `a${x.from}` === a.burst);
+            Object.assign(v, {
+              phase: "making",
+              id: a.burst,
+              done: 0,
+              total: (b?.photos ?? 0) - (a.leftOut as string[]).length,
+              path: a.path,
+            });
+          } else if (v.phase === "making") {
+            v.done = Math.min(v.total, v.done + 4);
+            if (v.done >= v.total) v.phase = "made";
+          }
+          return {
+            phase: v.phase,
+            burst: v.id,
+            done: v.done,
+            total: v.total,
+            error: null,
+            path: v.phase === "made" ? v.path : null,
+            lengthS: v.phase === "made" ? 3.7 : 0,
+            skipped: 0,
+            small: 0,
+          };
+        }
         case "face_video_choose": {
           const fv = st.faceVideo;
           if (fv.phase === "choosing" || fv.phase === "making")
@@ -1971,14 +2099,14 @@ export function installMock(): void {
           if (cmd === "face_video_default_name") {
             const years = d.days
               .filter((x) => x.included && !x.undated)
-              .map((x) => x.date.slice(0, 4));
+              .map((x) => x.photos[x.chosen].date?.slice(0, 4));
             const span =
               years.length === 0
                 ? ""
                 : years[0] === years[years.length - 1]
                   ? ` ${years[0]}`
                   : ` ${years[0]}–${years[years.length - 1]}`;
-            return `${p.name}${span}.mp4`;
+            return `${p.name}${span}${d.picks.mode === "years" ? ", a photo a year" : ""}.mp4`;
           }
           if (cmd === "face_video_make") {
             if (d.included === 0) throw "no days are included, so there is nothing to make";

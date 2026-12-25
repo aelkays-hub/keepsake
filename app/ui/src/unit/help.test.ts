@@ -83,6 +83,15 @@ describe("help", () => {
       "Edit tags and names…",
       "As they look",
       "Set date",
+      "One a year",
+      "Every day of one year",
+      "Time of year",
+      "Burst videos",
+      "Flip through",
+      "Leave this photo out",
+      "Quarter speed",
+      "Make burst video",
+      "Hide duplicates",
     ]) {
       expect(help, `Help: ${label}`).toContain(label);
       expect(app, `App: ${label}`).toContain(label);

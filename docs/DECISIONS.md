@@ -2784,3 +2784,27 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 - No new dependency and no new model file.
 
 **Tests.** `ai::faces::age`, `ai::undated` (unit), `undated_tests.rs`, `undated.spec.ts` (Playwright).
+
+## ADR-082 — A person's video by year, and smooth videos of bursts
+
+**Status**: Accepted (2026-12-24, product owner: "want to change the video generation to give users options. The first option is a picture per year per person ... Second is pictures over a year ... when we have a burst : 1- identify the burst, 2- generate a video of the whole sequence to be smooth enough to actually transform the burst into smooth running video. here there should not be any crop of pictures"; and "the two features should not impact each other", of bursts and duplicates).
+
+**Decision: the person's video** (`face_video::plan`) has a choice, **Pictures**: one a day (as before, the default), one a year, or every day of one year.
+- **One a year** takes the best photo from the same time of year: a month and its two neighbours, by itself the month that the most years have, or one the user picks. A year with none there gives its best photo. The score is the one of ADR-077, and quality is now read for the best 3 of each month as well as of each day.
+- **Dates the user typed** (ADR-080, ADR-081) win over the capture date in the two new videos. A year alone is enough. Photos with neither are counted and not used. The video of a photo a day is unchanged: there photos with no date are placed by hand.
+- The choices are saved with the person's other picks; files saved before read as one a day.
+
+**Decision: bursts** (`bursts`).
+- **Found by capture time each time the screen opens**: one camera, at most 1 second between photos, at least 5 photos and 2 a second. The runs flagged on import (`sequences`) missed about three quarters of the longer bursts of the owner's library. No schema change (still v26).
+- **A shot kept as RAW and JPEG, or copied, counts once**, and the RAW is used, as its JPEG may be cropped.
+- **Aircraft** when half the photos or more had an aircraft read, else **people** when a third or more have a face, else other.
+- **The pictures in between are made here** (`bursts::motion`): the movement between two photos is found on small grey copies, from coarse to fine, and both photos are moved to the moment in between and mixed. What only one photo shows is taken from it. Measured on 148 real pairs, read-only, against plain fading: the double image left fell from a median error of 18.7 to 6.6 (aircraft) and 23.1 to 8.7 (people), and was worse in none.
+- FFmpeg's `minterpolate` was not used, and an AI model for this would be a new dependency: neither was needed.
+- **Whole photos**: the video has the shape of the first photo, long side up to 1,920; a photo of another shape gets bars. Nothing is cropped.
+- **Photos are spaced evenly**, since most cameras record whole seconds only. A photo left out leaves its time as it was.
+
+**Bursts and duplicates are apart.** Finding a burst does not look at duplicate choices, so photos marked "not kept" or hidden are in it, and neither the screen nor the video writes a choice. **Hide duplicates** (before: Hide not kept) is in the toolbar and on the Duplicates screen, and only filters what the library shows.
+
+No new dependency.
+
+**Tests.** `bursts` and `bursts::motion` (unit), `burst_tests.rs` (`duplicates_and_bursts_do_not_change_one_another`, whole and uncropped video), `face_video_tests.rs`, `bursts.spec.ts` and `face-video.spec.ts` (Playwright).

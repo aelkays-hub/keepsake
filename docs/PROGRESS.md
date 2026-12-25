@@ -109,6 +109,7 @@
 | — | Face video: a person's best photo of each day (alone first), lined up on the eyes, oldest to newest, as a 1080 square MP4; pick the person, leave days out, pick a day's photo, dates, time per day; photos with no date in a panel of their own, dragged into a film strip in the owner's order (only those go in); 1 s a day by default; dated days drag into the owner's order (ADR-077) | ✅ Done (CI green on Windows and macOS, PR #153; shipped in 0.16.0; the owner has used the window on a real library, a finished video not yet confirmed) |
 | — | Report → Faces: the whole width, faces with no name at 128 px, by date with no date first (ADR-068) | ✅ Done (CI green on Windows and macOS, PR #153; shipped in 0.16.0) |
 | — | Report → Faces: Show picture (the whole photo a face is from, the face outlined) and Back to report; Name and Not a face wait 2 seconds, with Undo (ADR-068) | ✅ Done (CI green on Windows and macOS, PR #155; shipped in 0.16.1; not yet confirmed by the owner on a real library) |
+| — | Burst videos (Tools): a smooth, uncropped video of a burst; the person's video with a photo a year or one year's days, by typed dates too (ADR-082); Duplicates: lists scroll apart, the picture big and editable, Hide duplicates | 🟡 Built and tested on Windows; CI not run yet; no real burst made into a video yet |
 
 ---
 
@@ -3030,3 +3031,11 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - The image model already installed estimates the ages, on this computer. Measured on 616 dated faces of the owner's library: of two photos in different bands, the later is in the later band 76 % of the time. Not checked by eye on the photos with no date.
 - **Show picture** (a button on each photo, or a double-click) opens the whole photo, with names, keywords, AI tags, rating, label, comment and date to edit beside it; **Edit tags and names…** edits the ticked photos together.
 - Ages are in `recipes/face-ages.json`. No schema change (still v26), no new dependency, no new model.
+
+## A person's video by year, burst videos, and the Duplicates screen (ADR-082) (2026-12-25)
+
+- **Core:** `face_video::plan` (one a year, one year; typed dates first), `Picks::mode/year/month`; `bursts` (finding, `motion`, `render`), `Sequences::shots`; the face video's encoder takes any even size.
+- **App/UI:** `burst_list`, `burst_photos`, `burst_video_make/status/cancel`; `BurstVideosScreen`; Pictures, Year and Time of year in the face video window; Duplicates in three parts that scroll apart, with the picture and `PhotoEditor`; Hide not kept is now Hide duplicates, also on the Duplicates screen.
+- **Apart by test:** duplicate choices do not change which photos a burst has, and making its video leaves the choices as they were.
+- Tests, run here (Windows): Rust core unit 399, `burst_tests` 2, `face_video_tests` 8, `ai_tests` 21, face store 20, prints 1, safety 2 and 2, app 201; Vitest 229; Playwright mocked 271; clippy, fmt, tsc, ESLint and Prettier clean.
+- Not done: a video from a real burst (only the blending was measured on real pairs), macOS, CI.
