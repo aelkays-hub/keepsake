@@ -110,6 +110,7 @@
 | — | Report → Faces: the whole width, faces with no name at 128 px, by date with no date first (ADR-068) | ✅ Done (CI green on Windows and macOS, PR #153; shipped in 0.16.0) |
 | — | Report → Faces: Show picture (the whole photo a face is from, the face outlined) and Back to report; Name and Not a face wait 2 seconds, with Undo (ADR-068) | ✅ Done (CI green on Windows and macOS, PR #155; shipped in 0.16.1; not yet confirmed by the owner on a real library) |
 | — | Burst videos (Tools): a smooth, uncropped video of a burst; the person's video with a photo a year or one year's days, by typed dates too (ADR-082); Duplicates: lists scroll apart, the picture big and editable, Hide duplicates | 🟡 Built and tested on Windows; CI not run yet; no real burst made into a video yet |
+| — | Duplicates: only photos of one moment (a slider, 3 seconds at first), no chains, never two known aircraft; tick one or more to keep; marks left over can be taken off (ADR-083) | 🟡 Built and tested on Windows; CI not run yet |
 
 ---
 
@@ -3039,3 +3040,10 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - **Apart by test:** duplicate choices do not change which photos a burst has, and making its video leaves the choices as they were.
 - Tests, run here (Windows): Rust core unit 399, `burst_tests` 2, `face_video_tests` 8, `ai_tests` 21, face store 20, prints 1, safety 2 and 2, app 201; Vitest 229; Playwright mocked 271; clippy, fmt, tsc, ESLint and Prettier clean.
 - Not done: a video from a real burst (only the blending was measured on real pairs), macOS, CI.
+
+## Duplicates: one moment, no chains, the user decides (ADR-083) (2026-12-25)
+
+- **Core:** `duplicates::linked` needs 3 seconds (or the user's setting) and a cosine of 0.98, never two known aircraft; `group_indexes` groups only photos that are all alike; `stale` groups for "not kept" marks with nothing kept beside them; `MetadataService::keep_of_group` (one or more).
+- **App/UI:** `ai_duplicates` and `ai_duplicate_day` take `seconds`; `ai_keep_of_group` replaces `ai_pick_keeper`; Taken within slider, Keep tick-boxes, clicking only shows, Take these marks off.
+- Checked read-only on the owner's library: 21 December 2026 none, 12 September 2026 3 pairs of 109 photos at 3 seconds.
+- Tests, run here (Windows): core unit 401, `ai_tests` 21, aircraft 57, bursts 2, face video 8, safety 2 and 2, app 201; Vitest 231; Playwright ai, bursts, help and a11y; clippy, fmt, tsc, ESLint and Prettier clean. macOS and CI not run.

@@ -21,6 +21,19 @@ On **Windows** and **macOS**.
 5. Start another and click **Stop**.
    - **Expected:** no video and no `.part` file is left.
 
+## Duplicates: the same moment only, and you decide
+
+1. Open **Tools → Duplicates** and pick a day on which you photographed many aircraft.
+   - **Expected:** only small groups, each of one moment. Photos minutes apart are never together.
+2. Move **Taken within** to 10 seconds, then to 1.
+   - **Expected:** a little later, more groups, then fewer. Go to another screen and back: the slider is where you left it.
+3. Click a photo.
+   - **Expected:** it shows on the right. Nothing is marked.
+4. Tick **Keep** on two photos of a group of three and click **Keep the ticked (2), not the others**.
+   - **Expected:** two say Kept, one Not kept. **Undo** takes it back.
+5. Pick a day that says **marks left**, if there is one.
+   - **Expected:** a note says how many photos are marked "not kept" for nothing. **Take these marks off** clears them, and they are back in the library with Hide duplicates on.
+
 ## Duplicates and bursts
 
 1. In **Tools → Duplicates**, scroll the days, the groups and the picture.

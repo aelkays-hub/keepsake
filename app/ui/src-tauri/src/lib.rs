@@ -189,7 +189,7 @@ pub fn run() {
             ai::ai_undated_stop,
             ai::ai_range_stop,
             ai::ai_duplicate_day,
-            ai::ai_pick_keeper,
+            ai::ai_keep_of_group,
             ai::ai_set_choice,
             ai::ai_tags,
             ai::ai_tag_decide,

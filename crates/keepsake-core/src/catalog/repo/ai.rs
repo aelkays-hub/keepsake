@@ -2,7 +2,7 @@ use rusqlite::{params, OptionalExtension};
 
 use super::define_repo;
 use crate::catalog::error::CatalogError;
-use crate::catalog::{AiAnalysis, AssetId, DuplicateChoice, MediaKind, Rw, SequenceId, TagPath};
+use crate::catalog::{AiAnalysis, AssetId, DuplicateChoice, MediaKind, Rw, TagPath};
 
 /// SQL: an aircraft read with no mark (its `candidates` list no
 /// registration, airline or type, it looks like no type, and no AI was
@@ -87,8 +87,8 @@ pub struct DayItem {
     /// Capture time (UTC ms), if known.
     pub capture_ms: Option<i64>,
     pub rating: i64,
-    /// The burst, bracket or interval run it belongs to.
-    pub sequence: Option<SequenceId>,
+    /// The registrations of the aircraft in it (keywords).
+    pub registrations: Vec<String>,
     pub choice: Option<DuplicateChoice>,
 }
 
@@ -545,10 +545,14 @@ impl<M> Ai<'_, M> {
     ) -> Result<Vec<DayItem>, CatalogError> {
         let mut st = self.conn.prepare(&format!(
             "SELECT {ANALYSIS_COLS}, a.media_kind, a.capture_ts_ms, a.rating,
-                    s.sequence_id, c.choice
+                    (SELECT group_concat(t.name_key, '|') FROM asset_tags g
+                       JOIN tags t ON t.id = g.tag_id
+                       JOIN tags p ON p.id = t.parent_id AND p.name_key = 'registration'
+                       JOIN tags r ON r.id = p.parent_id AND r.name_key = 'aircraft'
+                      WHERE g.asset_id = a.id),
+                    c.choice
                FROM assets a
                JOIN ai_analysis x ON x.asset_id = a.id
-               LEFT JOIN asset_sequences s ON s.asset_id = a.id
                LEFT JOIN duplicate_choices c ON c.asset_id = a.id
               WHERE a.capture_local_date = ?1 AND x.model = ?2 AND (?3 = 0 OR a.is_raw = 1)
               ORDER BY a.capture_ts_ms, a.id"
@@ -560,7 +564,10 @@ impl<M> Ai<'_, M> {
                     media_kind: r.get(7)?,
                     capture_ms: r.get(8)?,
                     rating: r.get(9)?,
-                    sequence: r.get(10)?,
+                    registrations: r
+                        .get::<_, Option<String>>(10)?
+                        .map(|v| v.split('|').map(str::to_owned).collect())
+                        .unwrap_or_default(),
                     choice: r.get(11)?,
                 })
             })?

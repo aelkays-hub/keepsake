@@ -31,9 +31,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use image::{GrayImage, RgbImage};
 use serde::{Deserialize, Serialize};
 
+use crate::ai::dhash;
 use crate::ai::faces::align;
 use crate::ai::faces::strangers::Strangers;
-use crate::ai::{dhash, duplicates};
 use crate::catalog::{AssetId, Catalog, CatalogError, PersonPhoto, OTHER_FACE_SHARE};
 use crate::library::Library;
 use crate::render::{Cache, RenderError};
@@ -114,11 +114,13 @@ pub struct Look {
     pub image: Option<(Vec<i8>, f32)>,
 }
 
+/// Image embeddings of copies of one photo with no date: this alike.
+const COPY_COSINE: f32 = 0.93;
+
 /// Two photos are copies of one picture: the same at a glance (difference
 /// hashes [`dhash::NEAR`] bits apart or closer: copies, resized or
-/// re-saved), or, when both were analysed, image embeddings as alike as
-/// the duplicate finder's "same picture" ([`duplicates::COSINE_SAME`]:
-/// cropped or edited copies).
+/// re-saved), or, when both were analysed, image embeddings at least
+/// [`COPY_COSINE`] alike (cropped or edited copies).
 pub fn same_picture(a: &Look, b: &Look) -> bool {
     if let (Some(x), Some(y)) = (a.dhash, b.dhash) {
         if dhash::distance(x, y) <= dhash::NEAR {
@@ -132,7 +134,7 @@ pub fn same_picture(a: &Look, b: &Look) -> bool {
                 .zip(y)
                 .map(|(&p, &q)| i32::from(p) * i32::from(q))
                 .sum();
-            dot as f32 * xs * ys >= duplicates::COSINE_SAME
+            dot as f32 * xs * ys >= COPY_COSINE
         }
         _ => false,
     }

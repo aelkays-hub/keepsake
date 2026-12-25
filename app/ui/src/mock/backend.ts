@@ -1210,7 +1210,15 @@ export function installMock(): void {
       .map((name, i) => ({ id: i + 1, name })),
     faceVideo: { phase: "idle", person: null, done: 0, total: 0, path: null, picks: new Map() },
     burst: { phase: "idle", id: null, done: 0, total: 0, path: null },
-    choice: new Map(),
+    // Two photos marked by an earlier rule, now in no group.
+    choice: new Map(
+      params.get("dup-left")
+        ? [
+            [40, "not_kept"],
+            [41, "not_kept"],
+          ]
+        : [],
+    ),
     aiRejected: new Map(),
     aiSources: new Map(),
     aiRanges: new Map(),
@@ -4481,46 +4489,52 @@ export function installMock(): void {
           return true;
         case "ai_duplicates":
         case "ai_duplicate_day": {
-          const groups = DUP_GROUPS.map((g) =>
-            g.filter((i) => st.choice.get(i) !== "not_duplicate"),
-          )
-            .filter((g) => g.length >= 2)
-            .map((g) => {
-              const kept = g.find((i) => st.choice.get(i) === "keeper");
-              const keeper = kept ?? g[0];
-              return {
-                // All on the first item's day (a mock simplification).
-                date: day(time(all[0])) ?? "",
-                keeper: `a${keeper}`,
-                decided: kept !== undefined || g.every((i) => st.choice.has(i)),
-                members: g.map((i) => ({
-                  id: `a${i}`,
-                  name: all[i].name,
-                  video: all[i].kind === "video",
-                  captureMs: time(all[i]),
-                  rating: rating(all[i]),
-                  choice: st.choice.get(i) ?? null,
-                  likeness: i === keeper ? 100 : 96,
-                  exact: false,
-                  thumb: THUMBS[i % THUMBS.length],
-                })),
-              };
-            });
+          // Taken 2 seconds apart, but for the first group, at once.
+          const near = DUP_GROUPS.slice(0, Number(a.seconds) >= 2 ? undefined : 1);
+          const left = [...st.choice.keys()].filter(
+            (i) => st.choice.get(i) === "not_kept" && !DUP_GROUPS.some((g) => g.includes(i)),
+          );
+          const all_ = near
+            .map((g) => g.filter((i) => st.choice.get(i) !== "not_duplicate"))
+            .filter((g) => g.length >= 2);
+          const groups = [...all_, ...(left.length ? [left] : [])].map((g) => {
+            const kept = g.find((i) => st.choice.get(i) === "keeper");
+            const keeper = kept ?? g[0];
+            return {
+              // All on the first item's day (a mock simplification).
+              date: day(time(all[0])) ?? "",
+              keeper: `a${keeper}`,
+              decided: kept !== undefined,
+              stale: g === left,
+              members: g.map((i) => ({
+                id: `a${i}`,
+                name: all[i].name,
+                video: all[i].kind === "video",
+                captureMs: time(all[i]),
+                rating: rating(all[i]),
+                choice: st.choice.get(i) ?? null,
+                likeness: i === keeper ? 100 : 96,
+                exact: false,
+                thumb: THUMBS[i % THUMBS.length],
+              })),
+            };
+          });
           if (cmd === "ai_duplicate_day") return groups.filter((g) => g.date === a.date);
           if (!st.ai.enabled) return { days: [], groups: 0, items: 0, undecided: 0 };
           const inRange = (d: string) =>
             (!a.from || d >= String(a.from)) && (!a.to || d <= String(a.to));
           const dates = [...new Set(groups.map((g) => g.date))].filter(inRange).sort().reverse();
           const days = dates.map((date) => {
-            const of = groups.filter((g) => g.date === date);
+            const of = groups.filter((g) => g.date === date && !g.stale);
             return {
               date,
               groups: of.length,
               items: of.reduce((k, g) => k + g.members.length, 0),
               undecided: of.filter((g) => !g.decided).length,
+              stale: left.length,
             };
           });
-          const shown = groups.filter((g) => inRange(g.date));
+          const shown = groups.filter((g) => inRange(g.date) && !g.stale);
           return {
             days,
             groups: shown.length,
@@ -4870,11 +4884,10 @@ export function installMock(): void {
           const pending = left > 0 ? Math.ceil((items * left) / 4) : 0;
           return { items, analysed: items - pending, pending };
         }
-        case "ai_pick_keeper": {
-          const keeper = Number(String(a.keeper).slice(1));
+        case "ai_keep_of_group": {
           for (const id of a.group as string[]) {
             const i = Number(id.slice(1));
-            st.choice.set(i, i === keeper ? "keeper" : "not_kept");
+            st.choice.set(i, (a.keep as string[]).includes(id) ? "keeper" : "not_kept");
           }
           return null;
         }

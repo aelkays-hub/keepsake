@@ -6,6 +6,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use keepsake_core::ai::duplicates::Scope;
 use keepsake_core::ai::{self, duplicates, install, Purpose, JOB_AI, JOB_AI_TAG, MODEL_ID};
 use keepsake_core::catalog::{AssetId, DuplicateChoice, TagPath, TagSource};
 use keepsake_core::metadata::MetadataService;
@@ -181,15 +182,29 @@ pub fn ai_remove_model(app: AppHandle) -> CmdResult<bool> {
     install::remove_user_model().map_err(err)
 }
 
+/// How far apart duplicates may be, as the user set it (at least a second).
+fn within_ms(seconds: u32) -> i64 {
+    (i64::from(seconds) * 1000).clamp(1000, duplicates::MAX_WITHIN_MS)
+}
+
+/// Photos taken within `seconds` of each other are compared.
 #[tauri::command(async)]
 pub fn ai_duplicates(
     state: State<'_, AppState>,
     from: Option<String>,
     to: Option<String>,
+    seconds: u32,
 ) -> CmdResult<DuplicateSummaryDto> {
     let open = state.open()?;
     let cat = open.cat()?;
-    let s = duplicates::summary_in(&cat, from.as_deref(), to.as_deref()).map_err(err)?;
+    let s = duplicates::summary_of(
+        &cat,
+        from.as_deref(),
+        to.as_deref(),
+        Scope::Raw,
+        within_ms(seconds),
+    )
+    .map_err(err)?;
     Ok(DuplicateSummaryDto {
         days: s
             .days
@@ -199,6 +214,7 @@ pub fn ai_duplicates(
                 groups: d.groups,
                 items: d.items,
                 undecided: d.undecided,
+                stale: d.stale,
             })
             .collect(),
         groups: s.groups,
@@ -211,10 +227,12 @@ pub fn ai_duplicates(
 pub fn ai_duplicate_day(
     state: State<'_, AppState>,
     date: String,
+    seconds: u32,
 ) -> CmdResult<Vec<DuplicateGroupDto>> {
     let open = state.open()?;
     let cat = open.cat()?;
-    let groups = duplicates::day_groups(&cat, &date).map_err(err)?;
+    let groups =
+        duplicates::day_groups_of(&cat, &date, Scope::Raw, within_ms(seconds)).map_err(err)?;
     let mut out = Vec::with_capacity(groups.len());
     for g in groups {
         let mut members = Vec::with_capacity(g.members.len());
@@ -242,6 +260,7 @@ pub fn ai_duplicate_day(
             date: g.date,
             keeper: g.keeper.to_string(),
             decided: g.decided,
+            stale: g.stale,
             members,
         });
     }
@@ -469,17 +488,17 @@ pub fn ai_undated_stop(state: State<'_, AppState>, what: String) -> CmdResult<()
 
 /// Keep `keeper`; the rest of `group` become "not kept" (nothing deleted).
 #[tauri::command(async)]
-pub fn ai_pick_keeper(
+pub fn ai_keep_of_group(
     state: State<'_, AppState>,
-    keeper: String,
+    keep: Vec<String>,
     group: Vec<String>,
 ) -> CmdResult<()> {
     let open = state.open()?;
-    let keeper: AssetId = convert::id(&keeper, "asset")?;
+    let keep = convert::ids(&keep)?;
     let group = convert::ids(&group)?;
     let mut cat = open.writer()?;
     MetadataService::new(&open.lib, &mut cat)
-        .pick_keeper(keeper, &group)
+        .keep_of_group(&keep, &group)
         .map_err(err)
 }
 

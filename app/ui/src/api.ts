@@ -675,8 +675,9 @@ export const api = {
   /** When photos were really taken; "" for not known. */
   undatedDate: (ids: string[], taken: string) => invoke<null>("undated_date", { ids, taken }),
   /** Days with duplicates, from `from` to `to` (`YYYY-MM-DD`; null: no bound). */
-  aiDuplicates: (from: string | null = null, to: string | null = null) =>
-    invoke<DuplicateSummaryDto>("ai_duplicates", { from, to }),
+  /** Photos taken within `seconds` of each other are compared. */
+  aiDuplicates: (from: string | null, to: string | null, seconds: number) =>
+    invoke<DuplicateSummaryDto>("ai_duplicates", { from, to, seconds }),
   /** Find duplicates (the RAW photos) or tag the photos of these dates:
    * queued ahead of other work. */
   aiAnalyzeRange: (from: string, to: string, what: AiTask) =>
@@ -714,10 +715,11 @@ export const api = {
   /** Stop: its queued work is dropped; what was done stays. */
   aiFolderStop: (volume: string, folder: string, what: AiTask) =>
     invoke<void>("ai_folder_stop", { volume, folder, what }),
-  aiDuplicateDay: (date: string) => invoke<DuplicateGroupDto[]>("ai_duplicate_day", { date }),
-  /** Keep `keeper`; the rest of `group` become "not kept" (nothing is deleted). */
-  aiPickKeeper: (keeper: string, group: string[]) =>
-    invoke<void>("ai_pick_keeper", { keeper, group }),
+  aiDuplicateDay: (date: string, seconds: number) =>
+    invoke<DuplicateGroupDto[]>("ai_duplicate_day", { date, seconds }),
+  /** Keep these; the rest of `group` become "not kept" (nothing is deleted). */
+  aiKeepOfGroup: (keep: string[], group: string[]) =>
+    invoke<void>("ai_keep_of_group", { keep, group }),
   /** `keeper`, `not_kept`, `not_duplicate`, or null to clear. */
   aiSetChoice: (ids: string[], choice: string | null) =>
     invoke<void>("ai_set_choice", { ids, choice }),

@@ -1058,12 +1058,15 @@ pub struct Neighbour {
     pub alike: bool,
 }
 
+/// Photos taken moments apart are of the same thing when their image
+/// embeddings are at least this alike.
+const ALIKE: f32 = 0.88;
+
 /// The photos of `asset`'s shot: taken by the same camera and lens one
 /// after another, each at most `window_ms` after the one before
 /// (reaching [`SHOT_REACH_MS`] either side at most), nearest first, each
 /// with how alike it is to `asset` (alike: at least
-/// [`crate::ai::duplicates::COSINE_BURST`], the bar Duplicates uses for
-/// photos taken moments apart). Not analysed by On-device AI: no
+/// [`ALIKE`]). Not analysed by On-device AI: no
 /// similarity, not alike.
 pub fn neighbours(
     cat: &Catalog,
@@ -1089,7 +1092,7 @@ pub fn neighbours(
             asset: id,
             ms,
             similarity,
-            alike: similarity.is_some_and(|s| s >= crate::ai::duplicates::COSINE_BURST),
+            alike: similarity.is_some_and(|s| s >= ALIKE),
         });
     }
     Ok(out)

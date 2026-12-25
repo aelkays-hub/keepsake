@@ -2808,3 +2808,21 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 No new dependency.
 
 **Tests.** `bursts` and `bursts::motion` (unit), `burst_tests.rs` (`duplicates_and_bursts_do_not_change_one_another`, whole and uncropped video), `face_video_tests.rs`, `bursts.spec.ts` and `face-video.spec.ts` (Playwright).
+
+## ADR-083 — Duplicates: the same moment, every photo like every other, and the user decides
+
+**Status**: Accepted (2026-12-25, product owner: "it is identifying all those pictures as duplicates though they definitely are not", of aircraft photos over half an hour; "allow me to decide after you recommend what are duplicates, i should be able to keep multiple not just one"; "add a slider like the planes to say determine duplicates with in 10 seconds"). Replaces the grouping rule of ADR-035.
+
+**Context.** Two photos of a day were linked at a cosine of 0.93 whatever the time between them, or when their difference hashes were close, and links were chained. Photos of aircraft against the sky are all much alike to the model. Measured on the owner's library (read-only): the 71 RAW photos of 21 December 2026 made 2 groups, one over 26 minutes; 320 of 323 of 21 December 2019 made one. Among pairs whose registrations are known, more than 2 minutes apart, 227,062 of different aircraft reached 0.93; under a second apart, none.
+
+**Decision** (`ai::duplicates`).
+- **Same shot**: taken within 3 seconds and a cosine of at least 0.98. Two photos with different registration keywords never are. The difference hash no longer links photos: a plain sky gives nearly the same hash for anything.
+- **No chains**: each photo of a group is the same shot as every other.
+- **A slider, Taken within, 1 to 60 seconds**, remembered on the computer. The bar for likeness stays.
+- **Keepsake suggests, the user decides**: photos are ticked to keep, one or more, and saved with a button. Clicking a photo only shows it; before, it also marked all the others not kept.
+- **Marks left over**: a photo "not kept" with no kept photo like it within 60 seconds (as from the old groups) is pointed out on its day, with a button that takes the marks off. They are not taken off unasked, as they are the user's.
+- With this rule: 21 December 2026 has no groups at 3 seconds and 2 pairs at 10; 12 September 2026 has 3 pairs of 109 photos; the library has about 10,900 groups, at 60 seconds about 12,300.
+- The bar is strict on purpose, so some near-identical shots are not offered: of pairs of one aircraft under a second apart, about half reach it.
+- "Copies of one picture" in the face video and "the same shot" in Read aircraft keep their own bars (0.93 and 0.88). No schema change.
+
+**Tests.** `ai::duplicates` (unit), `ai_tests.rs`, `duplicates.test.ts`, `ai.spec.ts` (Playwright).

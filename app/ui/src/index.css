@@ -2197,6 +2197,39 @@ button.danger {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+.dup-tiles .dup-show {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.screen .dup-keep {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 6px;
+  cursor: pointer;
+}
+.screen .dup-keep input {
+  position: static;
+  flex: none;
+  width: auto;
+}
+.screen .dup-seconds {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.screen .dup-seconds input {
+  flex: none;
+  width: 260px;
+}
 .dup-badge {
   color: var(--ok);
 }

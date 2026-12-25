@@ -92,6 +92,8 @@ describe("help", () => {
       "Quarter speed",
       "Make burst video",
       "Hide duplicates",
+      "Taken within",
+      "Take these marks off",
     ]) {
       expect(help, `Help: ${label}`).toContain(label);
       expect(app, `App: ${label}`).toContain(label);

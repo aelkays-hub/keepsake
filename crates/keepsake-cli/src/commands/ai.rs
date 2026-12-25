@@ -330,11 +330,15 @@ fn dups(ctx: &Ctx, date: Option<&str>) -> Result<u8> {
                         "exact": m.exact,
                     }));
                 }
-                rows.push(json!({ "keeper": g.keeper, "decided": g.decided, "members": members }));
+                rows.push(json!({ "keeper": g.keeper, "decided": g.decided, "stale": g.stale, "members": members }));
             }
             ctx.emit(&json!({ "date": d, "groups": rows }), || {
                 for (i, g) in rows.iter().enumerate() {
-                    println!("Group {}:", i + 1);
+                    if g["stale"].as_bool() == Some(true) {
+                        println!("Marked earlier, no longer duplicates:");
+                    } else {
+                        println!("Group {}:", i + 1);
+                    }
                     for m in g["members"].as_array().into_iter().flatten() {
                         let mark = if m["keeper"].as_bool() == Some(true) {
                             "*"

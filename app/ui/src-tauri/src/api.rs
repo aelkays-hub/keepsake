@@ -741,6 +741,9 @@ dto! {
         pub items: u64,
         #[ts(type = "number")]
         pub undecided: u64,
+        /// Photos with a mark left over: no longer in a group.
+        #[ts(type = "number")]
+        pub stale: u64,
     }
 
     pub struct DuplicateSummaryDto {
@@ -775,6 +778,8 @@ dto! {
         pub date: String,
         pub keeper: String,
         pub decided: bool,
+        /// Not duplicates: marks left over from earlier, to be cleared.
+        pub stale: bool,
         pub members: Vec<DuplicateMemberDto>,
     }
 

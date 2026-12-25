@@ -115,19 +115,22 @@ impl World {
 
     /// Put every asset on 2026-07-04, `secs` apart in file-name order.
     fn same_day(&mut self, names: &[&str], secs: i64) {
-        let ids: Vec<AssetId> = names.iter().map(|n| self.asset(n)).collect();
-        let base = 1_783_159_200_000i64; // 2026-07-04T10:00:00Z
+        for (i, n) in names.iter().enumerate() {
+            self.taken(n, i as i64 * secs);
+        }
+    }
+
+    /// Taken `secs` after 2026-07-04T10:00:00Z.
+    fn taken(&mut self, name: &str, secs: i64) {
+        let id = self.asset(name);
         self.cat
             .write(|tx| {
-                for (i, id) in ids.iter().enumerate() {
-                    let mut a = tx.assets().require(*id)?;
-                    a.capture = Some(keepsake_core::catalog::CaptureTime {
-                        utc_ms: base + i as i64 * secs * 1000,
-                        utc_offset_min: Some(0),
-                    });
-                    tx.assets().update(&a)?;
-                }
-                Ok::<_, keepsake_core::catalog::CatalogError>(())
+                let mut a = tx.assets().require(id)?;
+                a.capture = Some(keepsake_core::catalog::CaptureTime {
+                    utc_ms: 1_783_159_200_000 + secs * 1000,
+                    utc_offset_min: Some(0),
+                });
+                tx.assets().update(&a)
             })
             .unwrap();
     }
@@ -425,6 +428,14 @@ fn put(cat: &mut Catalog, id: AssetId, emb: &Embedding, hash: u64) {
     .unwrap();
 }
 
+fn day(w: &World) -> Vec<duplicates::DuplicateGroup> {
+    duplicates::day_groups_of(&w.cat, "2026-07-04", Scope::All, duplicates::WITHIN_MS).unwrap()
+}
+
+fn summary(w: &World) -> duplicates::DuplicateSummary {
+    duplicates::summary_of(&w.cat, None, None, Scope::All, duplicates::WITHIN_MS).unwrap()
+}
+
 #[test]
 fn same_day_copies_are_grouped_and_the_choice_is_shown() {
     let names = ["1.jpg", "2.jpg", "3.jpg", "4.jpg"];
@@ -434,20 +445,15 @@ fn same_day_copies_are_grouped_and_the_choice_is_shown() {
         .map(|(i, n)| (*n, scene(i as u32, 64, 48)))
         .collect();
     let mut w = World::new(&imgs);
-    w.same_day(&names, 600);
+    w.same_day(&names, 1);
     let ids: Vec<AssetId> = names.iter().map(|n| w.asset(n)).collect();
     let labels = LabelSet::builtin().unwrap();
-    // 1 and 2: the same shot (same vector). 3: same picture by hash only.
+    // 1, 2 and 3: the same shot (same vector), 1 and 3 by hash too.
     // 4: something else.
     let dog = label_vector(&labels, "Dog");
     put(&mut w.cat, ids[0], &dog, 0x00FF_00FF);
     put(&mut w.cat, ids[1], &dog, 0xFF00_FF00_0000);
-    put(
-        &mut w.cat,
-        ids[2],
-        &label_vector(&labels, "Pizza"),
-        0x00FF_00FE,
-    );
+    put(&mut w.cat, ids[2], &dog, 0x00FF_00FE);
     put(
         &mut w.cat,
         ids[3],
@@ -455,7 +461,8 @@ fn same_day_copies_are_grouped_and_the_choice_is_shown() {
         0x1234_5678_0000_0000,
     );
 
-    let groups = duplicates::day_groups_of(&w.cat, "2026-07-04", Scope::All).unwrap();
+    let groups =
+        duplicates::day_groups_of(&w.cat, "2026-07-04", Scope::All, duplicates::WITHIN_MS).unwrap();
     assert_eq!(groups.len(), 1);
     let members: Vec<AssetId> = groups[0].members.iter().map(|m| m.asset_id).collect();
     assert_eq!(members, ids[..3].to_vec());
@@ -466,11 +473,13 @@ fn same_day_copies_are_grouped_and_the_choice_is_shown() {
     MetadataService::new(&w.lib, &mut w.cat)
         .set_duplicate_choice(ids[1], Some(DuplicateChoice::Keeper))
         .unwrap();
-    let groups = duplicates::day_groups_of(&w.cat, "2026-07-04", Scope::All).unwrap();
+    let groups =
+        duplicates::day_groups_of(&w.cat, "2026-07-04", Scope::All, duplicates::WITHIN_MS).unwrap();
     assert_eq!(groups[0].keeper, ids[1]);
     assert!(groups[0].decided);
 
-    let sum = duplicates::summary_of(&w.cat, None, None, Scope::All).unwrap();
+    let sum =
+        duplicates::summary_of(&w.cat, None, None, Scope::All, duplicates::WITHIN_MS).unwrap();
     assert_eq!((sum.groups, sum.items, sum.undecided), (1, 3, 0));
     assert_eq!(sum.days[0].date, "2026-07-04");
 
@@ -478,8 +487,45 @@ fn same_day_copies_are_grouped_and_the_choice_is_shown() {
     MetadataService::new(&w.lib, &mut w.cat)
         .set_duplicate_choice(ids[2], Some(DuplicateChoice::NotDuplicate))
         .unwrap();
-    let groups = duplicates::day_groups_of(&w.cat, "2026-07-04", Scope::All).unwrap();
+    let groups =
+        duplicates::day_groups_of(&w.cat, "2026-07-04", Scope::All, duplicates::WITHIN_MS).unwrap();
     assert_eq!(groups[0].members.len(), 2);
+
+    // Two of three kept; then the kept ones turn out to be another
+    // aircraft: the mark on the third is left over, and can be taken back.
+    let mut svc = MetadataService::new(&w.lib, &mut w.cat);
+    svc.set_duplicate_choice(ids[2], None).unwrap();
+    svc.keep_of_group(&[], &ids[..3]).unwrap();
+    svc.keep_of_group(&ids[..2], &ids[..3]).unwrap();
+    let choices = |w: &World| -> Vec<Option<DuplicateChoice>> {
+        ids[..3]
+            .iter()
+            .map(|id| w.cat.read(|tx| tx.ai().choice(*id)).unwrap())
+            .collect()
+    };
+    let (kept, not) = (
+        Some(DuplicateChoice::Keeper),
+        Some(DuplicateChoice::NotKept),
+    );
+    assert_eq!(choices(&w), [kept, kept, not]);
+    let groups = day(&w);
+    assert!(groups.len() == 1 && groups[0].decided && !groups[0].stale);
+    let mut svc = MetadataService::new(&w.lib, &mut w.cat);
+    for (i, reg) in ["C-FJZS", "C-FJZS", "C-GITS"].iter().enumerate() {
+        let tag = TagPath::parse_lightroom(&format!("Aircraft|Registration|{reg}")).unwrap();
+        svc.set_user_tags(ids[i], &[tag]).unwrap();
+    }
+    let groups = day(&w);
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[0].members.len(), 2);
+    assert!(groups[1].stale);
+    assert_eq!(groups[1].members[0].asset_id, ids[2]);
+    let sum = summary(&w);
+    assert_eq!((sum.groups, sum.items, sum.days[0].stale), (1, 2, 1));
+    MetadataService::new(&w.lib, &mut w.cat)
+        .set_duplicate_choice(ids[2], None)
+        .unwrap();
+    assert_eq!(summary(&w).days[0].stale, 0);
 }
 
 #[test]
@@ -487,7 +533,7 @@ fn only_raw_photos_are_duplicates_and_an_edited_jpeg_is_not_one() {
     let names = ["DSC001.ARW", "DSC002.ARW", "DSC003.JPG", "Edits/DSC001.JPG"];
     let imgs: Vec<(&str, DynamicImage)> = names.iter().map(|n| (*n, scene(1, 64, 48))).collect();
     let mut w = World::new(&imgs);
-    w.same_day(&names, 20);
+    w.same_day(&names, 1);
     let ids: Vec<AssetId> = names.iter().map(|n| w.asset(n)).collect();
     let labels = LabelSet::builtin().unwrap();
     let dog = label_vector(&labels, "Dog");
@@ -496,7 +542,8 @@ fn only_raw_photos_are_duplicates_and_an_edited_jpeg_is_not_one() {
         put(&mut w.cat, *id, &dog, 7);
     }
     // Every photo: one group of four.
-    let all = duplicates::day_groups_of(&w.cat, "2026-07-04", Scope::All).unwrap();
+    let all =
+        duplicates::day_groups_of(&w.cat, "2026-07-04", Scope::All, duplicates::WITHIN_MS).unwrap();
     assert_eq!(all.len(), 1);
     assert_eq!(all[0].members.len(), 4);
     // What the app shows: the two RAWs only; the JPEG-only shot and the
@@ -520,7 +567,7 @@ fn different_days_never_group() {
         put(&mut w.cat, id, &dog, 7);
     }
     assert_eq!(
-        duplicates::summary_of(&w.cat, None, None, Scope::All)
+        duplicates::summary_of(&w.cat, None, None, Scope::All, duplicates::WITHIN_MS)
             .unwrap()
             .groups,
         0
@@ -697,7 +744,9 @@ fn the_summary_can_be_limited_to_dates() {
     let imgs: Vec<(&str, DynamicImage)> = names.iter().map(|n| (*n, scene(1, 64, 48))).collect();
     let mut w = World::new(&imgs);
     // Two per day: 07-04 and 07-05.
-    w.same_day(&names, 30_000);
+    w.same_day(&names, 1);
+    w.taken("c.jpg", 86_400);
+    w.taken("d.jpg", 86_401);
     let labels = LabelSet::builtin().unwrap();
     let dog = label_vector(&labels, "Dog");
     for n in names {
@@ -705,14 +754,20 @@ fn the_summary_can_be_limited_to_dates() {
         put(&mut w.cat, id, &dog, 7);
     }
     assert_eq!(
-        duplicates::summary_of(&w.cat, None, None, Scope::All)
+        duplicates::summary_of(&w.cat, None, None, Scope::All, duplicates::WITHIN_MS)
             .unwrap()
             .days
             .len(),
         2
     );
-    let one =
-        duplicates::summary_of(&w.cat, Some("2026-07-05"), Some("2026-07-05"), Scope::All).unwrap();
+    let one = duplicates::summary_of(
+        &w.cat,
+        Some("2026-07-05"),
+        Some("2026-07-05"),
+        Scope::All,
+        duplicates::WITHIN_MS,
+    )
+    .unwrap();
     assert_eq!(one.days.len(), 1);
     assert_eq!(one.days[0].date, "2026-07-05");
 }
@@ -734,8 +789,8 @@ fn the_model_sees_a_reencoded_copy_as_the_same_picture() {
     assert!((ea.cosine(&ea) - 1.0).abs() < 1e-4);
     let same = ea.cosine(&ec);
     let diff = ea.cosine(&eo);
-    assert!(same >= duplicates::COSINE_SAME, "copy cosine {same}");
-    assert!(diff < duplicates::COSINE_BURST, "other cosine {diff}");
+    assert!(same >= duplicates::SAME_SHOT, "copy cosine {same}");
+    assert!(diff < duplicates::SAME_SHOT, "other cosine {diff}");
     assert!(
         dhash::distance(dhash::dhash(&a).unwrap(), dhash::dhash(&copy).unwrap()) <= dhash::NEAR
     );
@@ -762,7 +817,7 @@ fn the_ai_worker_tags_items_after_their_thumbnails() {
         ("b.jpg", scene(1, 800, 600)),
         ("c.jpg", checker(800, 600)),
     ]);
-    w.same_day(&["a.jpg", "b.jpg", "c.jpg"], 30);
+    w.same_day(&["a.jpg", "b.jpg", "c.jpg"], 1);
     let before = common::tree_hashes(&w.media);
     let ids: Vec<AssetId> = ["a.jpg", "b.jpg", "c.jpg"]
         .iter()
@@ -814,7 +869,8 @@ fn the_ai_worker_tags_items_after_their_thumbnails() {
     }
     // The stale background job was dropped, not run.
     assert!(find_job(&w.cat, JOB_AI, ids[0]).is_none());
-    let groups = duplicates::day_groups_of(&w.cat, "2026-07-04", Scope::All).unwrap();
+    let groups =
+        duplicates::day_groups_of(&w.cat, "2026-07-04", Scope::All, duplicates::WITHIN_MS).unwrap();
     assert_eq!(groups.len(), 1, "{groups:?}");
     let members: Vec<AssetId> = groups[0].members.iter().map(|m| m.asset_id).collect();
     assert_eq!(members, ids[..2].to_vec());

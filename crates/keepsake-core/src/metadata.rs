@@ -988,13 +988,25 @@ impl<'a> MetadataService<'a> {
         })
     }
 
-    /// Keep `keeper` from a group of duplicates: it is marked the keeper and
-    /// `others` "not kept". Only recorded; no file is moved or deleted.
-    pub fn pick_keeper(&mut self, keeper: AssetId, others: &[AssetId]) -> Result<(), LibraryError> {
+    /// Keep these of a group of duplicates, one or more; the others of
+    /// `group` become "not kept" (nothing kept: nothing is changed). Only
+    /// recorded; no file is moved or deleted.
+    pub fn keep_of_group(
+        &mut self,
+        keep: &[AssetId],
+        group: &[AssetId],
+    ) -> Result<(), LibraryError> {
         use crate::catalog::DuplicateChoice;
-        self.set_duplicate_choice(keeper, Some(DuplicateChoice::Keeper))?;
-        for id in others.iter().filter(|id| **id != keeper) {
-            self.set_duplicate_choice(*id, Some(DuplicateChoice::NotKept))?;
+        if !group.iter().any(|id| keep.contains(id)) {
+            return Ok(());
+        }
+        // The kept first: stopped half-way, none is hidden for nothing.
+        let (kept, others): (Vec<_>, Vec<_>) = group.iter().partition(|id| keep.contains(id));
+        for id in kept {
+            self.set_duplicate_choice(id, Some(DuplicateChoice::Keeper))?;
+        }
+        for id in others {
+            self.set_duplicate_choice(id, Some(DuplicateChoice::NotKept))?;
         }
         Ok(())
     }

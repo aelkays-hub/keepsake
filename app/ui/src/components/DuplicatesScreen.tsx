@@ -1,17 +1,18 @@
-// Duplicates: near-identical photos and videos taken on the same day
-// (bursts, re-shoots, the same shot saved twice), found by the on-device
-// AI for the dates the user asked about (right-click a year, month or day
-// in the sidebar → Find duplicates), or every analysed day. Pick the one to keep; the others are marked "not kept" and can be
-// hidden from the library with "Hide duplicates", here or in the toolbar. Nothing is
-// moved or deleted.
+// Duplicates: near-identical photos taken within seconds of each other
+// (the slider), found by the on-device AI for the dates the user asked
+// about (right-click a year, month or day in the sidebar → Find
+// duplicates), or every analysed day. Keepsake suggests; the user ticks the
+// ones to keep, one or more, and saves. The others are marked "not kept"
+// and can be hidden from the library with "Hide duplicates", here or in the
+// toolbar. Nothing is moved or deleted.
 //
 // Keyboard: ←/→ move between items of a group, ↑/↓ between groups,
-// K keeps the focused item, N marks the group "not duplicates",
-// U undoes the group's decision.
+// K ticks or unticks the item, S saves the group, N marks the group "not
+// duplicates", U undoes the group's decision.
 //
 // The days, the groups and the picture scroll apart. The picture on the
-// right is the item clicked or moved to (at first, the one to keep), with
-// its tags, rating and the rest to edit.
+// right is the item clicked or moved to (at first, the one suggested), with
+// its tags, rating and the rest to edit. Looking at one decides nothing.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -25,6 +26,15 @@ import {
   type DuplicateSummaryDto,
 } from "../api";
 import { aiProgress, dayTitle, memberBadge, rangeProgress } from "../ai";
+import {
+  groupKey,
+  loadSeconds,
+  MAX_SECONDS,
+  MIN_SECONDS,
+  savedTicks,
+  saveSeconds,
+  toggled,
+} from "../duplicates";
 import * as fmt from "../format";
 import { usePreview } from "../preview";
 import { useUi } from "../state";
@@ -84,6 +94,21 @@ export function DuplicatesScreen() {
   const [groups, setGroups] = useState<DuplicateGroupDto[] | null>(null);
   const [focus, setFocus] = useState<{ g: number; m: number }>({ g: 0, m: 0 });
   const [problem, setProblem] = useState<string | null>(null);
+  // Photos marked earlier that no kept photo is like.
+  const [stale, setStale] = useState<DuplicateGroupDto | null>(null);
+  // Ticked by the user and not saved yet, by group.
+  const [ticks, setTicks] = useState<Record<string, string[]>>({});
+  // The slider, and what is looked for once it rests.
+  const [slider, setSlider] = useState(loadSeconds);
+  const [seconds, setSeconds] = useState(slider);
+  useEffect(() => {
+    if (slider === seconds) return;
+    const t = window.setTimeout(() => {
+      saveSeconds(slider);
+      setSeconds(slider);
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [slider, seconds]);
 
   const loadSummary = useCallback(() => {
     api.aiStatus().then(setStatus).catch(console.error);
@@ -91,31 +116,34 @@ export function DuplicatesScreen() {
       api.aiRangeStatus(range.from, range.to, "duplicates").then(setRangeSt).catch(console.error);
     else setRangeSt(null);
     api
-      .aiDuplicates(range?.from ?? null, range?.to ?? null)
+      .aiDuplicates(range?.from ?? null, range?.to ?? null, seconds)
       .then((s) => {
         setSum(s);
         setDay((d) => (d && s.days.some((x) => x.date === d) ? d : (s.days[0]?.date ?? null)));
       })
       .catch((e) => setProblem(String(e)));
-  }, [range]);
+  }, [range, seconds]);
   useEffect(loadSummary, [loadSummary]);
 
   const newDay = useRef(true);
   const loadDay = useCallback(() => {
     if (!day) {
       setGroups(null);
+      setStale(null);
       return;
     }
     api
-      .aiDuplicateDay(day)
-      .then((list) => {
+      .aiDuplicateDay(day, seconds)
+      .then((all) => {
+        const list = all.filter((g) => !g.stale);
+        setStale(all.find((g) => g.stale) ?? null);
         setGroups(list);
         // Another day: its first group's keeper is shown.
         if (newDay.current) setFocus(at(list, 0));
         newDay.current = false;
       })
       .catch((e) => setProblem(String(e)));
-  }, [day]);
+  }, [day, seconds]);
   useEffect(() => {
     newDay.current = true;
     setGroups(null);
@@ -140,13 +168,28 @@ export function DuplicatesScreen() {
       dispatch({ t: "edited" });
     }).catch((e) => setProblem(String(e)));
   };
-  const keep = (g: DuplicateGroupDto, id: string) =>
+  const ticked = (g: DuplicateGroupDto) => ticks[groupKey(g)] ?? savedTicks(g);
+  const tick = (g: DuplicateGroupDto, id: string) =>
+    setTicks({ ...ticks, [groupKey(g)]: toggled(g, ticked(g), id) });
+  const forget = (g: DuplicateGroupDto) => {
+    const rest = { ...ticks };
+    delete rest[groupKey(g)];
+    setTicks(rest);
+  };
+  /** Saved already, or nothing ticked: there is nothing to save. */
+  const nothingToSave = (g: DuplicateGroupDto) =>
+    ticked(g).length === 0 || (g.decided && ticked(g).join() === savedTicks(g).join());
+  const keep = (g: DuplicateGroupDto) => {
+    if (nothingToSave(g)) return;
     after(
-      api.aiPickKeeper(
-        id,
-        g.members.map((m) => m.id),
-      ),
+      api
+        .aiKeepOfGroup(
+          ticked(g),
+          g.members.map((m) => m.id),
+        )
+        .then(() => forget(g)),
     );
+  };
   const notDuplicates = (g: DuplicateGroupDto) =>
     after(
       api.aiSetChoice(
@@ -154,13 +197,15 @@ export function DuplicatesScreen() {
         "not_duplicate",
       ),
     );
-  const undo = (g: DuplicateGroupDto) =>
+  const undo = (g: DuplicateGroupDto) => {
+    forget(g);
     after(
       api.aiSetChoice(
         g.members.map((m) => m.id),
         null,
       ),
     );
+  };
 
   const onKey = (e: React.KeyboardEvent) => {
     if (!groups?.length) return;
@@ -171,7 +216,9 @@ export function DuplicatesScreen() {
     else if (e.key === "ArrowLeft") setFocus({ g: focus.g, m: Math.max(focus.m - 1, 0) });
     else if (e.key === "ArrowDown") setFocus(at(groups, Math.min(focus.g + 1, groups.length - 1)));
     else if (e.key === "ArrowUp") setFocus(at(groups, Math.max(focus.g - 1, 0)));
-    else if (k === "k" && g.members[focus.m]) keep(g, g.members[focus.m].id);
+    else if (e.ctrlKey || e.metaKey || e.altKey) return;
+    else if (k === "k" && g.members[focus.m]) tick(g, g.members[focus.m].id);
+    else if (k === "s") keep(g);
     else if (k === "n") notDuplicates(g);
     else if (k === "u") undo(g);
     else return;
@@ -215,10 +262,11 @@ export function DuplicatesScreen() {
         Duplicates{range ? ` · ${range.title}` : ""}
       </h1>
       <p className="muted">
-        Near-identical RAW photos taken on the same day (a JPEG with the same name as a RAW is an
-        edited copy, so JPEG-only photos and videos are not compared). Pick the one to keep: the
-        others are marked “not kept”. Your photo files are never changed, moved or deleted, and
-        Burst videos still use every photo.
+        Near-identical RAW photos taken within seconds of each other (a JPEG with the same name as a
+        RAW is an edited copy, so JPEG-only photos and videos are not compared). Keepsake only
+        suggests: tick the ones to keep, one or more, and save. The others are marked “not kept”.
+        Your photo files are never changed, moved or deleted, and Burst videos still use every
+        photo.
       </p>
       <label
         className="dup-hide"
@@ -236,6 +284,19 @@ export function DuplicatesScreen() {
           data-testid="dup-hide-not-kept"
         />{" "}
         Hide duplicates in the library: show only the ones kept
+      </label>
+      <label className="dup-seconds" title="Photos further apart in time are not compared">
+        Taken within
+        <input
+          type="range"
+          min={MIN_SECONDS}
+          max={MAX_SECONDS}
+          step={1}
+          value={slider}
+          onChange={(e) => setSlider(Number(e.target.value))}
+          data-testid="dup-seconds"
+        />
+        <span data-testid="dup-seconds-text">{fmt.plural(slider, "second")} of each other</span>
       </label>
       <div className="row">
         <p className="muted" role="status" data-testid="dup-ai-status">
@@ -277,7 +338,11 @@ export function DuplicatesScreen() {
                   >
                     <span>{dayTitle(d.date)}</span>
                     <span className="muted">
-                      {d.undecided > 0 ? `${d.undecided} of ${d.groups}` : "done"}
+                      {d.undecided > 0
+                        ? `${d.undecided} of ${d.groups}`
+                        : d.stale > 0
+                          ? "marks left"
+                          : "done"}
                     </span>
                   </button>
                 </li>
@@ -291,15 +356,31 @@ export function DuplicatesScreen() {
             onKeyDown={onKey}
             aria-label={
               day
-                ? `Groups on ${dayTitle(day)}. Arrows move, K keeps, N not duplicates, U undoes.`
+                ? `Groups on ${dayTitle(day)}. Arrows move, K ticks, S saves, N not duplicates, U undoes.`
                 : undefined
             }
             data-testid="dup-groups"
           >
             {dayInfo && <h2>{dayTitle(dayInfo.date)}</h2>}
+            {stale && (
+              <div className="dup-group" data-testid="dup-stale">
+                <p>
+                  {fmt.plural(stale.members.length, "photo")} on this day{" "}
+                  {stale.members.length === 1 ? "is" : "are"} marked “not kept”, but no kept photo
+                  is like {stale.members.length === 1 ? "it" : "them"}: Hide duplicates hides{" "}
+                  {stale.members.length === 1 ? "it" : "them"} for nothing.
+                </p>
+                <button className="primary" onClick={() => undo(stale)} data-testid="dup-unmark">
+                  Take these marks off
+                </button>
+              </div>
+            )}
+            {groups?.length === 0 && (
+              <p className="muted">No duplicates on this day at this setting.</p>
+            )}
             {groups?.map((g, gi) => (
               <div
-                key={g.members.map((m) => m.id).join()}
+                key={groupKey(g)}
                 className={`dup-group${g.decided ? " decided" : ""}`}
                 data-testid="dup-group"
               >
@@ -307,50 +388,65 @@ export function DuplicatesScreen() {
                   {g.members.map((m, mi) => {
                     const badge = memberBadge(m, g.keeper);
                     const focused = gi === focus.g && mi === focus.m;
+                    const keeping = ticked(g).includes(m.id);
                     return (
-                      <button
+                      <div
                         key={m.id}
                         role="listitem"
-                        className={`card-tile${m.choice === "not_kept" ? " known" : ""}${
-                          badge === "Kept" || badge === "Suggested" ? " selected" : ""
+                        className={`card-tile${m.choice === "not_kept" && !keeping ? " known" : ""}${
+                          keeping ? " selected" : ""
                         }${focused ? " focused" : ""}`}
-                        onClick={() => {
-                          setFocus({ g: gi, m: mi });
-                          keep(g, m.id);
-                        }}
-                        title={`Keep ${m.name}`}
                         data-testid="dup-member"
                       >
-                        {m.thumb ? (
-                          <img src={fileUrl(m.thumb) ?? undefined} alt={m.name} loading="lazy" />
-                        ) : (
-                          <span className="ph" />
-                        )}
-                        <span className="name">
-                          {m.name} {timeOf(m.captureMs)}
-                          {m.rating > 0 && ` ${"★".repeat(m.rating)}`}
-                        </span>
-                        <span className="name muted">
-                          {m.id === g.keeper
-                            ? ""
-                            : m.exact
-                              ? "Same picture"
-                              : `${m.likeness}% alike`}
-                          {badge && <strong className="dup-badge"> {badge}</strong>}
-                        </span>
-                      </button>
+                        <button
+                          className="dup-show"
+                          onClick={() => setFocus({ g: gi, m: mi })}
+                          title={`Show ${m.name}`}
+                          data-testid="dup-show"
+                        >
+                          {m.thumb ? (
+                            <img src={fileUrl(m.thumb) ?? undefined} alt={m.name} loading="lazy" />
+                          ) : (
+                            <span className="ph" />
+                          )}
+                          <span className="name">
+                            {m.name} {timeOf(m.captureMs)}
+                            {m.rating > 0 && ` ${"★".repeat(m.rating)}`}
+                          </span>
+                          <span className="name muted">
+                            {m.id === g.keeper
+                              ? ""
+                              : m.exact
+                                ? "Same picture"
+                                : `${m.likeness}% alike`}
+                            {badge && <strong className="dup-badge"> {badge}</strong>}
+                          </span>
+                        </button>
+                        <label className="dup-keep">
+                          <input
+                            type="checkbox"
+                            checked={keeping}
+                            onChange={() => tick(g, m.id)}
+                            aria-label={`Keep ${m.name}`}
+                            data-testid="dup-keep"
+                          />{" "}
+                          Keep
+                        </label>
+                      </div>
                     );
                   })}
                 </div>
                 <div className="row">
                   <button
-                    onClick={() => {
-                      setFocus(at(groups, gi));
-                      keep(g, g.keeper);
-                    }}
-                    data-testid="dup-keep-suggested"
+                    className="primary"
+                    disabled={nothingToSave(g)}
+                    title="Mark the others “not kept”. No file is moved or deleted"
+                    onClick={() => keep(g)}
+                    data-testid="dup-save"
                   >
-                    Keep the {g.decided ? "kept" : "suggested"} one
+                    {ticked(g).length === g.members.length
+                      ? "Keep them all"
+                      : `Keep the ticked (${ticked(g).length}), not the others`}
                   </button>
                   <button onClick={() => notDuplicates(g)} data-testid="dup-not-duplicates">
                     Not duplicates

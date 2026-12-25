@@ -103,9 +103,10 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: "Find duplicates",
     steps: [
       "With On-device AI turned on, right-click a year, month or day in the sidebar → Find duplicates, or open Tools → Duplicates for every day already analysed.",
-      "In each group of near-identical shots, pick the one to keep (K). The others are marked not kept.",
-      "The picture you click shows big on the right, with its tags, rating and the rest to edit.",
+      "Keepsake suggests groups of near-identical shots taken within seconds of each other. Move the slider, Taken within, if it finds too few or too many. You decide: tick Keep on one photo or several, then save with the button under the group. The others are marked not kept.",
+      "Clicking a photo only shows it, big on the right, with its tags, rating and the rest to edit.",
       "Tick Hide duplicates in the library, or Hide duplicates in the library's toolbar, to see only the ones kept. Untick it to see them all again.",
+      "Undo takes a group's marks off. Take these marks off does it for photos marked not kept earlier that are not duplicates of anything kept.",
       "Your photo files are never changed, moved or deleted, and Burst videos still use every photo.",
     ],
   },

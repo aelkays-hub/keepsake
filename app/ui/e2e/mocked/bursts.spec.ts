@@ -47,6 +47,6 @@ test("burst videos: open one, leave a photo out, slow it down, make it", async (
     { burst: "a100", leftOut: ["a111"], speed: 0.5, path },
   ]);
   // No duplicate choice was made or changed.
-  expect(await calls(page, "ai_pick_keeper")).toEqual([]);
+  expect(await calls(page, "ai_keep_of_group")).toEqual([]);
   expect(await calls(page, "ai_set_choice")).toEqual([]);
 });
