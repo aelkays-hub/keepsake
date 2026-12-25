@@ -343,7 +343,7 @@ impl Field {
 }
 
 /// `img` at (`x`, `y`) in pixels, mixed from the four nearest.
-fn pixel(img: &RgbImage, x: f32, y: f32) -> [f32; 3] {
+pub(super) fn pixel(img: &RgbImage, x: f32, y: f32) -> [f32; 3] {
     let (w, h) = (img.width() as usize, img.height() as usize);
     let x = x.clamp(0.0, (w - 1) as f32);
     let y = y.clamp(0.0, (h - 1) as f32);
@@ -430,17 +430,25 @@ impl Picture {
 
 /// The picture at time `t` (0: `a`, 1: `b`; both one size), `f` being how
 /// `a` moved into `b`. What only one of them shows, coming in or going out
-/// at an edge, is taken from that one. `view` places it in the frame, which
-/// the photo's edges, carried on, fill.
-pub fn between(a: &Picture, b: &Picture, f: &Field, t: f32, view: View) -> RgbImage {
+/// at an edge, is taken from that one. `view` places it in the frame, `size`,
+/// which the photo's edges, carried on, fill.
+pub fn between(
+    a: &Picture,
+    b: &Picture,
+    f: &Field,
+    t: f32,
+    view: View,
+    size: (u32, u32),
+) -> RgbImage {
     if view == View::WHOLE && t <= 0.0 {
         return a.img.clone();
     }
     if view == View::WHOLE && t >= 1.0 {
         return b.img.clone();
     }
-    let (w, h) = a.img.dimensions();
-    let (fw, fh) = (w as f32, h as f32);
+    let (fw, fh) = (a.img.width() as f32, a.img.height() as f32);
+    let (w, h) = size;
+    let (ow, oh) = (w as f32, h as f32);
     // Mostly the nearer photo, so the mix is sharp for longer.
     let mix = t * t * (3.0 - 2.0 * t);
     let mut out = RgbImage::new(w, h);
@@ -460,10 +468,10 @@ pub fn between(a: &Picture, b: &Picture, f: &Field, t: f32, view: View) -> RgbIm
         for (part, chunk) in out.chunks_mut(row * rows).enumerate() {
             s.spawn(move || {
                 for (j, line) in chunk.chunks_mut(row).enumerate() {
-                    let y = ((part * rows + j) as f32 + 0.5) / fh * view.scale + view.dy;
+                    let y = ((part * rows + j) as f32 + 0.5) / oh * view.scale + view.dy;
                     let (y, off_y) = onto(y * fh - 0.5, fh);
                     for (i, px) in line.chunks_mut(3).enumerate() {
-                        let x = (i as f32 + 0.5) / fw * view.scale + view.dx;
+                        let x = (i as f32 + 0.5) / ow * view.scale + view.dx;
                         let (x, off_x) = onto(x * fw - 0.5, fw);
                         let beside = ((off_x.max(off_y)) / (SOFT * fw)).min(1.0);
                         let (dx, dy) = f.at((x + 0.5) / fw, (y + 0.5) / fh);
@@ -507,7 +515,7 @@ mod tests {
 
     fn mid_way(a: &RgbImage, b: &RgbImage, f: &Field, t: f32) -> RgbImage {
         let pic = |i: &RgbImage| Picture::new(i.clone());
-        between(&pic(a), &pic(b), f, t, View::WHOLE)
+        between(&pic(a), &pic(b), f, t, View::WHOLE, a.dimensions())
     }
 
     #[test]
@@ -529,7 +537,7 @@ mod tests {
         };
         let pic = Picture::new(a.clone());
         let f = field(&Small::of(&a), &Small::of(&a));
-        let out = between(&pic, &pic, &f, 0.0, view);
+        let out = between(&pic, &pic, &f, 0.0, view, a.dimensions());
         // The plane's red, at its place: (0.2 + x) / 1.25 of the frame.
         let near = |p: &Rgb<u8>, q: [i16; 3]| (0..3).all(|c| (i16::from(p.0[c]) - q[c]).abs() < 25);
         let (x, y) = ((0.2 + 84.0 / 600.0) / 1.25, (0.125 + 152.0 / 400.0) / 1.25);

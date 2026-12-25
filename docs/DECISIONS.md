@@ -2845,3 +2845,24 @@ No new dependency.
 **Not done.** A subject in front of a detailed background moves apart from it and can still smear; changes of zoom and tilt between photos are not evened out. No new dependency, no schema change.
 
 **Tests.** `bursts`, `bursts::steady`, `bursts::motion`, `bursts::render` (unit; `a_plane_that_jumps_about_runs_smoothly`), `burst_tests.rs`, `bursts.spec.ts`.
+
+## ADR-085 — Burst videos: the plane and what is behind it move apart, a little closer
+
+**Status**: Accepted (2026-12-25, product owner: "the generated video seems so un natural"; of two trials: "B, slight crop"). Changes ADR-082 and ADR-084.
+
+**Context.** The owner named three faults in a video of 7 June 2026 and let us look at stills of it: the plane bends, the edges look fake, it pulses. The plane hardly moved in the frame while the town behind it moved by a fifth of the width from photo to photo; one sheet bent to suit both bent the plane and showed signs twice. The edges were blurred streaks. Light and zoom (up to 18%) changed from photo to photo.
+
+**Decision**, with **Hold it steady** ticked:
+- **Two layers** (`bursts::layers`), when a burst has two movements. Corners found in both photos (`bursts::points`) fall into groups that move together, each as a move, turn and zoom. What reaches the sides of the picture is what is behind; the other is the subject. It is cut out where a photo differs from the others at the same place of the scenery, and the photos agree on its shape. Each layer is moved as a stiff thing, with a small smooth rest (1.2% of the width at most) for a plane that turns.
+- What the subject hides, or a photo does not reach, comes from up to three photos to each side. What none shows is filled very softly.
+- **The frame is a little closer than the photos**, by as much as it takes to show only what was photographed, never less than 70% of the width, and not cutting the subject. This replaces "nothing cropped" for steady videos. **Unticked, every photo is still whole.**
+- The light of the photos, the darker corners of the lens and the zoom are evened out.
+- **It checks itself**: when more than 3% of the picture is not where the layers put it, or a movement can not be found, the burst is made as before (`bursts::motion`), now closer too (80% at least) instead of with carried on edges.
+
+**Measured** by hiding every second photo and making it again from the others (22 real bursts, numbers only). Detail that came out wrong, before and after, in the three bursts where the layers could be tried and passed the check: 19% to 15%, 34% to 10%, 37% to 16%. The check gave 0.02 or less for splits that were right, 0.07 and more for one that was wrong.
+
+**Tried and dropped**: moving a burst with one movement (a plane in a plain sky) as one stiff sheet. It was worse than ADR-082's way in each of the bursts tried.
+
+**Not done.** Bursts not made in layers keep their differences in light. A mast in front of the plane moves along with it for a moment. Something only one photo shows, just uncovered, is a soft patch for a few frames. No new dependency, no schema change.
+
+**Tests.** `bursts::points`, `bursts::layers` (`a_plane_before_a_town_is_one_stiff_plane`), `bursts::steady`, `bursts::render` (unit), `burst_tests.rs`, `bursts.spec.ts`.

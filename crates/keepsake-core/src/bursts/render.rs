@@ -1,5 +1,6 @@
-//! Making a burst's video (ADR-082): every photo whole, at its own time,
-//! and [`super::motion`]'s pictures in between, to [`FPS`] a second.
+//! Making a burst's video (ADR-082): every photo at its own time, and
+//! pictures made in between, to [`FPS`] a second. Held steady, the frame is
+//! a little closer than the photos (ADR-085); else every photo is whole.
 //!
 //! The photos are only read: their 2560 px preview, else the picture in the
 //! file, else (its drive unplugged) the thumbnail. The video is a new file,
@@ -11,7 +12,9 @@ use std::time::Duration;
 
 use image::{imageops, DynamicImage, RgbImage};
 
+use super::layers::{small, Layers, Photo};
 use super::motion::{between, field, moved, Field, Picture, Small};
+use super::points::{same, Pair, Points};
 use super::steady::{views, View};
 use crate::catalog::{AssetId, Catalog};
 use crate::face_video::render::{Ffmpeg, FrameSink, FPS};
@@ -23,6 +26,8 @@ use crate::render::{source, still, Cache, RenderTools, Variant};
 
 /// The video's long edge, at most (pixels). Its shape is the photos'.
 pub const LONG_EDGE: u32 = 1920;
+/// The photos are kept at this when the frame is closer than they are.
+const KEPT_EDGE: u32 = 2304;
 /// As fast as it was, half and a quarter of that.
 pub const SPEEDS: [f32; 3] = [1.0, 0.5, 0.25];
 
@@ -50,7 +55,11 @@ pub fn frames(at_ms: &[i64], speed: f32) -> Vec<u32> {
 /// The video's size for photos of `w` × `h`: the same shape, even sides (as
 /// H.264 needs), never bigger than the photo.
 pub fn size_for(w: u32, h: u32) -> (u32, u32) {
-    let k = (f64::from(LONG_EDGE) / f64::from(w.max(h).max(1))).min(1.0);
+    fitted(w, h, LONG_EDGE)
+}
+
+fn fitted(w: u32, h: u32, edge: u32) -> (u32, u32) {
+    let k = (f64::from(edge) / f64::from(w.max(h).max(1))).min(1.0);
     let side = |n: u32| (((f64::from(n) * k / 2.0).round() as u32) * 2).max(2);
     (side(w), side(h))
 }
@@ -131,77 +140,115 @@ fn read(
     }
 }
 
-/// How the photos follow one another: found with all of them, before the
-/// first frame can be placed.
+/// What is known of the photos before the first frame can be placed.
 #[derive(Default)]
 pub struct Plan {
     at_ms: Vec<i64>,
-    /// From each photo to the next.
-    ways: Vec<Field>,
-    moves: Vec<(f32, f32)>,
-    last: Option<Small>,
+    photos: Vec<Small>,
+    colours: Vec<RgbImage>,
+    /// The points of each photo and the next.
+    pairs: Vec<Vec<Pair>>,
+    last: Option<Points>,
 }
 
 impl Plan {
-    /// The next photo, as it will be in the video.
+    /// The next photo.
     pub fn add(&mut self, at_ms: i64, img: &RgbImage) {
-        let small = Small::of(img);
+        let points = Points::of(img);
         if let Some(before) = &self.last {
-            let way = field(before, &small);
-            self.moves.push(moved(before, &small, &way));
-            self.ways.push(way);
+            self.pairs.push(same(before, &points));
         }
+        self.last = Some(points);
         self.at_ms.push(at_ms);
-        self.last = Some(small);
+        self.photos.push(Small::of(img));
+        self.colours.push(small(img));
     }
 
-    /// Where each photo is in the frame.
-    fn views(&self, steady: bool) -> Vec<View> {
-        if !steady {
-            return vec![View::WHOLE; self.at_ms.len()];
-        }
-        // From the first photo: a time of day in full is too long for an f32.
+    /// When each was taken (seconds), from the first photo: a time of day in
+    /// full is too long for an f32.
+    fn times(&self) -> Vec<f32> {
         let first = self.at_ms.first().copied().unwrap_or(0);
-        let times: Vec<f32> = (self.at_ms.iter())
+        (self.at_ms.iter())
             .map(|t| (t - first) as f32 / 1000.0)
-            .collect();
-        views(&self.moves, &times)
+            .collect()
+    }
+
+    /// How the subject and what is behind it lie, when that can be told.
+    pub fn layers(&self) -> Option<Layers> {
+        Layers::find(&self.colours, &self.pairs, &self.times())
     }
 }
 
-/// Send the frames of `photos`, those of `plan`, to `sink`: every photo
-/// whole, and the way from each to the next. Returns how many frames.
+/// Send the frames of the burst in `plan` to `sink`, `size` big: the photos
+/// and the way from each to the next. `photo` gives one of them, asked for in
+/// order. Returns how many frames.
 pub fn write_frames(
-    photos: impl IntoIterator<Item = Result<RgbImage, Error>>,
+    photo: &mut dyn FnMut(usize) -> Result<RgbImage, Error>,
     plan: &Plan,
+    size: (u32, u32),
     speed: f32,
     steady: bool,
     cancel: &AtomicBool,
     sink: &mut dyn FrameSink,
 ) -> Result<u32, Error> {
-    let (frames, views) = (frames(&plan.at_ms, speed), plan.views(steady));
-    let mut before: Option<Picture> = None;
+    let frames = frames(&plan.at_ms, speed);
     let mut written = 0;
-    for (k, p) in photos.into_iter().enumerate() {
-        let pic = Picture::new(p?);
+    let mut push = |f: &RgbImage| -> Result<(), Error> {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(Error::Cancelled);
+        }
+        written += 1;
+        sink.push(f)
+    };
+    if let Some(l) = steady.then(|| plan.layers()).flatten() {
+        // Only the photos around are kept unpacked.
+        let mut open: Vec<Option<Photo>> = frames.iter().map(|_| None).collect();
+        let mut next = 0;
+        for k in 0..frames.len() {
+            let needs = l.needs(k);
+            open[..needs.start].iter_mut().for_each(|p| *p = None);
+            while next < needs.end {
+                open[next] = Some(l.photo(next, photo(next)?));
+                next += 1;
+            }
+            let steps = frames.get(k + 1).map_or(1, |to| to - frames[k]);
+            for i in 0..steps {
+                let t = i as f32 / steps as f32;
+                push(&l.frame(k, t, size, &|q| open.get(q).and_then(Option::as_ref)))?;
+            }
+        }
+        return Ok(written);
+    }
+    let way = |k: usize| -> Field { field(&plan.photos[k], &plan.photos[k + 1]) };
+    let mut ways: Vec<Option<Field>> = vec![None; frames.len().saturating_sub(1)];
+    let views = if steady {
+        let moves: Vec<(f32, f32)> = (ways.iter_mut().enumerate())
+            .map(|(k, w)| {
+                let f = w.insert(way(k));
+                moved(&plan.photos[k], &plan.photos[k + 1], f)
+            })
+            .collect();
+        views(&moves, &plan.times())
+    } else {
+        vec![View::WHOLE; frames.len()]
+    };
+    let mut before: Option<Picture> = None;
+    for k in 0..frames.len() {
+        let pic = Picture::new(photo(k)?);
         if let Some(a) = &before {
             let (from, to) = (frames[k - 1], frames[k]);
+            let f = ways[k - 1].take().unwrap_or_else(|| way(k - 1));
             // The photo itself is the last of them.
             for i in 1..=to - from {
-                if cancel.load(Ordering::Relaxed) {
-                    return Err(Error::Cancelled);
-                }
                 let t = i as f32 / (to - from) as f32;
                 let view = views[k - 1].towards(views[k], t);
-                sink.push(&between(a, &pic, &plan.ways[k - 1], t, view))?;
-                written += 1;
+                push(&between(a, &pic, &f, t, view, size))?;
             }
-        } else if let Some(way) = plan.ways.first() {
-            sink.push(&between(&pic, &pic, way, 0.0, views[k]))?;
-            written += 1;
+        } else if let Some(w) = ways.first_mut() {
+            let f = w.get_or_insert_with(|| way(0));
+            push(&between(&pic, &pic, f, 0.0, views[k], size))?;
         } else {
-            sink.push(&pic.img)?;
-            written += 1;
+            push(&whole(&pic.img, size)?)?;
         }
         before = Some(pic);
     }
@@ -252,8 +299,17 @@ pub fn make(
         match read(cat, lib, cache, tools, exif.as_ref(), input.asset) {
             Ok(p) => {
                 small += u64::from(p.small);
-                let size = *size.get_or_insert_with(|| size_for(p.img.width(), p.img.height()));
-                let img = whole(&p.img, size)?;
+                let (w, h) = p.img.dimensions();
+                let (_, keep) = *size.get_or_insert_with(|| {
+                    let out = size_for(w, h);
+                    // Closer than the photos, so from bigger ones; the shape
+                    // stays exactly the frame's.
+                    let bigger = w.max(h) > LONG_EDGE;
+                    let edge = KEPT_EDGE.min(w.max(h));
+                    let kept = fitted(out.0 * 2, out.1 * 2, edge);
+                    (out, if steady && bigger { kept } else { out })
+                });
+                let img = whole(&p.img, keep)?;
                 plan.add(input.at_ms, &img);
                 kept.push(pack(&img)?);
             }
@@ -265,15 +321,16 @@ pub fn make(
         }
     }
     let photos = total - skipped;
-    let size = size.filter(|_| photos >= 2).ok_or(Error::Nothing)?;
+    let (size, _) = size.filter(|_| photos >= 2).ok_or(Error::Nothing)?;
     let mut enc = Ffmpeg::start(&tools.ffmpeg, &detect(&tools.ffmpeg, None)?, size, out)?;
     let mut done = total + skipped;
-    let again = kept.iter().map(|jpeg| {
+    let mut again = |k: usize| {
         progress(done, total * 2);
         done += 1;
+        let jpeg = kept.get(k).ok_or(Error::Nothing)?;
         Ok(still::decode(jpeg, None)?.to_rgb8())
-    });
-    match write_frames(again, &plan, speed, steady, cancel, &mut enc) {
+    };
+    match write_frames(&mut again, &plan, size, speed, steady, cancel, &mut enc) {
         Ok(n) => {
             enc.finish(out)?;
             Ok(Made {
@@ -349,10 +406,10 @@ mod tests {
             plan.add(1_782_579_737_014 + i as i64 * 200, p);
         }
         let mut out: Vec<RgbImage> = Vec::new();
-        let photos = all.iter().map(|p| Ok(p.clone()));
         let n = write_frames(
-            photos,
+            &mut |k| Ok(all[k].clone()),
             &plan,
+            all[0].dimensions(),
             1.0,
             steady,
             &AtomicBool::new(false),

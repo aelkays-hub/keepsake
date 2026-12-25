@@ -1,7 +1,7 @@
 // Burst videos (ADR-082): the bursts of the library, newest first, of
 // aircraft, people or anything else. Open one to flip through its photos,
 // leave some out, choose the speed and make a smooth video: Keepsake makes
-// the pictures in between, and every photo is whole, never cropped.
+// the pictures in between. Not held steady, every photo is shown whole.
 //
 // It has nothing to do with Duplicates: photos marked "not kept" there are
 // in their burst all the same, and nothing is marked here.
@@ -152,7 +152,7 @@ function Burst({
             ))}
           </select>
         </label>
-        <label title="Evens out how the camera moved. Each photo is shown whole, a little smaller, and its edges are carried on to fill the frame">
+        <label title="Evens out how the camera moved. The video shows a little less than the whole photo for this. Untick it for whole photos">
           <input
             type="checkbox"
             checked={steady}
@@ -232,10 +232,10 @@ export function BurstVideosScreen() {
     <section className="screen dup-screen" aria-label="Burst videos" data-testid="bursts-screen">
       <h1 className="heading">Burst videos</h1>
       <p className="muted">
-        Photos taken in a burst, made into a smooth running video. Every photo is whole, never
-        cropped, and Keepsake makes the pictures in between. All the photos of a burst are here,
-        those marked “not kept” in Duplicates too, and nothing you do here changes your duplicates.
-        Your photos are not changed; the video is a new file.
+        Photos taken in a burst, made into a smooth running video. Keepsake makes the pictures in
+        between. All the photos of a burst are here, those marked “not kept” in Duplicates too, and
+        nothing you do here changes your duplicates. Your photos are not changed; the video is a new
+        file.
       </p>
       {problem && (
         <p className="error" role="alert" data-testid="burst-problem">

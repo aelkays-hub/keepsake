@@ -112,6 +112,7 @@
 | — | Burst videos (Tools): a smooth, uncropped video of a burst; the person's video with a photo a year or one year's days, by typed dates too (ADR-082); Duplicates: lists scroll apart, the picture big and editable, Hide duplicates | 🟡 Built and tested on Windows; CI not run yet; no real burst made into a video yet |
 | — | Duplicates: only photos of one moment (a slider, 3 seconds at first), no chains, never two known aircraft; tick one or more to keep; marks left over can be taken off (ADR-083) | 🟡 Built and tested on Windows; CI not run yet |
 | — | Burst videos: one press saved as several files is one photo, exact times, and the subject held steady without cropping (ADR-084) | 🟡 Built and tested on Windows; CI not run yet |
+| — | Burst videos: a plane and the scenery behind it moved apart, light and zoom evened, the frame a little closer (ADR-085) | 🟡 Built and tested on Windows; CI not run yet |
 
 ---
 
@@ -3055,3 +3056,11 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - **Core:** `bursts::burst` counts files of one exact time once; `inputs` gives times; `bursts::steady::views`; `motion::moved` and `between` with a `View`; `render::Plan` reads all photos first, then makes the frames.
 - **App/UI:** `burst_video_make` takes `steady`; Hold it steady tick-box; progress in percent.
 - Run on Windows only; macOS and CI not run. The look of the carried-on edges is for the owner to judge.
+
+## Burst videos that look natural (ADR-085) (2026-12-25)
+
+- **Cause:** plane and scenery were bent as one sheet; edges were made up; light and zoom changed from photo to photo. Found on stills of the owner's burst of 7 June, with the owner's leave.
+- **Core:** `bursts::points` (the same points in two photos, and which move together), `bursts::layers` (the subject cut out, two stiff layers, light, zoom, the frame's place, a check of itself); `bursts::render` uses them when steady, else `bursts::motion` as before; `bursts::steady` now shows less instead of carrying edges on.
+- **App/UI:** texts only. Unticking Hold it steady still gives whole photos.
+- Checked on 22 real bursts by making hidden photos again (ADR-085). About a third of the aircraft bursts tried were made in layers; the others as before, a little closer.
+- Run on Windows only; macOS and CI not run.

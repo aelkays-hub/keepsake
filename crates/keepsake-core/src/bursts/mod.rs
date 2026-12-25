@@ -7,14 +7,18 @@
 //! - One press of the shutter saved several times (white balance or DRO
 //!   bracketing) is one photo too: their times are the same to the
 //!   thousandth of a second.
-//! - [`motion`] makes the pictures in between, [`steady`] holds the subject
-//!   steady, and [`render`] makes the video, whole photos, nothing cropped.
+//! - [`render`] makes the video. Held steady, [`layers`] moves the subject
+//!   and what is behind it apart (by the [`points`] found in both photos),
+//!   or [`motion`] bends one photo into the next where that can not be told
+//!   and [`steady`] holds it. Otherwise every photo is shown whole.
 //!
 //! It only reads the catalog. What Duplicates marked as not kept is not
 //! looked at: a burst is every photo of it, whatever is hidden from the
 //! library, and making a video changes no such choice.
 
+pub mod layers;
 pub mod motion;
+pub mod points;
 pub mod render;
 pub mod steady;
 

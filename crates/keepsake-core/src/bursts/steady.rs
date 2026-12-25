@@ -4,14 +4,13 @@
 //! jump, however good the pictures in between are.
 //!
 //! [`views`] evens out the subject's way through the frame and moves each
-//! photo by the difference. Nothing is cropped: the photos are made a
-//! little smaller, so that each stays whole in the frame wherever it is
-//! moved to.
+//! photo by the difference. The frame shows a little less than a photo, so
+//! that no edge comes into it wherever they are moved to (ADR-085).
 
 /// How far to each side the way is evened out (seconds, one deviation).
 const EVEN_S: f32 = 1.2;
 /// The photos are moved over at most this share of the frame, in all.
-const MOST: f32 = 0.3;
+const MOST: f32 = 0.2;
 
 /// Which part of a photo's plane the frame shows: the point `x` of the
 /// frame (0–1) is `x · scale + dx` of the photo. Beyond 0–1 is beside it.
@@ -43,7 +42,7 @@ impl View {
 
 /// `at` evened out over `times` (seconds): at each time the line that fits
 /// what is near it best, so that a steady move stays as it is.
-fn even(at: &[f32], times: &[f32]) -> Vec<f32> {
+pub(super) fn even(at: &[f32], times: &[f32]) -> Vec<f32> {
     times
         .iter()
         .map(|&t0| {
@@ -95,7 +94,7 @@ pub fn views(moves: &[(f32, f32)], times: &[f32]) -> Vec<View> {
         let k = MOST / most;
         x.iter_mut().chain(&mut y).for_each(|v| *v *= k);
     }
-    let scale = 1.0 + span(&x).max(span(&y));
+    let scale = 1.0 - span(&x).max(span(&y));
     // The frame's middle is the middle of where the photos go.
     let from = |v: &[f32]| {
         let (l, h) = ends(v);
@@ -140,7 +139,7 @@ mod tests {
     }
 
     #[test]
-    fn a_wobbling_plane_is_held_and_every_photo_is_whole() {
+    fn a_wobbling_plane_is_held_and_no_edge_shows() {
         // As measured on a real burst, in 480ths of the width.
         let px = [
             28.9, -4.5, -8.2, -25.1, -10.6, 13.9, 39.6, -29.9, 7.6, -61.9, 10.5, 82.5, -54.2,
@@ -149,14 +148,12 @@ mod tests {
         let v = views(&moves, &times(14));
         let plain = shown(&moves, &[View::WHOLE; 14]);
         let held = shown(&moves, &v);
-        assert!(jolt(&held) * 6.0 < jolt(&plain), "{held:?}");
+        assert!(jolt(&held) * 2.5 < jolt(&plain), "{held:?}");
         for v in &v {
-            // The photo's edges, in the frame.
             for d in [v.dx, v.dy] {
-                let (l, r) = ((0.0 - d) / v.scale, (1.0 - d) / v.scale);
-                assert!(l >= -1e-4 && r <= 1.0 + 1e-4, "{l} {r}");
+                assert!(d >= -1e-4 && d + v.scale <= 1.0 + 1e-4, "{d}");
             }
-            assert!(v.scale <= 1.0 + MOST + 1e-4);
+            assert!(v.scale >= 1.0 - MOST - 1e-4);
         }
     }
 
