@@ -3078,3 +3078,9 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - **Core:** `bursts::layers::cut_out` looks three times (`differs`, `stays`, `spread`, `agreed`). Test `the_smooth_nose_belongs_to_the_plane` fails with the earlier code.
 - Checked on 43 other real bursts by numbers and outlines (ADR-085).
 - Not done: seen by the owner in a video, macOS, CI. In the burst of A7402571 some scenery still goes along behind the tail, as before.
+
+## Several bursts in reverse: the whole video backwards (ADR-086) (2026-12-25)
+
+- **Cause:** Play in reverse ran each burst backwards but left the bursts in their order, and was only beside the single burst.
+- **Core:** `bursts::all_reversed`. **UI:** Play in reverse beside Make one video of these; the strip's numbers show when each burst plays.
+- Not done: seen by the owner in a video, macOS, CI.

@@ -3,7 +3,8 @@
 // leave some out, choose the speed and make a smooth video: Keepsake makes
 // the pictures in between. Not held steady, every photo is shown whole.
 // Bursts ticked in the list go one after the other in one video (ADR-086),
-// in the order of the strip they are dragged in.
+// in the order of the strip they are dragged in, or the whole of it in
+// reverse: the last burst first, each from its last photo to its first.
 //
 // It has nothing to do with Duplicates: photos marked "not kept" there are
 // in their burst all the same, and nothing is marked here.
@@ -229,6 +230,7 @@ function Strip({
   making,
   onOpen,
   onOrder,
+  onHow,
   onMake,
 }: {
   picked: BurstDto[];
@@ -238,6 +240,7 @@ function Strip({
   making: boolean;
   onOpen: (b: BurstDto) => void;
   onOrder: (next: BurstDto[]) => void;
+  onHow: (h: How) => void;
   onMake: () => void;
 }) {
   const press = useRef<{ id: string; x: number; y: number; moved: boolean } | null>(null);
@@ -284,6 +287,8 @@ function Strip({
   const parts = picked.map((b) => usedOf(b, edits.get(b.id), how.speed));
   const photos = parts.reduce((n, p) => n + p.photos, 0);
   const seconds = parts.reduce((n, p) => n + p.seconds, 0);
+  /** When a burst plays: 1 is first. */
+  const place = (i: number) => (how.reverse ? picked.length - i : i + 1);
   const few = picked.find((_, i) => parts[i].photos < 2);
   return (
     <div className="burst-strip" data-testid="burst-strip">
@@ -296,9 +301,20 @@ function Strip({
               ? ` · ${few.name} has fewer than 2 photos left: put some back or take it out`
               : picked.length < 2
                 ? " · Tick another burst to put them in one video"
-                : " · Drag them into the order you want"}
+                : how.reverse
+                  ? " · In reverse: number 1, the last one here, plays first, and each runs backwards"
+                  : " · Drag them into the order you want"}
           </span>
         </span>
+        <label title="The whole video backwards: the last burst first, each from its last photo to its first">
+          <input
+            type="checkbox"
+            checked={how.reverse}
+            onChange={(e) => onHow({ ...how, reverse: e.target.checked })}
+            data-testid="burst-reverse-all"
+          />{" "}
+          Play in reverse
+        </label>
         <button onClick={() => onOrder([])} data-testid="burst-strip-clear">
           Clear
         </button>
@@ -321,7 +337,7 @@ function Strip({
             <button
               className={`burst-pick${b.id === open ? " on" : ""}${b.id === carry?.id ? " lifted" : ""}`}
               title="Drag it to another place, or use the left and right arrow keys"
-              aria-label={`${i + 1}: ${b.date ?? "No date"}, ${b.name}`}
+              aria-label={`${place(i)}: ${b.date ?? "No date"}, ${b.name}`}
               onPointerDown={(e) => {
                 if (e.button === 0)
                   press.current = { id: b.id, x: e.clientX, y: e.clientY, moved: false };
@@ -342,7 +358,7 @@ function Strip({
               ) : (
                 <span className="ph" />
               )}
-              <span className="no">{i + 1}</span>
+              <span className="no">{place(i)}</span>
             </button>
             <button
               className="take-out"
@@ -501,6 +517,7 @@ export function BurstVideosScreen() {
             setOpen(b.id);
           }}
           onOrder={setPicked}
+          onHow={setHow}
           onMake={() => make(picked)}
         />
       )}

@@ -28,6 +28,8 @@ On **Windows** and **macOS**.
    - **Expected:** they show in a strip above the list, oldest first, with their photos and length together. Drag one to another place (or use the left and right arrow keys): the order changes. The × takes one out.
 8. Leave a photo out of one of them, click **Make one video of these** and play the file.
    - **Expected:** the bursts follow one another in your order with a clean cut. The upright one is whole, black beside it.
+9. Tick **Play in reverse** beside **Make one video of these** and make it again.
+   - **Expected:** the numbers in the strip turn around. The video starts with the last photo of the last burst and ends with the first photo of the first one.
 
 ## Duplicates: the same moment only, and you decide
 

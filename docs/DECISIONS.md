@@ -2881,7 +2881,7 @@ No new dependency.
 - Each burst is held steady and evened out on its own (ADR-085), never across a cut.
 - **The frame** has the shape most of the bursts have (of two as common the bigger, then the first). A burst of another shape is whole in it, black beside it. One burst alone keeps its own shape.
 - A burst of which fewer than two photos can be read is left out of the video and its photos are counted as skipped.
-- **In reverse** the photos of each burst run from the last to the first, at the times they had. The bursts stay in the order the user gave.
+- **In reverse** the photos of each burst run from the last to the first, at the times they had, and the last burst comes first: the whole video backwards. The numbers in the strip show when each plays, and Play in reverse is there too. (Changed 2026-12-25: at first the bursts stayed in the order the user gave. Owner: "the reverse order does not appear to be for the multiple burst".)
 - The choice is not saved: it is gone when the screen is left. No new dependency, no schema change; it only reads the catalog, as before.
 
 **Tests.** `bursts` and `bursts::render` (unit), `burst_tests.rs` (`an_upright_burst_is_whole_beside_wide_ones`), `bursts.test.ts`, `bursts.spec.ts`.

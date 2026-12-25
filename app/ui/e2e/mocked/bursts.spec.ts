@@ -50,7 +50,11 @@ test("burst videos: several in one video, in the order dragged, in reverse", asy
   await expect(w.getByTestId("burst-frame")).toHaveCount(12);
   await expect(length).toContainText("2 bursts, 19 photos");
 
-  await w.getByTestId("burst-reverse").check();
+  // Reverse is for the whole video: the last burst plays first.
+  await w.getByTestId("burst-reverse-all").check();
+  await expect(w.getByTestId("burst-reverse")).toBeChecked();
+  expect(await order()).toEqual(["2: 2024-07-20, DSC0100.ARW", "1: 2023-05-06, DSC0200.ARW"]);
+  await expect(length).toContainText("the last one here, plays first");
   await w.getByTestId("burst-play").click();
   await expect(w.getByTestId("burst-frame").last()).toHaveAttribute("aria-pressed", "true");
   await w.getByTestId("burst-make-all").click();

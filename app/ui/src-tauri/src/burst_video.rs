@@ -147,8 +147,8 @@ pub fn burst_photos(state: State<'_, AppState>, burst: String) -> CmdResult<Vec<
 
 /// Make the video of `bursts`, in this order, at `path` (from the save
 /// dialog), without the photos left out of each, at `speed` (1: as fast as it was), the subject held
-/// steady or not, the photos of each last to first if `reverse`, in the
-/// background.
+/// steady or not, the whole video from its last photo to its first if
+/// `reverse`, in the background.
 #[tauri::command(async)]
 pub fn burst_video_make(
     state: State<'_, AppState>,
@@ -167,7 +167,7 @@ pub fn burst_video_make(
     }
     let mut inputs = bursts.iter().map(inputs).collect::<CmdResult<Vec<_>>>()?;
     if reverse {
-        inputs.iter_mut().for_each(|b| *b = bursts::reversed(b));
+        inputs = bursts::all_reversed(&inputs);
     }
     let open = state.open()?;
     {

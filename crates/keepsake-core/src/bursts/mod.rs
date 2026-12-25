@@ -210,6 +210,12 @@ pub fn reversed(inputs: &[render::Input]) -> Vec<render::Input> {
         .collect()
 }
 
+/// Several bursts for one video in reverse: the whole of it the other way
+/// round, the last burst first and each from its last photo to its first.
+pub fn all_reversed(bursts: &[Vec<render::Input>]) -> Vec<Vec<render::Input>> {
+    bursts.iter().rev().map(|b| reversed(b)).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -344,6 +350,12 @@ mod tests {
         assert_eq!(at, [0, 334, 667, 1334, 1667]);
         assert_eq!(back[0].asset, b.photos[5].id);
         assert_eq!(reversed(&back), inputs(b, &out));
+        // Several in one video: the last burst comes first, reversed too.
+        let two = [inputs(b, &out), inputs(b, &HashSet::new())[..3].to_vec()];
+        let all = all_reversed(&two);
+        assert_eq!(all, [reversed(&two[1]), reversed(&two[0])]);
+        assert_eq!(all[0][0].asset, b.photos[2].id);
+        assert_eq!(all_reversed(&all), two);
         // Exact times are used as they are.
         let all: Vec<Shot> = [7, 207, 407, 1007, 1207, 1407]
             .iter()
