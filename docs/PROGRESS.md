@@ -3092,3 +3092,8 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - **Core:** `bursts::sound` (`Track::read`, `fit`, `sample`, `join`), `render::make` takes a sound, `Ffmpeg::finish_with_sound`. **App:** `burst_sound_sample`; `burst_video_make` takes `sound`.
 - No new dependency, no schema change.
 - Not done: heard by the owner, macOS, CI. The recordings were measured, not listened to.
+
+## Version 0.17.0 (2026-12-25)
+
+- Version 0.17.0 everywhere, and its release notes: burst videos with sound (PR #168), stricter duplicates, the No date and Pictures of pictures reports, Don't know them, and the new choices in the face video (PR #167).
+- No schema change (still v26): 0.15.0 to 0.17.0 open the same library. No new dependency.
