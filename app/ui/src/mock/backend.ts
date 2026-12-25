@@ -480,6 +480,8 @@ function mockVideoDays(
   // those in the film strip (the user's order, by either copy) first, the
   // others after, by name, not in the video.
   const names = [0, 1, 2, 3, 4, 5].map((k) => `n${k}`);
+  // The dates entered for some of them.
+  const entered: Record<string, string> = { n0: "1987", n1: "1995-06" };
   const strip: string[] = [];
   for (const p of picks.undatedOrder) {
     const key = p.replace(/c$/, "");
@@ -505,13 +507,13 @@ function mockVideoDays(
       h: 0.45,
       alone: true,
       score: c.score,
-      date: null as string | null,
+      date: entered[photo] ?? null,
     }));
     const want = picks.chosen.find((c) => c.date === date)?.photo;
     const at = photos.findIndex((x) => x.photo === want);
     return {
       date,
-      label: null as string | null,
+      label: entered[photo] ?? null,
       undated: true,
       photos,
       chosen: Math.max(at, 0),

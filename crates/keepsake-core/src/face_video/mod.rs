@@ -542,7 +542,8 @@ pub struct Day {
     /// A photo with no date the user put in between the dated days
     /// ([`Picks::day_order`]): in the video there.
     pub between: bool,
-    /// What to call it, when not by its date (a year, or a typed month).
+    /// What to call it, when not by its date (a year, a typed month, or the
+    /// date typed for a photo with no date).
     pub label: Option<String>,
     /// Its photos, best first.
     pub photos: Vec<Scored>,

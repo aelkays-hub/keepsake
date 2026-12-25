@@ -119,6 +119,9 @@ test("photos with no date: drag them into the film strip, in order, and out", as
   await expect(pool).toHaveCount(6);
   await expect(strip).toHaveCount(0);
   await expect(w.getByTestId("fv-strip")).toContainText("Drag photos here one by one");
+  // The dates entered for them are shown.
+  const entered = w.getByTestId("fv-pool").getByTestId("fv-entered");
+  await expect(entered).toHaveText(["1987", "1995-06", "No date", "No date", "No date", "No date"]);
   const order = async () =>
     (await strip.evaluateAll((els) => els.map((e) => e.getAttribute("data-date")))).join(" ");
 
@@ -134,6 +137,7 @@ test("photos with no date: drag them into the film strip, in order, and out", as
   await expect(w.getByTestId("fv-summary")).toHaveText("61 days of 61 · 1:01");
   await drag(page, pool.nth(1), strip.nth(0), 0.1, "Put it in place 1 of the film strip");
   await expect.poll(order).toBe("undated-n1 undated-n3");
+  await expect(strip.nth(0).getByTestId("fv-entered")).toHaveText("1995-06");
   await drag(page, pool.nth(3), strip.nth(1), 0.9, "Put it in place 3 of the film strip");
   await expect.poll(order).toBe("undated-n1 undated-n3 undated-n5");
   await expect(pool).toHaveCount(3);
@@ -170,7 +174,7 @@ test("photos with no date: drag them into the film strip, in order, and out", as
   // A click opens it: its copies, and a button for the keyboard.
   await pool.nth(0).click();
   await expect(w.getByTestId("fv-detail").locator("strong")).toContainText(
-    "2 copies of this photo, shown once, not in the film strip",
+    "1987, the date you entered: 2 copies of this photo, shown once, not in the film strip",
   );
   await w.getByTestId("fv-place").click();
   await expect.poll(order).toBe("undated-n1 undated-n0");
