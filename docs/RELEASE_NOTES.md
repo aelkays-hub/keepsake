@@ -1,3 +1,35 @@
+# Keepsake 0.17.0
+
+Version 0.17.0 turns bursts into smooth videos, finds duplicates more strictly, and helps with photos that have no date. It has everything in 0.16.6. No schema change: 0.15.0 to 0.17.0 open the same library.
+
+## New in 0.17.0
+
+**Burst videos** (Tools → Burst videos)
+- **Keepsake finds your bursts and makes a smooth video of one**, of aircraft, people or anything else. The pictures in between are made on this computer.
+- **Hold it steady**, on at first, evens out the camera's wobble and shows a little less than the photos. Turn it off to keep the photos whole.
+- **Several bursts in one video:** tick them in the list and drag them into order. **Play in reverse** runs the whole video backwards.
+- **Five speeds**, from a quarter of the real speed to twice as fast.
+- **Sound:** one of five recordings of planes, or your own sound file or video. It is an effect, not the sound of that plane.
+- How natural it looks depends on the burst. A little of the background can move along with a plane.
+
+**Duplicates**
+- **Only photos of one moment are grouped:** taken within 3 seconds of each other, or the time you set with a slider, and nearly the same.
+- **You decide what to keep**, one photo or several. Marks left over from earlier groups can be taken off.
+- The days, the groups and the picture scroll separately, and the picture shows large with its tags and stars to edit.
+- **Hide duplicates** hides the ones you did not keep. Files are never deleted, and burst videos still use every photo.
+
+**Reports**
+- **No date:** photos with no date, by the person they are mostly of, from younger to older. The ages are estimates made on this computer. Edit names, tags and dates for one photo or several.
+- **Pictures of pictures:** likely photos and scans of prints, to confirm, with the date the original was taken.
+- **Faces:** **Don't know them** takes strangers off the faces with no name.
+
+**Face video**
+- Uses the photos where the person is the primary face; **All photos** takes the rest too.
+- Can show one photo a year, from the same time of year where there is one, or the days of one year.
+- Photos with no date can be dragged in between the dated days.
+
+There are topics on these in Tools → Help. What you choose is kept in the library folder. Original photos and videos are never changed.
+
 # Keepsake 0.16.6
 
 Version 0.16.6 tells who each photo is mostly of: its primary face. It has everything in 0.16.5. No schema change: 0.15.0 to 0.16.6 open the same library.
