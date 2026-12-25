@@ -6,12 +6,13 @@ use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
+use keepsake_core::bursts::sound::{self, Sound, Source};
 use keepsake_core::bursts::{self, render, Burst};
 use keepsake_core::catalog::{AssetId, Catalog};
 use keepsake_core::render::{source, Cache, RenderTools, Variant};
 use tauri::State;
 
-use crate::api::{BurstDto, BurstPhotoDto, BurstPickDto, BurstVideoStatusDto};
+use crate::api::{BurstDto, BurstPhotoDto, BurstPickDto, BurstSoundDto, BurstVideoStatusDto};
 use crate::convert;
 use crate::face_video::mp4_path;
 use crate::state::{err, AppState, CmdResult};
@@ -145,17 +146,44 @@ pub fn burst_photos(state: State<'_, AppState>, burst: String) -> CmdResult<Vec<
         .collect())
 }
 
+/// The sound the user chose.
+fn sound_of(s: &BurstSoundDto) -> CmdResult<Sound> {
+    let source = match (s.kind.as_str(), &s.path) {
+        ("file", Some(p)) => Source::File(p.into()),
+        ("file", None) => return Err("choose a sound first".into()),
+        (key, _) => Source::built_in(key).ok_or_else(|| format!("there is no sound {key}"))?,
+    };
+    Ok(Sound {
+        source,
+        volume: s.volume,
+    })
+}
+
+/// How long the sound is that one listens to (seconds).
+const LISTEN_S: u32 = 6;
+
+/// A few seconds of `sound` as it is in a video, as a WAV file, to listen to.
+#[tauri::command(async)]
+pub fn burst_sound_sample(sound: BurstSoundDto) -> CmdResult<tauri::ipc::Response> {
+    let ffmpeg = RenderTools::discover().ffmpeg;
+    sound::sample(&ffmpeg, &sound_of(&sound)?, LISTEN_S)
+        .map(tauri::ipc::Response::new)
+        .map_err(err)
+}
+
 /// Make the video of `bursts`, in this order, at `path` (from the save
 /// dialog), without the photos left out of each, at `speed` (1: as fast as it was), the subject held
 /// steady or not, the whole video from its last photo to its first if
-/// `reverse`, in the background.
+/// `reverse`, with `sound` under it, in the background.
 #[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
 pub fn burst_video_make(
     state: State<'_, AppState>,
     bursts: Vec<BurstPickDto>,
     speed: f32,
     steady: bool,
     reverse: bool,
+    sound: Option<BurstSoundDto>,
     path: String,
 ) -> CmdResult<BurstVideoStatusDto> {
     let out = mp4_path(&path)?;
@@ -165,6 +193,7 @@ pub fn burst_video_make(
     if bursts.is_empty() {
         return Err("choose a burst first".into());
     }
+    let sound = sound.as_ref().map(sound_of).transpose()?;
     let mut inputs = bursts.iter().map(inputs).collect::<CmdResult<Vec<_>>>()?;
     if reverse {
         inputs = bursts::all_reversed(&inputs);
@@ -194,6 +223,7 @@ pub fn burst_video_make(
                     &inputs,
                     speed,
                     steady,
+                    sound.as_ref(),
                     &out,
                     &mut |done, total| {
                         let mut j = job();
@@ -239,4 +269,25 @@ pub fn burst_video_status() -> BurstVideoStatusDto {
 #[tauri::command]
 pub fn burst_video_cancel() {
     CANCEL.store(true, Ordering::SeqCst);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sound_is_one_of_ours_or_a_file() {
+        let dto = |kind: &str, path: Option<&str>| BurstSoundDto {
+            kind: kind.into(),
+            path: path.map(Into::into),
+            volume: 0.5,
+        };
+        for b in &sound::BUILT_IN {
+            assert_eq!(sound_of(&dto(b.key, None)).unwrap().volume, 0.5);
+        }
+        let own = sound_of(&dto("file", Some("C:/a.mp3"))).unwrap();
+        assert_eq!(own.source, Source::File("C:/a.mp3".into()));
+        assert!(sound_of(&dto("file", None)).is_err());
+        assert!(sound_of(&dto("train", None)).is_err());
+    }
 }

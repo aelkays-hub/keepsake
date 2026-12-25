@@ -20,6 +20,7 @@ pub mod layers;
 pub mod motion;
 pub mod points;
 pub mod render;
+pub mod sound;
 pub mod steady;
 
 use std::collections::HashSet;

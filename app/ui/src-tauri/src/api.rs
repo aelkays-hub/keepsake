@@ -2468,6 +2468,17 @@ dto! {
         pub left_out: Vec<String>,
     }
 
+    /// The sound under a burst's video (ADR-087).
+    pub struct BurstSoundDto {
+        /// A built-in recording (`airliner`, `landing`, `airshow`,
+        /// `turboprop`, `propeller`), or `file`.
+        pub kind: String,
+        /// With `file`: the sound file, or the video with sound.
+        pub path: Option<String>,
+        /// 0 to 1.
+        pub volume: f32,
+    }
+
     /// Where making a burst's video stands.
     pub struct BurstVideoStatusDto {
         /// `idle`, `making`, `made`, `failed` or `stopped`.

@@ -1995,6 +1995,7 @@ export function installMock(): void {
           if (title.startsWith("Folder where your edited JPGs")) return "D:\\Photos\\Edits";
           if (title.startsWith("Import flight matches"))
             return "C:\\Users\\me\\Documents\\matches.csv";
+          if (title.startsWith("Choose a sound")) return "C:\\Users\\me\\Videos\\flypast.mp4";
           if (!title.startsWith("Import fin numbers")) throw new Error(`mock: ${cmd}`);
           return "C:\\Users\\me\\Documents\\fins.csv";
         }
@@ -2025,6 +2026,9 @@ export function installMock(): void {
         case "burst_video_cancel":
           if (st.burst.phase === "making") st.burst.phase = "stopped";
           return null;
+        // A WAV file with no sound in it: the header of an empty one.
+        case "burst_sound_sample":
+          return new ArrayBuffer(44);
         case "burst_video_make":
         case "burst_video_status": {
           const v = st.burst;

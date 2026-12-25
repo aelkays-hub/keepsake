@@ -16,6 +16,7 @@ use image::{imageops, DynamicImage, RgbImage};
 use super::layers::{small, Layers, Photo};
 use super::motion::{between, field, moved, Field, Picture, Small};
 use super::points::{same, Pair, Points};
+use super::sound::{Sound, Track};
 use super::steady::{views, View};
 use crate::catalog::{AssetId, Catalog};
 use crate::face_video::render::{Ffmpeg, FrameSink, FPS};
@@ -357,7 +358,7 @@ impl Reader<'_> {
 }
 
 /// Make the video of `bursts` at `out`, one after the other in this order,
-/// the subject held steady if `steady`. Each photo is counted twice in
+/// the subject held steady if `steady`, with `sound` under it. Each photo is counted twice in
 /// `progress(done, total)`: read, then put in the video. `cancel` stops it
 /// and removes the unfinished file.
 #[allow(clippy::too_many_arguments)]
@@ -369,10 +370,13 @@ pub fn make(
     bursts: &[Vec<Input>],
     speed: f32,
     steady: bool,
+    sound: Option<&Sound>,
     out: &Path,
     progress: &mut dyn FnMut(u64, u64),
     cancel: &AtomicBool,
 ) -> Result<Made, Error> {
+    // First, so that a file without sound is told at once.
+    let track = sound.map(|s| Track::read(&tools.ffmpeg, s)).transpose()?;
     let mut from = Reader {
         cat,
         lib,
@@ -385,8 +389,11 @@ pub fn make(
         &mut from, bursts, speed, steady, out, progress, cancel, &mut enc,
     );
     match (made, enc) {
-        (Ok(m), Some(e)) => {
-            e.finish(out)?;
+        (Ok((m, frames)), Some(e)) => {
+            match track {
+                Some(t) => e.finish_with_sound(&tools.ffmpeg, &t.fit(&frames), out)?,
+                None => e.finish(out)?,
+            }
             Ok(m)
         }
         (Ok(_), None) => Err(Error::Nothing),
@@ -399,7 +406,8 @@ pub fn make(
     }
 }
 
-/// The bursts of [`make`], into `enc`, started with the first of them.
+/// The bursts of [`make`], into `enc`, started with the first of them. Also
+/// how many frames each has.
 #[allow(clippy::too_many_arguments)]
 fn all(
     from: &mut Reader,
@@ -410,7 +418,7 @@ fn all(
     progress: &mut dyn FnMut(u64, u64),
     cancel: &AtomicBool,
     enc: &mut Option<Ffmpeg>,
-) -> Result<Made, Error> {
+) -> Result<(Made, Vec<u32>), Error> {
     let bursts: Vec<Vec<Input>> = bursts.iter().map(|b| with_a_frame(b, speed)).collect();
     let total = bursts.iter().map(|b| b.len() as u64 * 2).sum();
     let mut made = Made {
@@ -426,7 +434,7 @@ fn all(
         [_] => None,
         _ => from.frame(&bursts),
     };
-    let (mut before, mut frames) = (0, 0);
+    let (mut before, mut frames) = (0, Vec::new());
     for inputs in &bursts {
         let count = inputs.len() as u64;
         // The first photo sets the size.
@@ -488,10 +496,12 @@ fn all(
             let jpeg = kept.get(k).ok_or(Error::Nothing)?;
             Ok(still::decode(jpeg, None)?.to_rgb8())
         };
-        frames += write_frames(&mut again, &plan, size, speed, steady, cancel, &mut sink)?;
+        frames.push(write_frames(
+            &mut again, &plan, size, speed, steady, cancel, &mut sink,
+        )?);
     }
-    made.seconds = frames as f32 / FPS as f32;
-    Ok(made)
+    made.seconds = frames.iter().sum::<u32>() as f32 / FPS as f32;
+    Ok((made, frames))
 }
 
 /// A photo as a JPEG of high quality.

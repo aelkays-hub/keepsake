@@ -294,7 +294,33 @@ impl Ffmpeg {
     }
 
     /// Finish the video and move it to `out`.
-    pub fn finish(mut self, out: &Path) -> Result<(), FaceVideoError> {
+    pub fn finish(self, out: &Path) -> Result<(), FaceVideoError> {
+        let part = self.close()?;
+        std::fs::rename(part, out)?;
+        Ok(())
+    }
+
+    /// Finish the video, put the sound `samples` under it
+    /// ([`crate::bursts::sound::join`]) and move it to `out`.
+    pub fn finish_with_sound(
+        self,
+        ffmpeg: &Path,
+        samples: &[f32],
+        out: &Path,
+    ) -> Result<(), FaceVideoError> {
+        let silent = self.close()?;
+        let part = part_path(&silent);
+        let done = crate::bursts::sound::join(ffmpeg, &silent, samples, &part)
+            .and_then(|()| Ok(std::fs::rename(&part, out)?));
+        let _ = std::fs::remove_file(&silent);
+        if done.is_err() {
+            let _ = std::fs::remove_file(&part);
+        }
+        done
+    }
+
+    /// Finish the part file, which is left where it is.
+    fn close(mut self) -> Result<PathBuf, FaceVideoError> {
         drop(self.stdin.take());
         let status = self.child.wait()?;
         let text = self.error_text();
@@ -306,8 +332,7 @@ impl Ffmpeg {
                 text
             }));
         }
-        std::fs::rename(&self.part, out)?;
-        Ok(())
+        Ok(self.part)
     }
 
     /// Stop and remove the unfinished file.

@@ -53,6 +53,8 @@ pub enum FaceVideoError {
     NoPerson(i64),
     #[error("no days are included, so there is nothing to make")]
     Nothing,
+    #[error("no sound could be read from {0}")]
+    NoSound(String),
     #[error("ffmpeg: {0}")]
     Ffmpeg(String),
     #[error("stopped")]

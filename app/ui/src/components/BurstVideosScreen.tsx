@@ -15,8 +15,10 @@ import {
   api,
   fileUrl,
   pickSaveVideo,
+  pickSound,
   type BurstDto,
   type BurstPhotoDto,
+  type BurstSoundDto,
   type BurstVideoStatusDto,
 } from "../api";
 import {
@@ -25,6 +27,7 @@ import {
   movePick,
   ofKind,
   pick,
+  SOUNDS,
   SPEEDS,
   usedOf,
   videoName,
@@ -43,6 +46,7 @@ interface How {
   speed: number;
   steady: boolean;
   reverse: boolean;
+  sound: BurstSoundDto | null;
 }
 
 /** The speed, beside one burst and beside the bursts ticked. */
@@ -62,6 +66,124 @@ function Speed({ how, onHow, testid }: { how: How; onHow: (h: How) => void; test
         ))}
       </select>
     </label>
+  );
+}
+
+/** The sound under the video: a built-in one or a file of the user's, how
+ * loud, and a listen to it. */
+function Sound({
+  how,
+  onHow,
+  testid,
+}: {
+  how: How;
+  onHow: (h: How) => void;
+  /** Two of them are on the screen at once: each has its own. */
+  testid: string;
+}) {
+  const { sound } = how;
+  const [problem, setProblem] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const stop = useRef<(() => void) | null>(null);
+  const quiet = () => {
+    stop.current?.();
+    stop.current = null;
+    setPlaying(false);
+  };
+  // Nothing plays on when the choice changes or the screen is left.
+  useEffect(() => {
+    setProblem(null);
+    return () => {
+      stop.current?.();
+      stop.current = null;
+      setPlaying(false);
+    };
+  }, [sound]);
+
+  const volume = sound?.volume ?? 0.7;
+  const own = () =>
+    pickSound("Choose a sound, or a video with sound")
+      .then((path) => path && onHow({ ...how, sound: { kind: "file", path, volume } }))
+      .catch((e) => setProblem(String(e)));
+  const listen = () => {
+    if (!sound) return;
+    let live = true;
+    stop.current = () => {
+      live = false;
+    };
+    setPlaying(true);
+    api
+      .burstSoundSample(sound)
+      .then((wav) => {
+        if (!live) return;
+        const url = URL.createObjectURL(new Blob([wav], { type: "audio/wav" }));
+        const audio = new Audio(url);
+        stop.current = () => {
+          audio.pause();
+          URL.revokeObjectURL(url);
+        };
+        audio.onended = quiet;
+        return audio.play();
+      })
+      .catch((e) => {
+        // Stopped before it began to play is not a problem.
+        if ((e as Error)?.name === "AbortError" || !live) return;
+        quiet();
+        setProblem(String(e));
+      });
+  };
+  return (
+    <>
+      <label title="Each burst has the sound of a plane coming nearer and going away again. It runs forwards at its own speed, also in reverse">
+        Sound{" "}
+        <select
+          value={sound?.kind ?? ""}
+          onChange={(e) => {
+            const kind = e.target.value;
+            if (kind === "file") void own();
+            else onHow({ ...how, sound: kind ? { kind, path: null, volume } : null });
+          }}
+          data-testid={testid}
+        >
+          {SOUNDS.map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {sound?.path && (
+        <button onClick={own} title={`${sound.path}: choose another`} data-testid={`${testid}-own`}>
+          {sound.path.split(/[\\/]/).pop()}
+        </button>
+      )}
+      {sound && (
+        <>
+          <label>
+            Volume{" "}
+            <input
+              type="range"
+              min={10}
+              max={100}
+              step={5}
+              value={Math.round(sound.volume * 100)}
+              onChange={(e) =>
+                onHow({ ...how, sound: { ...sound, volume: Number(e.target.value) / 100 } })
+              }
+              data-testid={`${testid}-volume`}
+            />
+          </label>
+          <button onClick={playing ? quiet : listen} data-testid={`${testid}-listen`}>
+            {playing ? "Stop listening" : "Listen"}
+          </button>
+        </>
+      )}
+      {problem && (
+        <span className="error" role="alert">
+          {problem}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -207,6 +329,7 @@ function Burst({
           />{" "}
           Play in reverse
         </label>
+        <Sound how={how} onHow={onHow} testid="burst-sound" />
         <span className="grow muted" data-testid="burst-length">
           {fmt.plural(count, "photo")}, a video of {lengthText(seconds)}
         </span>
@@ -323,6 +446,7 @@ function Strip({
           />{" "}
           Play in reverse
         </label>
+        <Sound how={how} onHow={onHow} testid="burst-sound-all" />
         <button onClick={() => onOrder([])} data-testid="burst-strip-clear">
           Clear
         </button>
@@ -395,7 +519,7 @@ export function BurstVideosScreen() {
   const [open, setOpen] = useState<string | null>(null);
   const [picked, setPicked] = useState<BurstDto[]>([]);
   const [edits, setEdits] = useState<Map<string, Edit>>(new Map());
-  const [how, setHow] = useState<How>({ speed: 1, steady: true, reverse: false });
+  const [how, setHow] = useState<How>({ speed: 1, steady: true, reverse: false, sound: null });
   const [most, setMost] = useState(PAGE);
   const [status, setStatus] = useState<BurstVideoStatusDto | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -428,13 +552,13 @@ export function BurstVideosScreen() {
   const making = status?.phase === "making";
 
   const make = (of: BurstDto[]) => {
-    const { speed, steady, reverse } = how;
+    const { speed, steady, reverse, sound } = how;
     const picks = of.map((b) => ({ burst: b.id, leftOut: edits.get(b.id)?.out ?? [] }));
     setProblem(null);
     pickSaveVideo("Save the burst video", videoName(of, speed, reverse))
       .then((path) => {
         if (!path) return;
-        return api.burstVideoMake(picks, speed, steady, reverse, path).then((st) => {
+        return api.burstVideoMake(picks, speed, steady, reverse, sound, path).then((st) => {
           setStatus(st);
           poll();
         });

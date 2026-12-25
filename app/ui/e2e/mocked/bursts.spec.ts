@@ -64,6 +64,14 @@ test("burst videos: several in one video, in the order dragged, in reverse", asy
   expect(Math.abs((await seconds()) * 2 - real)).toBeLessThan(0.11);
   await w.getByTestId("burst-play").click();
   await expect(w.getByTestId("burst-frame").last()).toHaveAttribute("aria-pressed", "true");
+  // A built-in sound for all of them, quieter.
+  await w.getByTestId("burst-sound-all").selectOption({ label: "Propeller plane" });
+  await expect(w.getByTestId("burst-sound")).toHaveValue("propeller");
+  await w.getByTestId("burst-sound-all-volume").fill("40");
+  await w.getByTestId("burst-sound-all-listen").click();
+  await expect
+    .poll(() => calls(page, "burst_sound_sample"))
+    .toEqual([{ sound: { kind: "propeller", path: null, volume: 0.4 } }]);
   await w.getByTestId("burst-make-all").click();
   const path = "C:\\Users\\me\\Videos\\2 bursts 2023-05-06 to 2024-07-20 2x speed reverse.mp4";
   await expect(w.getByTestId("burst-made")).toContainText(`Saved ${path} (2 bursts, `);
@@ -76,6 +84,7 @@ test("burst videos: several in one video, in the order dragged, in reverse", asy
       speed: 2,
       steady: true,
       reverse: true,
+      sound: { kind: "propeller", path: null, volume: 0.4 },
       path,
     },
   ]);
@@ -114,6 +123,14 @@ test("burst videos: open one, leave a photo out, slow it down, make it", async (
 
   // Held steady unless the user says no.
   await expect(w.getByTestId("burst-steady")).toBeChecked();
+  // No sound unless one is chosen; one of the user's own, then none again.
+  const sound = w.getByTestId("burst-sound");
+  await expect(sound).toHaveValue("");
+  await sound.selectOption({ label: "My own sound…" });
+  await expect(w.getByTestId("burst-sound-own")).toHaveText("flypast.mp4");
+  await expect(sound).toHaveValue("file");
+  await sound.selectOption({ label: "No sound" });
+  await expect(w.getByTestId("burst-sound-listen")).toHaveCount(0);
   await w.getByTestId("burst-make").click();
   const path = "C:\\Users\\me\\Videos\\Burst 2024-07-20 DSC0100 half speed.mp4";
   await expect(w.getByTestId("burst-made")).toContainText(`Saved ${path}`);
@@ -123,6 +140,7 @@ test("burst videos: open one, leave a photo out, slow it down, make it", async (
       speed: 0.5,
       steady: true,
       reverse: false,
+      sound: null,
       path,
     },
   ]);

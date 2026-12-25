@@ -62,6 +62,7 @@ import type { FaceVideoDaysDto } from "./bindings/FaceVideoDaysDto";
 import type { BurstDto } from "./bindings/BurstDto";
 import type { BurstPhotoDto } from "./bindings/BurstPhotoDto";
 import type { BurstPickDto } from "./bindings/BurstPickDto";
+import type { BurstSoundDto } from "./bindings/BurstSoundDto";
 import type { BurstVideoStatusDto } from "./bindings/BurstVideoStatusDto";
 import type { FaceVideoPicksDto } from "./bindings/FaceVideoPicksDto";
 import type { FaceVideoStatusDto } from "./bindings/FaceVideoStatusDto";
@@ -144,6 +145,7 @@ export type {
   BurstDto,
   BurstPhotoDto,
   BurstPickDto,
+  BurstSoundDto,
   BurstVideoStatusDto,
   FaceVideoPicksDto,
   FaceVideoStatusDto,
@@ -480,8 +482,19 @@ export const api = {
     speed: number,
     steady: boolean,
     reverse: boolean,
+    sound: BurstSoundDto | null,
     path: string,
-  ) => invoke<BurstVideoStatusDto>("burst_video_make", { bursts, speed, steady, reverse, path }),
+  ) =>
+    invoke<BurstVideoStatusDto>("burst_video_make", {
+      bursts,
+      speed,
+      steady,
+      reverse,
+      sound,
+      path,
+    }),
+  /** A few seconds of a sound as it is in a video: a WAV file. */
+  burstSoundSample: (sound: BurstSoundDto) => invoke<ArrayBuffer>("burst_sound_sample", { sound }),
   burstVideoStatus: () => invoke<BurstVideoStatusDto>("burst_video_status"),
   burstVideoCancel: () => invoke<void>("burst_video_cancel"),
   faceVideoChoose: (person: number) => invoke<FaceVideoStatusDto>("face_video_choose", { person }),
@@ -774,6 +787,20 @@ export const events = {
 export async function pickFile(title: string): Promise<string | null> {
   const { open } = await import("@tauri-apps/plugin-dialog");
   const r = await open({ directory: false, multiple: false, title });
+  return typeof r === "string" ? r : null;
+}
+
+/** Ask the native dialog for a sound file or a video (null if cancelled). */
+export async function pickSound(title: string): Promise<string | null> {
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const sounds = ["mp3", "wav", "m4a", "aac", "flac", "ogg", "opus", "wma", "aif", "aiff"];
+  const videos = ["mp4", "mov", "mts", "m2ts", "avi", "mkv", "wmv", "m4v", "mpg"];
+  const r = await open({
+    directory: false,
+    multiple: false,
+    title,
+    filters: [{ name: "Sounds and videos", extensions: [...sounds, ...videos] }],
+  });
   return typeof r === "string" ? r : null;
 }
 

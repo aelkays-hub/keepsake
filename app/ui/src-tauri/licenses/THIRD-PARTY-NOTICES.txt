@@ -36,6 +36,11 @@ AI models are downloaded by the user, not shipped; each one's licence is
 listed in Keepsake's Settings where it is downloaded (SigLIP 2, PP-OCRv5,
 YOLOX-s and SFace: Apache-2.0; YuNet: MIT).
 
+Aircraft sounds for burst videos (shortened recordings, in Keepsake)
+  Licence: CC0 1.0 (public domain). From https://freesound.org, sounds 315661
+  and 315660 by Hoscalegeek, 262753 by bigpickle51, 40625 by xyzr_kx and
+  251971 by clif_creates.
+
 ============================================================================
 
 2. RUST CRATES BUILT INTO KEEPSAKE (368)

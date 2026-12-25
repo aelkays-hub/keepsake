@@ -21,6 +21,17 @@ export const SPEEDS: [number, string][] = [
   [0.25, "Quarter speed"],
 ];
 
+/** The sounds a video can have (ADR-087): built in, or the user's own. */
+export const SOUNDS: [string, string][] = [
+  ["", "No sound"],
+  ["airliner", "Airliner passing"],
+  ["landing", "Jet landing close by"],
+  ["airshow", "Air show jet"],
+  ["turboprop", "Propeller airliner"],
+  ["propeller", "Propeller plane"],
+  ["file", "My own sound…"],
+];
+
 /** The bursts of a kind (`""`: every kind). */
 export function ofKind(all: BurstDto[], kind: string): BurstDto[] {
   return kind ? all.filter((b) => b.kind === kind) : all;

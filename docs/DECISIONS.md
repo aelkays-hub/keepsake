@@ -2886,3 +2886,28 @@ No new dependency.
 - The choice is not saved: it is gone when the screen is left. No new dependency, no schema change; it only reads the catalog, as before.
 
 **Tests.** `bursts` and `bursts::render` (unit), `burst_tests.rs` (`an_upright_burst_is_whole_beside_wide_ones`), `bursts.test.ts`, `bursts.spec.ts`.
+
+## ADR-087 — Burst videos: a sound under them
+
+**Status**: Accepted (2026-12-25, product owner: "can we add sound effects to airplane videos"; of the choices offered, "Built-in and my own"). Adds to ADR-082 and ADR-086.
+
+**Decision**
+- **Sound** is a choice for the whole video, none at first: one of five built-in recordings, or a sound file or video of the user's from a file dialog. It has a volume and a Listen.
+- Each burst has a pass of its own: the loudest half second of the sound is in the middle, with a short fade at both ends. A built-in one also comes nearer and goes away. A sound shorter than the burst goes round, blended into itself. Only the first 3 minutes of a file are looked at.
+- It runs forwards at its own speed whatever the video does: a reversed or slowed engine sounds wrong.
+- It is an effect, not the sound of that plane. Help says so.
+- The video is made first, then written once more with the sound (AAC, 192 kbit/s), its pictures untouched. The sound is read before anything is made, so that a file without any is told at once.
+
+**The recordings** (approved by the owner before download, 2026-12-25), all **CC0 1.0** on their pages at freesound.org. From the site's MP3 copies, cut to 24 s around the loudest moment, 128 kbit/s, 1.9 MB together, built into the app:
+
+| Sound | Freesound | By |
+|---|---|---|
+| Airliner passing | 315661, Boeing 777-200 at 300 m | Hoscalegeek |
+| Jet landing close by | 262753 | bigpickle51 |
+| Air show jet | 40625, Chicago 2007 | xyzr_kx |
+| Propeller airliner | 315660, ATR 72 at 300 m | Hoscalegeek |
+| Propeller plane | 251971, near LAX | clif_creates |
+
+CC0 asks for no credit; it is given in the third-party notices all the same. No new program or library: the FFmpeg already used does it. No schema change; the choice is not saved.
+
+**Tests.** `bursts::sound` (unit), `burst_tests.rs` (`a_sound_goes_under_the_video`), `burst_video` (app), `bursts.spec.ts`.

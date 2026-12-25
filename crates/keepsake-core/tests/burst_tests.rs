@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 
 use image::{DynamicImage, Rgb, RgbImage};
+use keepsake_core::bursts::sound::{self, Sound, Source};
 use keepsake_core::bursts::{self, render};
 use keepsake_core::catalog::{AssetId, CaptureTime, Catalog, DuplicateChoice, VolumeKind};
 use keepsake_core::face_video::{render::part_path, FaceVideoError};
@@ -148,6 +149,7 @@ fn make(
         &[bursts::inputs(b, left_out)],
         1.0,
         true,
+        None,
         &w.tmp.path().join(name),
         &mut |_, _| {},
         &AtomicBool::new(stop),
@@ -208,6 +210,7 @@ fn the_video_is_whole_and_smooth_and_a_stopped_one_leaves_nothing() {
         &[b.clone(), b[..1].to_vec(), b[..4].to_vec()],
         1.0,
         true,
+        None,
         &w.tmp.path().join("both.mp4"),
         &mut |done, total| seen.push((done, total)),
         &AtomicBool::new(false),
@@ -270,6 +273,7 @@ fn an_upright_burst_is_whole_beside_wide_ones() {
             &both,
             1.0,
             steady,
+            None,
             &w.tmp.path().join("shapes.mp4"),
             &mut |_, _| {},
             &AtomicBool::new(false),
@@ -299,4 +303,105 @@ fn an_upright_burst_is_whole_beside_wide_ones() {
             assert!(frames[30].get_pixel(50, 90).0[0] > 150);
         }
     }
+}
+
+/// A sound under the video: as long as it, from a built-in recording or a
+/// file of the user's; a file without one is refused before anything is made.
+#[test]
+fn a_sound_goes_under_the_video() {
+    let Some(tools) = tools() else {
+        eprintln!("skipped: no ffmpeg in vendor/");
+        return;
+    };
+    let mut w = world();
+    let burst = bursts::inputs(&bursts::find(&w.cat).unwrap()[0], &HashSet::new());
+    let two = [burst.clone(), burst];
+    let mut make = |source: Source, name: &str| {
+        render::make(
+            &mut w.cat,
+            &w.lib,
+            &Cache::new(w.tmp.path().join("cache")),
+            &tools,
+            &two,
+            1.0,
+            false,
+            Some(&Sound {
+                source,
+                volume: 0.7,
+            }),
+            &w.tmp.path().join(name),
+            &mut |_, _| {},
+            &AtomicBool::new(false),
+        )
+    };
+    // How long each stream is, and the loudest sample.
+    let look = |path: &std::path::Path| -> (Vec<(String, f32)>, f32) {
+        let probe = std::process::Command::new(&tools.ffprobe)
+            .args(["-v", "error", "-show_entries", "stream=codec_name,duration"])
+            .args(["-of", "csv=p=0"])
+            .arg(path)
+            .output()
+            .unwrap();
+        let streams = String::from_utf8_lossy(&probe.stdout)
+            .lines()
+            .map(|l| {
+                let (name, s) = l.trim().split_once(',').unwrap();
+                (name.to_owned(), s.parse().unwrap())
+            })
+            .collect();
+        let raw = std::process::Command::new(&tools.ffmpeg)
+            .args(["-v", "error", "-i"])
+            .arg(path)
+            .args(["-map", "0:a", "-f", "f32le", "-"])
+            .output()
+            .unwrap()
+            .stdout;
+        let top = raw
+            .chunks(4)
+            .map(|b| f32::from_le_bytes(b.try_into().unwrap()).abs())
+            .fold(0.0, f32::max);
+        (streams, top)
+    };
+    for b in &sound::BUILT_IN {
+        let source = Source::built_in(b.key).unwrap();
+        let made = make(source, "plane.mp4").unwrap();
+        let (streams, top) = look(&made.path);
+        assert_eq!(streams.len(), 2, "{streams:?}");
+        assert_eq!(streams[1].0, "aac");
+        for (_, s) in &streams {
+            assert!((s - 62.0 / 30.0).abs() < 0.03, "{}: {streams:?}", b.key);
+        }
+        assert!((0.4..0.9).contains(&top), "{}: {top}", b.key);
+    }
+    assert_eq!(Source::built_in("train"), None);
+
+    // The sound of a video, and a video that has none.
+    let (with, out) = (w.tmp.path().join("plane.mp4"), w.tmp.path().join("own.mp4"));
+    let before = std::fs::read(&with).unwrap();
+    let made = make(Source::File(with.clone()), "own.mp4").unwrap();
+    assert!(look(&made.path).1 > 0.4);
+    assert_eq!(std::fs::read(&with).unwrap(), before, "only read");
+    let silent = w.media.join("DSC00.jpg");
+    for bad in [silent, w.tmp.path().join("gone.mp3")] {
+        let r = make(Source::File(bad), "none.mp4");
+        assert!(matches!(r, Err(FaceVideoError::NoSound(_))), "{r:?}");
+    }
+    assert!(!w.tmp.path().join("none.mp4").exists());
+    // No part file is left of any of them.
+    let left = std::fs::read_dir(w.tmp.path()).unwrap().flatten();
+    let parts: Vec<_> = left
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.contains(".part"))
+        .collect();
+    assert!(parts.is_empty(), "{parts:?}");
+    assert!(out.exists());
+
+    // To listen to: 2 seconds, two channels of 16 bits.
+    let listen = Sound {
+        source: Source::built_in("airliner").unwrap(),
+        volume: 1.0,
+    };
+    let wav = sound::sample(&tools.ffmpeg, &listen, 2).unwrap();
+    assert_eq!(&wav[..4], b"RIFF");
+    assert_eq!(wav.len(), 44 + 2 * sound::RATE * 4);
 }

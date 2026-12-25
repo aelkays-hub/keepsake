@@ -335,6 +335,7 @@ pub fn run() {
             undated::undated_date,
             burst_video::burst_list,
             burst_video::burst_photos,
+            burst_video::burst_sound_sample,
             burst_video::burst_video_make,
             burst_video::burst_video_status,
             burst_video::burst_video_cancel,

@@ -32,6 +32,10 @@ On **Windows** and **macOS**.
    - **Expected:** the numbers in the strip turn around. The video starts with the last photo of the last burst and ends with the first photo of the first one.
 10. Beside it, set **Speed** to **2× speed**, then **1.5× speed**, and make the video at each.
     - **Expected:** the length shown gets shorter, and each video lasts about that long.
+11. Set **Sound** to **Propeller plane** and click **Listen**, then make a video of two bursts.
+    - **Expected:** you hear a few seconds of a propeller plane. In the video it comes nearer and goes away once for each burst, with no click at the cut. In reverse it still runs forwards.
+12. Choose **My own sound…** and pick a video in which a plane flies past. Then pick a video without sound.
+    - **Expected:** the loudest part of the first is in the middle of each burst, and your file is not changed. The second says that no sound could be read, and no video is made.
 
 ## Duplicates: the same moment only, and you decide
 

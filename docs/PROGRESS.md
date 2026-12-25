@@ -3085,3 +3085,10 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - **Core:** `bursts::all_reversed`. **UI:** Play in reverse beside Make one video of these; the strip's numbers show when each burst plays.
 - **Speed** there too, with 1.5× and 2× (`render::SPEEDS`); `with_a_frame` keeps a quick burst as fast as asked.
 - Not done: seen by the owner in a video, macOS, CI.
+
+## Burst videos: a sound under them (ADR-087) (2026-12-25)
+
+- Asked for by the owner: **Sound** beside Speed and Play in reverse, for one burst or several: five built-in recordings of planes (CC0) or a file of the user's, a volume, and Listen.
+- **Core:** `bursts::sound` (`Track::read`, `fit`, `sample`, `join`), `render::make` takes a sound, `Ffmpeg::finish_with_sound`. **App:** `burst_sound_sample`; `burst_video_make` takes `sound`.
+- No new dependency, no schema change.
+- Not done: heard by the owner, macOS, CI. The recordings were measured, not listened to.
