@@ -40,11 +40,13 @@ test("burst videos: open one, leave a photo out, slow it down, make it", async (
   await w.getByTestId("burst-speed").selectOption({ label: "Half speed" });
   await expect(w.getByTestId("burst-length")).toHaveText("11 photos, a video of 6.7 s");
 
+  // Held steady unless the user says no.
+  await expect(w.getByTestId("burst-steady")).toBeChecked();
   await w.getByTestId("burst-make").click();
   const path = "C:\\Users\\me\\Videos\\Burst 2024-07-20 DSC0100 half speed.mp4";
   await expect(w.getByTestId("burst-made")).toContainText(`Saved ${path}`);
   expect(await calls(page, "burst_video_make")).toEqual([
-    { burst: "a100", leftOut: ["a111"], speed: 0.5, path },
+    { burst: "a100", leftOut: ["a111"], speed: 0.5, steady: true, path },
   ]);
   // No duplicate choice was made or changed.
   expect(await calls(page, "ai_keep_of_group")).toEqual([]);

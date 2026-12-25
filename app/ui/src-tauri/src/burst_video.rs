@@ -129,13 +129,15 @@ pub fn burst_photos(state: State<'_, AppState>, burst: String) -> CmdResult<Vec<
 }
 
 /// Make the video of `burst` at `path` (from the save dialog), without the
-/// photos `left_out`, at `speed` (1: as fast as it was), in the background.
+/// photos `left_out`, at `speed` (1: as fast as it was), the subject held
+/// steady or not, in the background.
 #[tauri::command(async)]
 pub fn burst_video_make(
     state: State<'_, AppState>,
     burst: String,
     left_out: Vec<String>,
     speed: f32,
+    steady: bool,
     path: String,
 ) -> CmdResult<BurstVideoStatusDto> {
     let out = mp4_path(&path)?;
@@ -160,7 +162,7 @@ pub fn burst_video_make(
         *j = Job {
             phase: "making",
             burst: Some(b.id()),
-            total: inputs.len() as u64,
+            total: inputs.len() as u64 * 2,
             ..Job::default()
         };
         CANCEL.store(false, Ordering::SeqCst);
@@ -175,8 +177,8 @@ pub fn burst_video_make(
                     &open.cache,
                     &RenderTools::discover(),
                     &inputs,
-                    b.interval_s(),
                     speed,
+                    steady,
                     &out,
                     &mut |done, total| {
                         let mut j = job();

@@ -2826,3 +2826,22 @@ No new dependency.
 - "Copies of one picture" in the face video and "the same shot" in Read aircraft keep their own bars (0.93 and 0.88). No schema change.
 
 **Tests.** `ai::duplicates` (unit), `ai_tests.rs`, `duplicates.test.ts`, `ai.spec.ts` (Playwright).
+
+## ADR-084 — Burst videos: one press is one photo, and the subject is held steady
+
+**Status**: Accepted (2026-12-25, product owner: "the video I just generated does not seem smooth at all"). Adds to ADR-082.
+
+**Context**, measured on the owner's video and photos (read-only, numbers only).
+- The video was of A7402874 to A7402888: 15 files, but DRO bracketing saves each press of the shutter as three files with the same time to the thousandth. It was 5 photos about a second apart, taken for a burst of 4.4 a second: the picture stood still for 14 frames, then changed in 7. 5 of the 576 bursts found were like this.
+- In real bursts the pictures in between fit, but the plane jumps in the frame by up to 17% of its width from one photo to the next, back and forth, as the camera follows it by hand. The video showed each jump.
+
+**Decision.**
+- **Files of one camera with the same time to the thousandth of a second are one photo.** Times in whole seconds say nothing about this and are left as they were.
+- **Exact times are used** where the camera wrote them, instead of even spacing.
+- **Hold it steady** (`bursts::steady`), on unless unticked: the subject's way through the frame is evened out over about a second to each side, and each photo moved by the difference. A steady move across the frame stays as it is.
+- **Still nothing cropped**: the photos are made smaller by as much as they are moved (8 to 19% in the four bursts measured, 30% at most), so each is whole. Beside a photo its edge is carried on, softer with the distance: sky goes on as sky.
+- Measured with a separate tracker on four real bursts, the biggest change of speed (pixels a frame, at 1,920 wide): 49.7 to 4.1, 13.6 to 0.8, 8.5 to 4.9, 9.7 to 2.4.
+
+**Not done.** A subject in front of a detailed background moves apart from it and can still smear; changes of zoom and tilt between photos are not evened out. No new dependency, no schema change.
+
+**Tests.** `bursts`, `bursts::steady`, `bursts::motion`, `bursts::render` (unit; `a_plane_that_jumps_about_runs_smoothly`), `burst_tests.rs`, `bursts.spec.ts`.

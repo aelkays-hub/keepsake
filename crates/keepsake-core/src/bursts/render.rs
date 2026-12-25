@@ -11,7 +11,8 @@ use std::time::Duration;
 
 use image::{imageops, DynamicImage, RgbImage};
 
-use super::motion::{between, field, Small};
+use super::motion::{between, field, moved, Field, Picture, Small};
+use super::steady::{views, View};
 use crate::catalog::{AssetId, Catalog};
 use crate::face_video::render::{Ffmpeg, FrameSink, FPS};
 use crate::face_video::FaceVideoError as Error;
@@ -25,25 +26,25 @@ pub const LONG_EDGE: u32 = 1920;
 /// As fast as it was, half and a quarter of that.
 pub const SPEEDS: [f32; 3] = [1.0, 0.5, 0.25];
 
-/// A photo of the burst, and its place in it.
+/// A photo of the burst, and when it was taken after the first (ms).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Input {
     pub asset: AssetId,
-    pub place: u32,
+    pub at_ms: i64,
 }
 
-/// Frames from one photo to the next, `places` further on.
-pub fn frames_between(places: u32, interval_s: f32, speed: f32) -> u32 {
+/// The frame each photo is at, for photos taken at `at_ms`: in order, at
+/// least one further on each time.
+pub fn frames(at_ms: &[i64], speed: f32) -> Vec<u32> {
     let speed = if speed > 0.0 { speed } else { 1.0 };
-    ((places as f32 * interval_s / speed * FPS as f32).round() as u32).max(1)
-}
-
-/// The video's frames: each photo once, and those in between.
-pub fn frames(inputs: &[Input], interval_s: f32, speed: f32) -> u32 {
-    let steps = inputs
-        .windows(2)
-        .map(|w| frames_between(w[1].place - w[0].place, interval_s, speed));
-    steps.sum::<u32>() + u32::from(!inputs.is_empty())
+    let first = at_ms.first().copied().unwrap_or(0);
+    let mut out: Vec<u32> = Vec::with_capacity(at_ms.len());
+    for t in at_ms {
+        let at = ((t - first) as f32 / 1000.0 / speed * FPS as f32).round() as u32;
+        let next = out.last().map_or(0, |f| f + 1);
+        out.push(at.max(next));
+    }
+    out
 }
 
 /// The video's size for photos of `w` × `h`: the same shape, even sides (as
@@ -90,7 +91,7 @@ pub fn whole(img: &RgbImage, size: (u32, u32)) -> Result<RgbImage, Error> {
 }
 
 /// Where a photo's picture came from.
-struct Picture {
+struct Source {
     img: RgbImage,
     small: bool,
 }
@@ -102,13 +103,13 @@ fn read(
     tools: &RenderTools,
     exif: Option<&ExifTool>,
     asset: AssetId,
-) -> Result<Picture, Error> {
+) -> Result<Source, Error> {
     let open = |p: &Path| -> Result<RgbImage, Error> {
         Ok(still::decode(&std::fs::read(p)?, None)?.to_rgb8())
     };
     if let Some(p) = cache.lookup(cat, asset, Variant::Preview2560)? {
         if let Ok(img) = open(&p) {
-            return Ok(Picture { img, small: false });
+            return Ok(Source { img, small: false });
         }
     }
     let original = source::locate(cat, lib, asset).and_then(|src| {
@@ -116,12 +117,12 @@ fn read(
         still::picture(&src, tools, exif, &scratch)
     });
     match original {
-        Ok(img) => Ok(Picture {
+        Ok(img) => Ok(Source {
             img: img.to_rgb8(),
             small: false,
         }),
         Err(e) => match cache.lookup(cat, asset, Variant::Thumb1024)? {
-            Some(p) => Ok(Picture {
+            Some(p) => Ok(Source {
                 img: open(&p)?,
                 small: true,
             }),
@@ -130,36 +131,79 @@ fn read(
     }
 }
 
-/// Send the frames of `photos` (each with its place) to `sink`: every photo
+/// How the photos follow one another: found with all of them, before the
+/// first frame can be placed.
+#[derive(Default)]
+pub struct Plan {
+    at_ms: Vec<i64>,
+    /// From each photo to the next.
+    ways: Vec<Field>,
+    moves: Vec<(f32, f32)>,
+    last: Option<Small>,
+}
+
+impl Plan {
+    /// The next photo, as it will be in the video.
+    pub fn add(&mut self, at_ms: i64, img: &RgbImage) {
+        let small = Small::of(img);
+        if let Some(before) = &self.last {
+            let way = field(before, &small);
+            self.moves.push(moved(before, &small, &way));
+            self.ways.push(way);
+        }
+        self.at_ms.push(at_ms);
+        self.last = Some(small);
+    }
+
+    /// Where each photo is in the frame.
+    fn views(&self, steady: bool) -> Vec<View> {
+        if !steady {
+            return vec![View::WHOLE; self.at_ms.len()];
+        }
+        // From the first photo: a time of day in full is too long for an f32.
+        let first = self.at_ms.first().copied().unwrap_or(0);
+        let times: Vec<f32> = (self.at_ms.iter())
+            .map(|t| (t - first) as f32 / 1000.0)
+            .collect();
+        views(&self.moves, &times)
+    }
+}
+
+/// Send the frames of `photos`, those of `plan`, to `sink`: every photo
 /// whole, and the way from each to the next. Returns how many frames.
 pub fn write_frames(
-    photos: impl IntoIterator<Item = Result<(u32, RgbImage), Error>>,
-    interval_s: f32,
+    photos: impl IntoIterator<Item = Result<RgbImage, Error>>,
+    plan: &Plan,
     speed: f32,
+    steady: bool,
     cancel: &AtomicBool,
     sink: &mut dyn FrameSink,
 ) -> Result<u32, Error> {
-    let mut before: Option<(u32, RgbImage, Small)> = None;
+    let (frames, views) = (frames(&plan.at_ms, speed), plan.views(steady));
+    let mut before: Option<Picture> = None;
     let mut written = 0;
-    for p in photos {
-        let (place, img) = p?;
-        let small = Small::of(&img);
-        if let Some((from, a, a_small)) = &before {
-            let n = frames_between(place - from, interval_s, speed);
-            if n > 1 {
-                let way = field(a_small, &small);
-                for i in 1..n {
-                    if cancel.load(Ordering::Relaxed) {
-                        return Err(Error::Cancelled);
-                    }
-                    sink.push(&between(a, &img, &way, i as f32 / n as f32))?;
+    for (k, p) in photos.into_iter().enumerate() {
+        let pic = Picture::new(p?);
+        if let Some(a) = &before {
+            let (from, to) = (frames[k - 1], frames[k]);
+            // The photo itself is the last of them.
+            for i in 1..=to - from {
+                if cancel.load(Ordering::Relaxed) {
+                    return Err(Error::Cancelled);
                 }
-                written += n - 1;
+                let t = i as f32 / (to - from) as f32;
+                let view = views[k - 1].towards(views[k], t);
+                sink.push(&between(a, &pic, &plan.ways[k - 1], t, view))?;
+                written += 1;
             }
+        } else if let Some(way) = plan.ways.first() {
+            sink.push(&between(&pic, &pic, way, 0.0, views[k]))?;
+            written += 1;
+        } else {
+            sink.push(&pic.img)?;
+            written += 1;
         }
-        sink.push(&img)?;
-        written += 1;
-        before = Some((place, img, small));
+        before = Some(pic);
     }
     Ok(written)
 }
@@ -176,8 +220,9 @@ pub struct Made {
     pub seconds: f32,
 }
 
-/// Make the video of `inputs` at `out`. `progress(done, total)` after each
-/// photo; `cancel` stops it and removes the unfinished file.
+/// Make the video of `inputs` at `out`, the subject held steady if `steady`.
+/// Each photo is counted twice in `progress(done, total)`: read, then put in
+/// the video. `cancel` stops it and removes the unfinished file.
 #[allow(clippy::too_many_arguments)]
 pub fn make(
     cat: &mut Catalog,
@@ -185,52 +230,50 @@ pub fn make(
     cache: &Cache,
     tools: &RenderTools,
     inputs: &[Input],
-    interval_s: f32,
     speed: f32,
+    steady: bool,
     out: &Path,
     progress: &mut dyn FnMut(u64, u64),
     cancel: &AtomicBool,
 ) -> Result<Made, Error> {
     let exif = ExifTool::start(&tools.exiftool, Duration::from_secs(30)).ok();
-    let (total, mut done) = (inputs.len() as u64, 0u64);
+    let total = inputs.len() as u64;
     let (mut skipped, mut small) = (0u64, 0u64);
-    let mut left = inputs.iter();
-    let mut next = || -> Option<Result<(u32, RgbImage), Error>> {
-        loop {
-            progress(done, total);
-            let input = left.next()?;
-            if cancel.load(Ordering::Relaxed) {
-                return Some(Err(Error::Cancelled));
-            }
-            done += 1;
-            match read(cat, lib, cache, tools, exif.as_ref(), input.asset) {
-                Ok(p) => {
-                    small += u64::from(p.small);
-                    return Some(Ok((input.place, p.img)));
-                }
-                Err(Error::Catalog(e)) => return Some(Err(e.into())),
-                Err(e) => {
-                    tracing::warn!(asset = %input.asset.0, "burst video: photo left out: {e}");
-                    skipped += 1;
-                }
-            }
-        }
-    };
     // The first photo sets the size.
-    let (place, first) = next().ok_or(Error::Nothing)??;
-    let size = size_for(first.width(), first.height());
-    let first = whole(&first, size)?;
-    let mut enc = Ffmpeg::start(&tools.ffmpeg, &detect(&tools.ffmpeg, None)?, size, out)?;
-    let rest = std::iter::from_fn(&mut next)
-        .map(|p| p.and_then(|(place, img)| Ok((place, whole(&img, size)?))));
-    let photos = std::iter::once(Ok((place, first))).chain(rest);
-    let written = write_frames(photos, interval_s, speed, cancel, &mut enc);
-    let photos = total - skipped;
-    match written {
-        Ok(_) if photos < 2 => {
-            enc.abandon();
-            Err(Error::Nothing)
+    let mut size = None;
+    let mut plan = Plan::default();
+    // Kept packed: a long burst would fill the memory.
+    let mut kept: Vec<Vec<u8>> = Vec::new();
+    for (i, input) in inputs.iter().enumerate() {
+        progress(i as u64, total * 2);
+        if cancel.load(Ordering::Relaxed) {
+            return Err(Error::Cancelled);
         }
+        match read(cat, lib, cache, tools, exif.as_ref(), input.asset) {
+            Ok(p) => {
+                small += u64::from(p.small);
+                let size = *size.get_or_insert_with(|| size_for(p.img.width(), p.img.height()));
+                let img = whole(&p.img, size)?;
+                plan.add(input.at_ms, &img);
+                kept.push(pack(&img)?);
+            }
+            Err(Error::Catalog(e)) => return Err(e.into()),
+            Err(e) => {
+                tracing::warn!(asset = %input.asset.0, "burst video: photo left out: {e}");
+                skipped += 1;
+            }
+        }
+    }
+    let photos = total - skipped;
+    let size = size.filter(|_| photos >= 2).ok_or(Error::Nothing)?;
+    let mut enc = Ffmpeg::start(&tools.ffmpeg, &detect(&tools.ffmpeg, None)?, size, out)?;
+    let mut done = total + skipped;
+    let again = kept.iter().map(|jpeg| {
+        progress(done, total * 2);
+        done += 1;
+        Ok(still::decode(jpeg, None)?.to_rgb8())
+    });
+    match write_frames(again, &plan, speed, steady, cancel, &mut enc) {
         Ok(n) => {
             enc.finish(out)?;
             Ok(Made {
@@ -246,6 +289,15 @@ pub fn make(
             Err(e)
         }
     }
+}
+
+/// A photo as a JPEG of high quality.
+fn pack(img: &RgbImage) -> Result<Vec<u8>, Error> {
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 96)
+        .encode_image(img)
+        .map_err(|e| Error::Io(std::io::Error::other(e)))?;
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -283,29 +335,71 @@ mod tests {
 
     #[test]
     fn it_lasts_as_long_as_the_burst_did_or_longer_when_slowed() {
-        let v: Vec<Input> = [0, 1, 2, 4]
-            .map(|place| Input {
-                asset: AssetId::new_random(),
-                place,
-            })
-            .to_vec();
         // 3 a second: 10 frames each step, 20 over the photo left out.
-        assert_eq!(frames(&v, 1.0 / 3.0, 1.0), 41);
-        assert_eq!(frames(&v, 1.0 / 3.0, 0.5), 81);
-        assert_eq!(frames(&[], 1.0, 1.0), 0);
+        let at = [0, 333, 667, 1333];
+        assert_eq!(frames(&at, 1.0), [0, 10, 20, 40]);
+        assert_eq!(frames(&at, 0.5), [0, 20, 40, 80]);
+        assert_eq!(frames(&[5, 6, 7], 1.0), [0, 1, 2]);
+        assert!(frames(&[], 1.0).is_empty());
+    }
+
+    fn run(all: &[RgbImage], steady: bool) -> Vec<RgbImage> {
+        let mut plan = Plan::default();
+        for (i, p) in all.iter().enumerate() {
+            plan.add(1_782_579_737_014 + i as i64 * 200, p);
+        }
+        let mut out: Vec<RgbImage> = Vec::new();
+        let photos = all.iter().map(|p| Ok(p.clone()));
+        let n = write_frames(
+            photos,
+            &plan,
+            1.0,
+            steady,
+            &AtomicBool::new(false),
+            &mut out,
+        );
+        assert_eq!(n.unwrap() as usize, out.len());
+        out
     }
 
     #[test]
     fn every_photo_is_in_the_video_as_it_is() {
         let pic = |v: u8| RgbImage::from_fn(96, 64, |x, y| Rgb([v, (x * 2) as u8, (y * 3) as u8]));
         let all = [pic(10), pic(60), pic(110)];
-        let photos = all
-            .iter()
-            .enumerate()
-            .map(|(i, p)| Ok((i as u32, p.clone())));
-        let mut out: Vec<RgbImage> = Vec::new();
-        let n = write_frames(photos, 0.2, 1.0, &AtomicBool::new(false), &mut out).unwrap();
-        assert_eq!((n, out.len()), (13, 13));
+        let out = run(&all, false);
+        assert_eq!(out.len(), 13);
         assert_eq!((&out[0], &out[6], &out[12]), (&all[0], &all[1], &all[2]));
+    }
+
+    /// The whole of it: a plane that jumps about in the photos runs smoothly
+    /// in the video.
+    #[test]
+    fn a_plane_that_jumps_about_runs_smoothly() {
+        let all: Vec<RgbImage> = [200, 240, 190, 250, 210, 170, 230, 200]
+            .iter()
+            .map(|&at: &u32| {
+                RgbImage::from_fn(600, 400, |x, y| {
+                    let on = (at..at + 180).contains(&x) && (180..220).contains(&y);
+                    Rgb(if on { [30, 30, 30] } else { [130, 170, 210] })
+                })
+            })
+            .collect();
+        let jolt = |frames: &[RgbImage]| -> f32 {
+            let at: Vec<f32> = frames
+                .iter()
+                .map(|f| {
+                    let dark = f.enumerate_pixels().filter(|p| p.2 .0[0] < 80);
+                    let (n, sum) = dark.fold((0.0, 0.0), |(n, s), p| (n + 1.0, s + p.0 as f32));
+                    sum / f32::max(n, 1.0)
+                })
+                .collect();
+            let steps: Vec<f32> = at.windows(2).map(|w| w[1] - w[0]).collect();
+            steps
+                .windows(2)
+                .map(|w| (w[1] - w[0]).abs())
+                .fold(0.0, f32::max)
+        };
+        let (plain, held) = (jolt(&run(&all, false)), jolt(&run(&all, true)));
+        assert!(held * 4.0 < plain, "held {held}, plain {plain}");
     }
 }

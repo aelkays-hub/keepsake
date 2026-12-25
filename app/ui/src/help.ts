@@ -197,6 +197,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       "Click a burst, then Flip through to see its photos one after another.",
       "Click a photo that spoils it, then Leave this photo out.",
       "Choose the speed: Real speed, Half speed or Quarter speed.",
+      "Hold it steady evens out how the camera moved, so a plane does not jump about in the frame. Each photo is shown a little smaller for this, with its edges carried on. Untick it to show the photos edge to edge.",
       "Click Make burst video and choose where to save it. Every photo is whole, nothing is cropped, and Keepsake makes the pictures in between so that it runs smoothly.",
       "It uses every photo of the burst, also those marked not kept in Duplicates, and changes none of your choices there.",
     ],

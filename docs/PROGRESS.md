@@ -111,6 +111,7 @@
 | — | Report → Faces: Show picture (the whole photo a face is from, the face outlined) and Back to report; Name and Not a face wait 2 seconds, with Undo (ADR-068) | ✅ Done (CI green on Windows and macOS, PR #155; shipped in 0.16.1; not yet confirmed by the owner on a real library) |
 | — | Burst videos (Tools): a smooth, uncropped video of a burst; the person's video with a photo a year or one year's days, by typed dates too (ADR-082); Duplicates: lists scroll apart, the picture big and editable, Hide duplicates | 🟡 Built and tested on Windows; CI not run yet; no real burst made into a video yet |
 | — | Duplicates: only photos of one moment (a slider, 3 seconds at first), no chains, never two known aircraft; tick one or more to keep; marks left over can be taken off (ADR-083) | 🟡 Built and tested on Windows; CI not run yet |
+| — | Burst videos: one press saved as several files is one photo, exact times, and the subject held steady without cropping (ADR-084) | 🟡 Built and tested on Windows; CI not run yet |
 
 ---
 
@@ -3047,3 +3048,10 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - **App/UI:** `ai_duplicates` and `ai_duplicate_day` take `seconds`; `ai_keep_of_group` replaces `ai_pick_keeper`; Taken within slider, Keep tick-boxes, clicking only shows, Take these marks off.
 - Checked read-only on the owner's library: 21 December 2026 none, 12 September 2026 3 pairs of 109 photos at 3 seconds.
 - Tests, run here (Windows): core unit 401, `ai_tests` 21, aircraft 57, bursts 2, face video 8, safety 2 and 2, app 201; Vitest 231; Playwright ai, bursts, help and a11y; clippy, fmt, tsc, ESLint and Prettier clean. macOS and CI not run.
+
+## Burst videos held steady (ADR-084) (2026-12-25)
+
+- **Cause of the jerky video:** a DRO bracketing series (three files a press) taken for a burst; in real bursts, the camera's wobble.
+- **Core:** `bursts::burst` counts files of one exact time once; `inputs` gives times; `bursts::steady::views`; `motion::moved` and `between` with a `View`; `render::Plan` reads all photos first, then makes the frames.
+- **App/UI:** `burst_video_make` takes `steady`; Hold it steady tick-box; progress in percent.
+- Run on Windows only; macOS and CI not run. The look of the carried-on edges is for the owner to judge.

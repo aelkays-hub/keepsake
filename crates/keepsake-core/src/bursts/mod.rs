@@ -4,8 +4,11 @@
 //!   most [`GAP_MS`] after the one before. The runs flagged on import
 //!   ([`crate::grouping::sequences`]) are per folder and miss many, so they
 //!   are not used. A shot kept as RAW and JPEG, or copied, is one photo.
-//! - [`motion`] makes the pictures in between; [`render`] the video, whole
-//!   photos, nothing cropped.
+//! - One press of the shutter saved several times (white balance or DRO
+//!   bracketing) is one photo too: their times are the same to the
+//!   thousandth of a second.
+//! - [`motion`] makes the pictures in between, [`steady`] holds the subject
+//!   steady, and [`render`] makes the video, whole photos, nothing cropped.
 //!
 //! It only reads the catalog. What Duplicates marked as not kept is not
 //! looked at: a burst is every photo of it, whatever is hidden from the
@@ -13,6 +16,7 @@
 
 pub mod motion;
 pub mod render;
+pub mod steady;
 
 use std::collections::HashSet;
 
@@ -88,7 +92,8 @@ pub fn group(shots: Vec<Shot>) -> Vec<Burst> {
 }
 
 fn burst(run: &[Shot]) -> Option<Burst> {
-    let photos = once_each(run);
+    let mut photos = once_each(run);
+    photos.dedup_by(|b, a| has_ms(a) && a.time_ms == b.time_ms);
     if photos.len() < MIN_PHOTOS {
         return None;
     }
@@ -107,11 +112,15 @@ fn burst(run: &[Shot]) -> Option<Burst> {
     Some(Burst { photos, kind, rate })
 }
 
+/// The camera wrote the time finer than whole seconds.
+fn has_ms(s: &Shot) -> bool {
+    s.time_ms % 1000 != 0
+}
+
 /// Photos a second. With whole seconds only, the last one is counted whole.
 fn rate(photos: &[Shot]) -> f32 {
     let span = (photos[photos.len() - 1].time_ms - photos[0].time_ms) as f32 / 1000.0;
-    let exact = photos.iter().any(|s| s.time_ms % 1000 != 0);
-    if exact {
+    if photos.iter().any(has_ms) {
         (photos.len() - 1) as f32 / span.max(0.001)
     } else {
         photos.len() as f32 / (span + 1.0)
@@ -165,16 +174,22 @@ fn once_each(run: &[Shot]) -> Vec<Shot> {
     out
 }
 
-/// The photos of `b` for its video, without those `left_out`; each with its
-/// place in the burst, so that time runs on over a gap.
+/// The photos of `b` for its video, without those `left_out`; each at its
+/// own time, or, with whole seconds only, evenly spaced. Time runs on over
+/// a gap.
 pub fn inputs(b: &Burst, left_out: &HashSet<AssetId>) -> Vec<render::Input> {
+    let exact = b.photos.iter().any(has_ms);
     b.photos
         .iter()
         .enumerate()
         .filter(|(_, s)| !left_out.contains(&s.id))
         .map(|(place, s)| render::Input {
             asset: s.id,
-            place: place as u32,
+            at_ms: if exact {
+                s.time_ms - b.photos[0].time_ms
+            } else {
+                (place as f32 * b.interval_s() * 1000.0).round() as i64
+            },
         })
         .collect()
 }
@@ -263,6 +278,22 @@ mod tests {
         assert!(same_shot("dsc1", "dsc1_edit"));
     }
 
+    /// The owner's A7402874–A7402888: DRO bracketing, three files a press,
+    /// a press about every second.
+    #[test]
+    fn one_press_saved_three_times_is_one_photo() {
+        let files = |gap_ms: i64| -> Vec<Shot> {
+            (0..18i64)
+                .map(|i| shot(&format!("A740{:04}.ARW", 2874 + i), 14 + i / 3 * gap_ms))
+                .collect()
+        };
+        assert!(group(files(917)).is_empty(), "a photo a second is no burst");
+        let b = group(files(370));
+        assert_eq!(b[0].photos.len(), 6);
+        assert!((b[0].rate - 2.7).abs() < 0.01, "{}", b[0].rate);
+        assert_eq!(names(&b[0])[1], "A7402877.ARW");
+    }
+
     #[test]
     fn two_cameras_at_once_are_two_bursts() {
         let mut all = run(1, 6, 3, 100);
@@ -289,7 +320,18 @@ mod tests {
     fn photos_left_out_keep_the_time_of_the_rest() {
         let b = &group(run(1, 6, 3, 100))[0];
         let out = HashSet::from([b.photos[2].id]);
-        let places: Vec<u32> = inputs(b, &out).iter().map(|i| i.place).collect();
-        assert_eq!(places, [0, 1, 3, 4, 5]);
+        let at: Vec<i64> = inputs(b, &out).iter().map(|i| i.at_ms).collect();
+        assert_eq!(at, [0, 333, 1000, 1333, 1667]);
+        // Exact times are used as they are.
+        let all: Vec<Shot> = [7, 207, 407, 1007, 1207, 1407]
+            .iter()
+            .enumerate()
+            .map(|(i, t)| shot(&format!("A{i}.JPG"), *t))
+            .collect();
+        let at: Vec<i64> = inputs(&group(all)[0], &HashSet::new())
+            .iter()
+            .map(|i| i.at_ms)
+            .collect();
+        assert_eq!(at, [0, 200, 400, 1000, 1200, 1400]);
     }
 }

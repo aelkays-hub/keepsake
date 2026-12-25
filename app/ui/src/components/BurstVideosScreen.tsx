@@ -33,12 +33,13 @@ function Burst({
 }: {
   b: BurstDto;
   making: boolean;
-  onMake: (leftOut: string[], speed: number) => void;
+  onMake: (leftOut: string[], speed: number, steady: boolean) => void;
 }) {
   const [photos, setPhotos] = useState<BurstPhotoDto[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [out, setOut] = useState<Set<string>>(new Set());
   const [speed, setSpeed] = useState(1);
+  const [steady, setSteady] = useState(true);
   const [at, setAt] = useState(0);
   const [playing, setPlaying] = useState(false);
   useEffect(() => {
@@ -151,6 +152,15 @@ function Burst({
             ))}
           </select>
         </label>
+        <label title="Evens out how the camera moved. Each photo is shown whole, a little smaller, and its edges are carried on to fill the frame">
+          <input
+            type="checkbox"
+            checked={steady}
+            onChange={(e) => setSteady(e.target.checked)}
+            data-testid="burst-steady"
+          />{" "}
+          Hold it steady
+        </label>
         <span className="grow muted" data-testid="burst-length">
           {fmt.plural(count, "photo")}, a video of {lengthText(videoSeconds(b, used, speed))}
         </span>
@@ -159,7 +169,7 @@ function Burst({
           disabled={making || count < 2}
           onClick={() => {
             setPlaying(false);
-            onMake([...out], speed);
+            onMake([...out], speed, steady);
           }}
           data-testid="burst-make"
         >
@@ -205,12 +215,12 @@ export function BurstVideosScreen() {
   const shown = list.find((b) => b.id === open);
   const making = status?.phase === "making";
 
-  const make = (b: BurstDto, leftOut: string[], speed: number) => {
+  const make = (b: BurstDto, leftOut: string[], speed: number, steady: boolean) => {
     setProblem(null);
     pickSaveVideo("Save the burst video", videoName(b, speed))
       .then((path) => {
         if (!path) return;
-        return api.burstVideoMake(b.id, leftOut, speed, path).then((st) => {
+        return api.burstVideoMake(b.id, leftOut, speed, steady, path).then((st) => {
           setStatus(st);
           poll();
         });
@@ -256,7 +266,7 @@ export function BurstVideosScreen() {
         <div className="row" data-testid="burst-making">
           <progress max={Math.max(status.total, 1)} value={status.done} />
           <span className="grow" role="status">
-            Making the video: photo {Math.min(status.done + 1, status.total)} of {status.total}
+            Making the video: {Math.floor((100 * status.done) / Math.max(status.total, 1))}%
           </span>
           <button onClick={() => void api.burstVideoCancel()} data-testid="burst-stop">
             Stop
@@ -323,7 +333,7 @@ export function BurstVideosScreen() {
               key={shown.id}
               b={shown}
               making={making}
-              onMake={(leftOut, speed) => make(shown, leftOut, speed)}
+              onMake={(leftOut, speed, steady) => make(shown, leftOut, speed, steady)}
             />
           )}
         </div>

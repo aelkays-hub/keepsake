@@ -14,8 +14,8 @@ On **Windows** and **macOS**.
    - **Expected:** bursts are listed, newest first, with counts for Aircraft, People and Other.
 2. Choose **Aircraft**, click a burst, then **Flip through**.
    - **Expected:** its photos are shown one after another. The same shot is not there twice.
-3. Click **Make burst video** and choose where to save it. Play the file.
-   - **Expected:** it runs smoothly, about as long as the burst took. Every photo is whole: nothing is cut off at the edges. Look for smears around propellers and where something passes in front.
+3. Leave **Hold it steady** ticked, click **Make burst video** and choose where to save it. Play the file.
+   - **Expected:** it runs smoothly, about as long as the burst took. The plane does not jump about in the frame. Every photo is whole, a little smaller, with its edges carried on around it: look at whether that shows. Then make it again with **Hold it steady** unticked: the photos reach the edges, and the jumps are back. Look for smears around propellers and where something passes in front.
 4. Make it again at **Quarter speed**, with one photo left out, and make one of **People**.
    - **Expected:** slower and still smooth.
 5. Start another and click **Stop**.

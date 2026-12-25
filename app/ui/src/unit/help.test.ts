@@ -93,6 +93,7 @@ describe("help", () => {
       "Make burst video",
       "Hide duplicates",
       "Taken within",
+      "Hold it steady",
       "Take these marks off",
     ]) {
       expect(help, `Help: ${label}`).toContain(label);

@@ -15,6 +15,8 @@
 use image::imageops::{self, FilterType};
 use image::RgbImage;
 
+use super::steady::View;
+
 /// The movement is looked for on copies with this long edge (pixels).
 const WORK_EDGE: u32 = 480;
 /// The coarsest copy's long edge is at most this.
@@ -29,6 +31,10 @@ const EVEN: usize = 6;
 const DAMP: f32 = 6e-4;
 /// Slopes this strong or stronger lead their neighbours.
 const TRUST: f32 = 1e-3;
+/// Slopes (across and down together) that show something clearly.
+const CLEAR: f32 = 0.04;
+/// Beside a photo its edge is quite soft from here on (share of the width).
+const SOFT: f32 = 0.05;
 
 /// A grey picture, brightness 0–1.
 #[derive(Debug, Clone)]
@@ -360,17 +366,80 @@ fn pixel(img: &RgbImage, x: f32, y: f32) -> [f32; 3] {
     [0, 1, 2].map(|c| (0..4).map(|j| f32::from(raw[i[j] + c]) * k[j]).sum())
 }
 
+/// How the picture moved as a whole from `a` to `b` by `f`, in shares of its
+/// size: the middle one of all the parts that show something.
+pub fn moved(a: &Small, b: &Small, f: &Field) -> (f32, f32) {
+    let (Some(ga), Some(gb)) = (a.0.first(), b.0.first()) else {
+        return (0.0, 0.0);
+    };
+    let ((ax, ay), (bx, by)) = (ga.slopes(), gb.slopes());
+    let (w, h) = (f.w as f32, f.h as f32);
+    let mut parts: Vec<(f32, usize)> = (0..f.dx.len())
+        .map(|i| {
+            let (x, y) = ((i % f.w) as f32, (i / f.w) as f32);
+            let (hx, hy) = (f.dx[i] * w / 2.0, f.dy[i] * h / 2.0);
+            let slope = |gx: &Grey, gy: &Grey, x, y| gx.at(x, y).abs() + gy.at(x, y).abs();
+            // In both photos: an edge in one only did not move along.
+            let s = slope(&ax, &ay, x - hx, y - hy).min(slope(&bx, &by, x + hx, y + hy));
+            (s, i)
+        })
+        .collect();
+    // The clearest hundredth of the picture at least, and all that is clear.
+    parts.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let clear = parts.iter().take_while(|p| p.0 > CLEAR).count();
+    parts.truncate(clear.max(parts.len() / 100).max(1));
+    let middle = |v: &[f32]| {
+        let mut m: Vec<f32> = parts.iter().filter_map(|p| v.get(p.1).copied()).collect();
+        m.sort_by(f32::total_cmp);
+        m.get(m.len() / 2).copied().unwrap_or(0.0)
+    };
+    (middle(&f.dx), middle(&f.dy))
+}
+
+/// A photo, and a very soft copy for what lies beside it.
+#[derive(Debug, Clone)]
+pub struct Picture {
+    pub img: RgbImage,
+    soft: RgbImage,
+}
+
+impl Picture {
+    pub fn new(img: RgbImage) -> Self {
+        let soft = imageops::resize(&img, 24, 16, FilterType::Triangle);
+        Self { img, soft }
+    }
+
+    /// At (`x`, `y`) in pixels; `beside` is how far that is outside the
+    /// frame, 0–1: its edge goes on, softer with the distance.
+    fn at(&self, x: f32, y: f32, beside: f32) -> [f32; 3] {
+        let p = pixel(&self.img, x, y);
+        if beside <= 0.0 {
+            return p;
+        }
+        let k = |n: u32, m: u32| n as f32 / m.max(1) as f32;
+        let (sw, sh) = self.soft.dimensions();
+        let (w, h) = self.img.dimensions();
+        let q = pixel(
+            &self.soft,
+            (x + 0.5) * k(sw, w) - 0.5,
+            (y + 0.5) * k(sh, h) - 0.5,
+        );
+        [0, 1, 2].map(|c| p[c] + (q[c] - p[c]) * beside)
+    }
+}
+
 /// The picture at time `t` (0: `a`, 1: `b`; both one size), `f` being how
 /// `a` moved into `b`. What only one of them shows, coming in or going out
-/// at an edge, is taken from that one.
-pub fn between(a: &RgbImage, b: &RgbImage, f: &Field, t: f32) -> RgbImage {
-    if t <= 0.0 {
-        return a.clone();
+/// at an edge, is taken from that one. `view` places it in the frame, which
+/// the photo's edges, carried on, fill.
+pub fn between(a: &Picture, b: &Picture, f: &Field, t: f32, view: View) -> RgbImage {
+    if view == View::WHOLE && t <= 0.0 {
+        return a.img.clone();
     }
-    if t >= 1.0 {
-        return b.clone();
+    if view == View::WHOLE && t >= 1.0 {
+        return b.img.clone();
     }
-    let (w, h) = a.dimensions();
+    let (w, h) = a.img.dimensions();
     let (fw, fh) = (w as f32, h as f32);
     // Mostly the nearer photo, so the mix is sharp for longer.
     let mix = t * t * (3.0 - 2.0 * t);
@@ -381,14 +450,22 @@ pub fn between(a: &RgbImage, b: &RgbImage, f: &Field, t: f32) -> RgbImage {
     }
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
     let rows = (h as usize).div_ceil(threads);
+    // The nearest place in the photo, and how far that is.
+    let onto = |x: f32, n: f32| {
+        let on = x.clamp(0.0, n - 1.0);
+        (on, (x - on).abs())
+    };
     let inside = |x: f32, y: f32| x >= -0.5 && y >= -0.5 && x <= fw - 0.5 && y <= fh - 0.5;
     std::thread::scope(|s| {
         for (part, chunk) in out.chunks_mut(row * rows).enumerate() {
             s.spawn(move || {
                 for (j, line) in chunk.chunks_mut(row).enumerate() {
-                    let y = (part * rows + j) as f32;
+                    let y = ((part * rows + j) as f32 + 0.5) / fh * view.scale + view.dy;
+                    let (y, off_y) = onto(y * fh - 0.5, fh);
                     for (i, px) in line.chunks_mut(3).enumerate() {
-                        let x = i as f32;
+                        let x = (i as f32 + 0.5) / fw * view.scale + view.dx;
+                        let (x, off_x) = onto(x * fw - 0.5, fw);
+                        let beside = ((off_x.max(off_y)) / (SOFT * fw)).min(1.0);
                         let (dx, dy) = f.at((x + 0.5) / fw, (y + 0.5) / fh);
                         let (dx, dy) = (dx * fw, dy * fh);
                         let (ax, ay) = (x - t * dx, y - t * dy);
@@ -398,7 +475,7 @@ pub fn between(a: &RgbImage, b: &RgbImage, f: &Field, t: f32) -> RgbImage {
                             (false, true) => 1.0,
                             _ => mix,
                         };
-                        let (p, q) = (pixel(a, ax, ay), pixel(b, bx, by));
+                        let (p, q) = (a.at(ax, ay, beside), b.at(bx, by, beside));
                         for c in 0..3 {
                             px[c] = (p[c] * (1.0 - m) + q[c] * m).round() as u8;
                         }
@@ -428,6 +505,46 @@ mod tests {
         })
     }
 
+    fn mid_way(a: &RgbImage, b: &RgbImage, f: &Field, t: f32) -> RgbImage {
+        let pic = |i: &RgbImage| Picture::new(i.clone());
+        between(&pic(a), &pic(b), f, t, View::WHOLE)
+    }
+
+    #[test]
+    fn the_whole_picture_s_movement_is_the_plane_s() {
+        let (a, b) = (sky(80.0, 150.0, 240.0), sky(140.0, 130.0, 240.0));
+        let (sa, sb) = (Small::of(&a), Small::of(&b));
+        let (dx, dy) = moved(&sa, &sb, &field(&sa, &sb));
+        assert!((dx - 0.1).abs() < 0.005, "{dx}");
+        assert!((dy + 0.05).abs() < 0.005, "{dy}");
+    }
+
+    #[test]
+    fn a_photo_moved_in_the_frame_is_whole_and_the_sky_goes_on() {
+        let a = sky(80.0, 150.0, 240.0);
+        let view = View {
+            scale: 1.25,
+            dx: -0.2,
+            dy: -0.125,
+        };
+        let pic = Picture::new(a.clone());
+        let f = field(&Small::of(&a), &Small::of(&a));
+        let out = between(&pic, &pic, &f, 0.0, view);
+        // The plane's red, at its place: (0.2 + x) / 1.25 of the frame.
+        let near = |p: &Rgb<u8>, q: [i16; 3]| (0..3).all(|c| (i16::from(p.0[c]) - q[c]).abs() < 25);
+        let (x, y) = ((0.2 + 84.0 / 600.0) / 1.25, (0.125 + 152.0 / 400.0) / 1.25);
+        let at = |x: f32, y: f32| out.get_pixel((x * 600.0) as u32, (y * 400.0) as u32);
+        assert!(
+            near(at(x + 0.02, y + 0.005), [200, 60, 60]),
+            "{:?}",
+            at(x + 0.02, y + 0.005)
+        );
+        // Beside the photo: sky, not black.
+        for (x, y) in [(0.01, 0.1), (0.1, 0.01), (0.99, 0.99)] {
+            assert!(near(at(x, y), [120, 160, 185]), "{:?}", at(x, y));
+        }
+    }
+
     fn error(a: &RgbImage, b: &RgbImage) -> f32 {
         let sum: f32 = a
             .as_raw()
@@ -443,7 +560,7 @@ mod tests {
         // It crosses a quarter of the frame between two photos.
         let (a, b) = (sky(80.0, 150.0, 240.0), sky(230.0, 130.0, 250.0));
         let f = field(&Small::of(&a), &Small::of(&b));
-        let mid = between(&a, &b, &f, 0.5);
+        let mid = mid_way(&a, &b, &f, 0.5);
         let truth = sky(155.0, 140.0, 245.0);
         let fade = RgbImage::from_fn(600, 400, |x, y| {
             let (p, q) = (a.get_pixel(x, y).0, b.get_pixel(x, y).0);
@@ -457,9 +574,9 @@ mod tests {
     fn the_photos_themselves_are_in_the_video_whole() {
         let (a, b) = (sky(80.0, 150.0, 240.0), sky(120.0, 150.0, 240.0));
         let f = field(&Small::of(&a), &Small::of(&b));
-        assert_eq!(between(&a, &b, &f, 0.0), a);
-        assert_eq!(between(&a, &b, &f, 1.0), b);
-        assert_eq!(between(&a, &b, &f, 0.3).dimensions(), a.dimensions());
+        assert_eq!(mid_way(&a, &b, &f, 0.0), a);
+        assert_eq!(mid_way(&a, &b, &f, 1.0), b);
+        assert_eq!(mid_way(&a, &b, &f, 0.3).dimensions(), a.dimensions());
     }
 
     #[test]

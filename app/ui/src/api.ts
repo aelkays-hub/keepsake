@@ -473,8 +473,13 @@ export const api = {
   flightExportCancel: () => invoke<void>("flight_export_cancel"),
   burstList: () => invoke<BurstDto[]>("burst_list"),
   burstPhotos: (burst: string) => invoke<BurstPhotoDto[]>("burst_photos", { burst }),
-  burstVideoMake: (burst: string, leftOut: string[], speed: number, path: string) =>
-    invoke<BurstVideoStatusDto>("burst_video_make", { burst, leftOut, speed, path }),
+  burstVideoMake: (
+    burst: string,
+    leftOut: string[],
+    speed: number,
+    steady: boolean,
+    path: string,
+  ) => invoke<BurstVideoStatusDto>("burst_video_make", { burst, leftOut, speed, steady, path }),
   burstVideoStatus: () => invoke<BurstVideoStatusDto>("burst_video_status"),
   burstVideoCancel: () => invoke<void>("burst_video_cancel"),
   faceVideoChoose: (person: number) => invoke<FaceVideoStatusDto>("face_video_choose", { person }),
