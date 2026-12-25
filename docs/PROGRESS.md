@@ -3071,3 +3071,10 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - **App/UI:** `burst_video_make` takes `bursts` (each with its photos left out) and `reverse`; tick-boxes in the list, a strip to drag them in order, **Make one video of these**, **Play in reverse**. What is left out of a burst is kept while another one is open.
 - Tests, run here (Windows): bursts unit 27, `burst_tests` 3, `face_video_tests` 8, safety 2, app 202; Vitest 233; Playwright bursts, help and a11y; clippy, fmt, tsc, ESLint and Prettier clean.
 - Not done: a video of several of the owner's own bursts, macOS, CI.
+
+## Burst videos: the plane keeps its nose (ADR-085) (2026-12-25)
+
+- **Cause:** where no photo showed what is behind the plane, its shape ended at the box of the points found on it; a smooth nose has none.
+- **Core:** `bursts::layers::cut_out` looks three times (`differs`, `stays`, `spread`, `agreed`). Test `the_smooth_nose_belongs_to_the_plane` fails with the earlier code.
+- Checked on 43 other real bursts by numbers and outlines (ADR-085).
+- Not done: seen by the owner in a video, macOS, CI. In the burst of A7402571 some scenery still goes along behind the tail, as before.

@@ -23,6 +23,14 @@ const APART: f32 = 0.03;
 const ALIKE: f32 = 0.015;
 /// Room left around the subject's points for the rest of it.
 const ROOM: f32 = 0.09;
+/// What is behind goes on where its colour changes less than this.
+const SPREAD: f32 = 0.03;
+/// Photos this far off show what the subject hides.
+const FAR: usize = 6;
+/// How often the subject is cut out, each time knowing more of its shape.
+const LOOKS: usize = 3;
+/// Colours this near are the same thing in two photos.
+const STAYS: f32 = 0.06;
 /// Photos this far off still help to fill what is missing.
 const NEARBY: usize = 3;
 /// The frame shows no less than this share of a photo's width.
@@ -242,6 +250,37 @@ fn tidy(v: &[f32], w: usize, h: usize) -> Vec<f32> {
     let mut out = vec![0.0; w * h];
     for p in all.iter().filter(|p| p.len() * 12 > big) {
         p.iter().for_each(|&i| out[i] = 1.0);
+    }
+    out
+}
+
+/// Where what is behind goes on into places of which nothing is known (a
+/// half in `raw`): from beside them, as far as the colour is the same.
+fn spread(lit: &[Sheet; 3], raw: &[f32]) -> Vec<f32> {
+    let (w, h) = (lit[0].w, lit[0].h);
+    let soft = [0, 1, 2].map(|c| blur(&lit[c].v, w, h, 0.8));
+    let mut out = vec![0.0; w * h];
+    let mut next: Vec<(usize, usize)> = (0..w * h)
+        .filter(|&i| raw[i] < 0.1)
+        .map(|i| (i, i))
+        .collect();
+    let mut at = 0;
+    while let Some(&(i, start)) = next.get(at) {
+        at += 1;
+        let (x, y) = (i % w, i / w);
+        let around = [
+            (x > 0).then(|| i - 1),
+            (x + 1 < w).then(|| i + 1),
+            (y > 0).then(|| i - w),
+            (y + 1 < h).then(|| i + w),
+        ];
+        for j in around.into_iter().flatten() {
+            let same = (0..3).all(|c| (soft[c][j] - soft[c][start]).abs() < SPREAD);
+            if (raw[j] - 0.5).abs() < 0.1 && out[j] == 0.0 && same {
+                out[j] = 1.0;
+                next.push((j, start));
+            }
+        }
     }
     out
 }
@@ -564,103 +603,181 @@ impl Layers {
     /// Cut the subject out of each photo: what is not as the other photos
     /// have the same place, once the subject is out of the way there.
     fn cut_out(&mut self, lit: &[[Sheet; 3]], areas: &[Area]) {
-        let subject = &self.subject;
         let n = lit.len();
         let (w, h) = (lit[0][0].w, lit[0][0].h);
+        let sheet = |v: Vec<f32>| Sheet { w, h, v };
+        let stays: Vec<Sheet> = each(n, |k| sheet(self.stays(lit, &areas[k], k)));
         // 0 or 1; a half where no other photo shows what is behind.
-        let raw: Vec<Vec<f32>> = each(n, |k| {
-            let mut plate = [0, 1, 2].map(|_| vec![0.0f32; w * h]);
-            let mut known = vec![false; w * h];
-            let near = k.saturating_sub(6)..(k + 7).min(n);
-            let to: Vec<(usize, Sim)> = near
-                .filter(|q| *q != k)
-                .map(|q| (q, chain(&self.behind, k, q)))
-                .collect();
-            for i in 0..w * h {
-                let (x, y) = lit[k][0].place(i);
-                if !within(&areas[k], ROOM + 0.02, x, y) {
-                    continue;
+        let mut raw = vec![sheet(vec![0.5; w * h]); n];
+        // At first all around the subject is taken to be hidden by it. Its
+        // shape, once known, leaves more to be seen: next to a plane that
+        // flies along, much is only seen close to it.
+        for look in 0..LOOKS {
+            raw = each(n, |k| {
+                sheet(self.differs(lit, areas, k, &raw[k].v, look == 0))
+            });
+            let open = each(n, |k| sheet(spread(&lit[k], &raw[k].v)));
+            self.masks = each(n, |k| {
+                sheet(self.agreed(&raw, &open, &stays[k], &areas[k], k))
+            });
+            self.wide = each(n, |k| {
+                sheet(blur(&most(&self.masks[k].v, w, h, 4), w, h, 1.0))
+            });
+        }
+    }
+
+    /// Where photo `k` is not as the others have it; `known` where that has
+    /// been told before.
+    fn differs(
+        &self,
+        lit: &[[Sheet; 3]],
+        areas: &[Area],
+        k: usize,
+        known: &[f32],
+        first: bool,
+    ) -> Vec<f32> {
+        let (w, h) = (lit[k][0].w, lit[k][0].h);
+        // Where nothing is seen of it, the photo itself: no difference.
+        let mut plate = [0, 1, 2].map(|c| lit[k][c].v.clone());
+        let mut seen = vec![false; w * h];
+        let near = k.saturating_sub(FAR)..(k + FAR + 1).min(lit.len());
+        let to: Vec<(usize, Sim)> = near
+            .filter(|q| *q != k)
+            .map(|q| (q, chain(&self.behind, k, q)))
+            .collect();
+        for i in 0..w * h {
+            let (x, y) = lit[k][0].place(i);
+            if !within(&areas[k], ROOM + 0.02, x, y) {
+                continue;
+            }
+            let mut v: [Vec<f32>; 3] = Default::default();
+            for (q, m) in &to {
+                let (a, b) = m.at(x, y);
+                let hid = match first {
+                    true => within(&areas[*q], ROOM, a, b),
+                    false => self.wide[*q].at(a, b) > 0.01,
+                };
+                if self.inside(a, b) && !hid {
+                    (0..3).for_each(|c| v[c].push(lit[*q][c].at(a, b)));
                 }
-                let mut v: [Vec<f32>; 3] = Default::default();
+            }
+            seen[i] = !v[0].is_empty();
+            for c in 0..3 {
+                v[c].sort_by(f32::total_cmp);
+                if let Some(v) = v[c].get(v[c].len() / 2) {
+                    plate[c][i] = *v;
+                }
+            }
+        }
+        let mut on = vec![0.0f32; w * h];
+        for c in 0..3 {
+            let (lo, hi) = (least(&plate[c], w, h, 2), most(&plate[c], w, h, 2));
+            let (own, other) = (blur(&lit[k][c].v, w, h, 0.8), blur(&plate[c], w, h, 0.8));
+            for i in 0..w * h {
+                let v = lit[k][c].v[i];
+                if v - hi[i] > 0.035 || lo[i] - v > 0.035 || (own[i] - other[i]).abs() > 0.09 {
+                    on[i] = 1.0;
+                }
+            }
+        }
+        let on = closed(&on, w, h, 2);
+        let on = most(&least(&on, w, h, 1), w, h, 1);
+        (0..w * h)
+            .map(|i| {
+                let (x, y) = lit[k][0].place(i);
+                match within(&areas[k], ROOM, x, y) {
+                    false => 0.0,
+                    true if known[i] != 0.5 => known[i],
+                    true if seen[i] => on[i],
+                    true => 0.5,
+                }
+            })
+            .collect()
+    }
+
+    /// The share of the other photos in which a place on the subject looks
+    /// as in photo `k`: all of them on it, few where what is behind moves on.
+    fn stays(&self, lit: &[[Sheet; 3]], area: &Area, k: usize) -> Vec<f32> {
+        let to: Vec<(usize, Sim)> = (k.saturating_sub(FAR)..(k + FAR + 1).min(lit.len()))
+            .filter(|q| *q != k)
+            .map(|q| (q, chain(&self.subject, k, q)))
+            .collect();
+        let own = &lit[k];
+        let step = 1.0 / own[0].w as f32;
+        (0..own[0].v.len())
+            .map(|i| {
+                let (x, y) = own[0].place(i);
+                if !within(area, ROOM, x, y) {
+                    return 0.0;
+                }
+                let (mut same, mut count) = (0.0f32, 0.0f32);
                 for (q, m) in &to {
                     let (a, b) = m.at(x, y);
-                    if self.inside(a, b) && !within(&areas[*q], ROOM, a, b) {
-                        (0..3).for_each(|c| v[c].push(lit[*q][c].at(a, b)));
+                    if !self.inside(a, b) {
+                        continue;
                     }
+                    // A pixel off is no difference.
+                    let alike = (0..9).any(|j| {
+                        let (dx, dy) = ((j % 3) as f32 - 1.0, (j / 3) as f32 - 1.0);
+                        (0..3).all(|c| {
+                            let v = lit[*q][c].at(a + dx * step, b + dy * step);
+                            (own[c].v[i] - v).abs() < STAYS
+                        })
+                    });
+                    count += 1.0;
+                    same += f32::from(alike);
                 }
-                known[i] = !v[0].is_empty();
-                for c in 0..3 {
-                    v[c].sort_by(f32::total_cmp);
-                    plate[c][i] = v[c].get(v[c].len() / 2).copied().unwrap_or(0.0);
+                same / f32::max(count, 1.0)
+            })
+            .collect()
+    }
+
+    /// The subject's shape in photo `k`, on which the photos around agree.
+    fn agreed(
+        &self,
+        raw: &[Sheet],
+        open: &[Sheet],
+        stays: &Sheet,
+        area: &Area,
+        k: usize,
+    ) -> Vec<f32> {
+        let (w, h) = (raw[k].w, raw[k].h);
+        let to: Vec<(usize, Sim)> = (k.saturating_sub(3)..(k + 4).min(raw.len()))
+            .map(|q| (q, chain(&self.subject, k, q)))
+            .collect();
+        let on: Vec<f32> = (0..w * h)
+            .map(|i| {
+                let (x, y) = raw[k].place(i);
+                if !within(area, ROOM, x, y) {
+                    return 0.0;
                 }
-            }
-            let mut on = vec![0.0f32; w * h];
-            for c in 0..3 {
-                let (lo, hi) = (least(&plate[c], w, h, 2), most(&plate[c], w, h, 2));
-                let (own, other) = (blur(&lit[k][c].v, w, h, 0.8), blur(&plate[c], w, h, 0.8));
-                for i in 0..w * h {
-                    let v = lit[k][c].v[i];
-                    if v - hi[i] > 0.035 || lo[i] - v > 0.035 || (own[i] - other[i]).abs() > 0.09 {
-                        on[i] = 1.0;
+                let (mut sum, mut count) = (0.0, 0.0);
+                let (mut clear, mut all) = (0.0, 0.0f32);
+                for (q, m) in &to {
+                    let (a, b) = m.at(x, y);
+                    if !self.inside(a, b) {
+                        continue;
                     }
-                }
-            }
-            let on = closed(&on, w, h, 2);
-            let on = most(&least(&on, w, h, 1), w, h, 1);
-            (0..w * h)
-                .map(|i| {
-                    let (x, y) = lit[k][0].place(i);
-                    match within(&areas[k], ROOM, x, y) {
-                        false => 0.0,
-                        true if known[i] => on[i],
-                        true => 0.5,
+                    let v = raw[*q].at(a, b);
+                    // A half says nothing.
+                    if (v - 0.5).abs() > 0.1 {
+                        sum += v;
+                        count += 1.0;
                     }
+                    clear += open[*q].at(a, b);
+                    all += 1.0;
+                }
+                f32::from(match count > 0.0 {
+                    true => sum / count * 0.7 + raw[k].v[i] * 0.3 > 0.5,
+                    // Never seen without it in any photo.
+                    false => stays.v[i] > 0.5 && clear < 0.5 * all.max(1.0),
                 })
-                .collect()
-        });
-        let sheet = |v: Vec<f32>| Sheet { w, h, v };
-        let raw: Vec<Sheet> = raw.into_iter().map(sheet).collect();
-        // All the photos agree on its shape.
-        self.masks = each(n, |k| {
-            let to: Vec<(usize, Sim)> = (k.saturating_sub(3)..(k + 4).min(n))
-                .map(|q| (q, chain(subject, k, q)))
-                .collect();
-            let v: Vec<f32> = (0..w * h)
-                .map(|i| {
-                    let (x, y) = raw[k].place(i);
-                    if !within(&areas[k], ROOM, x, y) {
-                        return 0.0;
-                    }
-                    let (mut sum, mut count) = (0.0, 0.0);
-                    for (q, m) in &to {
-                        let (a, b) = m.at(x, y);
-                        let v = raw[*q].at(a, b);
-                        // A half says nothing.
-                        if self.inside(a, b) && (v - 0.5).abs() > 0.1 {
-                            sum += v;
-                            count += 1.0;
-                        }
-                    }
-                    // Never seen without it in any photo: its inside.
-                    let vote = match count > 0.0 {
-                        true => sum / count,
-                        false => f32::from(within(&areas[k], 0.0, x, y)),
-                    };
-                    vote * 0.7 + raw[k].v[i] * 0.3
-                })
-                .collect();
-            let on: Vec<f32> = v.iter().map(|v| f32::from(*v > 0.5)).collect();
-            let on = tidy(&closed(&on, w, h, 2), w, h);
-            let soft = blur(&on, w, h, 1.0);
-            sheet(
-                soft.iter()
-                    .map(|v| (v * 1.6 - 0.2).clamp(0.0, 1.0))
-                    .collect(),
-            )
-        });
-        self.wide = each(n, |k| {
-            sheet(blur(&most(&self.masks[k].v, w, h, 4), w, h, 1.0))
-        });
+            })
+            .collect();
+        let on = tidy(&closed(&on, w, h, 2), w, h);
+        (blur(&on, w, h, 1.0).iter())
+            .map(|v| (v * 1.6 - 0.2).clamp(0.0, 1.0))
+            .collect()
     }
 
     /// Put the photos in the frame: the subject's way and size evened out,
@@ -1181,6 +1298,42 @@ mod tests {
         // Its wobble is gone.
         let jolt = (at.windows(3)).fold(0.0f32, |m, w| m.max((w[2] - 2.0 * w[1] + w[0]).abs()));
         assert!(jolt < 4.0, "{at:?}");
+    }
+
+    /// A smooth white nose has no corners to be found by, and the plane
+    /// itself hides what is behind it in the other photos.
+    #[test]
+    fn the_smooth_nose_belongs_to_the_plane() {
+        const NOSE: f32 = 50.0;
+        let all: Vec<RgbImage> = (0..5)
+            .map(|i| {
+                let mut p = photo(i as f32 * 260.0, 0.0);
+                for (x, y, c) in p.enumerate_pixels_mut() {
+                    let (u, v) = (PLANE.0 - x as f32, y as f32 - PLANE.1);
+                    // Round at its end.
+                    let end = NOSE * (1.0 - (v / PLANE.3 * 2.0 - 1.0).powi(2)).max(0.0).sqrt();
+                    if (0.0..PLANE.3).contains(&v) && u > 0.0 && u < end {
+                        *c = Rgb([250, 250, 250]);
+                    }
+                }
+                p
+            })
+            .collect();
+        let l = find(&all).expect("two movements");
+        for (k, m) in l.masks.iter().enumerate() {
+            let at = |x: f32, y: f32| m.at(x / 720.0 - 0.5, (y - 240.0) / 720.0);
+            let mid = PLANE.1 + PLANE.3 / 2.0;
+            for x in [5.0, 20.0, 35.0, 44.0] {
+                assert!(at(PLANE.0 - x, mid) > 0.9, "photo {k}, {x} px of the nose");
+            }
+            for (x, y) in [
+                (NOSE + 12.0, mid),
+                (45.0, PLANE.1 - 6.0),
+                (-60.0, PLANE.1 - 12.0),
+            ] {
+                assert!(at(PLANE.0 - x, y) < 0.1, "photo {k}: the town at {x}, {y}");
+            }
+        }
     }
 
     #[test]

@@ -2863,6 +2863,8 @@ No new dependency.
 
 **Tried and dropped**: moving a burst with one movement (a plane in a plain sky) as one stiff sheet. It was worse than ADR-082's way in each of the bursts tried.
 
+**Changed 2026-12-25** (owner: "part of the front of plane is going invisible", burst A7402559): next to a plane that flies along, no photo shows what is behind it clear of the room left around it. There the subject was taken to end at the box of its points, and a smooth white nose has none, so the nose was left behind. Now the subject is cut out in three looks, each using the shape found before to see more of what is behind; a place still never seen without the subject belongs to it when it stays the same on it from photo to photo, and what is behind has not spread to it from beside by its colour. Of the plane, 2 to 3% was missing half way between the photos of that burst, now 0.2 to 0.3%. In the 7 other bursts made in layers of 43 tried, no more was missing than before.
+
 **Not done.** Bursts not made in layers keep their differences in light. A mast in front of the plane moves along with it for a moment. Something only one photo shows, just uncovered, is a soft patch for a few frames. No new dependency, no schema change.
 
 **Tests.** `bursts::points`, `bursts::layers` (`a_plane_before_a_town_is_one_stiff_plane`), `bursts::steady`, `bursts::render` (unit), `burst_tests.rs`, `bursts.spec.ts`.

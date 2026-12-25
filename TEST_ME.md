@@ -16,6 +16,7 @@ On **Windows** and **macOS**.
    - **Expected:** its photos are shown one after another. The same shot is not there twice.
 3. Leave **Hold it steady** ticked, click **Make burst video** and choose where to save it. Play the file.
    - **Expected:** it runs smoothly, about as long as the burst took. The plane does not jump about in the frame, and no edges of photos show; the video shows a little less than the photos. With a plane that passes buildings or trees, the plane keeps its shape and there is one of it, and signs behind it are not doubled. Then make it again with **Hold it steady** unticked: the photos are whole, and the jumps are back. Look for smears around propellers and where something passes in front.
+   - Watch the nose, wing tips and tail between the photos: no part of the plane fades or is left behind (e.g. the burst of A7402559).
    - Try a plane in a plain sky too, and a burst with a lot of light change.
 4. Make it again at **Quarter speed**, with one photo left out, and make one of **People**.
    - **Expected:** slower and still smooth.
