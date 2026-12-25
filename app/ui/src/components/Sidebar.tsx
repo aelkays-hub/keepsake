@@ -187,6 +187,12 @@ export function Sidebar() {
           section: { kind: "all" },
           screen: "duplicates",
         },
+        {
+          key: "bursts",
+          label: "Burst videos",
+          section: { kind: "all" },
+          screen: "bursts",
+        },
         { key: "backup", label: "Backup", section: { kind: "all" }, screen: "backup" },
         { key: "report", label: "Report", section: { kind: "all" }, screen: "report" },
         {

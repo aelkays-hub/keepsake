@@ -11,6 +11,8 @@
 //!   Photos with no date are offered apart (copies of one picture once):
 //!   only those the user drags into the film strip go in the video, in
 //!   the strip's order, before the first dated day.
+//! - [`plan`] offers two other videos of the person: one photo a year, or
+//!   the days of one year. There a date the user typed for a photo counts.
 //! - [`Picks`] are saved per person in the library's recipes folder, so
 //!   they are there next time. They hold only the user's changes: new
 //!   photos of the person appear by themselves.
@@ -19,18 +21,20 @@
 //! Originals are never read for scoring (thumbnails only) and never
 //! changed; the video is a new file.
 
+pub mod plan;
 pub mod render;
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use image::{GrayImage, RgbImage};
 use serde::{Deserialize, Serialize};
 
+use crate::ai::dhash;
 use crate::ai::faces::align;
-use crate::ai::{dhash, duplicates};
-use crate::catalog::{AssetId, Catalog, CatalogError, PersonPhoto};
+use crate::ai::faces::strangers::Strangers;
+use crate::catalog::{AssetId, Catalog, CatalogError, PersonPhoto, OTHER_FACE_SHARE};
 use crate::library::Library;
 use crate::render::{Cache, RenderError};
 
@@ -49,6 +53,8 @@ pub enum FaceVideoError {
     NoPerson(i64),
     #[error("no days are included, so there is nothing to make")]
     Nothing,
+    #[error("no sound could be read from {0}")]
+    NoSound(String),
     #[error("ffmpeg: {0}")]
     Ffmpeg(String),
     #[error("stopped")]
@@ -110,11 +116,13 @@ pub struct Look {
     pub image: Option<(Vec<i8>, f32)>,
 }
 
+/// Image embeddings of copies of one photo with no date: this alike.
+const COPY_COSINE: f32 = 0.93;
+
 /// Two photos are copies of one picture: the same at a glance (difference
 /// hashes [`dhash::NEAR`] bits apart or closer: copies, resized or
-/// re-saved), or, when both were analysed, image embeddings as alike as
-/// the duplicate finder's "same picture" ([`duplicates::COSINE_SAME`]:
-/// cropped or edited copies).
+/// re-saved), or, when both were analysed, image embeddings at least
+/// [`COPY_COSINE`] alike (cropped or edited copies).
 pub fn same_picture(a: &Look, b: &Look) -> bool {
     if let (Some(x), Some(y)) = (a.dhash, b.dhash) {
         if dhash::distance(x, y) <= dhash::NEAR {
@@ -128,7 +136,7 @@ pub fn same_picture(a: &Look, b: &Look) -> bool {
                 .zip(y)
                 .map(|(&p, &q)| i32::from(p) * i32::from(q))
                 .sum();
-            dot as f32 * xs * ys >= duplicates::COSINE_SAME
+            dot as f32 * xs * ys >= COPY_COSINE
         }
         _ => false,
     }
@@ -263,16 +271,30 @@ pub fn quality(face: &RgbImage) -> Quality {
 /// The person's photos, scored, oldest first (photos with no capture day
 /// too). Days with a choice have their best few photos' thumbnails
 /// read for sharpness and light (`known` keeps what was read, by face id,
-/// so asking again is quick). `progress(done, total)` counts those reads.
+/// so asking again is quick). `strangers`: hidden faces that are people.
+/// `progress(done, total)` counts those reads.
 pub fn photos(
     cat: &mut Catalog,
     cache: &Cache,
     person: i64,
+    strangers: &Strangers,
     known: &mut HashMap<i64, Quality>,
     progress: &mut dyn FnMut(u64, u64),
     cancel: &AtomicBool,
 ) -> Result<Vec<Scored>, FaceVideoError> {
-    let rows = cat.read(|tx| tx.faces().person_photos(person))?;
+    let mut rows = cat.read(|tx| tx.faces().person_photos(person))?;
+    // Someone the user does not know is still beside the person.
+    for p in &mut rows {
+        let photo = p.face.asset_id;
+        if strangers.photos.contains_key(&photo.to_string()) {
+            let least = p.face.face.w * OTHER_FACE_SHARE as f32;
+            let faces = cat.read(|tx| tx.faces().for_asset(photo))?;
+            p.others += faces
+                .iter()
+                .filter(|f| strangers.is(f) && f.face.w >= least)
+                .count() as u32;
+        }
+    }
     let mut scored: Vec<Scored> = rows
         .into_iter()
         .map(|photo| {
@@ -307,6 +329,19 @@ pub fn photos(
         idx.sort_by(|a, b| scored[*b].score.total_cmp(&scored[*a].score));
         look.extend(idx.into_iter().take(QUALITY_TOP));
     }
+    // For a photo a year, the best of each month too.
+    let mut by_month: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for (i, s) in scored.iter().enumerate() {
+        if let Some(m) = s.photo.local_date.as_deref().and_then(|d| d.get(..7)) {
+            by_month.entry(m).or_default().push(i);
+        }
+    }
+    for mut idx in by_month.into_values().filter(|v| v.len() > 1) {
+        idx.sort_by(|a, b| scored[*b].score.total_cmp(&scored[*a].score));
+        look.extend(idx.into_iter().take(QUALITY_TOP));
+    }
+    look.sort_unstable();
+    look.dedup();
     let total = look.len() as u64;
     for (done, i) in look.into_iter().enumerate() {
         if cancel.load(Ordering::Relaxed) {
@@ -366,8 +401,21 @@ pub struct Picks {
     /// video, in their order (oldest first). The others are left out.
     pub undated_order: Vec<AssetId>,
     /// The dated days in the user's order, once they dragged one (empty:
-    /// date order). A day not in it (new since) goes in by its date.
+    /// date order). A day not in it (new since) goes in by its date. A
+    /// photo with no date they put in between is there by its
+    /// [`undated_key`].
     pub day_order: Vec<String>,
+    /// Use every photo of the person, not only those in which they are
+    /// the primary face (ADR-078), which is the default.
+    pub all_photos: bool,
+    /// Which video: a photo a day, a photo a year, or one year's days.
+    pub mode: plan::Mode,
+    /// The year of [`plan::Mode::Year`] (none, or one with no photos: the
+    /// last one there is).
+    pub year: Option<i32>,
+    /// The time of year (month 1–12) [`plan::Mode::Years`] looks in first
+    /// (none: the one most years have).
+    pub month: Option<u32>,
 }
 
 impl Picks {
@@ -377,6 +425,11 @@ impl Picks {
             Some(s) if s.is_finite() => s.clamp(MIN_SECONDS, MAX_SECONDS),
             _ => DEFAULT_SECONDS,
         }
+    }
+
+    /// The photos with no date put in between the dated days, in order.
+    pub fn between(&self) -> impl Iterator<Item = AssetId> + '_ {
+        self.day_order.iter().filter_map(|k| undated_asset(k))
     }
 
     /// Is `date` inside the date range?
@@ -438,6 +491,11 @@ pub fn undated_key(asset: AssetId) -> String {
     format!("{UNDATED_PREFIX}{asset}")
 }
 
+/// The photo an [`undated_key`] is of.
+fn undated_asset(key: &str) -> Option<AssetId> {
+    key.strip_prefix(UNDATED_PREFIX)?.parse().ok()
+}
+
 /// Copies of one picture among `photos` (in file-name order): groups of
 /// indexes, each in order, the groups in the order of their first.
 pub fn copies(photos: &[Scored]) -> Vec<Vec<usize>> {
@@ -481,6 +539,11 @@ pub struct Day {
     /// A photo with no date the user put in the film strip: only those
     /// go in the video, in the strip's order, before the dated days.
     pub placed: bool,
+    /// A photo with no date the user put in between the dated days
+    /// ([`Picks::day_order`]): in the video there.
+    pub between: bool,
+    /// What to call it, when not by its date (a year, or a typed month).
+    pub label: Option<String>,
     /// Its photos, best first.
     pub photos: Vec<Scored>,
     /// The photo used: the user's choice, else the best.
@@ -499,10 +562,52 @@ impl Day {
     }
 }
 
+/// The photos the video may use: those in which the person is the primary
+/// face (`primary`), unless the picks ask for all of them. What the user
+/// picked by hand stays: a photo chosen for its day, or one with no date
+/// put in the film strip or between the days. Also returns how many dated days that leaves without a photo.
+pub fn usable(
+    scored: Vec<Scored>,
+    primary: &HashSet<AssetId>,
+    picks: &Picks,
+) -> (Vec<Scored>, usize) {
+    if picks.all_photos {
+        return (scored, 0);
+    }
+    let dates = |v: &[Scored]| -> usize {
+        v.iter()
+            .filter_map(|s| s.photo.local_date.as_deref())
+            .collect::<HashSet<_>>()
+            .len()
+    };
+    let all = dates(&scored);
+    let kept: Vec<Scored> = scored
+        .into_iter()
+        .filter(|s| {
+            let a = s.asset();
+            if picks.mode != plan::Mode::Days {
+                return primary.contains(&a) || picks.chosen.values().any(|c| *c == a);
+            }
+            primary.contains(&a)
+                || match &s.photo.local_date {
+                    Some(d) => picks.chosen.get(d) == Some(&a),
+                    None => picks.undated_order.contains(&a) || picks.between().any(|b| b == a),
+                }
+        })
+        .collect();
+    let left = if picks.mode == plan::Mode::Days {
+        all - dates(&kept)
+    } else {
+        0
+    };
+    (kept, left)
+}
+
 /// The days, oldest first, with the picks applied: first the photos with
 /// no date: those in the film strip in its order (included unless a From
 /// date is set: they are older than any date), then the others by file
-/// name (not included); then the dated days. A chosen photo that is no longer the
+/// name (not included); then the dated days, with the photos with no date
+/// the user put in between them. A chosen photo that is no longer the
 /// person's (unnamed since) falls back to the best.
 pub fn days(scored: Vec<Scored>, picks: &Picks) -> Vec<Day> {
     let mut by_day: BTreeMap<String, Vec<Scored>> = BTreeMap::new();
@@ -583,6 +688,8 @@ pub fn days(scored: Vec<Scored>, picks: &Picks) -> Vec<Day> {
                 chosen_by_user: user.is_some(),
                 undated: true,
                 placed: in_strip,
+                between: false,
+                label: None,
                 date,
                 photos,
             }
@@ -608,11 +715,44 @@ pub fn days(scored: Vec<Scored>, picks: &Picks) -> Vec<Day> {
             removed,
             undated: false,
             placed: false,
+            between: false,
+            label: None,
             date,
             photos,
         }
     });
-    out.extend(in_user_order(dated.collect(), &picks.day_order));
+    let mut dated: Vec<Day> = dated.collect();
+    // Photos with no date put in between the days (any copy may be named);
+    // one in the film strip stays there.
+    let order: Vec<String> = picks
+        .day_order
+        .iter()
+        .map(|k| {
+            undated_asset(k)
+                .and_then(|a| key_of.get(&a))
+                .map_or_else(|| k.clone(), |a| undated_key(*a))
+        })
+        .collect();
+    if !dated.is_empty() {
+        let named: HashSet<&str> = order.iter().map(String::as_str).collect();
+        let (between, rest): (Vec<Day>, Vec<Day>) = out
+            .into_iter()
+            .partition(|d| !d.placed && named.contains(d.date.as_str()));
+        out = rest;
+        dated.extend(between.into_iter().map(|d| Day { between: true, ..d }));
+    }
+    let mut dated = in_user_order(dated, &order);
+    // Such a photo is in the video when the dated day before it (the first
+    // one, for those before it) is inside the range.
+    let mut day = dated.iter().find(|d| !d.undated).map(|d| d.date.clone());
+    for d in &mut dated {
+        if d.undated {
+            d.included = day.as_deref().is_some_and(|x| picks.in_range(x));
+        } else {
+            day = Some(d.date.clone());
+        }
+    }
+    out.extend(dated);
     out
 }
 
@@ -772,6 +912,8 @@ mod tests {
             removed: false,
             undated: false,
             placed: false,
+            between: false,
+            label: None,
         };
         let dates = |v: Vec<Day>| v.into_iter().map(|d| d.date).collect::<Vec<_>>();
         let all = || {

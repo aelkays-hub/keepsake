@@ -24,4 +24,8 @@ alone: boolean,
 /**
  * How good a pick it is, 0–100.
  */
-score: number, };
+score: number, 
+/**
+ * The date the user typed for it, else its capture day.
+ */
+date: string | null, };

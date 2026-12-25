@@ -1866,9 +1866,115 @@ pre.licence-text {
 .face-tile .link {
   font-size: 12px;
 }
+/* Report → Pictures of pictures (ADR-080) */
+.print-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 8px 0;
+}
+.print-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 188px;
+  font-size: 12px;
+}
+.print-tile .face-pick {
+  width: 100%;
+}
+.print-tile .face-pick[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.print-tile img,
+.print-none {
+  display: block;
+  width: 100%;
+  height: 150px;
+  object-fit: contain;
+  border-radius: 6px;
+  background: var(--panel-2);
+}
+.print-tile .print-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.print-tile input {
+  width: 100%;
+  box-sizing: border-box;
+}
+/* No date: who, beside their photos */
+.undated {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.undated-groups {
+  position: sticky;
+  top: 0;
+  max-height: 80vh;
+  overflow-y: auto;
+}
+.undated-groups button {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 4px;
+  text-align: left;
+}
+.undated-groups button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.undated .print-tile {
+  position: relative;
+}
+/* On the photo, at its bottom right */
+.undated-show {
+  position: absolute;
+  top: 122px;
+  right: 10px;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+.undated-photos {
+  margin: 0;
+  content-visibility: visible;
+}
 /* The whole photo a face is in, over the report */
 .face-picture {
   grid-template-rows: auto minmax(0, 1fr);
+}
+.face-picture.with-side {
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+.face-picture.with-side > .viewer-bar {
+  grid-column: 1 / -1;
+}
+.face-picture-side {
+  overflow: auto;
+  padding: 10px 12px;
+  background: #17171a;
+  border-left: 1px solid #2a2a30;
+  font-size: 13px;
+  --panel: #0d0d0f;
+  --panel-2: #26262b;
+  --text: #ececf1;
+  --border: #3a3a42;
+  --muted: #9a9aa6;
+  --accent: #8ab4ff;
+}
+.photo-editor-face,
+.photo-editor-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.photo-editor-name input {
+  width: 130px;
 }
 .face-picture-stage {
   display: flex;
@@ -1941,6 +2047,10 @@ pre.licence-text {
   border-style: dashed;
   border-color: #ffffff;
 }
+.viewer .face-layer .face-box.stranger {
+  border-style: dotted;
+  border-color: #b0b0b0;
+}
 .viewer .face-layer .face-box.suggested {
   border-style: dotted;
 }
@@ -2008,12 +2118,41 @@ button.danger {
   text-align: center;
   color: var(--text);
 }
+/* The screen fills the window; its days, groups and picture each scroll. */
+.dup-screen {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  max-width: none;
+  height: 100%;
+  min-height: 420px;
+  padding-bottom: 12px;
+}
 .dup-layout {
   display: grid;
-  grid-template-columns: minmax(180px, 240px) 1fr;
+  grid-template-columns: minmax(150px, 210px) minmax(0, 1fr) minmax(280px, 42%);
+  grid-template-rows: minmax(0, 1fr);
   gap: 12px;
   min-height: 0;
   flex: 1;
+}
+.dup-days,
+.dup-picture {
+  overflow: auto;
+  min-height: 0;
+}
+.dup-picture {
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.dup-picture img {
+  display: block;
+  width: 100%;
+  max-height: 42vh;
+  object-fit: contain;
+  background: var(--panel-2);
 }
 .dup-days ul {
   list-style: none;
@@ -2058,8 +2197,204 @@ button.danger {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+.dup-tiles .dup-show {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.screen .dup-keep {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 6px;
+  cursor: pointer;
+}
+.screen .dup-keep input {
+  position: static;
+  flex: none;
+  width: auto;
+}
+.screen .dup-seconds {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.screen .dup-seconds input {
+  flex: none;
+  width: 260px;
+}
 .dup-badge {
   color: var(--ok);
+}
+
+.screen .dup-hide {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.screen .dup-hide input {
+  flex: none;
+  width: auto;
+}
+
+/* Burst videos (ADR-082) */
+.burst-layout {
+  display: grid;
+  grid-template-columns: minmax(170px, 34%) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+  flex: 1;
+  margin-top: 8px;
+}
+.burst-list {
+  overflow: auto;
+  min-height: 0;
+}
+.burst-open {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.burst-picture {
+  flex: 1;
+  min-height: 160px;
+  display: flex;
+  justify-content: center;
+  background: var(--panel-2);
+}
+.burst-picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.burst-frames {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+  margin: 0;
+  padding: 2px 2px 8px;
+  overflow-x: auto;
+  list-style: none;
+}
+.burst-frames button {
+  display: block;
+  padding: 0;
+  border: 2px solid transparent;
+}
+.burst-frames button.on {
+  border-color: var(--accent);
+}
+.burst-frames button.out {
+  opacity: 0.35;
+}
+.burst-frames img,
+.burst-frames .ph {
+  display: block;
+  width: 84px;
+  height: 56px;
+  object-fit: contain;
+  background: var(--panel-2);
+}
+
+.burst-strip {
+  flex-shrink: 0;
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.burst-strip .row,
+.burst-open .row {
+  flex-wrap: wrap;
+}
+.burst-strip .row {
+  margin: 0;
+}
+.burst-strip .row > .grow {
+  flex-basis: 100%;
+}
+.burst-strip .row label,
+.burst-open .row label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.burst-strip input[type="range"],
+.burst-open input[type="range"] {
+  width: 100px;
+}
+.burst-strip ol {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 2px 4px 6px;
+  overflow-x: auto;
+  list-style: none;
+}
+.burst-strip li {
+  position: relative;
+  flex: none;
+}
+.burst-strip li.before {
+  box-shadow: -5px 0 0 var(--accent);
+}
+.burst-strip li.after {
+  box-shadow: 5px 0 0 var(--accent);
+}
+.burst-pick {
+  display: block;
+  padding: 0;
+  border: 2px solid transparent;
+  cursor: grab;
+  touch-action: none;
+}
+.burst-pick.on {
+  border-color: var(--accent);
+}
+.burst-pick.lifted {
+  opacity: 0.4;
+}
+.burst-pick img,
+.burst-pick .ph {
+  display: block;
+  width: 108px;
+  height: 72px;
+  object-fit: cover;
+  background: var(--panel-2);
+}
+.burst-pick .no {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  text-shadow: 0 0 3px #000;
+}
+.burst-strip .take-out {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  padding: 0 6px;
+  line-height: 18px;
 }
 
 /* Edit suggestions (ADR-042) */
@@ -2988,6 +3323,9 @@ button.link {
 .face-video .fv-days .fv-day {
   cursor: grab;
   touch-action: none;
+}
+.face-video .fv-day.fv-between {
+  border-style: dashed;
 }
 .face-video .fv-day.out {
   opacity: 0.35;

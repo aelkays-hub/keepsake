@@ -4,13 +4,17 @@
 //! making run on a thread of their own, one at a time, and the UI polls
 //! where they stand.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
+use keepsake_core::ai::faces::primary;
+use keepsake_core::ai::faces::strangers::Strangers;
+use keepsake_core::ai::prints::Answers;
 use keepsake_core::catalog::{AssetId, Catalog};
-use keepsake_core::face_video::{self, render, Day, Picks, Quality, Scored};
+use keepsake_core::face_video::plan::{self, Mode, Plan};
+use keepsake_core::face_video::{self, render, Picks, Quality, Scored};
 use keepsake_core::render::{source, Cache, RenderTools, Variant};
 use tauri::State;
 
@@ -41,8 +45,15 @@ static JOB: LazyLock<Mutex<Job>> = LazyLock::new(|| {
     })
 });
 static CANCEL: AtomicBool = AtomicBool::new(false);
-/// The last person's scored photos, kept while the window is used.
-static CHOSEN: Mutex<Option<(i64, Vec<Scored>)>> = Mutex::new(None);
+/// A person's scored photos, and those in which they are the primary face.
+#[derive(Clone)]
+struct Chosen {
+    person: i64,
+    scored: Vec<Scored>,
+    primary: HashSet<AssetId>,
+}
+/// The last person's, kept while the window is used.
+static CHOSEN: Mutex<Option<Chosen>> = Mutex::new(None);
 /// Faces' sharpness and light already read, by face id.
 static KNOWN: LazyLock<Mutex<HashMap<i64, Quality>>> = LazyLock::new(Default::default);
 
@@ -109,24 +120,36 @@ pub fn face_video_choose(state: State<'_, AppState>, person: i64) -> CmdResult<F
     let spawned = std::thread::Builder::new()
         .name("face-video-choose".into())
         .spawn(move || {
-            let result = (|| -> Result<Vec<Scored>, String> {
+            let result = (|| -> Result<Chosen, String> {
                 let mut cat = open.lib.open_catalog().map_err(err)?;
+                let name = person_name(&cat, person)?;
+                let primary = primary::photos_of(&open.lib, &cat, &name)
+                    .map_err(err)?
+                    .into_iter()
+                    .collect();
+                let strangers = Strangers::load(&open.lib).map_err(err)?;
                 let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
-                face_video::photos(
+                let scored = face_video::photos(
                     &mut cat,
                     &open.cache,
                     person,
+                    &strangers,
                     &mut known,
                     &mut progress,
                     &CANCEL,
                 )
-                .map_err(err)
+                .map_err(err)?;
+                Ok(Chosen {
+                    person,
+                    scored,
+                    primary,
+                })
             })();
             let mut j = job();
             match result {
-                Ok(scored) => {
+                Ok(found) => {
                     if let Ok(mut c) = CHOSEN.lock() {
-                        *c = Some((person, scored));
+                        *c = Some(found);
                     }
                     j.phase = "ready";
                 }
@@ -170,7 +193,7 @@ fn thumb(cat: &Catalog, cache: &Cache, asset: AssetId) -> Option<String> {
 /// The best score there is, for 0–100.
 const MAX_SCORE: f32 = 8.0;
 
-fn photo_dto(cat: &Catalog, cache: &Cache, s: &Scored) -> FaceVideoPhotoDto {
+fn photo_dto(cat: &Catalog, cache: &Cache, typed: &Answers, s: &Scored) -> FaceVideoPhotoDto {
     let f = &s.photo.face;
     FaceVideoPhotoDto {
         photo: f.asset_id.to_string(),
@@ -184,7 +207,23 @@ fn photo_dto(cat: &Catalog, cache: &Cache, s: &Scored) -> FaceVideoPhotoDto {
         h: f.face.h,
         alone: s.photo.others == 0,
         score: ((s.score / MAX_SCORE).clamp(0.0, 1.0) * 100.0).round() as u8,
+        date: plan::date_of(s, typed),
     }
+}
+
+fn mode_key(m: Mode) -> &'static str {
+    match m {
+        Mode::Days => "days",
+        Mode::Years => "years",
+        Mode::Year => "year",
+    }
+}
+
+fn mode_of(key: &str) -> CmdResult<Mode> {
+    [Mode::Days, Mode::Years, Mode::Year]
+        .into_iter()
+        .find(|m| mode_key(*m) == key)
+        .ok_or_else(|| format!("there is no video called {key}"))
 }
 
 fn picks_dto(p: &Picks) -> FaceVideoPicksDto {
@@ -203,30 +242,61 @@ fn picks_dto(p: &Picks) -> FaceVideoPicksDto {
         seconds_per_day: p.seconds(),
         undated_order: p.undated_order.iter().map(ToString::to_string).collect(),
         day_order: p.day_order.clone(),
+        all_photos: p.all_photos,
+        mode: mode_key(p.mode).into(),
+        year: p.year,
+        month: p.month,
     }
 }
 
 /// The scored photos of `person`, once chosen.
-fn chosen(person: i64) -> CmdResult<Vec<Scored>> {
+fn chosen(person: i64) -> CmdResult<Chosen> {
     let c = CHOSEN.lock().unwrap_or_else(|e| e.into_inner());
     match c.as_ref() {
-        Some((p, s)) if *p == person => Ok(s.clone()),
+        Some(c) if c.person == person => Ok(c.clone()),
         _ => Err("the photos are not chosen yet".into()),
     }
 }
 
-fn days_of(state: &AppState, person: i64) -> CmdResult<(String, Picks, Vec<Day>)> {
+/// A person's video as it stands.
+struct Shown {
+    name: String,
+    picks: Picks,
+    plan: Plan,
+    /// Dated days with no photo in which they are the primary face.
+    hidden: usize,
+    typed: Answers,
+}
+
+fn shown(state: &AppState, person: i64) -> CmdResult<Shown> {
     let open = state.open()?;
     let cat = open.cat()?;
     let name = person_name(&cat, person)?;
     let mut picks = face_video::load_picks(&open.lib, &name).map_err(err)?;
     picks.person = name.clone();
-    let days = face_video::days(chosen(person)?, &picks);
-    Ok((name, picks, days))
+    let c = chosen(person)?;
+    let (scored, hidden) = face_video::usable(c.scored, &c.primary, &picks);
+    // Read each time: a date may have been typed since.
+    let typed = Answers::load(&open.lib).map_err(err)?;
+    let plan = plan::plan(scored, &picks, &typed);
+    Ok(Shown {
+        name,
+        picks,
+        plan,
+        hidden,
+        typed,
+    })
 }
 
 fn days_dto(state: &AppState, person: i64) -> CmdResult<FaceVideoDaysDto> {
-    let (name, picks, days) = days_of(state, person)?;
+    let Shown {
+        name,
+        picks,
+        plan,
+        hidden,
+        typed,
+    } = shown(state, person)?;
+    let days = &plan.days;
     let open = state.open()?;
     let cat = open.cat()?;
     let included = days.iter().filter(|d| d.included).count();
@@ -237,24 +307,31 @@ fn days_dto(state: &AppState, person: i64) -> CmdResult<FaceVideoDaysDto> {
             .iter()
             .map(|d| FaceVideoDayDto {
                 date: d.date.clone(),
+                label: d.label.clone(),
                 photos: d
                     .photos
                     .iter()
-                    .map(|s| photo_dto(&cat, &open.cache, s))
+                    .map(|s| photo_dto(&cat, &open.cache, &typed, s))
                     .collect(),
                 chosen: count(d.chosen as u64),
                 chosen_by_user: d.chosen_by_user,
                 undated: d.undated,
                 placed: d.placed,
+                between: d.between,
                 included: d.included,
                 removed: d.removed,
             })
             .collect(),
         included: count(included as u64),
+        hidden_days: count(hidden as u64),
         length_s: render::length_s(included, picks.seconds()),
         picks: picks_dto(&picks),
         min_seconds: face_video::MIN_SECONDS,
         max_seconds: face_video::MAX_SECONDS,
+        year: plan.year,
+        month: plan.month,
+        no_date: count(plan.no_date as u64),
+        years: plan.years,
     })
 }
 
@@ -264,9 +341,12 @@ pub fn face_video_days(state: State<'_, AppState>, person: i64) -> CmdResult<Fac
     days_dto(&state, person)
 }
 
-/// A key of a day that can be left out: a date, or a photo with no date
-/// (`undated-<photo id>`).
+/// A key of a day that can be left out: a date, a year (`year-2014`), or a
+/// photo with no date (`undated-<photo id>`).
 fn day_key_ok(k: &str) -> bool {
+    if let Some(y) = k.strip_prefix(plan::YEAR_PREFIX) {
+        return y.len() == 4 && y.bytes().all(|b| b.is_ascii_digit());
+    }
     match k.strip_prefix(face_video::UNDATED_PREFIX) {
         Some(id) => id.parse::<AssetId>().is_ok(),
         None => date_ok(k),
@@ -314,13 +394,21 @@ pub fn face_video_save(
         .iter()
         .map(|a| convert::id::<AssetId>(a, "photo"))
         .collect::<CmdResult<_>>()?;
-    p.day_order = picks.day_order.into_iter().filter(|d| date_ok(d)).collect();
+    p.day_order = picks
+        .day_order
+        .into_iter()
+        .filter(|d| day_key_ok(d))
+        .collect();
+    p.all_photos = picks.all_photos;
+    p.mode = mode_of(&picks.mode)?;
+    p.year = picks.year;
+    p.month = picks.month.filter(|m| (1..=12).contains(m));
     face_video::save_picks(&open.lib, &p).map_err(err)?;
     days_dto(&state, person)
 }
 
 /// A file name safe on Windows and macOS.
-fn file_safe(s: &str) -> String {
+pub(crate) fn file_safe(s: &str) -> String {
     s.chars()
         .map(|c| match c {
             '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
@@ -333,21 +421,52 @@ fn file_safe(s: &str) -> String {
         .to_owned()
 }
 
-/// The file name the save dialog suggests: `Sara 2014–2026.mp4`.
+/// The file name the save dialog suggests: `Sara 2014–2026.mp4`, or
+/// `Sara 2014–2026, a photo a year.mp4`.
 #[tauri::command(async)]
 pub fn face_video_default_name(state: State<'_, AppState>, person: i64) -> CmdResult<String> {
-    let (name, _, days) = days_of(&state, person)?;
-    let years: Vec<&str> = days
+    let Shown {
+        name,
+        picks,
+        plan,
+        typed,
+        ..
+    } = shown(&state, person)?;
+    let years: Vec<String> = plan
+        .days
         .iter()
         .filter(|d| d.included && !d.undated)
-        .filter_map(|d| d.date.get(..4))
+        .filter_map(|d| plan::date_of(d.photo(), &typed)?.get(..4).map(Into::into))
         .collect();
     let span = match (years.first(), years.last()) {
         (Some(a), Some(b)) if a == b => format!(" {a}"),
         (Some(a), Some(b)) => format!(" {a}–{b}"),
         _ => String::new(),
     };
-    Ok(format!("{}{span}.mp4", file_safe(&name)))
+    let what = if picks.mode == Mode::Years {
+        ", a photo a year"
+    } else {
+        ""
+    };
+    Ok(format!("{}{span}{what}.mp4", file_safe(&name)))
+}
+
+/// The path chosen in the save dialog, ending in `.mp4`.
+pub(crate) fn mp4_path(path: &str) -> CmdResult<PathBuf> {
+    let path = path.trim();
+    if path.is_empty() {
+        return Err("choose where to save the video".into());
+    }
+    let out = PathBuf::from(path);
+    if out
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("mp4"))
+    {
+        return Ok(out);
+    }
+    let mut s = out.into_os_string();
+    s.push(".mp4");
+    Ok(PathBuf::from(s))
 }
 
 /// Make the video of `person`'s included days at `path` (from the save
@@ -358,21 +477,10 @@ pub fn face_video_make(
     person: i64,
     path: String,
 ) -> CmdResult<FaceVideoStatusDto> {
-    let path = path.trim();
-    if path.is_empty() {
-        return Err("choose where to save the video".into());
-    }
-    let mut out = PathBuf::from(path);
-    if out
-        .extension()
-        .is_none_or(|e| !e.eq_ignore_ascii_case("mp4"))
-    {
-        let mut s = out.into_os_string();
-        s.push(".mp4");
-        out = PathBuf::from(s);
-    }
-    let (_, picks, days) = days_of(&state, person)?;
-    let inputs: Vec<render::Input> = days
+    let out = mp4_path(&path)?;
+    let Shown { picks, plan, .. } = shown(&state, person)?;
+    let inputs: Vec<render::Input> = plan
+        .days
         .iter()
         .filter(|d| d.included)
         .map(|d| render::Input {
@@ -443,6 +551,23 @@ mod tests {
         assert!(day_key_ok("2020-02-29"));
         assert!(!day_key_ok("undated-nonsense"));
         assert!(!day_key_ok("2020-13-01"));
+        assert!(day_key_ok("year-2014"));
+        assert!(!day_key_ok("year-20x4") && !day_key_ok("year-"));
+    }
+
+    #[test]
+    fn each_video_has_a_key() {
+        for m in [Mode::Days, Mode::Years, Mode::Year] {
+            assert_eq!(mode_of(mode_key(m)), Ok(m));
+        }
+        assert!(mode_of("weeks").is_err());
+    }
+
+    #[test]
+    fn the_video_is_an_mp4() {
+        assert_eq!(mp4_path(" a/b.MP4 "), Ok(PathBuf::from("a/b.MP4")));
+        assert_eq!(mp4_path("a/b.c"), Ok(PathBuf::from("a/b.c.mp4")));
+        assert!(mp4_path(" ").is_err());
     }
 
     #[test]

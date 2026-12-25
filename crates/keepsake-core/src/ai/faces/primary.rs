@@ -14,6 +14,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use super::strangers::Strangers;
 use crate::ai::AiError;
 use crate::catalog::{box_iou, name_key, AssetId, Catalog, FaceRow, FaceState, NewFace};
 use crate::library::Library;
@@ -27,7 +28,7 @@ const EDGE_LOSS: f32 = 0.35;
 /// The share of a face's prominence it keeps in full profile.
 const PROFILE_SHARE: f32 = 0.8;
 /// A saved choice is of the face overlapping its box by at least this.
-const SAME_BOX: f32 = 0.5;
+pub(super) const SAME_BOX: f32 = 0.5;
 
 /// How prominent a face is: its height in the picture, less towards the
 /// edges and when turned away.
@@ -50,7 +51,7 @@ pub struct FaceBox {
 }
 
 impl FaceBox {
-    fn of(f: &NewFace) -> Self {
+    pub(crate) fn of(f: &NewFace) -> Self {
         Self {
             x: f.x,
             y: f.y,
@@ -59,7 +60,7 @@ impl FaceBox {
         }
     }
 
-    fn overlap(&self, f: &NewFace) -> f32 {
+    pub(super) fn overlap(&self, f: &NewFace) -> f32 {
         let me = NewFace {
             x: self.x,
             y: self.y,
@@ -165,13 +166,14 @@ pub fn primary(faces: &[FaceRow], choice: Option<Choice>) -> Option<i64> {
 /// primary one.
 pub fn photos_of(lib: &Library, cat: &Catalog, name: &str) -> Result<Vec<AssetId>, AiError> {
     let choices = Choices::load(lib)?;
+    let strangers = Strangers::load(lib)?;
     let key = name_key(name);
     let people = cat.read(|tx| tx.faces().people())?;
     let Some(person) = people.iter().find(|p| name_key(&p.name) == key) else {
         return Ok(Vec::new());
     };
     let person = person.id;
-    let rows = cat.read(|tx| tx.faces().in_photos_of(person))?;
+    let rows = strangers.reveal(cat.read(|tx| tx.faces().in_photos_of(person))?);
     Ok(rows
         .chunk_by(|a, b| a.asset_id == b.asset_id)
         .filter(|faces| {

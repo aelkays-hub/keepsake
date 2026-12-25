@@ -268,7 +268,7 @@ export function FaceReportView() {
 /** How wide each face with no name is shown (px). */
 const FACE_PX = 128;
 
-/** How long Name and Not a face wait before saving, to be undone (ms). */
+/** How long Name, Don't know them and Not a face wait before saving, to be undone (ms). */
 const UNDO_MS = 2000;
 
 /** The names offered while typing (one list for every batch). */
@@ -294,7 +294,7 @@ function useFacesPerLine(row: RefObject<HTMLDivElement>, on: boolean): number {
   return n;
 }
 
-/** A set of faces with ticks, a name and Name / Not a face. */
+/** A set of faces with ticks, a name and Name / Don't know them / Not a face. */
 function FaceBatch(p: {
   title: string;
   faces: FaceDto[];
@@ -318,7 +318,7 @@ function FaceBatch(p: {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [limit, setLimit] = useState(p.limit ?? Infinity);
-  /** Name or Not a face was clicked: what is about to be saved. */
+  /** Name, Don't know them or Not a face was clicked: what is about to be saved. */
   const [pending, setPending] = useState<string | null>(null);
   const waiting = useRef<{ timer: number; save: () => void } | null>(null);
   const nameBox = useRef<HTMLInputElement>(null);
@@ -408,12 +408,13 @@ function FaceBatch(p: {
     saveSoon(`Naming ${fmt.plural(n, "face")} as ${who}…`, () => void nameThem());
   };
 
-  const askNotFaces = () => {
+  const askHide = (as: "Not a face" | "Don't know them") => {
     if (picked.length === 0 || busy) return;
-    saveSoon(`Marking ${fmt.plural(picked.length, "face")} Not a face…`, () => void notFaces());
+    saveSoon(`Marking ${fmt.plural(picked.length, "face")} ${as}…`, () => void hide(as));
   };
 
-  const notFaces = async () => {
+  const hide = async (as: "Not a face" | "Don't know them") => {
+    const send = as === "Not a face" ? api.facesNotFaces : api.facesDontKnow;
     if (picked.length === 0) return;
     p.onProblem(null);
     const ids = picked.map((f) => f.id);
@@ -421,9 +422,9 @@ function FaceBatch(p: {
     try {
       for (const part of batches(ids)) {
         setBusy(`Hiding… ${fmt.count(hidden)} of ${fmt.count(ids.length)}`);
-        hidden += Number(await api.facesNotFaces(part));
+        hidden += Number(await send(part));
       }
-      p.onDone(ids, `${fmt.plural(hidden, "face")} marked Not a face.`);
+      p.onDone(ids, `${fmt.plural(hidden, "face")} marked ${as}.`);
     } catch (e) {
       p.onProblem(String(e));
     } finally {
@@ -505,7 +506,15 @@ function FaceBatch(p: {
         Name
       </button>
       <button
-        onClick={askNotFaces}
+        onClick={() => askHide("Don't know them")}
+        disabled={!!busy || !!pending || picked.length === 0}
+        title="Real people, but strangers: take the ticked faces off this list"
+        data-testid="facerep-dont-know"
+      >
+        Don&apos;t know them
+      </button>
+      <button
+        onClick={() => askHide("Not a face")}
         disabled={!!busy || !!pending || picked.length === 0}
         title="Hide the ticked faces for good: they are not faces"
         data-testid="facerep-not-face"

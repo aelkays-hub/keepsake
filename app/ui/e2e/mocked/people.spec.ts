@@ -102,6 +102,15 @@ test("faces in the viewer: boxes with names, Not this person, Not a face", async
   await expect(menu).toHaveCount(0);
   await expect(viewer.getByRole("button", { name: "Sara", exact: true })).toHaveCount(0);
   expect(await calls(page, "faces_not_person")).toHaveLength(1);
+  // A stranger stays in the picture, and can be put back.
+  await viewer.getByRole("button", { name: "A face with no name" }).first().click();
+  await page.getByTestId("face-menu").getByTestId("face-menu-dont-know").click();
+  const them = viewer.getByRole("button", { name: "Someone you don't know" });
+  await expect(them).toHaveCount(1);
+  await expect(boxes).toHaveCount(n);
+  await them.click();
+  await page.getByTestId("face-menu").getByTestId("face-menu-put-back").click();
+  await expect(them).toHaveCount(0);
   // A face with no name: Not a face hides it.
   await viewer.getByRole("button", { name: "A face with no name" }).first().click();
   await page.getByTestId("face-menu").getByTestId("face-menu-not-face").click();

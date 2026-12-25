@@ -1,0 +1,6 @@
+# Pictures of pictures (ADR-080). One set per line: name<TAB>phrases separated by |.
+# Each phrase becomes "a photo of <phrase>."; a photo scores its best-matching phrase.
+# A photo is offered when a Print phrase is likely and beats every Other phrase.
+# After editing, run scripts/make-label-vectors.py <dir> prints to rebuild prints-siglip2-b16-224.bin.
+Print	a printed photograph lying on a table|an old printed photograph|a photograph|an old photo with white borders|a framed photograph on a wall|a picture frame with a family photo in it|a page of a photo album|a photo album with several photographs|a scanned old photograph|an old faded color photograph|an old black and white family photograph|a hand holding a printed photograph|several printed photographs spread on a table|a polaroid photo|a passport photo print|a photo collage on a wall
+Other	a person|a family posing together|a portrait of a person|a landscape|a birthday party|a room in a house|a document|a painting on a wall|a poster|a screen|a wedding|children playing|an airplane|food on a table|a black and white photo|a museum exhibit

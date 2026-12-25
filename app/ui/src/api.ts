@@ -22,6 +22,10 @@ import type { AiTagsDto } from "./bindings/AiTagsDto";
 import type { FaceDto } from "./bindings/FaceDto";
 import type { FaceGroupsDto } from "./bindings/FaceGroupsDto";
 import type { FaceReportDto } from "./bindings/FaceReportDto";
+import type { PrintAnswerDto } from "./bindings/PrintAnswerDto";
+import type { UndatedDto } from "./bindings/UndatedDto";
+import type { UndatedLookDto } from "./bindings/UndatedLookDto";
+import type { PrintsDto } from "./bindings/PrintsDto";
 import type { NameFacesDto } from "./bindings/NameFacesDto";
 import type { FacesStatus } from "./bindings/FacesStatus";
 import type { PersonDto } from "./bindings/PersonDto";
@@ -55,6 +59,11 @@ import type { EditSuggestionDto } from "./bindings/EditSuggestionDto";
 import type { MeasuredDto } from "./bindings/MeasuredDto";
 import type { FlightExportStatusDto } from "./bindings/FlightExportStatusDto";
 import type { FaceVideoDaysDto } from "./bindings/FaceVideoDaysDto";
+import type { BurstDto } from "./bindings/BurstDto";
+import type { BurstPhotoDto } from "./bindings/BurstPhotoDto";
+import type { BurstPickDto } from "./bindings/BurstPickDto";
+import type { BurstSoundDto } from "./bindings/BurstSoundDto";
+import type { BurstVideoStatusDto } from "./bindings/BurstVideoStatusDto";
 import type { FaceVideoPicksDto } from "./bindings/FaceVideoPicksDto";
 import type { FaceVideoStatusDto } from "./bindings/FaceVideoStatusDto";
 import type { FlightImportPreviewDto } from "./bindings/FlightImportPreviewDto";
@@ -133,6 +142,11 @@ export type {
   FaceDto,
   FacesStatus,
   FaceVideoDaysDto,
+  BurstDto,
+  BurstPhotoDto,
+  BurstPickDto,
+  BurstSoundDto,
+  BurstVideoStatusDto,
   FaceVideoPicksDto,
   FaceVideoStatusDto,
   PersonDto,
@@ -461,6 +475,28 @@ export const api = {
     invoke<FlightExportStatusDto>("flight_export_start", { path, aviationOnly }),
   flightExportStatus: () => invoke<FlightExportStatusDto>("flight_export_status"),
   flightExportCancel: () => invoke<void>("flight_export_cancel"),
+  burstList: () => invoke<BurstDto[]>("burst_list"),
+  burstPhotos: (burst: string) => invoke<BurstPhotoDto[]>("burst_photos", { burst }),
+  burstVideoMake: (
+    bursts: BurstPickDto[],
+    speed: number,
+    steady: boolean,
+    reverse: boolean,
+    sound: BurstSoundDto | null,
+    path: string,
+  ) =>
+    invoke<BurstVideoStatusDto>("burst_video_make", {
+      bursts,
+      speed,
+      steady,
+      reverse,
+      sound,
+      path,
+    }),
+  /** A few seconds of a sound as it is in a video: a WAV file. */
+  burstSoundSample: (sound: BurstSoundDto) => invoke<ArrayBuffer>("burst_sound_sample", { sound }),
+  burstVideoStatus: () => invoke<BurstVideoStatusDto>("burst_video_status"),
+  burstVideoCancel: () => invoke<void>("burst_video_cancel"),
   faceVideoChoose: (person: number) => invoke<FaceVideoStatusDto>("face_video_choose", { person }),
   faceVideoStatus: () => invoke<FaceVideoStatusDto>("face_video_status"),
   faceVideoCancel: () => invoke<void>("face_video_cancel"),
@@ -637,9 +673,31 @@ export const api = {
     invoke<NameFacesDto>("faces_name_many", { faces, name }),
   /** "Not a face" on several faces; returns how many were hidden. */
   facesNotFaces: (faces: number[]) => invoke<number>("faces_not_faces", { faces }),
+  /** "Don't know them" (ADR-079): off the faces with no name; how many. */
+  facesDontKnow: (faces: number[]) => invoke<number>("faces_dont_know", { faces }),
+  /** Such a face back with the faces with no name. */
+  facesPutBack: (face: number) => invoke<boolean>("faces_put_back", { face }),
+  /** Report → Pictures of pictures (ADR-080). */
+  printsReport: () => invoke<PrintsDto>("prints_report"),
+  printsOfPhoto: (id: string) => invoke<PrintAnswerDto>("prints_of_photo", { id }),
+  /** They are pictures of pictures (true), are not (false), or not answered
+   * (null). `taken`: the originals' date, "" for not known, null as it is. */
+  printsAnswer: (ids: string[], print: boolean | null, taken: string | null = null) =>
+    invoke<null>("prints_answer", { ids, print, taken }),
+  /** Report → No date (ADR-081). */
+  undatedReport: () => invoke<UndatedDto>("undated_report"),
+  /** Look at how old the faces look, in the background. */
+  undatedLook: () => invoke<UndatedLookDto>("undated_look"),
+  undatedLookStatus: () => invoke<UndatedLookDto>("undated_look_status"),
+  undatedLookStop: () => invoke<null>("undated_look_stop"),
+  /** Put photos in an age band; null: as they look. */
+  undatedMove: (ids: string[], band: string | null) => invoke<null>("undated_move", { ids, band }),
+  /** When photos were really taken; "" for not known. */
+  undatedDate: (ids: string[], taken: string) => invoke<null>("undated_date", { ids, taken }),
   /** Days with duplicates, from `from` to `to` (`YYYY-MM-DD`; null: no bound). */
-  aiDuplicates: (from: string | null = null, to: string | null = null) =>
-    invoke<DuplicateSummaryDto>("ai_duplicates", { from, to }),
+  /** Photos taken within `seconds` of each other are compared. */
+  aiDuplicates: (from: string | null, to: string | null, seconds: number) =>
+    invoke<DuplicateSummaryDto>("ai_duplicates", { from, to, seconds }),
   /** Find duplicates (the RAW photos) or tag the photos of these dates:
    * queued ahead of other work. */
   aiAnalyzeRange: (from: string, to: string, what: AiTask) =>
@@ -677,10 +735,11 @@ export const api = {
   /** Stop: its queued work is dropped; what was done stays. */
   aiFolderStop: (volume: string, folder: string, what: AiTask) =>
     invoke<void>("ai_folder_stop", { volume, folder, what }),
-  aiDuplicateDay: (date: string) => invoke<DuplicateGroupDto[]>("ai_duplicate_day", { date }),
-  /** Keep `keeper`; the rest of `group` become "not kept" (nothing is deleted). */
-  aiPickKeeper: (keeper: string, group: string[]) =>
-    invoke<void>("ai_pick_keeper", { keeper, group }),
+  aiDuplicateDay: (date: string, seconds: number) =>
+    invoke<DuplicateGroupDto[]>("ai_duplicate_day", { date, seconds }),
+  /** Keep these; the rest of `group` become "not kept" (nothing is deleted). */
+  aiKeepOfGroup: (keep: string[], group: string[]) =>
+    invoke<void>("ai_keep_of_group", { keep, group }),
   /** `keeper`, `not_kept`, `not_duplicate`, or null to clear. */
   aiSetChoice: (ids: string[], choice: string | null) =>
     invoke<void>("ai_set_choice", { ids, choice }),
@@ -728,6 +787,20 @@ export const events = {
 export async function pickFile(title: string): Promise<string | null> {
   const { open } = await import("@tauri-apps/plugin-dialog");
   const r = await open({ directory: false, multiple: false, title });
+  return typeof r === "string" ? r : null;
+}
+
+/** Ask the native dialog for a sound file or a video (null if cancelled). */
+export async function pickSound(title: string): Promise<string | null> {
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const sounds = ["mp3", "wav", "m4a", "aac", "flac", "ogg", "opus", "wma", "aif", "aiff"];
+  const videos = ["mp4", "mov", "mts", "m2ts", "avi", "mkv", "wmv", "m4v", "mpg"];
+  const r = await open({
+    directory: false,
+    multiple: false,
+    title,
+    filters: [{ name: "Sounds and videos", extensions: [...sounds, ...videos] }],
+  });
   return typeof r === "string" ? r : null;
 }
 

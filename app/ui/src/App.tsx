@@ -18,6 +18,7 @@ import { BackupScreen } from "./components/BackupScreen";
 import { CalendarView } from "./components/CalendarView";
 import { CrashBanner } from "./components/CrashBanner";
 import { DetailsView } from "./components/DetailsView";
+import { BurstVideosScreen } from "./components/BurstVideosScreen";
 import { DuplicatesScreen } from "./components/DuplicatesScreen";
 import { FirstRun } from "./components/FirstRun";
 import { FoldersScreen } from "./components/FoldersScreen";
@@ -129,6 +130,12 @@ function Main() {
     return (
       <main className="main screen-main" aria-label="Duplicates">
         <DuplicatesScreen />
+      </main>
+    );
+  if (s.screen === "bursts")
+    return (
+      <main className="main screen-main" aria-label="Burst videos">
+        <BurstVideosScreen />
       </main>
     );
   if (s.screen === "backup")

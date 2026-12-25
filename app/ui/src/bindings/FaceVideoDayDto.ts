@@ -6,9 +6,14 @@ import type { FaceVideoPhotoDto } from "./FaceVideoPhotoDto";
  */
 export type FaceVideoDayDto = { 
 /**
- * `YYYY-MM-DD`, local to where the photos were taken.
+ * `YYYY-MM-DD`, local to where the photos were taken; `year-YYYY`
+ * in the video of a photo a year.
  */
 date: string, 
+/**
+ * What to call it, when not by `date`: a year, or a typed month.
+ */
+label: string | null, 
 /**
  * Best first.
  */
@@ -31,6 +36,11 @@ undated: boolean,
  * go in the video).
  */
 placed: boolean, 
+/**
+ * A photo with no date put in between the dated days, where it
+ * stands in `days`.
+ */
+between: boolean, 
 /**
  * In the video: not removed and inside the date range.
  */

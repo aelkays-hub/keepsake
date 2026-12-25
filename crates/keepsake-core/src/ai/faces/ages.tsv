@@ -1,0 +1,15 @@
+# How old a face looks (ADR-081). One age in years per line: age<TAB>phrases separated by |.
+# Each phrase becomes "a photo of <phrase>."; an age scores the average of its phrases.
+# After editing, run scripts/make-label-vectors.py <dir> ages to rebuild ages-siglip2-b16-224.bin.
+1	the face of a 1 year old person|a baby, 1 years old
+4	the face of a 4 year old person|a toddler, 4 years old
+8	the face of a 8 year old person|a child, 8 years old
+12	the face of a 12 year old person|a child, 12 years old
+16	the face of a 16 year old person|a teenager, 16 years old
+20	the face of a 20 year old person|a young adult, 20 years old
+30	the face of a 30 year old person|a adult, 30 years old
+40	the face of a 40 year old person|a adult, 40 years old
+50	the face of a 50 year old person|a middle-aged adult, 50 years old
+60	the face of a 60 year old person|a older adult, 60 years old
+70	the face of a 70 year old person|a elderly person, 70 years old
+80	the face of a 80 year old person|a very old person, 80 years old

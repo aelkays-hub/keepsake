@@ -109,6 +109,10 @@
 | — | Face video: a person's best photo of each day (alone first), lined up on the eyes, oldest to newest, as a 1080 square MP4; pick the person, leave days out, pick a day's photo, dates, time per day; photos with no date in a panel of their own, dragged into a film strip in the owner's order (only those go in); 1 s a day by default; dated days drag into the owner's order (ADR-077) | ✅ Done (CI green on Windows and macOS, PR #153; shipped in 0.16.0; the owner has used the window on a real library, a finished video not yet confirmed) |
 | — | Report → Faces: the whole width, faces with no name at 128 px, by date with no date first (ADR-068) | ✅ Done (CI green on Windows and macOS, PR #153; shipped in 0.16.0) |
 | — | Report → Faces: Show picture (the whole photo a face is from, the face outlined) and Back to report; Name and Not a face wait 2 seconds, with Undo (ADR-068) | ✅ Done (CI green on Windows and macOS, PR #155; shipped in 0.16.1; not yet confirmed by the owner on a real library) |
+| — | Burst videos (Tools): a smooth, uncropped video of a burst; the person's video with a photo a year or one year's days, by typed dates too (ADR-082); Duplicates: lists scroll apart, the picture big and editable, Hide duplicates | 🟡 Built and tested on Windows; CI not run yet; no real burst made into a video yet |
+| — | Duplicates: only photos of one moment (a slider, 3 seconds at first), no chains, never two known aircraft; tick one or more to keep; marks left over can be taken off (ADR-083) | 🟡 Built and tested on Windows; CI not run yet |
+| — | Burst videos: one press saved as several files is one photo, exact times, and the subject held steady without cropping (ADR-084) | 🟡 Built and tested on Windows; CI not run yet |
+| — | Burst videos: a plane and the scenery behind it moved apart, light and zoom evened, the frame a little closer (ADR-085) | 🟡 Built and tested on Windows; CI not run yet |
 
 ---
 
@@ -3001,3 +3005,90 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Version 0.16.6 everywhere, and its release notes: the primary face, and Esc after a face's menu (PR #164).
 - No schema change (still v26): 0.15.0 to 0.16.6 open the same library. No new dependency.
 - 0.16.4 was published on 2026-12-23.
+
+## Don't know them: strangers off the faces with no name (2026-12-23)
+
+- Asked for by the owner (ADR-079): **Don't know them** in Report → Faces (with the 2 seconds to undo) and in the viewer's face menu; the viewer can put them back.
+- Such a face is hidden in the catalog, as "not a face" is; which ones are people is in `recipes/strangers.json`. No schema change (still v26), no new dependency.
+- They still count as faces of their photo for the primary face and the face video.
+
+## Face video: primary face only, or all photos (2026-12-23)
+
+- Asked for by the owner (ADR-078, amended): the video uses the photos in which the person is the primary face by default; **All photos** takes the rest too. Kept per person. The window says how many days are left out.
+- A day's photo chosen by hand and the film strip are kept either way. No schema change, no new dependency.
+
+## Pictures of pictures, and when the original was taken (2026-12-23)
+
+- Asked for by the owner (ADR-080): **Report → Pictures of pictures** finds likely ones, to confirm or dismiss, with the original's date (a year, a month or a day). The inspector marks one by hand. A Help topic.
+- Found from the camera (a scanner) and the photo analysis already stored; no photo is read. Answers are in `recipes/pictures-of-pictures.json`. No schema change (still v26), no new dependency.
+- On the owner's library: 2,045 scans and 115 other likely photos. These are counts; how many are right has not been checked.
+
+## Face video: photos with no date in between the dated days (2026-12-23)
+
+- Asked for by the owner (ADR-077): a photo with no date can be dragged in between two dated days, not only into the film strip. The place is saved. A drag held at the edge of the days scrolls them.
+- Kept in the saved order of days; 0.16.6 and older skip such photos. No schema change, no new dependency.
+
+## Photos with no date, sorted by who and how old (2026-12-23)
+
+- Asked for by the owner (ADR-081): **Report → No date** has each person's photos with no date (by primary face) from younger to older, in 6 age bands; people together; and the rest by what they look like. Ticked photos can be put in another band or dated. A Help topic.
+- The image model already installed estimates the ages, on this computer. Measured on 616 dated faces of the owner's library: of two photos in different bands, the later is in the later band 76 % of the time. Not checked by eye on the photos with no date.
+- **Show picture** (a button on each photo, or a double-click) opens the whole photo, with names, keywords, AI tags, rating, label, comment and date to edit beside it; **Edit tags and names…** edits the ticked photos together.
+- Ages are in `recipes/face-ages.json`. No schema change (still v26), no new dependency, no new model.
+
+## A person's video by year, burst videos, and the Duplicates screen (ADR-082) (2026-12-25)
+
+- **Core:** `face_video::plan` (one a year, one year; typed dates first), `Picks::mode/year/month`; `bursts` (finding, `motion`, `render`), `Sequences::shots`; the face video's encoder takes any even size.
+- **App/UI:** `burst_list`, `burst_photos`, `burst_video_make/status/cancel`; `BurstVideosScreen`; Pictures, Year and Time of year in the face video window; Duplicates in three parts that scroll apart, with the picture and `PhotoEditor`; Hide not kept is now Hide duplicates, also on the Duplicates screen.
+- **Apart by test:** duplicate choices do not change which photos a burst has, and making its video leaves the choices as they were.
+- Tests, run here (Windows): Rust core unit 399, `burst_tests` 2, `face_video_tests` 8, `ai_tests` 21, face store 20, prints 1, safety 2 and 2, app 201; Vitest 229; Playwright mocked 271; clippy, fmt, tsc, ESLint and Prettier clean.
+- Not done: a video from a real burst (only the blending was measured on real pairs), macOS, CI.
+
+## Duplicates: one moment, no chains, the user decides (ADR-083) (2026-12-25)
+
+- **Core:** `duplicates::linked` needs 3 seconds (or the user's setting) and a cosine of 0.98, never two known aircraft; `group_indexes` groups only photos that are all alike; `stale` groups for "not kept" marks with nothing kept beside them; `MetadataService::keep_of_group` (one or more).
+- **App/UI:** `ai_duplicates` and `ai_duplicate_day` take `seconds`; `ai_keep_of_group` replaces `ai_pick_keeper`; Taken within slider, Keep tick-boxes, clicking only shows, Take these marks off.
+- Checked read-only on the owner's library: 21 December 2026 none, 12 September 2026 3 pairs of 109 photos at 3 seconds.
+- Tests, run here (Windows): core unit 401, `ai_tests` 21, aircraft 57, bursts 2, face video 8, safety 2 and 2, app 201; Vitest 231; Playwright ai, bursts, help and a11y; clippy, fmt, tsc, ESLint and Prettier clean. macOS and CI not run.
+
+## Burst videos held steady (ADR-084) (2026-12-25)
+
+- **Cause of the jerky video:** a DRO bracketing series (three files a press) taken for a burst; in real bursts, the camera's wobble.
+- **Core:** `bursts::burst` counts files of one exact time once; `inputs` gives times; `bursts::steady::views`; `motion::moved` and `between` with a `View`; `render::Plan` reads all photos first, then makes the frames.
+- **App/UI:** `burst_video_make` takes `steady`; Hold it steady tick-box; progress in percent.
+- Run on Windows only; macOS and CI not run. The look of the carried-on edges is for the owner to judge.
+
+## Burst videos that look natural (ADR-085) (2026-12-25)
+
+- **Cause:** plane and scenery were bent as one sheet; edges were made up; light and zoom changed from photo to photo. Found on stills of the owner's burst of 7 June, with the owner's leave.
+- **Core:** `bursts::points` (the same points in two photos, and which move together), `bursts::layers` (the subject cut out, two stiff layers, light, zoom, the frame's place, a check of itself); `bursts::render` uses them when steady, else `bursts::motion` as before; `bursts::steady` now shows less instead of carrying edges on.
+- **App/UI:** texts only. Unticking Hold it steady still gives whole photos.
+- Checked on 22 real bursts by making hidden photos again (ADR-085). About a third of the aircraft bursts tried were made in layers; the others as before, a little closer.
+- Run on Windows only; macOS and CI not run.
+
+## Several bursts in one video, and in reverse (ADR-086) (2026-12-25)
+
+- **Core:** `bursts::render::make` takes a list of bursts and writes them one after the other through one encoder, a burst of another shape whole in the frame; `bursts::reversed`.
+- **App/UI:** `burst_video_make` takes `bursts` (each with its photos left out) and `reverse`; tick-boxes in the list, a strip to drag them in order, **Make one video of these**, **Play in reverse**. What is left out of a burst is kept while another one is open.
+- Tests, run here (Windows): bursts unit 27, `burst_tests` 3, `face_video_tests` 8, safety 2, app 202; Vitest 233; Playwright bursts, help and a11y; clippy, fmt, tsc, ESLint and Prettier clean.
+- Not done: a video of several of the owner's own bursts, macOS, CI.
+
+## Burst videos: the plane keeps its nose (ADR-085) (2026-12-25)
+
+- **Cause:** where no photo showed what is behind the plane, its shape ended at the box of the points found on it; a smooth nose has none.
+- **Core:** `bursts::layers::cut_out` looks three times (`differs`, `stays`, `spread`, `agreed`). Test `the_smooth_nose_belongs_to_the_plane` fails with the earlier code.
+- Checked on 43 other real bursts by numbers and outlines (ADR-085).
+- Not done: seen by the owner in a video, macOS, CI. In the burst of A7402571 some scenery still goes along behind the tail, as before.
+
+## Several bursts in reverse: the whole video backwards (ADR-086) (2026-12-25)
+
+- **Cause:** Play in reverse ran each burst backwards but left the bursts in their order, and was only beside the single burst.
+- **Core:** `bursts::all_reversed`. **UI:** Play in reverse beside Make one video of these; the strip's numbers show when each burst plays.
+- **Speed** there too, with 1.5× and 2× (`render::SPEEDS`); `with_a_frame` keeps a quick burst as fast as asked.
+- Not done: seen by the owner in a video, macOS, CI.
+
+## Burst videos: a sound under them (ADR-087) (2026-12-25)
+
+- Asked for by the owner: **Sound** beside Speed and Play in reverse, for one burst or several: five built-in recordings of planes (CC0) or a file of the user's, a volume, and Listen.
+- **Core:** `bursts::sound` (`Track::read`, `fit`, `sample`, `join`), `render::make` takes a sound, `Ffmpeg::finish_with_sound`. **App:** `burst_sound_sample`; `burst_video_make` takes `sound`.
+- No new dependency, no schema change.
+- Not done: heard by the owner, macOS, CI. The recordings were measured, not listened to.

@@ -471,7 +471,8 @@ dto! {
         pub person: Option<String>,
         #[ts(type = "number | null")]
         pub person_id: Option<i64>,
-        /// `unknown`, `suggested` or `confirmed`.
+        /// `unknown`, `suggested` or `confirmed`; `stranger` in a photo's
+        /// faces: someone the user does not know (ADR-079).
         pub state: String,
         /// A suggestion's likeness to the person, 0–100.
         pub likeness: Option<u8>,
@@ -510,6 +511,90 @@ dto! {
         /// Their faces confirmed in those photos.
         #[ts(type = "number")]
         pub faces: u64,
+    }
+
+    /// A photo in Report → Pictures of pictures (ADR-080).
+    pub struct PrintPhotoDto {
+        pub photo: String,
+        pub name: Option<String>,
+        pub thumb: Option<String>,
+        /// The scanner it is from, if it is a scan.
+        pub scanner: Option<String>,
+        /// The photo's own day, `YYYY-MM-DD`.
+        pub date: Option<String>,
+        /// When the original was taken: `1987`, `1987-06` or `1987-06-12`.
+        pub taken: Option<String>,
+    }
+
+    /// Tools → Report → Pictures of pictures (ADR-080).
+    pub struct PrintsDto {
+        /// Likely ones, not answered yet: the likeliest first, then scans.
+        pub likely: Vec<PrintPhotoDto>,
+        /// Those that are: with no date first, then by when taken.
+        pub prints: Vec<PrintPhotoDto>,
+        /// Those the user said are not.
+        pub not: Vec<PrintPhotoDto>,
+    }
+
+    /// A photo with no date (ADR-081).
+    pub struct UndatedPhotoDto {
+        pub photo: String,
+        pub name: Option<String>,
+        pub thumb: Option<String>,
+        /// Its main face, when that has a name: to name it again.
+        #[ts(type = "number | null")]
+        pub face: Option<i64>,
+        /// It is from a scanner.
+        pub scan: bool,
+        /// When it was really taken, as the user typed it.
+        pub taken: Option<String>,
+    }
+
+    /// Photos with no date that belong together.
+    pub struct UndatedSectionDto {
+        pub label: String,
+        pub photos: Vec<UndatedPhotoDto>,
+    }
+
+    /// A person, or everyone else.
+    pub struct UndatedGroupDto {
+        /// `person:<name>`, `together` or `others`.
+        pub key: String,
+        pub label: String,
+        /// Sorted by age, so a photo can be put in another band.
+        pub ages: bool,
+        pub sections: Vec<UndatedSectionDto>,
+    }
+
+    /// An age band a photo can be put in.
+    pub struct AgeBandDto {
+        pub key: String,
+        pub label: String,
+    }
+
+    /// Tools → Report → No date (ADR-081).
+    pub struct UndatedDto {
+        pub groups: Vec<UndatedGroupDto>,
+        /// Youngest first.
+        pub bands: Vec<AgeBandDto>,
+        /// Faces whose age has not been looked at.
+        pub to_look: u32,
+    }
+
+    /// Where looking at ages stands.
+    pub struct UndatedLookDto {
+        /// `idle`, `looking`, `done`, `stopped` or `failed`.
+        pub phase: String,
+        pub done: u32,
+        pub total: u32,
+        pub error: Option<String>,
+    }
+
+    /// What the user said about one photo (ADR-080).
+    pub struct PrintAnswerDto {
+        /// It is a picture of a picture, it is not, or not answered.
+        pub print: Option<bool>,
+        pub taken: Option<String>,
     }
 
     /// Tools → Report → Faces (ADR-068): who is named, in how many photos,
@@ -656,6 +741,9 @@ dto! {
         pub items: u64,
         #[ts(type = "number")]
         pub undecided: u64,
+        /// Photos with a mark left over: no longer in a group.
+        #[ts(type = "number")]
+        pub stale: u64,
     }
 
     pub struct DuplicateSummaryDto {
@@ -690,6 +778,8 @@ dto! {
         pub date: String,
         pub keeper: String,
         pub decided: bool,
+        /// Not duplicates: marks left over from earlier, to be cleared.
+        pub stale: bool,
         pub members: Vec<DuplicateMemberDto>,
     }
 
@@ -2234,12 +2324,17 @@ dto! {
         pub alone: bool,
         /// How good a pick it is, 0–100.
         pub score: u8,
+        /// The date the user typed for it, else its capture day.
+        pub date: Option<String>,
     }
 
     /// One day of the face video.
     pub struct FaceVideoDayDto {
-        /// `YYYY-MM-DD`, local to where the photos were taken.
+        /// `YYYY-MM-DD`, local to where the photos were taken; `year-YYYY`
+        /// in the video of a photo a year.
         pub date: String,
+        /// What to call it, when not by `date`: a year, or a typed month.
+        pub label: Option<String>,
         /// Best first.
         pub photos: Vec<FaceVideoPhotoDto>,
         /// The photo used (an index into `photos`).
@@ -2252,6 +2347,9 @@ dto! {
         /// A photo with no date the user put in the film strip (only those
         /// go in the video).
         pub placed: bool,
+        /// A photo with no date put in between the dated days, where it
+        /// stands in `days`.
+        pub between: bool,
         /// In the video: not removed and inside the date range.
         pub included: bool,
         /// Removed by the user.
@@ -2277,6 +2375,16 @@ dto! {
         /// The dated days in the user's order, once they dragged one
         /// (empty: date order).
         pub day_order: Vec<String>,
+        /// Every photo of the person, not only those in which they are
+        /// the primary face.
+        pub all_photos: bool,
+        /// Which video (ADR-082): `days` (a photo a day), `years` (a photo
+        /// a year) or `year` (the days of `year`).
+        pub mode: String,
+        pub year: Option<i32>,
+        /// The time of year looked in first for a photo a year (1–12);
+        /// null: the one most years have.
+        pub month: Option<u32>,
     }
 
     /// The person's days, with their picks applied.
@@ -2289,11 +2397,21 @@ dto! {
         pub picks: FaceVideoPicksDto,
         /// Days in the video.
         pub included: u32,
+        /// Dated days not offered: the person is the primary face in none
+        /// of that day's photos.
+        pub hidden_days: u32,
         /// The video's length, in seconds.
         pub length_s: f32,
         /// The shortest and longest time per day, in seconds.
         pub min_seconds: f32,
         pub max_seconds: f32,
+        /// Not in `days` mode: the years with a photo, oldest first; the
+        /// year shown; the month looked around; and how many pictures have
+        /// no date at all, so are not offered.
+        pub years: Vec<i32>,
+        pub year: Option<i32>,
+        pub month: Option<u32>,
+        pub no_date: u32,
     }
 
     /// Where choosing the photos or making the video stands.
@@ -2312,5 +2430,70 @@ dto! {
         pub days: u32,
         pub skipped: u32,
         pub length_s: f32,
+    }
+}
+
+dto! {
+    /// A burst, to make a smooth video of (ADR-082).
+    pub struct BurstDto {
+        /// Its first photo's asset id.
+        pub id: String,
+        /// `YYYY-MM-DD`, local to where it was taken.
+        pub date: Option<String>,
+        #[ts(type = "number")]
+        pub time_ms: i64,
+        /// Its first photo's file name.
+        pub name: String,
+        pub camera: Option<String>,
+        /// `aircraft`, `people` or `other`: what most of it shows.
+        pub kind: String,
+        pub photos: u32,
+        /// Photos a second, and how long it took.
+        pub rate: f32,
+        pub seconds: f32,
+        /// The thumbnail of its middle photo, if made.
+        pub thumb: Option<String>,
+    }
+
+    /// A photo of a burst.
+    pub struct BurstPhotoDto {
+        pub photo: String,
+        pub name: String,
+        pub thumb: Option<String>,
+    }
+
+    /// A burst to put in a video, and the photos of it to leave out.
+    pub struct BurstPickDto {
+        pub burst: String,
+        pub left_out: Vec<String>,
+    }
+
+    /// The sound under a burst's video (ADR-087).
+    pub struct BurstSoundDto {
+        /// A built-in recording (`airliner`, `landing`, `airshow`,
+        /// `turboprop`, `propeller`), or `file`.
+        pub kind: String,
+        /// With `file`: the sound file, or the video with sound.
+        pub path: Option<String>,
+        /// 0 to 1.
+        pub volume: f32,
+    }
+
+    /// Where making a burst's video stands.
+    pub struct BurstVideoStatusDto {
+        /// `idle`, `making`, `made`, `failed` or `stopped`.
+        pub phase: String,
+        pub done: u32,
+        pub total: u32,
+        pub error: Option<String>,
+        /// The video, once made.
+        pub path: Option<String>,
+        pub length_s: f32,
+        /// The bursts in it.
+        pub bursts: u32,
+        /// Photos that could not be read (left out), and those taken from
+        /// their thumbnail (their drive is unplugged).
+        pub skipped: u32,
+        pub small: u32,
     }
 }

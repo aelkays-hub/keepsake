@@ -2679,7 +2679,7 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 **How it works.**
 1. **Pick the person.** Right-click a person in the sidebar's **By face** tree → **Make a face video…**, or **Face video…** on their row in Tools → Report → Faces. The window can switch to another person with confirmed faces.
 2. **Their photos.** Only their **confirmed** faces, in photos (not videos) (`Faces::person_photos`).
-   **Photos with no date** (owner: "if there are photos for a face with no date, can you make a judgment and order those photos? keeping in mind that these photos are older than the first dated photo", then "and include them in the video") are each a "day" of their own (`undated-<photo id>`), **before the first dated day**, included by default. **Dated days in the user's order** (owner: "I want to be able also to change the order of the dated photos by drag and drop"): a dated day's tile is dragged to another place among the dated days (before or after a tile by which half); the whole order is saved (`Picks::day_order`, empty for date order) and the video follows it. A day not in the saved order (photographed since) goes in just after the last earlier day in it. **Back to date order** clears it. Dated days and photos with no date don't mix: a dated day can't go in the film strip.
+   **Photos with no date** (owner: "if there are photos for a face with no date, can you make a judgment and order those photos? keeping in mind that these photos are older than the first dated photo", then "and include them in the video") are each a "day" of their own (`undated-<photo id>`), **before the first dated day**, included by default. **Dated days in the user's order** (owner: "I want to be able also to change the order of the dated photos by drag and drop"): a dated day's tile is dragged to another place among the dated days (before or after a tile by which half); the whole order is saved (`Picks::day_order`, empty for date order) and the video follows it. A day not in the saved order (photographed since) goes in just after the last earlier day in it. **Back to date order** clears it. A dated day can't go in the film strip. **Photos with no date in between the dated days** (owner, 2026-12-23: "when making the video I should be able to insert the no date photos in between the dated photos"): dragged there from the panel or the strip, such a photo is in `Picks::day_order` by its `undated-<photo id>` key (`Day::between`). It is in the video when the dated day before it is inside From and To, is used even where the person is not the primary face, and stays after that day on Back to date order. Versions up to 0.16.6 skip these keys. A drag held at the top or bottom edge of the days scrolls them.
 
 **The film strip** (owner: "you do not seem to understand what I am trying to do, for the nodate photos, I want a separate panel for those where I drag one by one in to a plain panel in the order I want. Make the screen bigger, give me like a film strip and I drag pics and put them in the order I want"): the window is nearly the whole screen; the photos with no date are in a panel of their own, and **only those the user drags into the film strip beside it go in the video**, in the strip's order (oldest first), before the first dated day (`Day::placed`; `Picks::undated_order` is the strip). The strip is empty to start. A photo is dragged from the panel to a place in the strip (before or after a frame by which half, or last on the strip's empty part), moved within the strip, and dragged back to the panel or taken out with its ×; a click opens it (its copies; **Add it to the end of the film strip** / **Take it out** for the keyboard). Earlier / Later and Leave this photo out are gone. Keepsake does not guess their order (see "Not guessing the order" below). **Copies of one picture show once** (owner: "for the no dates photos, I do not want you to put an order, but rather allow me to drag the pictures to an order, also I would like you to eliminates duplicates, just show me one"): two photos with no date are copies when their difference hashes are `dhash::NEAR` bits apart or closer (copies, resized or re-saved; from the AI analysis, else made from the thumbnail), or when both were analysed and their image embeddings reach the duplicate finder's `COSINE_SAME` (cropped or edited copies) (`face_video::same_picture`, `copies`). The copies are one tile keyed by the copy first by file name; the best copy shows, the others are its alternatives in the day's detail ("N copies of this photo, shown once"), and a saved order or choice naming any copy still applies. Dated days need no such step: one photo is shown per day anyway. **Earlier** / **Later**, or **dragging its tile** onto another photo with no date (owner: "the moving of pictures around the grid should be made easier by draging and dropping"; dropped on the left half it goes before, on the right half after; dated days are placed by their date, so they neither drag nor take a drop; drawn with mouse events and a label that follows the pointer, as the drag to tag, because the app's file drop takes over the browser's drag and drop on Windows: the first version used it and did nothing in the app; Esc drops nothing), move a photo among the undated, and the user's order is saved (`Picks::undated_order`; new undated photos keep their guessed place, `apply_saved`). A **From** date leaves out every photo with no date (they are older than any date); **Leave this photo out** works as for a day. 
    **Not guessing the order.** Two guesses were built and tried on the owner's photos, and both were dropped. (1) A chain of the faces' descriptions (SFace) back from the person's 5 earliest dated days, oldest first: "the no date photos do not seem to be in any specific order...we want the younger face first...". (2) An age model, tinylens `age-classifier-base` (Apache-2.0; FairFace CC BY 4.0, Open Images CC BY), approved after a licence check that ruled out MiVOLO v2 (CC BY-NC 4.0 upstream), InsightFace genderage (non-commercial), UTKFace-trained models and Intel's (adults only). It sorted them by estimated age, youngest first. The owner: "the nodate photos need a way that me as the user I will drag and drop them to order rather than you sugget the order cuase the model does not seem to work". So the photos with no date start in file-name order and the owner drags them, and **the age model was removed**: its code, its pin, its download, its setup-script entry, its credit in the notices and its row in the licence audit. It is no longer a dependency.
@@ -2726,6 +2726,188 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 - **Worked out when asked, never stored**, so a new rule applies to every photo at once.
 - **Choices are in `recipes/primary-faces.json`**, not the catalog: no schema change (still v26), so older versions open the library, and a rebuild or a backup keeps them. A choice is kept by photo id and the face's box, as a face's id changes when its photo is searched again. Delete all face data deletes the file.
 - **Used in**: the viewer (★ on the primary face) and By face (right-click a person → **Show where they are the primary face**), a search over the photo ids worked out from that person's photos (`SearchQuery::only`).
-- **The face video is unchanged**: it already prefers photos where the person is alone, big and facing the camera (ADR-077).
+- **The face video** uses only the photos in which the person is the primary face, by default (amended 2026-12-23, owner: "give me the option to only show where they are the primary face or all, default generate video with primary face"). **All photos** takes the rest too; the choice is kept with the person's other picks (`Picks::all_photos`). A photo chosen for its day by hand, or put in the film strip, stays either way. The window says how many days have no such photo.
 
 **Tests.** `ai::faces::primary` (alone, bigger, too close, middle over edge, turned away, not a face, the user's choice), `face_store_tests::a_persons_photos_are_told_apart_by_the_primary_face`, `people.spec.ts` (Playwright).
+
+## ADR-079 — "Don't know them": strangers off the faces with no name
+
+**Status**: Accepted (2026-12-23, product owner: "add the Don't know them button").
+
+**Context.** The Face report (ADR-068) lists every face with no name. Strangers could only be taken off it with **Not a face**, which is not true of them: they then no longer counted as faces of their photo for the primary face (ADR-078) and the face video (ADR-077).
+
+**Decision.** **Don't know them** beside Name and Not a face in the report (2 seconds to undo, as those), and in the menu of a face with no confirmed name in the viewer.
+- **In the catalog such a face is `hidden`**, as "not a face" is: not listed, grouped, counted, suggested or found again, with no change to any of those queries. **Which hidden faces are people** is in the library's `recipes/strangers.json`, by photo id and the face's box. No schema change (still v26): older versions open the library and simply show them as hidden.
+- **They are still faces of their photo**: the viewer draws them (grey, dotted), the primary face weighs them, and the face video counts them as someone beside the person.
+- **Taken back** in the viewer: the face's menu → **Put back with the faces with no name**.
+- The file is written before the faces are hidden: if hiding fails, a face is still listed, not lost as "not a face". If the file is lost, they are "not a face". A rebuilt catalog finds them again as faces with no name.
+- Delete all face data deletes the file.
+
+**Tests.** `face_store_tests::people_the_user_does_not_know_leave_the_list_and_can_come_back`, `face-report.spec.ts`, `people.spec.ts` (Playwright).
+
+## ADR-080 — Pictures of pictures, and when the original was taken
+
+**Status**: Accepted (2026-12-23, product owner: "There are some pictures of pictures, can we identify those? and I want to add a date that tell me the actual date of the picture", "add this as a new report option").
+
+**Context.** Scans and photographed prints have the date of the scan or none, not the original's. 95 % or more of the owner's photos already have a stored image embedding (ADR-035).
+
+**Decision.** A report, **Pictures of pictures**, offers likely ones; the user confirms or dismisses them and may date the original (`ai::prints`).
+- **Scanners** are known by the camera name: COACH (a chip in film and photo scanners) or a name with "scan". They are offered whatever they look like.
+- **Other photos** are scored by their stored embedding against 16 phrases for prints, frames and album pages and 16 for ordinary photos (`prints.tsv`, vectors made once by `scripts/make-label-vectors.py`). One is offered when a print phrase is at least 1 % likely and beats every ordinary one. SigLIP's probabilities are low for such phrases; the user decides, so the cut-off favours finding more.
+- On the owner's library (124,190 analysed photos) that offers 115 photos not from a scanner, and 2,045 scans. These are counts, not a check of how many are right or missed. The inspector marks a missed one by hand.
+- **The date is a year, a month or a day**, as typed, since often only the year is known. Not after today.
+- **Kept in `recipes/pictures-of-pictures.json`**, by photo id: no schema change (still v26). The photo, its sidecar and its capture date are not changed, so the calendar and the face video still go by the photo's own date.
+- No new dependency; the model file is only needed to remake the vectors.
+
+**Tests.** `ai::prints` (dates, scanner names, the vectors), `prints_tests.rs`, `prints.spec.ts` (Playwright).
+
+## ADR-081 — Photos with no date, sorted by who and how old
+
+**Status**: Accepted (2026-12-23, product owner: "could I use AI to somehow sort the pictures with no date? so they are in clusters or groups based on what or who is in them?", then "most of the ones with people have a name already..you can sort them by primary face then by another attribute like which face AI thinks in younger or older").
+
+**Context.** The owner's library has 2,394 photos with no date, 2,021 of them scans. 1,408 have a face, and every face in them is named. An age model was tried for the face video and removed (ADR-077): the exact order it gave was not good enough.
+
+**Measured first** (read-only, on 616 dated faces of 22 people, 8 years or more apart per person): how often the later of two photos of a person is said to be older.
+- The removed age model: 72 % when 3 years or more apart, 75 % when 8 or more.
+- The image model Keepsake already has (SigLIP 2), given the face and phrases for 12 ages: 73 % and 76 %. No better, but nothing to add.
+- In 6 broad bands, of two photos in different bands the later is in the later band 76 % of the time. People who grew up in those years do best, adults worst.
+- A direction learned from the dated faces scored 78 % and 86 %, but it may have learned how cameras changed over those years rather than age, which would mean nothing for scans. Not used.
+
+**Decision.** A report, **No date** (`ai::undated`, `ai::faces::age`).
+- **By primary face** (ADR-078), then **by age band**, youngest first. Bands and not years, as the measurement allows no more. Inside a band the photos are in the order of the estimate.
+- **The user corrects it**: ticked photos are put in another band, which stays; or dated, which puts them first, by date. The date is the one of ADR-080, now also for photos that are not pictures of pictures.
+- **Photos of named people with no primary face** are together by who is in them. **The rest** are in groups that look alike (k-means on the stored embeddings, always the same for the same photos), named after the built-in tag nearest the group's average; groups with the same name are put together.
+- **Editing** (owner: "I want to be able to edit tags/names/...."): beside the opened photo, and for the ticked ones together, through the same commands as the inspector and the Faces report. The report is sorted again on coming back, not while editing. A name is saved with Enter or Save, never by leaving the box.
+- **Ages are looked at once**, when the report is opened, from the thumbnail, on this computer, in the background with Stop.
+- **Kept in `recipes/face-ages.json`**, by photo and face box: no schema change (still v26). Delete all face data deletes it.
+- The face video does not use the ages: there the user sets the order (ADR-077).
+- No new dependency and no new model file.
+
+**Tests.** `ai::faces::age`, `ai::undated` (unit), `undated_tests.rs`, `undated.spec.ts` (Playwright).
+
+## ADR-082 — A person's video by year, and smooth videos of bursts
+
+**Status**: Accepted (2026-12-24, product owner: "want to change the video generation to give users options. The first option is a picture per year per person ... Second is pictures over a year ... when we have a burst : 1- identify the burst, 2- generate a video of the whole sequence to be smooth enough to actually transform the burst into smooth running video. here there should not be any crop of pictures"; and "the two features should not impact each other", of bursts and duplicates).
+
+**Decision: the person's video** (`face_video::plan`) has a choice, **Pictures**: one a day (as before, the default), one a year, or every day of one year.
+- **One a year** takes the best photo from the same time of year: a month and its two neighbours, by itself the month that the most years have, or one the user picks. A year with none there gives its best photo. The score is the one of ADR-077, and quality is now read for the best 3 of each month as well as of each day.
+- **Dates the user typed** (ADR-080, ADR-081) win over the capture date in the two new videos. A year alone is enough. Photos with neither are counted and not used. The video of a photo a day is unchanged: there photos with no date are placed by hand.
+- The choices are saved with the person's other picks; files saved before read as one a day.
+
+**Decision: bursts** (`bursts`).
+- **Found by capture time each time the screen opens**: one camera, at most 1 second between photos, at least 5 photos and 2 a second. The runs flagged on import (`sequences`) missed about three quarters of the longer bursts of the owner's library. No schema change (still v26).
+- **A shot kept as RAW and JPEG, or copied, counts once**, and the RAW is used, as its JPEG may be cropped.
+- **Aircraft** when half the photos or more had an aircraft read, else **people** when a third or more have a face, else other.
+- **The pictures in between are made here** (`bursts::motion`): the movement between two photos is found on small grey copies, from coarse to fine, and both photos are moved to the moment in between and mixed. What only one photo shows is taken from it. Measured on 148 real pairs, read-only, against plain fading: the double image left fell from a median error of 18.7 to 6.6 (aircraft) and 23.1 to 8.7 (people), and was worse in none.
+- FFmpeg's `minterpolate` was not used, and an AI model for this would be a new dependency: neither was needed.
+- **Whole photos**: the video has the shape of the first photo, long side up to 1,920; a photo of another shape gets bars. Nothing is cropped.
+- **Photos are spaced evenly**, since most cameras record whole seconds only. A photo left out leaves its time as it was.
+
+**Bursts and duplicates are apart.** Finding a burst does not look at duplicate choices, so photos marked "not kept" or hidden are in it, and neither the screen nor the video writes a choice. **Hide duplicates** (before: Hide not kept) is in the toolbar and on the Duplicates screen, and only filters what the library shows.
+
+No new dependency.
+
+**Tests.** `bursts` and `bursts::motion` (unit), `burst_tests.rs` (`duplicates_and_bursts_do_not_change_one_another`, whole and uncropped video), `face_video_tests.rs`, `bursts.spec.ts` and `face-video.spec.ts` (Playwright).
+
+## ADR-083 — Duplicates: the same moment, every photo like every other, and the user decides
+
+**Status**: Accepted (2026-12-25, product owner: "it is identifying all those pictures as duplicates though they definitely are not", of aircraft photos over half an hour; "allow me to decide after you recommend what are duplicates, i should be able to keep multiple not just one"; "add a slider like the planes to say determine duplicates with in 10 seconds"). Replaces the grouping rule of ADR-035.
+
+**Context.** Two photos of a day were linked at a cosine of 0.93 whatever the time between them, or when their difference hashes were close, and links were chained. Photos of aircraft against the sky are all much alike to the model. Measured on the owner's library (read-only): the 71 RAW photos of 21 December 2026 made 2 groups, one over 26 minutes; 320 of 323 of 21 December 2019 made one. Among pairs whose registrations are known, more than 2 minutes apart, 227,062 of different aircraft reached 0.93; under a second apart, none.
+
+**Decision** (`ai::duplicates`).
+- **Same shot**: taken within 3 seconds and a cosine of at least 0.98. Two photos with different registration keywords never are. The difference hash no longer links photos: a plain sky gives nearly the same hash for anything.
+- **No chains**: each photo of a group is the same shot as every other.
+- **A slider, Taken within, 1 to 60 seconds**, remembered on the computer. The bar for likeness stays.
+- **Keepsake suggests, the user decides**: photos are ticked to keep, one or more, and saved with a button. Clicking a photo only shows it; before, it also marked all the others not kept.
+- **Marks left over**: a photo "not kept" with no kept photo like it within 60 seconds (as from the old groups) is pointed out on its day, with a button that takes the marks off. They are not taken off unasked, as they are the user's.
+- With this rule: 21 December 2026 has no groups at 3 seconds and 2 pairs at 10; 12 September 2026 has 3 pairs of 109 photos; the library has about 10,900 groups, at 60 seconds about 12,300.
+- The bar is strict on purpose, so some near-identical shots are not offered: of pairs of one aircraft under a second apart, about half reach it.
+- "Copies of one picture" in the face video and "the same shot" in Read aircraft keep their own bars (0.93 and 0.88). No schema change.
+
+**Tests.** `ai::duplicates` (unit), `ai_tests.rs`, `duplicates.test.ts`, `ai.spec.ts` (Playwright).
+
+## ADR-084 — Burst videos: one press is one photo, and the subject is held steady
+
+**Status**: Accepted (2026-12-25, product owner: "the video I just generated does not seem smooth at all"). Adds to ADR-082.
+
+**Context**, measured on the owner's video and photos (read-only, numbers only).
+- The video was of A7402874 to A7402888: 15 files, but DRO bracketing saves each press of the shutter as three files with the same time to the thousandth. It was 5 photos about a second apart, taken for a burst of 4.4 a second: the picture stood still for 14 frames, then changed in 7. 5 of the 576 bursts found were like this.
+- In real bursts the pictures in between fit, but the plane jumps in the frame by up to 17% of its width from one photo to the next, back and forth, as the camera follows it by hand. The video showed each jump.
+
+**Decision.**
+- **Files of one camera with the same time to the thousandth of a second are one photo.** Times in whole seconds say nothing about this and are left as they were.
+- **Exact times are used** where the camera wrote them, instead of even spacing.
+- **Hold it steady** (`bursts::steady`), on unless unticked: the subject's way through the frame is evened out over about a second to each side, and each photo moved by the difference. A steady move across the frame stays as it is.
+- **Still nothing cropped**: the photos are made smaller by as much as they are moved (8 to 19% in the four bursts measured, 30% at most), so each is whole. Beside a photo its edge is carried on, softer with the distance: sky goes on as sky.
+- Measured with a separate tracker on four real bursts, the biggest change of speed (pixels a frame, at 1,920 wide): 49.7 to 4.1, 13.6 to 0.8, 8.5 to 4.9, 9.7 to 2.4.
+
+**Not done.** A subject in front of a detailed background moves apart from it and can still smear; changes of zoom and tilt between photos are not evened out. No new dependency, no schema change.
+
+**Tests.** `bursts`, `bursts::steady`, `bursts::motion`, `bursts::render` (unit; `a_plane_that_jumps_about_runs_smoothly`), `burst_tests.rs`, `bursts.spec.ts`.
+
+## ADR-085 — Burst videos: the plane and what is behind it move apart, a little closer
+
+**Status**: Accepted (2026-12-25, product owner: "the generated video seems so un natural"; of two trials: "B, slight crop"). Changes ADR-082 and ADR-084.
+
+**Context.** The owner named three faults in a video of 7 June 2026 and let us look at stills of it: the plane bends, the edges look fake, it pulses. The plane hardly moved in the frame while the town behind it moved by a fifth of the width from photo to photo; one sheet bent to suit both bent the plane and showed signs twice. The edges were blurred streaks. Light and zoom (up to 18%) changed from photo to photo.
+
+**Decision**, with **Hold it steady** ticked:
+- **Two layers** (`bursts::layers`), when a burst has two movements. Corners found in both photos (`bursts::points`) fall into groups that move together, each as a move, turn and zoom. What reaches the sides of the picture is what is behind; the other is the subject. It is cut out where a photo differs from the others at the same place of the scenery, and the photos agree on its shape. Each layer is moved as a stiff thing, with a small smooth rest (1.2% of the width at most) for a plane that turns.
+- What the subject hides, or a photo does not reach, comes from up to three photos to each side. What none shows is filled very softly.
+- **The frame is a little closer than the photos**, by as much as it takes to show only what was photographed, never less than 70% of the width, and not cutting the subject. This replaces "nothing cropped" for steady videos. **Unticked, every photo is still whole.**
+- The light of the photos, the darker corners of the lens and the zoom are evened out.
+- **It checks itself**: when more than 3% of the picture is not where the layers put it, or a movement can not be found, the burst is made as before (`bursts::motion`), now closer too (80% at least) instead of with carried on edges.
+
+**Measured** by hiding every second photo and making it again from the others (22 real bursts, numbers only). Detail that came out wrong, before and after, in the three bursts where the layers could be tried and passed the check: 19% to 15%, 34% to 10%, 37% to 16%. The check gave 0.02 or less for splits that were right, 0.07 and more for one that was wrong.
+
+**Tried and dropped**: moving a burst with one movement (a plane in a plain sky) as one stiff sheet. It was worse than ADR-082's way in each of the bursts tried.
+
+**Changed 2026-12-25** (owner: "part of the front of plane is going invisible", burst A7402559): next to a plane that flies along, no photo shows what is behind it clear of the room left around it. There the subject was taken to end at the box of its points, and a smooth white nose has none, so the nose was left behind. Now the subject is cut out in three looks, each using the shape found before to see more of what is behind; a place still never seen without the subject belongs to it when it stays the same on it from photo to photo, and what is behind has not spread to it from beside by its colour. Of the plane, 2 to 3% was missing half way between the photos of that burst, now 0.2 to 0.3%. In the 7 other bursts made in layers of 43 tried, no more was missing than before.
+
+**Not done.** Bursts not made in layers keep their differences in light. A mast in front of the plane moves along with it for a moment. Something only one photo shows, just uncovered, is a soft patch for a few frames. No new dependency, no schema change.
+
+**Tests.** `bursts::points`, `bursts::layers` (`a_plane_before_a_town_is_one_stiff_plane`), `bursts::steady`, `bursts::render` (unit), `burst_tests.rs`, `bursts.spec.ts`.
+
+---
+
+## ADR-086 — Burst videos: several bursts in one video, and in reverse
+
+**Status**: Accepted (2026-12-25, product owner: "I want to be able to select multiple busts and generate a video"; "add a reverse video...get the pictures used in reverse orde"). Adds to ADR-082.
+
+**Decision**
+- Bursts ticked in the list go one after the other in one video, oldest first until the user drags them into another order. Photos left out are left out per burst; the speed, Hold it steady and Play in reverse count for the whole video.
+- **A clean cut between bursts**, no blend: each is a scene of its own, and a blend would freeze or double its first and last pictures.
+- Each burst is held steady and evened out on its own (ADR-085), never across a cut.
+- **The frame** has the shape most of the bursts have (of two as common the bigger, then the first). A burst of another shape is whole in it, black beside it. One burst alone keeps its own shape.
+- A burst of which fewer than two photos can be read is left out of the video and its photos are counted as skipped.
+- **In reverse** the photos of each burst run from the last to the first, at the times they had, and the last burst comes first: the whole video backwards. The numbers in the strip show when each plays, and Play in reverse is there too. (Changed 2026-12-25: at first the bursts stayed in the order the user gave. Owner: "the reverse order does not appear to be for the multiple burst".)
+- **Speed** is beside Make one video of these too, and has 1.5× and 2× (2026-12-25, owner: "need to add options for speed for the multiple burst and include the 1.5x and 2.0x"). A burst with more photos than the faster video has frames (30 a second) goes without the ones in between, so that it runs as fast as asked.
+- The choice is not saved: it is gone when the screen is left. No new dependency, no schema change; it only reads the catalog, as before.
+
+**Tests.** `bursts` and `bursts::render` (unit), `burst_tests.rs` (`an_upright_burst_is_whole_beside_wide_ones`), `bursts.test.ts`, `bursts.spec.ts`.
+
+## ADR-087 — Burst videos: a sound under them
+
+**Status**: Accepted (2026-12-25, product owner: "can we add sound effects to airplane videos"; of the choices offered, "Built-in and my own"). Adds to ADR-082 and ADR-086.
+
+**Decision**
+- **Sound** is a choice for the whole video, none at first: one of five built-in recordings, or a sound file or video of the user's from a file dialog. It has a volume and a Listen.
+- Each burst has a pass of its own: the loudest half second of the sound is in the middle, with a short fade at both ends. A built-in one also comes nearer and goes away. A sound shorter than the burst goes round, blended into itself. Only the first 3 minutes of a file are looked at.
+- It runs forwards at its own speed whatever the video does: a reversed or slowed engine sounds wrong.
+- It is an effect, not the sound of that plane. Help says so.
+- The video is made first, then written once more with the sound (AAC, 192 kbit/s), its pictures untouched. The sound is read before anything is made, so that a file without any is told at once.
+
+**The recordings** (approved by the owner before download, 2026-12-25), all **CC0 1.0** on their pages at freesound.org. From the site's MP3 copies, cut to 24 s around the loudest moment, 128 kbit/s, 1.9 MB together, built into the app:
+
+| Sound | Freesound | By |
+|---|---|---|
+| Airliner passing | 315661, Boeing 777-200 at 300 m | Hoscalegeek |
+| Jet landing close by | 262753 | bigpickle51 |
+| Air show jet | 40625, Chicago 2007 | xyzr_kx |
+| Propeller airliner | 315660, ATR 72 at 300 m | Hoscalegeek |
+| Propeller plane | 251971, near LAX | clif_creates |
+
+CC0 asks for no credit; it is given in the third-party notices all the same. No new program or library: the FFmpeg already used does it. No schema change; the choice is not saved.
+
+**Tests.** `bursts::sound` (unit), `burst_tests.rs` (`a_sound_goes_under_the_video`), `burst_video` (app), `bursts.spec.ts`.

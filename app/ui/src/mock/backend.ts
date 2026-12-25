@@ -66,6 +66,14 @@ const svg = (h: number) =>
   encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="171"><defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="hsl(${h},60%,55%)"/><stop offset="1" stop-color="hsl(${(h + 60) % 360},60%,35%)"/></linearGradient></defs><rect width="256" height="171" fill="url(#g)"/></svg>`,
   );
+const AGE_BANDS = [
+  { key: "baby", label: "Baby or toddler" },
+  { key: "child", label: "Child" },
+  { key: "teenager", label: "Teenager" },
+  { key: "youngAdult", label: "Young adult" },
+  { key: "adult", label: "Adult" },
+  { key: "olderAdult", label: "Older adult" },
+];
 const THUMBS = Array.from({ length: 16 }, (_, i) => svg(i * 22));
 /** The 1024 px thumbnails: the same picture, marked so tests can tell. */
 const BIG_THUMBS = THUMBS.map((t) => `${t}#large`);
@@ -158,6 +166,10 @@ export interface MockState {
   keywords: Map<number, string[]>;
   /** Photos with a face that has no name (the face tree; ADR-053). */
   unnamedFaces: Set<number>;
+  /** Pictures of pictures: the answers (ADR-080). */
+  prints: Map<number, { print: boolean; taken: string | null }>;
+  /** Report → No date: how the search stands, and photos moved. */
+  undated: { phase: string; done: number; moved: Map<string, string> };
   /** The primary face chosen for a photo (null: nobody). */
   primary: Map<number, number | null>;
   /** The aircraft report has no aircraft keyword (the tree's empty hint). */
@@ -260,6 +272,8 @@ export interface MockState {
     path: string | null;
     picks: Map<number, MockVideoPicks>;
   };
+  /** The burst video being made (ADR-082). */
+  burst: { phase: string; bursts: number; done: number; total: number; path: string | null };
   /** Duplicate decisions: `keeper`, `not_kept`, `not_duplicate`. */
   choice: Map<number, string>;
   /** AI tags removed by the user. */
@@ -302,7 +316,7 @@ interface MockFace {
   photo: number;
   who: number;
   k: number;
-  state: "unknown" | "suggested" | "confirmed" | "hidden";
+  state: "unknown" | "suggested" | "confirmed" | "hidden" | "stranger";
   person: number | null;
   likeness: number | null;
   rejected: Set<number>;
@@ -403,6 +417,13 @@ function item(i: number, n: number): Item {
 const iso = (t: number | null) => (t === null ? null : new Date(t).toISOString().slice(0, 19));
 const day = (t: number | null) => (t === null ? null : new Date(t).toISOString().slice(0, 10));
 
+/** The made-up bursts (ADR-082), newest first. */
+const MOCK_BURSTS = [
+  { from: 100, photos: 12, rate: 3, kind: "aircraft", date: "2024-07-20" },
+  { from: 200, photos: 8, rate: 5, kind: "people", date: "2023-05-06" },
+  { from: 300, photos: 6, rate: 2, kind: "other", date: "2022-01-02" },
+];
+
 /** The face video's saved picks (ADR-077). */
 export interface MockVideoPicks {
   removed: string[];
@@ -412,6 +433,10 @@ export interface MockVideoPicks {
   secondsPerDay: number;
   undatedOrder: string[];
   dayOrder: string[];
+  allPhotos: boolean;
+  mode: string;
+  year: number | null;
+  month: number | null;
 }
 
 /** A person's saved picks, or the defaults. */
@@ -425,6 +450,10 @@ function mockPicks(st: MockState, person: number): MockVideoPicks {
       secondsPerDay: 1,
       undatedOrder: [],
       dayOrder: [],
+      allPhotos: false,
+      mode: "days",
+      year: null,
+      month: null,
     }
   );
 }
@@ -437,8 +466,10 @@ function mockVideoDays(
   name: string,
   picks: MockVideoPicks,
 ) {
+  // 4 more days with only photos in which they are not the primary face.
+  const most = picks.allPhotos ? 64 : 60;
   const byDay = new Map<string, number[]>();
-  for (let i = 0; i < all.length && byDay.size < 60; i++) {
+  for (let i = 0; i < all.length && byDay.size < most; i++) {
     const d = day(all[i].t);
     if (!d || all[i].kind === "video" || i % 9 !== person % 9) continue;
     const list = byDay.get(d) ?? [];
@@ -474,16 +505,19 @@ function mockVideoDays(
       h: 0.45,
       alone: true,
       score: c.score,
+      date: null as string | null,
     }));
     const want = picks.chosen.find((c) => c.date === date)?.photo;
     const at = photos.findIndex((x) => x.photo === want);
     return {
       date,
+      label: null as string | null,
       undated: true,
       photos,
       chosen: Math.max(at, 0),
       chosenByUser: at >= 0,
       placed,
+      between: false,
       included: placed && !picks.from,
       removed: false,
     };
@@ -504,14 +538,17 @@ function mockVideoDays(
         h: 0.45,
         alone: k === 0,
         score: 90 - k * 25,
+        date: date as string | null,
       }));
       const want = picks.chosen.find((c) => c.date === date)?.photo;
       const at = photos.findIndex((p) => p.photo === want);
       const removed = picks.removed.includes(date);
       return {
         date,
+        label: null as string | null,
         undated: false,
         placed: false,
+        between: false,
         photos,
         chosen: Math.max(at, 0),
         chosenByUser: at >= 0,
@@ -519,6 +556,60 @@ function mockVideoDays(
         removed,
       };
     });
+  if (picks.mode !== "days") {
+    // A photo a year, or one year's days (ADR-082). A mock simplification:
+    // the time of year is around June, or the one asked for.
+    const years = [...new Set(days.map((d) => Number(d.date.slice(0, 4))))];
+    const year = picks.year ?? years[years.length - 1];
+    const month = picks.month ?? 6;
+    const near = (d: string | null) => (Math.abs(Number(d?.slice(5, 7)) - month) <= 1 ? 1 : 0);
+    const shown =
+      picks.mode === "year"
+        ? days
+            .filter((d) => d.date.startsWith(`${year}-`))
+            .map((d) => ({ ...d, included: !d.removed }))
+        : years.map((y) => {
+            const date = `year-${y}`;
+            const photos = days
+              .filter((d) => d.date.startsWith(`${y}-`))
+              .flatMap((d) => d.photos)
+              .sort((a, b) => near(b.date) - near(a.date) || b.score - a.score);
+            const want = picks.chosen.find((c) => c.date === date)?.photo;
+            const at = photos.findIndex((p) => p.photo === want);
+            const removed = picks.removed.includes(date);
+            return {
+              ...days[0],
+              date,
+              label: String(y),
+              photos,
+              chosen: Math.max(at, 0),
+              chosenByUser: at >= 0,
+              included: !removed,
+              removed,
+            };
+          });
+    const n = shown.filter((d) => d.included).length;
+    return {
+      person,
+      name,
+      days: shown,
+      picks,
+      included: n,
+      hiddenDays: 0,
+      lengthS: (n * Math.max(2, Math.round(picks.secondsPerDay * 30))) / 30,
+      minSeconds: 0.05,
+      maxSeconds: 2,
+      years,
+      year: picks.mode === "year" ? year : null,
+      month: picks.mode === "years" ? month : null,
+      noDate: 6,
+    };
+  }
+  // Photos with no date put in between the dated days.
+  for (const u of undated.filter((d) => !d.placed && picks.dayOrder.includes(d.date))) {
+    undated.splice(undated.indexOf(u), 1);
+    days.push({ ...u, between: true });
+  }
   // The user's order of the dated days: theirs first, any other just
   // after the last earlier one (as the app does).
   if (picks.dayOrder.length > 0) {
@@ -527,11 +618,16 @@ function mockVideoDays(
     for (const d of days.filter((x) => !picks.dayOrder.includes(x.date))) {
       let at = 0;
       named.forEach((o, i) => {
-        if (o.date < d.date) at = i + 1;
+        if (!o.undated && o.date < d.date) at = i + 1;
       });
       named.splice(at, 0, d);
     }
     days.splice(0, days.length, ...named);
+  }
+  let near = days.find((d) => !d.undated)?.date ?? "";
+  for (const d of days) {
+    if (d.undated) d.included = inRange(near);
+    else near = d.date;
   }
   days.unshift(...undated);
   const included = days.filter((d) => d.included).length;
@@ -542,9 +638,14 @@ function mockVideoDays(
     days,
     picks,
     included,
+    hiddenDays: 64 - most,
     lengthS: (included * frames) / 30,
     minSeconds: 0.05,
     maxSeconds: 2,
+    years: [] as number[],
+    year: null,
+    month: null,
+    noDate: 0,
   };
 }
 
@@ -1024,6 +1125,8 @@ export function installMock(): void {
         ),
     ),
     unnamedFaces: new Set(),
+    prints: new Map(),
+    undated: { phase: "idle", done: 0, moved: new Map() },
     primary: new Map(),
     noAircraft: false,
     presets: [
@@ -1106,7 +1209,16 @@ export function installMock(): void {
       .filter(Boolean)
       .map((name, i) => ({ id: i + 1, name })),
     faceVideo: { phase: "idle", person: null, done: 0, total: 0, path: null, picks: new Map() },
-    choice: new Map(),
+    burst: { phase: "idle", bursts: 0, done: 0, total: 0, path: null },
+    // Two photos marked by an earlier rule, now in no group.
+    choice: new Map(
+      params.get("dup-left")
+        ? [
+            [40, "not_kept"],
+            [41, "not_kept"],
+          ]
+        : [],
+    ),
     aiRejected: new Map(),
     aiSources: new Map(),
     aiRanges: new Map(),
@@ -1883,8 +1995,71 @@ export function installMock(): void {
           if (title.startsWith("Folder where your edited JPGs")) return "D:\\Photos\\Edits";
           if (title.startsWith("Import flight matches"))
             return "C:\\Users\\me\\Documents\\matches.csv";
+          if (title.startsWith("Choose a sound")) return "C:\\Users\\me\\Videos\\flypast.mp4";
           if (!title.startsWith("Import fin numbers")) throw new Error(`mock: ${cmd}`);
           return "C:\\Users\\me\\Documents\\fins.csv";
+        }
+        // Three made-up bursts of the first photos: 12 of an aircraft, 8 of
+        // people, 6 of something else.
+        case "burst_list":
+          return MOCK_BURSTS.map((b) => ({
+            id: `a${b.from}`,
+            date: b.date,
+            timeMs: Date.parse(b.date),
+            name: `DSC0${b.from}.ARW`,
+            camera: "ILCE-1",
+            kind: b.kind,
+            photos: b.photos,
+            rate: b.rate,
+            seconds: (b.photos - 1) / b.rate,
+            thumb: THUMBS[b.from % 16],
+          }));
+        case "burst_photos": {
+          const b = MOCK_BURSTS.find((x) => `a${x.from}` === a.burst);
+          if (!b) throw "that burst is no longer there: open Burst videos again";
+          return Array.from({ length: b.photos }, (_, k) => ({
+            photo: `a${b.from + k}`,
+            name: `DSC0${b.from + k}.ARW`,
+            thumb: THUMBS[(b.from + k) % 16],
+          }));
+        }
+        case "burst_video_cancel":
+          if (st.burst.phase === "making") st.burst.phase = "stopped";
+          return null;
+        // A WAV file with no sound in it: the header of an empty one.
+        case "burst_sound_sample":
+          return new ArrayBuffer(44);
+        case "burst_video_make":
+        case "burst_video_status": {
+          const v = st.burst;
+          if (cmd === "burst_video_make") {
+            const picks = a.bursts as { burst: string; leftOut: string[] }[];
+            const photos = picks.map(
+              (p) =>
+                (MOCK_BURSTS.find((x) => `a${x.from}` === p.burst)?.photos ?? 0) - p.leftOut.length,
+            );
+            Object.assign(v, {
+              phase: "making",
+              bursts: picks.length,
+              done: 0,
+              total: photos.reduce((n, p) => n + p, 0),
+              path: a.path,
+            });
+          } else if (v.phase === "making") {
+            v.done = Math.min(v.total, v.done + 4);
+            if (v.done >= v.total) v.phase = "made";
+          }
+          return {
+            phase: v.phase,
+            done: v.done,
+            total: v.total,
+            error: null,
+            path: v.phase === "made" ? v.path : null,
+            lengthS: v.phase === "made" ? 3.7 : 0,
+            bursts: v.phase === "made" ? v.bursts : 0,
+            skipped: 0,
+            small: 0,
+          };
         }
         case "face_video_choose": {
           const fv = st.faceVideo;
@@ -1940,14 +2115,14 @@ export function installMock(): void {
           if (cmd === "face_video_default_name") {
             const years = d.days
               .filter((x) => x.included && !x.undated)
-              .map((x) => x.date.slice(0, 4));
+              .map((x) => x.photos[x.chosen].date?.slice(0, 4));
             const span =
               years.length === 0
                 ? ""
                 : years[0] === years[years.length - 1]
                   ? ` ${years[0]}`
                   : ` ${years[0]}–${years[years.length - 1]}`;
-            return `${p.name}${span}.mp4`;
+            return `${p.name}${span}${d.picks.mode === "years" ? ", a photo a year" : ""}.mp4`;
           }
           if (cmd === "face_video_make") {
             if (d.included === 0) throw "no days are included, so there is nothing to make";
@@ -2606,6 +2781,127 @@ export function installMock(): void {
           return null;
         case "ai_install_cancel":
           return null;
+        case "undated_report": {
+          // Ann in 20 to 23, two people in 24, nobody in 25 to 27.
+          const u = st.undated;
+          const one = (i: number) => ({
+            photo: `a${i}`,
+            name: all[i].name,
+            thumb: THUMBS[i % 16],
+            face: i < 24 ? i * 10 + 1 : null,
+            scan: i < 24,
+            taken: st.prints.get(i)?.taken ?? null,
+          });
+          const looks: Record<string, string> = { a20: "child", a21: "child" };
+          const bandOf = (id: string) =>
+            u.moved.get(id) ?? (u.phase === "done" ? (looks[id] ?? "adult") : "");
+          // Their faces were found, or they would not be sorted by them.
+          for (const i of [20, 21, 22, 23, 24]) st.facesAsked.add(i);
+          const ann = [20, 21, 22, 23].map(one);
+          const sections = [
+            { label: "Dated by you", photos: ann.filter((p) => p.taken) },
+            ...[...AGE_BANDS, { key: "", label: "Age not known" }].map((b) => ({
+              label: b.label,
+              photos: ann.filter((p) => !p.taken && bandOf(p.photo) === b.key),
+            })),
+          ].filter((x) => x.photos.length > 0);
+          return {
+            groups: [
+              { key: "person:Ann", label: "Ann", ages: true, sections },
+              {
+                key: "together",
+                label: "People together",
+                ages: false,
+                sections: [{ label: "Ann, Bob", photos: [one(24)] }],
+              },
+              {
+                key: "others",
+                label: "Nobody named",
+                ages: false,
+                sections: [
+                  { label: "Beach", photos: [25, 26].map(one) },
+                  { label: "Not analysed yet", photos: [one(27)] },
+                ],
+              },
+            ],
+            bands: AGE_BANDS,
+            toLook: u.phase === "done" ? 0 : 4,
+          };
+        }
+        case "undated_look":
+        case "undated_look_status":
+        case "undated_look_stop": {
+          const u = st.undated;
+          if (cmd === "undated_look") Object.assign(u, { phase: "looking", done: 0 });
+          else if (u.phase === "looking") {
+            u.done = Math.min(4, u.done + 2);
+            if (cmd === "undated_look_stop") u.phase = "stopped";
+            else if (u.done === 4) u.phase = "done";
+          }
+          if (cmd === "undated_look_stop") return null;
+          return { phase: u.phase, done: u.done, total: 4, error: null };
+        }
+        case "undated_move": {
+          for (const id of a.ids as string[]) {
+            if (a.band === null) st.undated.moved.delete(id);
+            else st.undated.moved.set(id, a.band as string);
+          }
+          return null;
+        }
+        case "undated_date": {
+          const typed = String(a.taken).trim();
+          if (typed && !/^\d{4}(-\d\d?){0,2}$/.test(typed))
+            throw `"${typed}" is not a date: type a year (1987), a month (1987-06) or a day (1987-06-12)`;
+          for (const id of a.ids as string[]) {
+            const i = Number(id.slice(1));
+            st.prints.set(i, { print: st.prints.get(i)?.print ?? i < 24, taken: typed || null });
+          }
+          return null;
+        }
+        case "prints_report": {
+          // Photos 4 and 9 look like prints; 12 and 16 are scans.
+          const one = (i: number) => ({
+            photo: `a${i}`,
+            name: all[i].name,
+            thumb: THUMBS[i % 16],
+            scanner: i === 12 || i === 16 ? "COACH" : null,
+            date: day(all[i].t),
+            taken: st.prints.get(i)?.taken ?? null,
+          });
+          const answered = (print: boolean) =>
+            [...st.prints]
+              .filter(([, x]) => x.print === print)
+              .sort(([i, x], [j, y]) => (x.taken ?? "").localeCompare(y.taken ?? "") || i - j)
+              .map(([i]) => one(i));
+          return {
+            likely: [4, 9, 12, 16].filter((i) => all[i] && !st.prints.has(i)).map(one),
+            prints: answered(true),
+            not: answered(false),
+          };
+        }
+        case "prints_of_photo": {
+          const x = st.prints.get(Number(String(a.id).slice(1)));
+          return { print: x?.print ?? null, taken: x?.taken ?? null };
+        }
+        case "prints_answer": {
+          const typed = a.taken as string | null;
+          if (typed && !/^\d{4}(-\d\d?){0,2}$/.test(typed.trim()))
+            throw `"${typed}" is not a date: type a year (1987), a month (1987-06) or a day (1987-06-12)`;
+          for (const id of a.ids as string[]) {
+            const i = Number(id.slice(1));
+            if (a.print === null) st.prints.delete(i);
+            else
+              st.prints.set(i, {
+                print: a.print as boolean,
+                taken: !a.print
+                  ? null
+                  : typed === null
+                    ? (st.prints.get(i)?.taken ?? null)
+                    : typed.trim() || null,
+              });
+          }
+          return null;
+        }
         case "faces_of_photo":
         case "faces_people":
         case "faces_name":
@@ -2620,6 +2916,8 @@ export function installMock(): void {
         case "faces_report":
         case "faces_unnamed_groups":
         case "faces_name_many":
+        case "faces_dont_know":
+        case "faces_put_back":
         case "faces_not_faces": {
           if (
             !(st.faces.enabled && st.ai.enabled) &&
@@ -2739,7 +3037,8 @@ export function installMock(): void {
             const photos = new Set<number>();
             for (const id of a.faces as number[]) {
               const f = st.faceRows.get(id);
-              if (!f || f.state === "hidden" || photos.has(f.photo)) continue;
+              if (!f || f.state === "hidden" || f.state === "stranger" || photos.has(f.photo))
+                continue;
               f.person = p.id;
               f.state = "confirmed";
               f.likeness = null;
@@ -2752,14 +3051,20 @@ export function installMock(): void {
             settle(photos);
             return { person: personDto(p), faces: photos.size, photos: photos.size };
           }
-          if (cmd === "faces_not_faces") {
+          if (cmd === "faces_put_back") {
+            const f = st.faceRows.get(Number(a.face));
+            if (f?.state !== "stranger") return false;
+            f.state = "unknown";
+            return true;
+          }
+          if (cmd === "faces_not_faces" || cmd === "faces_dont_know") {
             const photos = new Set<number>();
             let hidden = 0;
             for (const id of a.faces as number[]) {
               const f = st.faceRows.get(id);
-              if (!f || f.state === "hidden") continue;
+              if (!f || f.state === "hidden" || f.state === "stranger") continue;
               hidden += 1;
-              f.state = "hidden";
+              f.state = cmd === "faces_dont_know" ? "stranger" : "hidden";
               f.person = null;
               f.likeness = null;
               photos.add(f.photo);
@@ -4192,46 +4497,52 @@ export function installMock(): void {
           return true;
         case "ai_duplicates":
         case "ai_duplicate_day": {
-          const groups = DUP_GROUPS.map((g) =>
-            g.filter((i) => st.choice.get(i) !== "not_duplicate"),
-          )
-            .filter((g) => g.length >= 2)
-            .map((g) => {
-              const kept = g.find((i) => st.choice.get(i) === "keeper");
-              const keeper = kept ?? g[0];
-              return {
-                // All on the first item's day (a mock simplification).
-                date: day(time(all[0])) ?? "",
-                keeper: `a${keeper}`,
-                decided: kept !== undefined || g.every((i) => st.choice.has(i)),
-                members: g.map((i) => ({
-                  id: `a${i}`,
-                  name: all[i].name,
-                  video: all[i].kind === "video",
-                  captureMs: time(all[i]),
-                  rating: rating(all[i]),
-                  choice: st.choice.get(i) ?? null,
-                  likeness: i === keeper ? 100 : 96,
-                  exact: false,
-                  thumb: THUMBS[i % THUMBS.length],
-                })),
-              };
-            });
+          // Taken 2 seconds apart, but for the first group, at once.
+          const near = DUP_GROUPS.slice(0, Number(a.seconds) >= 2 ? undefined : 1);
+          const left = [...st.choice.keys()].filter(
+            (i) => st.choice.get(i) === "not_kept" && !DUP_GROUPS.some((g) => g.includes(i)),
+          );
+          const all_ = near
+            .map((g) => g.filter((i) => st.choice.get(i) !== "not_duplicate"))
+            .filter((g) => g.length >= 2);
+          const groups = [...all_, ...(left.length ? [left] : [])].map((g) => {
+            const kept = g.find((i) => st.choice.get(i) === "keeper");
+            const keeper = kept ?? g[0];
+            return {
+              // All on the first item's day (a mock simplification).
+              date: day(time(all[0])) ?? "",
+              keeper: `a${keeper}`,
+              decided: kept !== undefined,
+              stale: g === left,
+              members: g.map((i) => ({
+                id: `a${i}`,
+                name: all[i].name,
+                video: all[i].kind === "video",
+                captureMs: time(all[i]),
+                rating: rating(all[i]),
+                choice: st.choice.get(i) ?? null,
+                likeness: i === keeper ? 100 : 96,
+                exact: false,
+                thumb: THUMBS[i % THUMBS.length],
+              })),
+            };
+          });
           if (cmd === "ai_duplicate_day") return groups.filter((g) => g.date === a.date);
           if (!st.ai.enabled) return { days: [], groups: 0, items: 0, undecided: 0 };
           const inRange = (d: string) =>
             (!a.from || d >= String(a.from)) && (!a.to || d <= String(a.to));
           const dates = [...new Set(groups.map((g) => g.date))].filter(inRange).sort().reverse();
           const days = dates.map((date) => {
-            const of = groups.filter((g) => g.date === date);
+            const of = groups.filter((g) => g.date === date && !g.stale);
             return {
               date,
               groups: of.length,
               items: of.reduce((k, g) => k + g.members.length, 0),
               undecided: of.filter((g) => !g.decided).length,
+              stale: left.length,
             };
           });
-          const shown = groups.filter((g) => inRange(g.date));
+          const shown = groups.filter((g) => inRange(g.date) && !g.stale);
           return {
             days,
             groups: shown.length,
@@ -4581,11 +4892,10 @@ export function installMock(): void {
           const pending = left > 0 ? Math.ceil((items * left) / 4) : 0;
           return { items, analysed: items - pending, pending };
         }
-        case "ai_pick_keeper": {
-          const keeper = Number(String(a.keeper).slice(1));
+        case "ai_keep_of_group": {
           for (const id of a.group as string[]) {
             const i = Number(id.slice(1));
-            st.choice.set(i, i === keeper ? "keeper" : "not_kept");
+            st.choice.set(i, (a.keep as string[]).includes(id) ? "keeper" : "not_kept");
           }
           return null;
         }

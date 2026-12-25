@@ -4,6 +4,7 @@ mod aircraft;
 pub mod api;
 mod ask;
 mod background;
+mod burst_video;
 mod cloud;
 mod commands;
 mod convert;
@@ -19,6 +20,7 @@ mod folders;
 mod import;
 mod maintenance;
 mod prefs;
+mod prints;
 mod registers;
 mod render;
 mod report;
@@ -27,6 +29,7 @@ mod route;
 mod shutdown;
 mod state;
 mod suggest;
+mod undated;
 mod viewer;
 
 use tauri::Manager;
@@ -186,7 +189,7 @@ pub fn run() {
             ai::ai_undated_stop,
             ai::ai_range_stop,
             ai::ai_duplicate_day,
-            ai::ai_pick_keeper,
+            ai::ai_keep_of_group,
             ai::ai_set_choice,
             ai::ai_tags,
             ai::ai_tag_decide,
@@ -319,6 +322,23 @@ pub fn run() {
             faces::faces_unnamed_groups,
             faces::faces_name_many,
             faces::faces_not_faces,
+            faces::faces_dont_know,
+            faces::faces_put_back,
+            prints::prints_report,
+            prints::prints_of_photo,
+            prints::prints_answer,
+            undated::undated_report,
+            undated::undated_look,
+            undated::undated_look_status,
+            undated::undated_look_stop,
+            undated::undated_move,
+            undated::undated_date,
+            burst_video::burst_list,
+            burst_video::burst_photos,
+            burst_video::burst_sound_sample,
+            burst_video::burst_video_make,
+            burst_video::burst_video_status,
+            burst_video::burst_video_cancel,
             face_video::face_video_choose,
             face_video::face_video_status,
             face_video::face_video_cancel,

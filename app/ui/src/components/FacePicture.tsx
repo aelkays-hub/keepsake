@@ -1,45 +1,34 @@
 // The whole photo a face in Report → Faces is from (ADR-068), over the
-// report, with that face outlined. The report stays open underneath, so
+// report, with that face outlined; or a photo in Report → Pictures of
+// pictures (ADR-080), with nothing outlined. The report stays open underneath, so
 // Back to report (or Esc) comes back to the same ticks, groups and place.
 
 import { useEffect, useRef, useState } from "react";
 
-import { useFocusTrap } from "../a11y";
-import { api, fileUrl, type Details, type FaceDto } from "../api";
+import { leaveBox, useFocusTrap } from "../a11y";
+import { fileUrl, type FaceDto } from "../api";
 import * as fmt from "../format";
+import { usePreview } from "../preview";
 
-export function FacePicture({ face, onClose }: { face: FaceDto; onClose: () => void }) {
-  const [d, setD] = useState<Details | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+type Shown = Pick<FaceDto, "photo" | "thumb" | "pw" | "ph">;
+type Box = Pick<FaceDto, "x" | "y" | "w" | "h">;
+
+export function FacePicture({
+  face,
+  side,
+  onClose,
+}: {
+  face: Shown & (Box | Partial<Record<keyof Box, undefined>>);
+  /** Beside the photo: to edit it. */
+  side?: React.ReactNode;
+  onClose: () => void;
+}) {
+  // The thumbnail shows until there is a preview.
+  const { details: d, problem } = usePreview(face.photo);
   const root = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   useFocusTrap(root);
   useEffect(() => back.current?.focus(), []);
-
-  useEffect(() => {
-    let live = true;
-    api
-      .details(face.photo)
-      .then((x) => live && setD(x))
-      .catch((e) => live && setProblem(String(e)));
-    return () => {
-      live = false;
-    };
-  }, [face.photo]);
-
-  // No preview yet: have it made, and look again (as the viewer does).
-  // The thumbnail shows meanwhile.
-  useEffect(() => {
-    if (!d || !d.online || d.preview) return;
-    void api.renderSetVisible([d.id]).catch(() => undefined);
-    const t = setInterval(() => {
-      api
-        .details(d.id)
-        .then((x) => x.preview && setD(x))
-        .catch(() => undefined);
-    }, 2000);
-    return () => clearInterval(t);
-  }, [d]);
 
   const src = fileUrl(d?.preview ?? face.thumb);
   // The picture's own shape: the size recorded with a face can be a guess.
@@ -57,15 +46,16 @@ export function FacePicture({ face, onClose }: { face: FaceDto; onClose: () => v
   return (
     <div
       ref={root}
-      className="viewer face-picture"
+      className={`viewer face-picture${side ? " with-side" : ""}`}
       role="dialog"
       aria-modal="true"
-      aria-label="The photo this face is in"
+      aria-label={face.x === undefined ? "The photo" : "The photo this face is in"}
       tabIndex={-1}
       onKeyDown={(e) => {
         if (e.key !== "Escape") return;
         e.preventDefault();
         e.stopPropagation();
+        leaveBox();
         onClose();
       }}
       data-testid="face-picture"
@@ -92,7 +82,7 @@ export function FacePicture({ face, onClose }: { face: FaceDto; onClose: () => v
           <svg
             viewBox={`0 0 ${shape.w} ${shape.h}`}
             role="img"
-            aria-label={`${name}, the face outlined`}
+            aria-label={face.x === undefined ? name : `${name}, the face outlined`}
           >
             <image
               href={src}
@@ -101,19 +91,26 @@ export function FacePicture({ face, onClose }: { face: FaceDto; onClose: () => v
               preserveAspectRatio="none"
               data-testid="face-picture-image"
             />
-            <rect
-              x={face.x * shape.w}
-              y={face.y * shape.h}
-              width={face.w * shape.w}
-              height={face.h * shape.h}
-              className="face-outline"
-              data-testid="face-picture-outline"
-            />
+            {face.x !== undefined && (
+              <rect
+                x={face.x * shape.w}
+                y={face.y * shape.h}
+                width={face.w * shape.w}
+                height={face.h * shape.h}
+                className="face-outline"
+                data-testid="face-picture-outline"
+              />
+            )}
           </svg>
         ) : (
           <p className="muted">This photo has no picture to show yet.</p>
         )}
       </div>
+      {side && (
+        <aside className="face-picture-side" aria-label="Edit this photo">
+          {side}
+        </aside>
+      )}
     </div>
   );
 }

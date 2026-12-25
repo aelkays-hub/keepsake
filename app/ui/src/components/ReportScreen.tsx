@@ -2,7 +2,7 @@
 // they take, by year, month, day, camera, lens, file type and drive, from
 // the catalog alone (no media file is read). Export writes every breakdown
 // to one CSV file. A row's name opens its items in the library. The
-// Aircraft, Flights, Faces and Flickr reports are beside it.
+// Aircraft, Flights, Faces, Pictures of pictures, No date and Flickr reports are beside it.
 
 import { useCallback, useEffect, useState } from "react";
 
@@ -25,10 +25,12 @@ import { SortHeader } from "./SortHeader";
 import { AircraftReportView } from "./AircraftReportView";
 import { FlightReportView } from "./FlightReportView";
 import { FaceReportView } from "./FaceReportView";
+import { PrintsReportView } from "./PrintsReportView";
+import { UndatedReportView } from "./UndatedReportView";
 import { FlickrReportView } from "./FlickrReportView";
 
-type Kind = "library" | "aircraft" | "flights" | "faces" | "flickr";
-/** The report shown last (Library, Aircraft, Flights, Faces or Flickr). */
+type Kind = "library" | "aircraft" | "flights" | "faces" | "prints" | "undated" | "flickr";
+/** The report shown last. */
 let lastKind: Kind = "library";
 
 export function ReportScreen() {
@@ -39,7 +41,7 @@ export function ReportScreen() {
   };
   return (
     <section
-      className={`screen${kind === "faces" ? " report-wide" : ""}`}
+      className={`screen${["faces", "prints", "undated"].includes(kind) ? " report-wide" : ""}`}
       aria-label="Report"
       data-testid="report-screen"
     >
@@ -74,6 +76,20 @@ export function ReportScreen() {
           Faces
         </button>
         <button
+          aria-pressed={kind === "prints"}
+          onClick={() => setKind("prints")}
+          data-testid="report-kind-prints"
+        >
+          Pictures of pictures
+        </button>
+        <button
+          aria-pressed={kind === "undated"}
+          onClick={() => setKind("undated")}
+          data-testid="report-kind-undated"
+        >
+          No date
+        </button>
+        <button
           aria-pressed={kind === "flickr"}
           onClick={() => setKind("flickr")}
           data-testid="report-kind-flickr"
@@ -89,6 +105,10 @@ export function ReportScreen() {
         <FlightReportView />
       ) : kind === "faces" ? (
         <FaceReportView />
+      ) : kind === "prints" ? (
+        <PrintsReportView />
+      ) : kind === "undated" ? (
+        <UndatedReportView />
       ) : (
         <FlickrReportView />
       )}

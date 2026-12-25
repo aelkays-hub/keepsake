@@ -82,7 +82,14 @@ export function AiTags({ id }: { id: string }) {
  * The AI tags of a selection of several items: each with how many of them
  * carry it. Removing takes it off all of them, for good.
  */
-export function AiTagsMany({ summary }: { summary: SelectionSummary | null }) {
+export function AiTagsMany({
+  summary,
+  onRemove,
+}: {
+  summary: SelectionSummary | null;
+  /** For photos that are not the grid's selection. */
+  onRemove?: (tags: string[]) => void;
+}) {
   const edits = useEdits();
   if (!summary || summary.aiTags.length === 0) return null;
   const total = Number(summary.count);
@@ -99,7 +106,7 @@ export function AiTagsMany({ summary }: { summary: SelectionSummary | null }) {
   return (
     <div className="block" data-testid="ai-tags-many">
       AI tags <span className="ai-badge ai-device">On-device</span>
-      <AiTagPicker tags={tags} onRemove={edits.rejectAiTags} many />
+      <AiTagPicker tags={tags} onRemove={onRemove ?? edits.rejectAiTags} many />
     </div>
   );
 }

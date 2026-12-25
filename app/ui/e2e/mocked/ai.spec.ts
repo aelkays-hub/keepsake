@@ -28,13 +28,24 @@ test("duplicates: pick a keeper, the rest are not kept and can be hidden", async
   await expect(first.getByTestId("dup-member")).toHaveCount(3);
   await expect(first.getByTestId("dup-member").first()).toContainText("Suggested");
 
-  // Click the second photo: it is kept, the others are not.
-  await first.getByTestId("dup-member").nth(1).click();
-  await expect(first.getByTestId("dup-member").nth(1)).toContainText("Kept");
-  await expect(first.getByTestId("dup-member").nth(0)).toContainText("Not kept");
+  // Clicking a photo only shows it. Two are ticked and kept, not the third.
+  const tiles = first.getByTestId("dup-member");
+  await tiles.nth(1).getByTestId("dup-show").click();
+  expect(await calls(page, "ai_keep_of_group")).toEqual([]);
+  await expect(tiles.nth(0).getByTestId("dup-keep")).toBeChecked();
+  await tiles.nth(0).getByTestId("dup-keep").uncheck();
+  await expect(first.getByTestId("dup-save")).toBeDisabled();
+  await tiles.nth(1).getByTestId("dup-keep").check();
+  await tiles.nth(2).getByTestId("dup-keep").check();
+  await expect(first.getByTestId("dup-save")).toHaveText("Keep the ticked (2), not the others");
+  await first.getByTestId("dup-save").click();
+  await expect(tiles.nth(1)).toContainText("Kept");
+  await expect(tiles.nth(2)).toContainText("Kept");
+  await expect(tiles.nth(0)).toContainText("Not kept");
+  await expect(first.getByTestId("dup-save")).toBeDisabled();
   await expect(screen.getByTestId("dup-totals")).toHaveText("3 groups, 2 to decide");
-  expect(await calls(page, "ai_pick_keeper")).toEqual([
-    { keeper: "a1", group: ["a0", "a1", "a2"] },
+  expect(await calls(page, "ai_keep_of_group")).toEqual([
+    { keep: ["a1", "a2"], group: ["a0", "a1", "a2"] },
   ]);
 
   // Keyboard: N on the second group says "not duplicates"; it goes away.
@@ -48,12 +59,85 @@ test("duplicates: pick a keeper, the rest are not kept and can be hidden", async
   await expect(groups.first().getByTestId("dup-member").first()).toContainText("Suggested");
 
   // Keep again, then hide the not-kept items in the library.
-  await groups.first().getByTestId("dup-keep-suggested").click();
+  await groups.first().getByTestId("dup-save").click();
+  await screen.getByTestId("dup-hide-not-kept").check();
+  await expect(screen, "still on Duplicates").toBeVisible();
   await tool(page, "All items");
-  await page.getByTestId("hide-not-kept").check();
+  await expect(page.getByTestId("hide-not-kept")).toBeChecked();
   await expect(page.getByTestId("count")).toHaveText("998 items");
   await page.getByTestId("hide-not-kept").uncheck();
   await expect(page.getByTestId("count")).toHaveText("1,000 items");
+});
+
+test("duplicates: the picture is shown big and edited beside its group", async ({ page }) => {
+  await page.setViewportSize({ width: 1300, height: 640 });
+  await open(page);
+  await tool(page, "Duplicates");
+  const screen = page.getByTestId("duplicates-screen");
+  const shown = screen.getByTestId("dup-picture-name");
+  // At first, the one Keepsake would keep.
+  const tiles = screen.getByTestId("dup-group").first().getByTestId("dup-member");
+  const name = async (i: number) =>
+    (await tiles.nth(i).locator("img").getAttribute("alt")) ?? "none";
+  await expect(shown).toHaveText(await name(0));
+
+  // The arrows and a click show another; nothing is kept by looking.
+  await screen.getByTestId("dup-groups").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(shown).toHaveText(await name(1));
+  await tiles.nth(2).getByTestId("dup-show").click();
+  await expect(shown).toHaveText(await name(2));
+  expect(await calls(page, "ai_keep_of_group")).toEqual([]);
+
+  // Its stars and keywords are edited there; the tile follows.
+  const panel = screen.getByTestId("dup-picture");
+  await panel.getByRole("radio", { name: "5 stars" }).click();
+  await expect(tiles.nth(2)).toContainText("★★★★★");
+  await panel.getByTestId("photo-editor-keyword").fill("Best");
+  await panel.getByTestId("photo-editor-keyword").press("Enter");
+  await expect(panel.getByRole("list", { name: "Keywords" })).toContainText("Best");
+  await expect(panel.getByTestId("print-taken")).toHaveCount(0);
+
+  // The groups scroll; the days, the picture and the page stay.
+  const groups = screen.getByTestId("dup-groups");
+  const tops = () =>
+    screen.evaluate((e) =>
+      [e.parentElement, e.querySelector(".dup-days"), e.querySelector(".dup-picture")].map(
+        (x) => x?.scrollTop,
+      ),
+    );
+  const before = await tops();
+  await groups.evaluate((e) => e.scrollTo(0, 200));
+  expect(await groups.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+  expect(await tops()).toEqual(before);
+  const main = await screen.evaluate((e) => {
+    const m = e.parentElement as HTMLElement;
+    return m.scrollHeight - m.clientHeight;
+  });
+  expect(main).toBeLessThanOrEqual(0);
+});
+
+test("duplicates: how many seconds apart, and marks left over taken off", async ({ page }) => {
+  await open(page, "&dup-left=1");
+  await tool(page, "Duplicates");
+  const screen = page.getByTestId("duplicates-screen");
+  await expect(screen.getByTestId("dup-seconds-text")).toHaveText("3 seconds of each other");
+  await expect(screen.getByTestId("dup-group")).toHaveCount(3);
+  await screen.getByTestId("dup-seconds").fill("1");
+  await expect(screen.getByTestId("dup-group")).toHaveCount(1);
+  await expect(screen.getByTestId("dup-seconds-text")).toHaveText("1 second of each other");
+  await screen.getByTestId("dup-seconds").fill("10");
+  await expect(screen.getByTestId("dup-group")).toHaveCount(3);
+
+  await expect(screen.getByTestId("dup-stale")).toContainText("2 photos on this day are marked");
+  await screen.getByTestId("dup-unmark").click();
+  await expect(screen.getByTestId("dup-stale")).toHaveCount(0);
+  expect(await calls(page, "ai_set_choice")).toEqual([{ ids: ["a40", "a41"], choice: null }]);
+
+  // Remembered.
+  await tool(page, "All items");
+  await tool(page, "Duplicates");
+  await expect(screen.getByTestId("dup-seconds")).toHaveValue("10");
 });
 
 test("duplicates with AI off point to Settings", async ({ page }) => {
@@ -102,6 +186,7 @@ test("right-click a year: find duplicates for those dates only", async ({ page }
   expect((await calls(page, "ai_duplicates")).at(-1)).toEqual({
     from: "2015-01-01",
     to: "2015-12-31",
+    seconds: 3,
   });
 
   // Another year has none; "All analysed dates" shows every day again.

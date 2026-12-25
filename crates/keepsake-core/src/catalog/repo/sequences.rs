@@ -9,7 +9,51 @@ define_repo!(
     Sequences
 );
 
+/// A photo with its time, to find bursts by ([`crate::bursts`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Shot {
+    pub id: AssetId,
+    pub time_ms: i64,
+    /// The capture day, local to where it was taken (`YYYY-MM-DD`).
+    pub date: Option<String>,
+    pub camera: Option<String>,
+    pub name: String,
+    pub raw: bool,
+    /// An aircraft was read in it.
+    pub aircraft: bool,
+    /// It has a face.
+    pub faces: bool,
+}
+
 impl<M> Sequences<'_, M> {
+    /// Every photo with a time, by camera, time and name.
+    pub fn shots(&self) -> Result<Vec<Shot>, CatalogError> {
+        let mut st = self.conn.prepare(
+            "SELECT a.id, a.capture_ts_ms, a.capture_local_date, a.camera_model,
+                    coalesce(a.primary_name, ''), a.is_raw,
+                    EXISTS (SELECT 1 FROM aircraft_reads r WHERE r.asset_id = a.id),
+                    EXISTS (SELECT 1 FROM faces f WHERE f.asset_id = a.id AND f.state <> 'hidden')
+               FROM assets a
+              WHERE a.media_kind = 'photo' AND a.capture_ts_ms IS NOT NULL
+              ORDER BY a.camera_model, a.capture_ts_ms, a.primary_name, a.id",
+        )?;
+        let v = st
+            .query_map([], |r| {
+                Ok(Shot {
+                    id: r.get(0)?,
+                    time_ms: r.get(1)?,
+                    date: r.get(2)?,
+                    camera: r.get(3)?,
+                    name: r.get(4)?,
+                    raw: r.get::<_, Option<bool>>(5)?.unwrap_or(false),
+                    aircraft: r.get(6)?,
+                    faces: r.get(7)?,
+                })
+            })?
+            .collect::<Result<_, _>>()?;
+        Ok(v)
+    }
+
     pub fn get(&self, id: SequenceId) -> Result<Option<StillSequence>, CatalogError> {
         let head: Option<(VolumeId, SequenceKind)> = self
             .conn

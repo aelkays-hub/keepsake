@@ -187,6 +187,26 @@ test("Not grouped: the name box comes after two lines of faces", async ({ page }
   await expect(rest.getByTestId("facerep-name")).toBeInViewport();
 });
 
+test("Don't know them takes strangers off the list, with 2 seconds to undo", async ({ page }) => {
+  const screen = page.getByTestId("report-screen");
+  const rest = screen.getByTestId("facerep-batch").last();
+  await expect(rest.getByRole("heading")).toHaveText("Not grouped · 3 faces");
+  const go = rest.getByTestId("facerep-dont-know");
+  await expect(go).toBeDisabled();
+  await rest.getByTestId("facerep-face").first().click();
+  await go.click();
+  await expect(rest.getByTestId("facerep-pending")).toHaveText("Marking 1 face Don't know them…");
+  await rest.getByTestId("facerep-undo").click();
+  await page.waitForTimeout(2500);
+  expect(await calls(page, "faces_dont_know")).toHaveLength(0);
+
+  await go.click();
+  await expect(screen.getByTestId("facerep-note")).toHaveText("1 face marked Don't know them.");
+  await expect(rest.getByRole("heading")).toHaveText("Not grouped · 2 faces");
+  expect(await calls(page, "faces_dont_know")).toHaveLength(1);
+  expect(await calls(page, "faces_not_faces")).toHaveLength(0);
+});
+
 test("Name and Not a face wait 2 seconds, and Undo saves nothing", async ({ page }) => {
   const screen = page.getByTestId("report-screen");
   const batches = screen.getByTestId("facerep-batch");

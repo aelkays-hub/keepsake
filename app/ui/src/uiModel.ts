@@ -49,6 +49,7 @@ export interface DayJump {
 
 /** The library, or one of the full-window screens. */
 export type Screen =
+  | "bursts"
   | "library"
   | "folders"
   | "backup"

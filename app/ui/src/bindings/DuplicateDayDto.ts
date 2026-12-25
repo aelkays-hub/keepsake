@@ -7,4 +7,8 @@ export type DuplicateDayDto = {
 /**
  * `YYYY-MM-DD`.
  */
-date: string, groups: number, items: number, undecided: number, };
+date: string, groups: number, items: number, undecided: number, 
+/**
+ * Photos with a mark left over: no longer in a group.
+ */
+stale: number, };

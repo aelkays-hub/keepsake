@@ -14,4 +14,19 @@ undatedOrder: Array<string>,
  * The dated days in the user's order, once they dragged one
  * (empty: date order).
  */
-dayOrder: Array<string>, };
+dayOrder: Array<string>, 
+/**
+ * Every photo of the person, not only those in which they are
+ * the primary face.
+ */
+allPhotos: boolean, 
+/**
+ * Which video (ADR-082): `days` (a photo a day), `years` (a photo
+ * a year) or `year` (the days of `year`).
+ */
+mode: string, year: number | null, 
+/**
+ * The time of year looked in first for a photo a year (1–12);
+ * null: the one most years have.
+ */
+month: number | null, };

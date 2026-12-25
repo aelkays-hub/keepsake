@@ -2,7 +2,7 @@ use rusqlite::{params, OptionalExtension};
 
 use super::define_repo;
 use crate::catalog::error::CatalogError;
-use crate::catalog::{AiAnalysis, AssetId, DuplicateChoice, MediaKind, Rw, SequenceId, TagPath};
+use crate::catalog::{AiAnalysis, AssetId, DuplicateChoice, MediaKind, Rw, TagPath};
 
 /// SQL: an aircraft read with no mark (its `candidates` list no
 /// registration, airline or type, it looks like no type, and no AI was
@@ -87,8 +87,8 @@ pub struct DayItem {
     /// Capture time (UTC ms), if known.
     pub capture_ms: Option<i64>,
     pub rating: i64,
-    /// The burst, bracket or interval run it belongs to.
-    pub sequence: Option<SequenceId>,
+    /// The registrations of the aircraft in it (keywords).
+    pub registrations: Vec<String>,
     pub choice: Option<DuplicateChoice>,
 }
 
@@ -191,6 +191,14 @@ pub struct EditAdviceRow {
 
 fn i8_blob(v: &[i8]) -> Vec<u8> {
     v.iter().map(|b| b.to_ne_bytes()[0]).collect()
+}
+
+/// A photo's camera and image embedding (see [`Ai::each_photo`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PhotoAnalysis {
+    pub id: AssetId,
+    pub camera: Option<String>,
+    pub embedding: Option<(Vec<i8>, f32)>,
 }
 
 fn blob_i8(v: Vec<u8>) -> Vec<i8> {
@@ -537,10 +545,14 @@ impl<M> Ai<'_, M> {
     ) -> Result<Vec<DayItem>, CatalogError> {
         let mut st = self.conn.prepare(&format!(
             "SELECT {ANALYSIS_COLS}, a.media_kind, a.capture_ts_ms, a.rating,
-                    s.sequence_id, c.choice
+                    (SELECT group_concat(t.name_key, '|') FROM asset_tags g
+                       JOIN tags t ON t.id = g.tag_id
+                       JOIN tags p ON p.id = t.parent_id AND p.name_key = 'registration'
+                       JOIN tags r ON r.id = p.parent_id AND r.name_key = 'aircraft'
+                      WHERE g.asset_id = a.id),
+                    c.choice
                FROM assets a
                JOIN ai_analysis x ON x.asset_id = a.id
-               LEFT JOIN asset_sequences s ON s.asset_id = a.id
                LEFT JOIN duplicate_choices c ON c.asset_id = a.id
               WHERE a.capture_local_date = ?1 AND x.model = ?2 AND (?3 = 0 OR a.is_raw = 1)
               ORDER BY a.capture_ts_ms, a.id"
@@ -552,7 +564,10 @@ impl<M> Ai<'_, M> {
                     media_kind: r.get(7)?,
                     capture_ms: r.get(8)?,
                     rating: r.get(9)?,
-                    sequence: r.get(10)?,
+                    registrations: r
+                        .get::<_, Option<String>>(10)?
+                        .map(|v| v.split('|').map(str::to_owned).collect())
+                        .unwrap_or_default(),
                     choice: r.get(11)?,
                 })
             })?
@@ -647,6 +662,74 @@ impl<M> Ai<'_, M> {
             })?
             .collect::<Result<_, _>>()?;
         Ok(rows)
+    }
+
+    /// The file name an asset is shown by.
+    pub fn photo_name(&self, asset: AssetId) -> Result<Option<String>, CatalogError> {
+        Ok(self
+            .conn
+            .prepare_cached("SELECT primary_name FROM assets WHERE id = ?1")?
+            .query_row([asset], |r| r.get(0))
+            .optional()?
+            .flatten())
+    }
+
+    /// Every photo, newest first, with its analysis by `model` if it has
+    /// one, given to `each` in turn (they are not kept: a big library's
+    /// analyses are some 100 MB).
+    pub fn each_photo(
+        &self,
+        model: &str,
+        mut each: impl FnMut(PhotoAnalysis),
+    ) -> Result<(), CatalogError> {
+        let mut st = self.conn.prepare(
+            "SELECT a.id, a.camera_model, x.embedding, x.emb_scale
+               FROM assets a
+               LEFT JOIN ai_analysis x ON x.asset_id = a.id AND x.model = ?1
+              WHERE a.media_kind = 'photo'
+              ORDER BY a.capture_ts_ms DESC, a.id",
+        )?;
+        let mut rows = st.query([model])?;
+        while let Some(r) = rows.next()? {
+            let e: Option<Vec<u8>> = r.get(2)?;
+            let scale: Option<f64> = r.get(3)?;
+            each(PhotoAnalysis {
+                id: r.get(0)?,
+                camera: r.get(1)?,
+                embedding: e.zip(scale).map(|(e, s)| (blob_i8(e), s as f32)),
+            });
+        }
+        Ok(())
+    }
+
+    /// The photos with no date, by file name, with their analysis by
+    /// `model` if they have one.
+    pub fn undated_photos(
+        &self,
+        model: &str,
+    ) -> Result<Vec<(PhotoAnalysis, Option<String>)>, CatalogError> {
+        let mut st = self.conn.prepare(
+            "SELECT a.id, a.camera_model, x.embedding, x.emb_scale, a.primary_name
+               FROM assets a
+               LEFT JOIN ai_analysis x ON x.asset_id = a.id AND x.model = ?1
+              WHERE a.media_kind = 'photo' AND a.capture_ts_ms IS NULL
+              ORDER BY a.primary_name, a.id",
+        )?;
+        let v = st
+            .query_map([model], |r| {
+                let e: Option<Vec<u8>> = r.get(2)?;
+                let scale: Option<f64> = r.get(3)?;
+                Ok((
+                    PhotoAnalysis {
+                        id: r.get(0)?,
+                        camera: r.get(1)?,
+                        embedding: e.zip(scale).map(|(e, s)| (blob_i8(e), s as f32)),
+                    },
+                    r.get(4)?,
+                ))
+            })?
+            .collect::<Result<_, _>>()?;
+        Ok(v)
     }
 
     /// Assets not yet analysed with `model`.

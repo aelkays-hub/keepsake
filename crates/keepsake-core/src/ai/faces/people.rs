@@ -232,6 +232,12 @@ pub fn name_faces(
 /// "Not a face" on several faces at once (ADR-068): each is hidden for
 /// good, as [`not_a_face`]. Returns how many were hidden.
 pub fn not_faces(lib: &Library, cat: &mut Catalog, faces: &[i64]) -> Result<u64, AiError> {
+    super::strangers::forget(lib, cat, faces)?;
+    hide_faces(lib, cat, faces)
+}
+
+/// Hide these faces; the names some had come off their photos.
+pub(super) fn hide_faces(lib: &Library, cat: &mut Catalog, faces: &[i64]) -> Result<u64, AiError> {
     let (n, mut photos) = cat.write(|tx| {
         let mut n = 0u64;
         let mut photos: Vec<AssetId> = Vec::new();
@@ -599,6 +605,7 @@ pub fn not_a_face(lib: &Library, cat: &mut Catalog, face: i64) -> Result<(), AiE
     let Some(f) = cat.read(|tx| tx.faces().get(face))? else {
         return Ok(());
     };
+    super::strangers::forget(lib, cat, &[face])?;
     cat.write(|tx| tx.faces().hide(face))?;
     if f.person.is_some() {
         sync(lib, cat, &[f.asset_id])?;

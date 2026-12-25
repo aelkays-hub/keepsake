@@ -13,6 +13,7 @@ import { useUi } from "../state";
 import { AiTags, AiTagsMany } from "./AiTags";
 import { AircraftAge } from "./AircraftAge";
 import { PeopleBlock } from "./PeopleBlock";
+import { PrintBlock } from "./PrintBlock";
 import { AllMetadata } from "./AllMetadata";
 import { OpenInMenu } from "./OpenInMenu";
 import { LabelPicker, Stars } from "./Stars";
@@ -246,6 +247,7 @@ export function Inspector() {
       {!multi && <AiTags id={d.id} />}
       {multi && <AiTagsMany summary={summary} />}
       {!multi && d.kind !== "video" && <PeopleBlock id={d.id} title={d.name ?? "this photo"} />}
+      {!multi && d.kind !== "video" && <PrintBlock id={d.id} />}
       <details className="files">
         <summary>Files ({d.files.length})</summary>
         <ul>

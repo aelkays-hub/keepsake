@@ -114,3 +114,9 @@ export function describeRow(r: Row | undefined, index: number): string {
   if (!r.online) parts.push("drive not connected");
   return parts.join(", ");
 }
+
+/** Leave the box being typed in, so that closing with Esc saves it as
+ * clicking away does. */
+export function leaveBox() {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+}

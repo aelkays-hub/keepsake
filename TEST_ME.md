@@ -1,10 +1,134 @@
-# Manual Test Steps — The face video (you order the photos with no date by dragging), Edit suggestions and Send to Camera Raw for up to 10 photos, Flight matching review: a group's photos as a grid at Accept, Flight matching review: change the keywords before accepting, Flightradar24: a refused registration is not asked again, Flight matching review: Accept tags the photo; the date tree, Flight matching review: plain words, the photo beside the list, replace on accept, Flight matching: Show its day and back, Flight matching (export, import, review), Remove several AI tags at once, Read aircraft on one photo finds its flight, A RAW's later edits reach its JPG, Edited photos folders inside a library folder, Send to Camera Raw, Edited photos folders, An edited JPG shows up by itself, Upload to Flickr: aircraft title, description and the Keepsake tag, The Import button says why it is greyed out, Right-click menus stay inside the window, The photo menu acts on the photo right-clicked, Aircraft report: the Waiting for review tile, The grid fills the window after an empty view, Aircraft report By year: photos naming nothing, The face report, Add route: one accept for the same aircraft, Report grids follow tagging, Ask in plain English, Aircraft photos still to fill in, Read aircraft: a fin at two airlines, Show its day and Back to aircraft, Read aircraft with AI: the aircraft the photo is of, Read aircraft with AI: every marking and a search online, Read registration with AI: your hint, Read aircraft: a read with only a fin is not dismissed, Read aircraft: small and widely spaced letters, Greyed-out menu entries say why, Read registration with AI, Read aircraft: a fin with no airline read, A render run that ends on its own, Drop photos on the aircraft or face tree, Faster keyword edits, Read aircraft: a US registration with a letter read for a digit, Read aircraft: Chinese registrations with a letter between digits, The macOS DMG, The Mac app with its helpers, FFmpeg for macOS, Upgrading the Windows installer, Copyright and licence, Help and the version in Settings, The sidebar tree by face, The sidebar tree by aircraft, Read aircraft: the flag after a Canadian registration, Aircraft report: lines with no airline open, Read aircraft again for a folder, Read aircraft: a registration from the fin, Read aircraft: the fin table, Read aircraft: fin numbers read, Read aircraft: a big aircraft in a large photo, Read aircraft: a burst is one shot and a registration one letter off, Read aircraft: registrations missing a letter, Add route chooses OpenSky or Flightradar24 by date, Add route: one OpenSky question per aircraft, routes typed by hand, HTTPS through an antivirus, About and licences, Third-party notices, Upload to Flickr, Fill in route keywords, the flight report, OpenSky's limit, Add route's flight in or out not seen, National aircraft registers, Flightradar24 for new registrations, Look up aircraft on Flightradar24, Add route from Flightradar24, a code typed and a photo's time zone, Eastern clock, Ask again, Transponder codes from OpenSky's database, A photo asked about is read next, Add route, The aircraft's age, Aircraft report drill-down, Read aircraft shows what a picked photo read and Read again, Thumbnails that cannot be made are not tried again, Read aircraft reads only the text on the aircraft, Read aircraft lists only what can be accepted, Sortable report columns, Read aircraft: neighbours accepted, the list order, A month with fewer than 31 days, Aircraft report, Read aircraft: misread registrations, the same-shot slider, Tag with AI to the same shot, Read aircraft: online lookup, the same plane, its burst, Read aircraft: the review window, Read aircraft reads more of what is painted, The sidebar tree keeps its place, Edit suggestions, Read aircraft for a folder or dates, Read aircraft, Face matching tuned, Faces step 5 (People in the Inspector, faces in the viewer), Faces step 4 (names in the sidecars), Faces step 3 (Name and find), Faces step 2 (searching photos for faces), Faces step 1 (the face models), Which AI tagged it, Tag with AI to All, Tags in the search bar, Tag with AI (Claude, ChatGPT or Gemini), Helpers end with the app, On-device AI (tags and same-day duplicates), Selecting many items to edit, Faster thumbnails on a network drive, Report rows open their photos, A full cache keeps the thumbnails, Scan again one folder (right-click), Previous and next in the viewer, No "database is locked" during a backlog, Older video types in added folders, Start-up while the library opens, Library report, Background fingerprints for added folders, Adding a large folder (saved as it goes), Viewer information panel, Calendar without empty days, Faster zoom, Thumbnail sizes and the zoom slider, Automatic card import, Folder tree, All metadata, Calendar tree, Open in menu, Add a folder in place, and The photo menu acts on the photo right-clicked
+# Manual Test Steps — Burst videos, Duplicates and bursts, Face video a photo a year or one year, The face video (you order the photos with no date by dragging), Edit suggestions and Send to Camera Raw for up to 10 photos, Flight matching review: a group's photos as a grid at Accept, Flight matching review: change the keywords before accepting, Flightradar24: a refused registration is not asked again, Flight matching review: Accept tags the photo; the date tree, Flight matching review: plain words, the photo beside the list, replace on accept, Flight matching: Show its day and back, Flight matching (export, import, review), Remove several AI tags at once, Read aircraft on one photo finds its flight, A RAW's later edits reach its JPG, Edited photos folders inside a library folder, Send to Camera Raw, Edited photos folders, An edited JPG shows up by itself, Upload to Flickr: aircraft title, description and the Keepsake tag, The Import button says why it is greyed out, Right-click menus stay inside the window, The photo menu acts on the photo right-clicked, Aircraft report: the Waiting for review tile, The grid fills the window after an empty view, Aircraft report By year: photos naming nothing, The face report, Add route: one accept for the same aircraft, Report grids follow tagging, Ask in plain English, Aircraft photos still to fill in, Read aircraft: a fin at two airlines, Show its day and Back to aircraft, Read aircraft with AI: the aircraft the photo is of, Read aircraft with AI: every marking and a search online, Read registration with AI: your hint, Read aircraft: a read with only a fin is not dismissed, Read aircraft: small and widely spaced letters, Greyed-out menu entries say why, Read registration with AI, Read aircraft: a fin with no airline read, A render run that ends on its own, Drop photos on the aircraft or face tree, Faster keyword edits, Read aircraft: a US registration with a letter read for a digit, Read aircraft: Chinese registrations with a letter between digits, The macOS DMG, The Mac app with its helpers, FFmpeg for macOS, Upgrading the Windows installer, Copyright and licence, Help and the version in Settings, The sidebar tree by face, The sidebar tree by aircraft, Read aircraft: the flag after a Canadian registration, Aircraft report: lines with no airline open, Read aircraft again for a folder, Read aircraft: a registration from the fin, Read aircraft: the fin table, Read aircraft: fin numbers read, Read aircraft: a big aircraft in a large photo, Read aircraft: a burst is one shot and a registration one letter off, Read aircraft: registrations missing a letter, Add route chooses OpenSky or Flightradar24 by date, Add route: one OpenSky question per aircraft, routes typed by hand, HTTPS through an antivirus, About and licences, Third-party notices, Upload to Flickr, Fill in route keywords, the flight report, OpenSky's limit, Add route's flight in or out not seen, National aircraft registers, Flightradar24 for new registrations, Look up aircraft on Flightradar24, Add route from Flightradar24, a code typed and a photo's time zone, Eastern clock, Ask again, Transponder codes from OpenSky's database, A photo asked about is read next, Add route, The aircraft's age, Aircraft report drill-down, Read aircraft shows what a picked photo read and Read again, Thumbnails that cannot be made are not tried again, Read aircraft reads only the text on the aircraft, Read aircraft lists only what can be accepted, Sortable report columns, Read aircraft: neighbours accepted, the list order, A month with fewer than 31 days, Aircraft report, Read aircraft: misread registrations, the same-shot slider, Tag with AI to the same shot, Read aircraft: online lookup, the same plane, its burst, Read aircraft: the review window, Read aircraft reads more of what is painted, The sidebar tree keeps its place, Edit suggestions, Read aircraft for a folder or dates, Read aircraft, Face matching tuned, Faces step 5 (People in the Inspector, faces in the viewer), Faces step 4 (names in the sidecars), Faces step 3 (Name and find), Faces step 2 (searching photos for faces), Faces step 1 (the face models), Which AI tagged it, Tag with AI to All, Tags in the search bar, Tag with AI (Claude, ChatGPT or Gemini), Helpers end with the app, On-device AI (tags and same-day duplicates), Selecting many items to edit, Faster thumbnails on a network drive, Report rows open their photos, A full cache keeps the thumbnails, Scan again one folder (right-click), Previous and next in the viewer, No "database is locked" during a backlog, Older video types in added folders, Start-up while the library opens, Library report, Background fingerprints for added folders, Adding a large folder (saved as it goes), Viewer information panel, Calendar without empty days, Faster zoom, Thumbnail sizes and the zoom slider, Automatic card import, Folder tree, All metadata, Calendar tree, Open in menu, Add a folder in place, and The photo menu acts on the photo right-clicked
 
 Test on **Windows 11** and **macOS 14+**. Paths below are Windows examples; on macOS use a folder such as `~/Pictures/2025`.
 
 Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsake.bat` on Windows. **Close any running Keepsake first.**
 
 ---
+
+## Burst videos
+
+On **Windows** and **macOS**.
+
+1. Open **Tools → Burst videos**.
+   - **Expected:** bursts are listed, newest first, with counts for Aircraft, People and Other.
+2. Choose **Aircraft**, click a burst, then **Flip through**.
+   - **Expected:** its photos are shown one after another. The same shot is not there twice.
+3. Leave **Hold it steady** ticked, click **Make burst video** and choose where to save it. Play the file.
+   - **Expected:** it runs smoothly, about as long as the burst took. The plane does not jump about in the frame, and no edges of photos show; the video shows a little less than the photos. With a plane that passes buildings or trees, the plane keeps its shape and there is one of it, and signs behind it are not doubled. Then make it again with **Hold it steady** unticked: the photos are whole, and the jumps are back. Look for smears around propellers and where something passes in front.
+   - Watch the nose, wing tips and tail between the photos: no part of the plane fades or is left behind (e.g. the burst of A7402559).
+   - Try a plane in a plain sky too, and a burst with a lot of light change.
+4. Make it again at **Quarter speed**, with one photo left out, and make one of **People**.
+   - **Expected:** slower and still smooth.
+5. Start another and click **Stop**.
+   - **Expected:** no video and no `.part` file is left.
+6. Tick **Play in reverse**, click **Flip through**, then make the video.
+   - **Expected:** both run from the last photo to the first.
+7. Tick three bursts in the list, one of them with upright photos.
+   - **Expected:** they show in a strip above the list, oldest first, with their photos and length together. Drag one to another place (or use the left and right arrow keys): the order changes. The × takes one out.
+8. Leave a photo out of one of them, click **Make one video of these** and play the file.
+   - **Expected:** the bursts follow one another in your order with a clean cut. The upright one is whole, black beside it.
+9. Tick **Play in reverse** beside **Make one video of these** and make it again.
+   - **Expected:** the numbers in the strip turn around. The video starts with the last photo of the last burst and ends with the first photo of the first one.
+10. Beside it, set **Speed** to **2× speed**, then **1.5× speed**, and make the video at each.
+    - **Expected:** the length shown gets shorter, and each video lasts about that long.
+11. Set **Sound** to **Propeller plane** and click **Listen**, then make a video of two bursts.
+    - **Expected:** you hear a few seconds of a propeller plane. In the video it comes nearer and goes away once for each burst, with no click at the cut. In reverse it still runs forwards.
+12. Choose **My own sound…** and pick a video in which a plane flies past. Then pick a video without sound.
+    - **Expected:** the loudest part of the first is in the middle of each burst, and your file is not changed. The second says that no sound could be read, and no video is made.
+
+## Duplicates: the same moment only, and you decide
+
+1. Open **Tools → Duplicates** and pick a day on which you photographed many aircraft.
+   - **Expected:** only small groups, each of one moment. Photos minutes apart are never together.
+2. Move **Taken within** to 10 seconds, then to 1.
+   - **Expected:** a little later, more groups, then fewer. Go to another screen and back: the slider is where you left it.
+3. Click a photo.
+   - **Expected:** it shows on the right. Nothing is marked.
+4. Tick **Keep** on two photos of a group of three and click **Keep the ticked (2), not the others**.
+   - **Expected:** two say Kept, one Not kept. **Undo** takes it back.
+5. Pick a day that says **marks left**, if there is one.
+   - **Expected:** a note says how many photos are marked "not kept" for nothing. **Take these marks off** clears them, and they are back in the library with Hide duplicates on.
+
+## Duplicates and bursts
+
+1. In **Tools → Duplicates**, scroll the days, the groups and the picture.
+   - **Expected:** each scrolls by itself. The picture you click is big on the right, and its tags and rating can be changed there.
+2. Keep one photo of a group taken in a burst, and tick **Hide duplicates in the library**.
+   - **Expected:** the others are gone from **All items**. Untick **Hide duplicates** in the toolbar: they are back. In Explorer or Finder the files are all still there.
+3. Tick it again and open that burst in **Burst videos**.
+   - **Expected:** all its photos are there. Make the video, then look at Duplicates: your choices are the same.
+
+## Face video: a photo a year, or one year
+
+1. Click **By face**, right-click a person with photos of many years → **Make a face video…**. Next to **Pictures** choose **One a year**.
+   - **Expected:** one photo for each year, most from around the month named in **Time of year**. Choose another month: some change.
+2. In **Report → No date**, type a year for one of their photos, and open the video again.
+   - **Expected:** that year is there with that photo.
+3. Choose **Every day of one year** and a year. Make the video.
+   - **Expected:** only days of that year, in order.
+4. Choose **One a day**.
+   - **Expected:** the video as you had it, with the film strip and your order.
+
+## Face video: primary face only, or all photos
+
+On **Windows** and **macOS**.
+
+1. Click **By face**, right-click a person → **Make a face video…**.
+   - **Expected:** **Use** says **Primary face only**, and the days shown are of photos mostly of that person. If some days have none, a line says how many.
+2. Choose **All photos**.
+   - **Expected:** the count of days grows by that number and the line goes. Close and open again: **All photos** is still chosen.
+
+## Photos with no date
+
+On **Windows** and **macOS**, with faces named in some photos that have no date.
+
+1. Open **Report → No date**.
+   - **Expected:** people are listed on the left, the one with the most photos first. A line counts the faces looked at; you can use the page meanwhile.
+2. When it is finished, pick someone who was a child in some of the photos.
+   - **Expected:** their photos are under ages from younger to older. Some will be wrong.
+3. Tick a wrong one and choose the right age under **Put in…**.
+   - **Expected:** it moves there. **As they look** puts it back.
+4. Tick two photos, type 1987 and click **Set date**.
+   - **Expected:** they move to **Dated by you** at the top.
+5. Click **Show picture** on a photo, then **← Back to report**. Double-click another photo, then press Esc.
+   - **Expected:** the whole photo opens each time, and you come back to the same person, place and ticks.
+6. Click **Show picture** again. On the right, change a name and press Enter, and add a keyword. Go back to the report.
+   - **Expected:** the photo is now with the new person. In the library the photo has the keyword and the name.
+7. Tick two photos and click **Edit tags and names…**. Add a keyword, then click **Done**.
+   - **Expected:** both have it.
+8. Pick **People together**, then **Nobody named**.
+   - **Expected:** the first is by who is in the photos, the second by what they look like (such as Beach or Wedding).
+9. Restart Keepsake and open the report again.
+   - **Expected:** nothing is looked at again, except faces whose photo had no thumbnail; your changes are still there.
+
+## Pictures of pictures
+
+On **Windows** and **macOS**.
+
+1. Open **Report → Pictures of pictures**.
+   - **Expected:** **To check** shows photos of prints, frames and album pages first, then scans. Some will be wrong.
+2. Under a real one, type the year the original was taken and press Enter.
+   - **Expected:** it leaves To check; **Confirmed** goes up by one and shows it with that year.
+3. Type "summer" under another and press Enter.
+   - **Expected:** a message says it is not a date; nothing is saved.
+4. Tick a few that are wrong and click **They are not**.
+   - **Expected:** they leave To check and are under **Not one**. Tick one there and click **Check again**: it is back in To check.
+5. Select any photo in the grid and look at the inspector.
+   - **Expected:** a **Picture of a picture** button. Click it: a date box appears, and the photo is under Confirmed in the report.
+6. Restart Keepsake.
+   - **Expected:** the answers and dates are still there; the photo's own date has not changed.
+
+## Don't know them
+
+On **Windows** and **macOS**, with **Recognise faces** on.
+
+1. Open **Report → Faces**. Under **Not grouped**, tick a stranger and click **Don't know them**.
+   - **Expected:** "Marking 1 face Don't know them…" with **Undo** for 2 seconds. Click Undo: nothing changes. Click it again and wait: "1 face marked Don't know them.", the face leaves the list and the count of faces with no name drops by one.
+2. Click **Group again**, or restart Keepsake and open the report.
+   - **Expected:** the face is not back.
+3. Open that photo and press **P**.
+   - **Expected:** the stranger has a grey dotted box. Click it → **Put back with the faces with no name**: the box is dashed white again and the face is back in the report.
 
 ## The primary face
 
@@ -64,6 +188,7 @@ On **Windows** and **macOS**, with **Recognise faces** on (Settings → On-devic
 3. If the person has confirmed faces in photos with **no date** (scanned prints, say): the window fills nearly the whole screen, with a panel **Photos with no date (N)** and, beside it, a dark **Film strip** saying "Drag photos here one by one, in the order you want, oldest first".
    - **Expected:** the summary counts only dated days: none of the photos with no date is in the video yet. Copies of one photo show once (×2 in a corner); click one: "No date: 2 copies of this photo, shown once, not in the film strip", each copy listed to pick from.
    - Drag a photo into the strip: a label says "Put it in place 1 of the film strip" and the strip is outlined; let go: it is frame 1, gone from the panel, and the summary grows by one day. Drag another onto the left half of frame 1: "Put it in place 1…", it goes first. Drag a third onto the right half of the last frame: it goes last. Drag a frame within the strip to reorder. Drag a frame back onto the panel ("Take it out of the film strip"), or click its ×: it goes back. Esc while dragging drops nothing. After a drag, a click on a photo still opens it.
+   - Drag a photo with no date onto the right half of a **dated** day: "Put it in place N of the dated days"; let go: it is right after that day, dashed, marked "No date", and plays there in the video. Hold a drag at the bottom edge of the days: they scroll. Drag it to another place, into the strip, or back to the panel ("Take it out of the video").
    - Close and reopen: the strip is as you left it. Setting a **From** date fades the strip's frames (left out of the video).
 
 **Report → Faces, Faces with no name (both OSes)**
@@ -2334,7 +2459,7 @@ Manual (both OSes), with a library that has some bursts or repeated shots:
 8. On the Duplicates screen, press **All analysed dates** (or open Duplicates from the sidebar). **Expected:** every analysed day with groups, newest first, each with "n of m" left to decide. Only RAW photos are grouped: a JPEG-only photo, including an edited JPEG with the same name as a RAW (e.g. `Edits\DSC001.JPG` next to `DSC001.ARW`), never appears in a group. A day shows its groups: near-identical shots, the suggested one ("Suggested", best rated, else earliest) outlined. The others say "96% alike" or "Same picture".
 9. Click a photo in a group. **Expected:** it says "Kept" and the others "Not kept"; the day's count drops by one.
 10. Click in the groups area and use the keys: arrows move, **K** keeps the focused photo, **N** marks the group "Not duplicates" (it goes away), and **U** undoes a group's decision.
-11. Go to **All items** and tick **Hide not kept** in the toolbar. **Expected:** the item count drops by the number of "not kept" photos; untick to see them again.
+11. Go to **All items** and tick **Hide duplicates** in the toolbar. **Expected:** the item count drops by the number of "not kept" photos; untick to see them again.
 12. Check the originals: in Explorer / Finder their modified dates and sizes are unchanged and none was moved or deleted. Only the library's XMP sidecars changed (they now hold `keepsake:DuplicateChoice` / `keepsake:AITagsRejected`).
 13. Untick **Tag photos and find duplicates**, then press **Delete the downloaded model**. **Expected:** the model file is gone; AI tags and your keeper choices stay. Duplicates now says the AI is off, with a button to Settings.
 14. In the toolbar, open the **Tag** list (after Lens). **Expected:** "Any tag", then every keyword and AI tag with its count, most used first (e.g. "People (412)"). Choose one. **Expected:** only items with that tag show, and the count in the status bar drops. Press **✕ Clear**. **Expected:** the list is back on "Any tag" and every item shows. On both OSes.

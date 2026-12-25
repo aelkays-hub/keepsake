@@ -128,7 +128,12 @@ export function NameFindWindow() {
           setSearched(r.searched);
           if (r.faces.length > 0) {
             const asked = r.faces.find((f) => f.id === job.face);
-            setPicked((p) => p ?? (asked ?? r.faces.find((f) => !f.person) ?? r.faces[0]).id);
+            setPicked(
+              (p) =>
+                p ??
+                (asked ?? r.faces.find((f) => !f.person && f.state !== "stranger") ?? r.faces[0])
+                  .id,
+            );
           }
           if (!r.searched) timer = window.setTimeout(look, 1500);
         })
