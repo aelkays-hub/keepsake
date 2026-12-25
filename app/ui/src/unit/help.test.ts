@@ -90,6 +90,8 @@ describe("help", () => {
       "Flip through",
       "Leave this photo out",
       "Quarter speed",
+      "1.5× speed",
+      "2× speed",
       "Make burst video",
       "Hide duplicates",
       "Taken within",

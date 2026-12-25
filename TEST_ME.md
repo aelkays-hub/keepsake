@@ -30,6 +30,8 @@ On **Windows** and **macOS**.
    - **Expected:** the bursts follow one another in your order with a clean cut. The upright one is whole, black beside it.
 9. Tick **Play in reverse** beside **Make one video of these** and make it again.
    - **Expected:** the numbers in the strip turn around. The video starts with the last photo of the last burst and ends with the first photo of the first one.
+10. Beside it, set **Speed** to **2× speed**, then **1.5× speed**, and make the video at each.
+    - **Expected:** the length shown gets shorter, and each video lasts about that long.
 
 ## Duplicates: the same moment only, and you decide
 

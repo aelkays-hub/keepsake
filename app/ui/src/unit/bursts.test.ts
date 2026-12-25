@@ -34,6 +34,7 @@ describe("burst videos (ADR-082)", () => {
     const used = [true, true, false, true];
     expect(videoSeconds(burst(), used, 1)).toBeCloseTo(1);
     expect(videoSeconds(burst(), used, 0.25)).toBeCloseTo(4);
+    expect(videoSeconds(burst(), used, 2)).toBeCloseTo(0.5);
     expect(videoSeconds(burst(), [false, true, true, false], 1)).toBeCloseTo(1 / 3);
     expect(videoSeconds(burst(), [], 1)).toBe(0);
   });
@@ -43,6 +44,7 @@ describe("burst videos (ADR-082)", () => {
     expect(videoName([burst({ date: null })], 0.5, true)).toBe(
       "Burst DSC01.v2 half speed reverse.mp4",
     );
+    expect(videoName([burst()], 1.5, false)).toBe("Burst 2024-07-20 DSC01.v2 1.5x speed.mp4");
     const two = [burst(), burst({ date: "2023-01-02" })];
     expect(videoName(two, 1, false)).toBe("2 bursts 2023-01-02 to 2024-07-20.mp4");
     expect(videoName([burst(), burst()], 0.25, false)).toBe(

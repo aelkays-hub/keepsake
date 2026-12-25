@@ -30,8 +30,9 @@ pub const LONG_EDGE: u32 = 1920;
 /// The photos are kept this much bigger than the frame when the frame is
 /// closer than they are.
 const KEPT: f64 = 1.2;
-/// As fast as it was, half and a quarter of that.
-pub const SPEEDS: [f32; 3] = [1.0, 0.5, 0.25];
+/// Twice and one and a half times as fast as it was, as fast, half and a
+/// quarter of that.
+pub const SPEEDS: [f32; 5] = [2.0, 1.5, 1.0, 0.5, 0.25];
 
 /// A photo of the burst, and when it was taken after the first (ms).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,6 +51,30 @@ pub fn frames(at_ms: &[i64], speed: f32) -> Vec<u32> {
         let at = ((t - first) as f32 / 1000.0 / speed * FPS as f32).round() as u32;
         let next = out.last().map_or(0, |f| f + 1);
         out.push(at.max(next));
+    }
+    out
+}
+
+/// The photos the video has a frame for: played faster, a quick burst has more
+/// photos than there are frames, and with all of them in it the video would
+/// run slower than asked. Never fewer than two.
+fn with_a_frame(inputs: &[Input], speed: f32) -> Vec<Input> {
+    let speed = if speed > 0.0 { speed } else { 1.0 };
+    let first = inputs.first().map_or(0, |i| i.at_ms);
+    let mut last = None;
+    let out: Vec<Input> = (inputs.iter())
+        .filter(|i| {
+            let at = ((i.at_ms - first) as f32 / 1000.0 / speed * FPS as f32).round() as i64;
+            let new = last.is_none_or(|l| at > l);
+            if new {
+                last = Some(at);
+            }
+            new
+        })
+        .copied()
+        .collect();
+    if out.len() < 2 {
+        return inputs.to_vec();
     }
     out
 }
@@ -386,6 +411,7 @@ fn all(
     cancel: &AtomicBool,
     enc: &mut Option<Ffmpeg>,
 ) -> Result<Made, Error> {
+    let bursts: Vec<Vec<Input>> = bursts.iter().map(|b| with_a_frame(b, speed)).collect();
     let total = bursts.iter().map(|b| b.len() as u64 * 2).sum();
     let mut made = Made {
         path: out.to_path_buf(),
@@ -396,12 +422,12 @@ fn all(
         seconds: 0.0,
     };
     // One burst alone has its own shape.
-    let mut frame = match bursts {
+    let mut frame = match bursts.as_slice() {
         [_] => None,
-        _ => from.frame(bursts),
+        _ => from.frame(&bursts),
     };
     let (mut before, mut frames) = (0, 0);
-    for inputs in bursts {
+    for inputs in &bursts {
         let count = inputs.len() as u64;
         // The first photo sets the size.
         let mut size = None;
@@ -540,6 +566,34 @@ mod tests {
         assert_eq!(frames(&at, 0.5), [0, 20, 40, 80]);
         assert_eq!(frames(&[5, 6, 7], 1.0), [0, 1, 2]);
         assert!(frames(&[], 1.0).is_empty());
+    }
+
+    #[test]
+    fn it_is_as_fast_as_asked_for_a_quick_burst_too() {
+        assert_eq!(frames(&[0, 333, 667, 1333], 2.0), [0, 5, 10, 20]);
+        // 20 a second for 2 seconds.
+        let burst: Vec<Input> = (0..=40)
+            .map(|k| Input {
+                asset: AssetId(uuid::Uuid::new_v4()),
+                at_ms: k * 50,
+            })
+            .collect();
+        for (speed, last) in [(1.0, 60), (1.5, 40), (2.0, 30)] {
+            let used = with_a_frame(&burst, speed);
+            let at: Vec<i64> = used.iter().map(|i| i.at_ms).collect();
+            assert_eq!(frames(&at, speed).last(), Some(&last), "{speed}");
+        }
+        assert_eq!(with_a_frame(&burst, 1.0), burst);
+        // Two photos of one moment are still a video.
+        let two = [
+            burst[0],
+            Input {
+                at_ms: 1,
+                ..burst[1]
+            },
+        ];
+        assert_eq!(with_a_frame(&two, 2.0), two);
+        assert!(with_a_frame(&[], 2.0).is_empty());
     }
 
     fn run(all: &[RgbImage], steady: bool) -> Vec<RgbImage> {

@@ -3083,4 +3083,5 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - **Cause:** Play in reverse ran each burst backwards but left the bursts in their order, and was only beside the single burst.
 - **Core:** `bursts::all_reversed`. **UI:** Play in reverse beside Make one video of these; the strip's numbers show when each burst plays.
+- **Speed** there too, with 1.5× and 2× (`render::SPEEDS`); `with_a_frame` keeps a quick burst as fast as asked.
 - Not done: seen by the owner in a video, macOS, CI.

@@ -55,10 +55,17 @@ test("burst videos: several in one video, in the order dragged, in reverse", asy
   await expect(w.getByTestId("burst-reverse")).toBeChecked();
   expect(await order()).toEqual(["2: 2024-07-20, DSC0100.ARW", "1: 2023-05-06, DSC0200.ARW"]);
   await expect(length).toContainText("the last one here, plays first");
+  // The speed is for all of them.
+  await w.getByTestId("burst-speed-all").selectOption({ label: "Real speed" });
+  const seconds = async () => Number(/([\d.]+) s/.exec((await length.textContent())!)![1]);
+  const real = await seconds();
+  await w.getByTestId("burst-speed-all").selectOption({ label: "2× speed" });
+  await expect(w.getByTestId("burst-speed")).toHaveValue("2");
+  expect(Math.abs((await seconds()) * 2 - real)).toBeLessThan(0.11);
   await w.getByTestId("burst-play").click();
   await expect(w.getByTestId("burst-frame").last()).toHaveAttribute("aria-pressed", "true");
   await w.getByTestId("burst-make-all").click();
-  const path = "C:\\Users\\me\\Videos\\2 bursts 2023-05-06 to 2024-07-20 reverse.mp4";
+  const path = "C:\\Users\\me\\Videos\\2 bursts 2023-05-06 to 2024-07-20 2x speed reverse.mp4";
   await expect(w.getByTestId("burst-made")).toContainText(`Saved ${path} (2 bursts, `);
   expect(await calls(page, "burst_video_make")).toEqual([
     {
@@ -66,7 +73,7 @@ test("burst videos: several in one video, in the order dragged, in reverse", asy
         { burst: "a100", leftOut: [] },
         { burst: "a200", leftOut: ["a200"] },
       ],
-      speed: 1,
+      speed: 2,
       steady: true,
       reverse: true,
       path,

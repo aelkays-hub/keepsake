@@ -45,6 +45,26 @@ interface How {
   reverse: boolean;
 }
 
+/** The speed, beside one burst and beside the bursts ticked. */
+function Speed({ how, onHow, testid }: { how: How; onHow: (h: How) => void; testid: string }) {
+  return (
+    <label>
+      Speed{" "}
+      <select
+        value={how.speed}
+        onChange={(e) => onHow({ ...how, speed: Number(e.target.value) })}
+        data-testid={testid}
+      >
+        {SPEEDS.map(([v, label]) => (
+          <option key={v} value={v}>
+            {label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 /** A burst's photos, one at a time or flipped through at its speed. */
 function Burst({
   b,
@@ -168,20 +188,7 @@ function Burst({
         ))}
       </ol>
       <div className="row">
-        <label>
-          Speed{" "}
-          <select
-            value={speed}
-            onChange={(e) => onHow({ ...how, speed: Number(e.target.value) })}
-            data-testid="burst-speed"
-          >
-            {SPEEDS.map(([v, label]) => (
-              <option key={v} value={v}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Speed how={how} onHow={onHow} testid="burst-speed" />
         <label title="Evens out how the camera moved. The video shows a little less than the whole photo for this. Untick it for whole photos">
           <input
             type="checkbox"
@@ -306,6 +313,7 @@ function Strip({
                   : " · Drag them into the order you want"}
           </span>
         </span>
+        <Speed how={how} onHow={onHow} testid="burst-speed-all" />
         <label title="The whole video backwards: the last burst first, each from its last photo to its first">
           <input
             type="checkbox"

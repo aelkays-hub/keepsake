@@ -14,6 +14,8 @@ export const KINDS: [string, string][] = [
 
 /** The speeds a video can have: 1 is as fast as it was. */
 export const SPEEDS: [number, string][] = [
+  [2, "2× speed"],
+  [1.5, "1.5× speed"],
   [1, "Real speed"],
   [0.5, "Half speed"],
   [0.25, "Quarter speed"],
@@ -72,8 +74,9 @@ export function movePick(picked: BurstDto[], id: string, index: number): BurstDt
 
 /** The file name the save dialog suggests for a video of `bursts`. */
 export function videoName(bursts: BurstDto[], speed: number, reverse: boolean): string {
-  const slow = speed === 1 ? "" : speed === 0.5 ? " half speed" : " quarter speed";
-  const how = `${slow}${reverse ? " reverse" : ""}.mp4`;
+  const label = SPEEDS.find(([v]) => v === speed)?.[1] ?? "";
+  const pace = speed === 1 ? "" : ` ${label.toLowerCase().replace("×", "x")}`;
+  const how = `${pace}${reverse ? " reverse" : ""}.mp4`;
   if (bursts.length !== 1) {
     const dates = bursts.flatMap((b) => b.date ?? []).sort();
     const [from, to] = [dates[0], dates[dates.length - 1]];

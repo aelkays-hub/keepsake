@@ -2882,6 +2882,7 @@ No new dependency.
 - **The frame** has the shape most of the bursts have (of two as common the bigger, then the first). A burst of another shape is whole in it, black beside it. One burst alone keeps its own shape.
 - A burst of which fewer than two photos can be read is left out of the video and its photos are counted as skipped.
 - **In reverse** the photos of each burst run from the last to the first, at the times they had, and the last burst comes first: the whole video backwards. The numbers in the strip show when each plays, and Play in reverse is there too. (Changed 2026-12-25: at first the bursts stayed in the order the user gave. Owner: "the reverse order does not appear to be for the multiple burst".)
+- **Speed** is beside Make one video of these too, and has 1.5× and 2× (2026-12-25, owner: "need to add options for speed for the multiple burst and include the 1.5x and 2.0x"). A burst with more photos than the faster video has frames (30 a second) goes without the ones in between, so that it runs as fast as asked.
 - The choice is not saved: it is gone when the screen is left. No new dependency, no schema change; it only reads the catalog, as before.
 
 **Tests.** `bursts` and `bursts::render` (unit), `burst_tests.rs` (`an_upright_burst_is_whole_beside_wide_ones`), `bursts.test.ts`, `bursts.spec.ts`.
