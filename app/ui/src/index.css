@@ -2312,6 +2312,75 @@ button.danger {
   background: var(--panel-2);
 }
 
+.burst-open .row label {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.burst-strip {
+  flex-shrink: 0;
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.burst-strip ol {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 2px 4px 6px;
+  overflow-x: auto;
+  list-style: none;
+}
+.burst-strip li {
+  position: relative;
+  flex: none;
+}
+.burst-strip li.before {
+  box-shadow: -5px 0 0 var(--accent);
+}
+.burst-strip li.after {
+  box-shadow: 5px 0 0 var(--accent);
+}
+.burst-pick {
+  display: block;
+  padding: 0;
+  border: 2px solid transparent;
+  cursor: grab;
+  touch-action: none;
+}
+.burst-pick.on {
+  border-color: var(--accent);
+}
+.burst-pick.lifted {
+  opacity: 0.4;
+}
+.burst-pick img,
+.burst-pick .ph {
+  display: block;
+  width: 108px;
+  height: 72px;
+  object-fit: cover;
+  background: var(--panel-2);
+}
+.burst-pick .no {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  text-shadow: 0 0 3px #000;
+}
+.burst-strip .take-out {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  padding: 0 6px;
+  line-height: 18px;
+}
+
 /* Edit suggestions (ADR-042) */
 .edit-advice .ea-photos {
   flex-wrap: wrap;

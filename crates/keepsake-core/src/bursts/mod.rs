@@ -198,6 +198,18 @@ pub fn inputs(b: &Burst, left_out: &HashSet<AssetId>) -> Vec<render::Input> {
         .collect()
 }
 
+/// The same photos the other way round, for a video in reverse: the last one
+/// first, the time between them as it was.
+pub fn reversed(inputs: &[render::Input]) -> Vec<render::Input> {
+    let end = inputs.last().map_or(0, |i| i.at_ms);
+    (inputs.iter().rev())
+        .map(|i| render::Input {
+            at_ms: end - i.at_ms,
+            ..*i
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -326,6 +338,12 @@ mod tests {
         let out = HashSet::from([b.photos[2].id]);
         let at: Vec<i64> = inputs(b, &out).iter().map(|i| i.at_ms).collect();
         assert_eq!(at, [0, 333, 1000, 1333, 1667]);
+        // In reverse the last is first, and the gap is where it was.
+        let back = reversed(&inputs(b, &out));
+        let at: Vec<i64> = back.iter().map(|i| i.at_ms).collect();
+        assert_eq!(at, [0, 334, 667, 1334, 1667]);
+        assert_eq!(back[0].asset, b.photos[5].id);
+        assert_eq!(reversed(&back), inputs(b, &out));
         // Exact times are used as they are.
         let all: Vec<Shot> = [7, 207, 407, 1007, 1207, 1407]
             .iter()

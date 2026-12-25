@@ -2866,3 +2866,20 @@ No new dependency.
 **Not done.** Bursts not made in layers keep their differences in light. A mast in front of the plane moves along with it for a moment. Something only one photo shows, just uncovered, is a soft patch for a few frames. No new dependency, no schema change.
 
 **Tests.** `bursts::points`, `bursts::layers` (`a_plane_before_a_town_is_one_stiff_plane`), `bursts::steady`, `bursts::render` (unit), `burst_tests.rs`, `bursts.spec.ts`.
+
+---
+
+## ADR-086 — Burst videos: several bursts in one video, and in reverse
+
+**Status**: Accepted (2026-12-25, product owner: "I want to be able to select multiple busts and generate a video"; "add a reverse video...get the pictures used in reverse orde"). Adds to ADR-082.
+
+**Decision**
+- Bursts ticked in the list go one after the other in one video, oldest first until the user drags them into another order. Photos left out are left out per burst; the speed, Hold it steady and Play in reverse count for the whole video.
+- **A clean cut between bursts**, no blend: each is a scene of its own, and a blend would freeze or double its first and last pictures.
+- Each burst is held steady and evened out on its own (ADR-085), never across a cut.
+- **The frame** has the shape most of the bursts have (of two as common the bigger, then the first). A burst of another shape is whole in it, black beside it. One burst alone keeps its own shape.
+- A burst of which fewer than two photos can be read is left out of the video and its photos are counted as skipped.
+- **In reverse** the photos of each burst run from the last to the first, at the times they had. The bursts stay in the order the user gave.
+- The choice is not saved: it is gone when the screen is left. No new dependency, no schema change; it only reads the catalog, as before.
+
+**Tests.** `bursts` and `bursts::render` (unit), `burst_tests.rs` (`an_upright_burst_is_whole_beside_wide_ones`), `bursts.test.ts`, `bursts.spec.ts`.

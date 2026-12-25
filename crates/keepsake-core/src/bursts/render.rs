@@ -1,6 +1,7 @@
 //! Making a burst's video (ADR-082): every photo at its own time, and
 //! pictures made in between, to [`FPS`] a second. Held steady, the frame is
 //! a little closer than the photos (ADR-085); else every photo is whole.
+//! Several bursts can follow one another in one video (ADR-086).
 //!
 //! The photos are only read: their 2560 px preview, else the picture in the
 //! file, else (its drive unplugged) the thumbnail. The video is a new file,
@@ -26,8 +27,9 @@ use crate::render::{source, still, Cache, RenderTools, Variant};
 
 /// The video's long edge, at most (pixels). Its shape is the photos'.
 pub const LONG_EDGE: u32 = 1920;
-/// The photos are kept at this when the frame is closer than they are.
-const KEPT_EDGE: u32 = 2304;
+/// The photos are kept this much bigger than the frame when the frame is
+/// closer than they are.
+const KEPT: f64 = 1.2;
 /// As fast as it was, half and a quarter of that.
 pub const SPEEDS: [f32; 3] = [1.0, 0.5, 0.25];
 
@@ -64,15 +66,11 @@ fn fitted(w: u32, h: u32, edge: u32) -> (u32, u32) {
     (side(w), side(h))
 }
 
-/// `img` whole in a frame of `size`: to its edges when the shape is the
-/// same, else as big as fits, black around it.
-pub fn whole(img: &RgbImage, size: (u32, u32)) -> Result<RgbImage, Error> {
-    let (w, h) = size;
-    if img.dimensions() == size {
-        return Ok(img.clone());
-    }
-    let (iw, ih) = (img.width().max(1), img.height().max(1));
-    let k = (f64::from(w) / f64::from(iw)).min(f64::from(h) / f64::from(ih));
+/// How big a picture of `w` × `h` is when it is whole in a frame of `size`
+/// and as big as fits.
+fn inside((w, h): (u32, u32), size: (u32, u32)) -> (u32, u32) {
+    let (w, h) = (w.max(1), h.max(1));
+    let k = (f64::from(size.0) / f64::from(w)).min(f64::from(size.1) / f64::from(h));
     let side = |n: u32, most: u32| {
         let s = (f64::from(n) * k).round() as u32;
         // A pixel or two is rounding, not another shape.
@@ -82,13 +80,27 @@ pub fn whole(img: &RgbImage, size: (u32, u32)) -> Result<RgbImage, Error> {
             s.max(1)
         }
     };
-    let (nw, nh) = (side(iw, w), side(ih, h));
+    (side(w, size.0), side(h, size.1))
+}
+
+/// `img` whole in a frame of `size`: to its edges when the shape is the
+/// same, else as big as fits, black around it.
+pub fn whole(img: &RgbImage, size: (u32, u32)) -> Result<RgbImage, Error> {
+    let (w, h) = size;
+    if img.dimensions() == size {
+        return Ok(img.clone());
+    }
+    let (nw, nh) = inside(img.dimensions(), size);
     // Down with a good filter first, then to the exact size.
-    let near = still::fit(&DynamicImage::ImageRgb8(img.clone()), nw.max(nh))?.to_rgb8();
-    let fitted = if near.dimensions() == (nw, nh) {
-        near
+    let fitted = if img.dimensions() == (nw, nh) {
+        img.clone()
     } else {
-        imageops::resize(&near, nw, nh, imageops::FilterType::Triangle)
+        let near = still::fit(&DynamicImage::ImageRgb8(img.clone()), nw.max(nh))?.to_rgb8();
+        if near.dimensions() == (nw, nh) {
+            near
+        } else {
+            imageops::resize(&near, nw, nh, imageops::FilterType::Triangle)
+        }
     };
     if (nw, nh) == size {
         return Ok(fitted);
@@ -255,97 +267,205 @@ pub fn write_frames(
     Ok(written)
 }
 
+/// The size of the video of bursts whose first photos would each give one of
+/// `sizes`: the one most of them have, so that few have black beside them;
+/// of two as common the bigger, then the first.
+fn frame_of(sizes: &[(u32, u32)]) -> Option<(u32, u32)> {
+    let rank = |s: &(u32, u32)| (sizes.iter().filter(|o| *o == s).count(), s.0 * s.1);
+    sizes.iter().rev().max_by_key(|s| rank(s)).copied()
+}
+
+/// Puts the pictures of a burst of another shape whole in the video's frame.
+struct Framed<'a> {
+    size: (u32, u32),
+    sink: &'a mut dyn FrameSink,
+}
+
+impl FrameSink for Framed<'_> {
+    fn push(&mut self, frame: &RgbImage) -> Result<(), Error> {
+        if frame.dimensions() == self.size {
+            self.sink.push(frame)
+        } else {
+            self.sink.push(&whole(frame, self.size)?)
+        }
+    }
+}
+
 /// What was made.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Made {
     pub path: PathBuf,
+    /// The bursts and photos in the video.
+    pub bursts: u64,
     pub photos: u64,
-    /// Photos that could not be read (left out).
+    /// Photos that could not be read (left out), and those of a burst of
+    /// which fewer than two could.
     pub skipped: u64,
     /// Photos taken from their thumbnail (their drive is unplugged).
     pub small: u64,
     pub seconds: f32,
 }
 
-/// Make the video of `inputs` at `out`, the subject held steady if `steady`.
-/// Each photo is counted twice in `progress(done, total)`: read, then put in
-/// the video. `cancel` stops it and removes the unfinished file.
+/// Where the photos come from.
+struct Reader<'a> {
+    cat: &'a mut Catalog,
+    lib: &'a Library,
+    cache: &'a Cache,
+    tools: &'a RenderTools,
+    exif: Option<ExifTool>,
+}
+
+impl Reader<'_> {
+    fn read(&mut self, asset: AssetId) -> Result<Source, Error> {
+        let exif = self.exif.as_ref();
+        read(self.cat, self.lib, self.cache, self.tools, exif, asset)
+    }
+
+    /// The frame for a video of all of `bursts`.
+    fn frame(&mut self, bursts: &[Vec<Input>]) -> Option<(u32, u32)> {
+        let sizes: Vec<(u32, u32)> = (bursts.iter())
+            .filter_map(|b| b.iter().find_map(|i| self.read(i.asset).ok()))
+            .map(|p| size_for(p.img.width(), p.img.height()))
+            .collect();
+        frame_of(&sizes)
+    }
+}
+
+/// Make the video of `bursts` at `out`, one after the other in this order,
+/// the subject held steady if `steady`. Each photo is counted twice in
+/// `progress(done, total)`: read, then put in the video. `cancel` stops it
+/// and removes the unfinished file.
 #[allow(clippy::too_many_arguments)]
 pub fn make(
     cat: &mut Catalog,
     lib: &Library,
     cache: &Cache,
     tools: &RenderTools,
-    inputs: &[Input],
+    bursts: &[Vec<Input>],
     speed: f32,
     steady: bool,
     out: &Path,
     progress: &mut dyn FnMut(u64, u64),
     cancel: &AtomicBool,
 ) -> Result<Made, Error> {
-    let exif = ExifTool::start(&tools.exiftool, Duration::from_secs(30)).ok();
-    let total = inputs.len() as u64;
-    let (mut skipped, mut small) = (0u64, 0u64);
-    // The first photo sets the size.
-    let mut size = None;
-    let mut plan = Plan::default();
-    // Kept packed: a long burst would fill the memory.
-    let mut kept: Vec<Vec<u8>> = Vec::new();
-    for (i, input) in inputs.iter().enumerate() {
-        progress(i as u64, total * 2);
-        if cancel.load(Ordering::Relaxed) {
-            return Err(Error::Cancelled);
-        }
-        match read(cat, lib, cache, tools, exif.as_ref(), input.asset) {
-            Ok(p) => {
-                small += u64::from(p.small);
-                let (w, h) = p.img.dimensions();
-                let (_, keep) = *size.get_or_insert_with(|| {
-                    let out = size_for(w, h);
-                    // Closer than the photos, so from bigger ones; the shape
-                    // stays exactly the frame's.
-                    let bigger = w.max(h) > LONG_EDGE;
-                    let edge = KEPT_EDGE.min(w.max(h));
-                    let kept = fitted(out.0 * 2, out.1 * 2, edge);
-                    (out, if steady && bigger { kept } else { out })
-                });
-                let img = whole(&p.img, keep)?;
-                plan.add(input.at_ms, &img);
-                kept.push(pack(&img)?);
-            }
-            Err(Error::Catalog(e)) => return Err(e.into()),
-            Err(e) => {
-                tracing::warn!(asset = %input.asset.0, "burst video: photo left out: {e}");
-                skipped += 1;
-            }
-        }
-    }
-    let photos = total - skipped;
-    let (size, _) = size.filter(|_| photos >= 2).ok_or(Error::Nothing)?;
-    let mut enc = Ffmpeg::start(&tools.ffmpeg, &detect(&tools.ffmpeg, None)?, size, out)?;
-    let mut done = total + skipped;
-    let mut again = |k: usize| {
-        progress(done, total * 2);
-        done += 1;
-        let jpeg = kept.get(k).ok_or(Error::Nothing)?;
-        Ok(still::decode(jpeg, None)?.to_rgb8())
+    let mut from = Reader {
+        cat,
+        lib,
+        cache,
+        tools,
+        exif: ExifTool::start(&tools.exiftool, Duration::from_secs(30)).ok(),
     };
-    match write_frames(&mut again, &plan, size, speed, steady, cancel, &mut enc) {
-        Ok(n) => {
-            enc.finish(out)?;
-            Ok(Made {
-                path: out.to_path_buf(),
-                photos,
-                skipped,
-                small,
-                seconds: n as f32 / FPS as f32,
-            })
+    let mut enc = None;
+    let made = all(
+        &mut from, bursts, speed, steady, out, progress, cancel, &mut enc,
+    );
+    match (made, enc) {
+        (Ok(m), Some(e)) => {
+            e.finish(out)?;
+            Ok(m)
         }
-        Err(e) => {
-            enc.abandon();
+        (Ok(_), None) => Err(Error::Nothing),
+        (Err(e), enc) => {
+            if let Some(enc) = enc {
+                enc.abandon();
+            }
             Err(e)
         }
     }
+}
+
+/// The bursts of [`make`], into `enc`, started with the first of them.
+#[allow(clippy::too_many_arguments)]
+fn all(
+    from: &mut Reader,
+    bursts: &[Vec<Input>],
+    speed: f32,
+    steady: bool,
+    out: &Path,
+    progress: &mut dyn FnMut(u64, u64),
+    cancel: &AtomicBool,
+    enc: &mut Option<Ffmpeg>,
+) -> Result<Made, Error> {
+    let total = bursts.iter().map(|b| b.len() as u64 * 2).sum();
+    let mut made = Made {
+        path: out.to_path_buf(),
+        bursts: 0,
+        photos: 0,
+        skipped: 0,
+        small: 0,
+        seconds: 0.0,
+    };
+    // One burst alone has its own shape.
+    let mut frame = match bursts {
+        [_] => None,
+        _ => from.frame(bursts),
+    };
+    let (mut before, mut frames) = (0, 0);
+    for inputs in bursts {
+        let count = inputs.len() as u64;
+        // The first photo sets the size.
+        let mut size = None;
+        let mut plan = Plan::default();
+        // Kept packed: a long burst would fill the memory.
+        let mut kept: Vec<Vec<u8>> = Vec::new();
+        let mut small = 0;
+        for (i, input) in inputs.iter().enumerate() {
+            progress(before + i as u64, total);
+            if cancel.load(Ordering::Relaxed) {
+                return Err(Error::Cancelled);
+            }
+            match from.read(input.asset) {
+                Ok(p) => {
+                    small += u64::from(p.small);
+                    let (w, h) = p.img.dimensions();
+                    let (_, keep) = *size.get_or_insert_with(|| {
+                        let out = inside((w, h), *frame.get_or_insert(size_for(w, h)));
+                        // Closer than the photos, so from bigger ones; the
+                        // shape stays exactly the frame's.
+                        let (long, has) = (out.0.max(out.1), w.max(h));
+                        let edge = ((f64::from(long) * KEPT) as u32).min(has);
+                        let kept = fitted(out.0 * 2, out.1 * 2, edge);
+                        (out, if steady && has > long { kept } else { out })
+                    });
+                    let img = whole(&p.img, keep)?;
+                    plan.add(input.at_ms, &img);
+                    kept.push(pack(&img)?);
+                }
+                Err(Error::Catalog(e)) => return Err(e.into()),
+                Err(e) => {
+                    tracing::warn!(asset = %input.asset.0, "burst video: photo left out: {e}");
+                }
+            }
+        }
+        let used = kept.len() as u64;
+        let mut done = before + count + (count - used);
+        before += count * 2;
+        let (Some((size, _)), Some(frame), true) = (size, frame, used >= 2) else {
+            made.skipped += count;
+            continue;
+        };
+        made.bursts += 1;
+        made.photos += used;
+        made.skipped += count - used;
+        made.small += small;
+        let sink: &mut Ffmpeg = match enc {
+            Some(e) => e,
+            None => {
+                let encoder = detect(&from.tools.ffmpeg, None)?;
+                enc.insert(Ffmpeg::start(&from.tools.ffmpeg, &encoder, frame, out)?)
+            }
+        };
+        let mut sink = Framed { size: frame, sink };
+        let mut again = |k: usize| {
+            progress(done, total);
+            done += 1;
+            let jpeg = kept.get(k).ok_or(Error::Nothing)?;
+            Ok(still::decode(jpeg, None)?.to_rgb8())
+        };
+        frames += write_frames(&mut again, &plan, size, speed, steady, cancel, &mut sink)?;
+    }
+    made.seconds = frames as f32 / FPS as f32;
+    Ok(made)
 }
 
 /// A photo as a JPEG of high quality.
@@ -388,6 +508,28 @@ mod tests {
         let f = whole(&framed(800, 1200), (600, 400)).unwrap();
         assert_eq!(f.get_pixel(10, 200).0, [0, 0, 0]);
         assert!(red(f.get_pixel(300, 1)) && red(f.get_pixel(300, 398)));
+    }
+
+    #[test]
+    fn bursts_of_several_shapes_have_the_most_common_one() {
+        let (wide, tall, small) = ((1920, 1280), (1280, 1920), (640, 426));
+        assert_eq!(frame_of(&[tall, wide, wide]), Some(wide));
+        assert_eq!(frame_of(&[tall, wide]), Some(tall), "the first of two");
+        assert_eq!(frame_of(&[small, wide]), Some(wide), "the bigger of two");
+        assert_eq!(frame_of(&[]), None);
+        // An upright burst among wide ones: whole, black beside it.
+        assert_eq!(inside((4000, 6000), wide), (853, 1280));
+        assert_eq!(inside((6000, 4000), wide), wide);
+        let mut out: Vec<RgbImage> = Vec::new();
+        let mut sink = Framed {
+            size: (600, 400),
+            sink: &mut out,
+        };
+        let red = RgbImage::from_pixel(267, 400, Rgb([200, 0, 0]));
+        sink.push(&red).unwrap();
+        assert_eq!(out[0].dimensions(), (600, 400));
+        assert_eq!(out[0].get_pixel(20, 200).0, [0, 0, 0]);
+        assert_eq!(out[0].get_pixel(300, 0).0, [200, 0, 0]);
     }
 
     #[test]

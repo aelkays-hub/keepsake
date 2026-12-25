@@ -28,6 +28,10 @@ struct World {
 
 /// Six 300 × 200 photos, five a second, of a square moving across.
 fn world() -> World {
+    world_of(300, 200)
+}
+
+fn world_of(wide: u32, high: u32) -> World {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().to_path_buf();
     let lib = Library::create(&root.join("lib")).unwrap();
@@ -36,7 +40,7 @@ fn world() -> World {
     std::fs::create_dir_all(&media).unwrap();
     for i in 0..6u32 {
         let at = 20 + i * 30;
-        let img = RgbImage::from_fn(300, 200, |x, y| {
+        let img = RgbImage::from_fn(wide, high, |x, y| {
             let on = (at..at + 60).contains(&x) && (70..120).contains(&y);
             Rgb(if on { [200, 40, 40] } else { [120, 160, 200] })
         });
@@ -141,7 +145,7 @@ fn make(
         &w.lib,
         &cache,
         tools,
-        &bursts::inputs(b, left_out),
+        &[bursts::inputs(b, left_out)],
         1.0,
         true,
         &w.tmp.path().join(name),
@@ -192,8 +196,107 @@ fn the_video_is_whole_and_smooth_and_a_stopped_one_leaves_nothing() {
     }
     assert_eq!(read(&w), originals, "the photos are not changed");
 
+    // Twice in one video, and a third of which one photo is left: that one
+    // is not in it.
+    let b = bursts::inputs(&bursts::find(&w.cat).unwrap()[0], &HashSet::new());
+    let mut seen = Vec::new();
+    let made = render::make(
+        &mut w.cat,
+        &w.lib,
+        &Cache::new(w.tmp.path().join("cache")),
+        &tools,
+        &[b.clone(), b[..1].to_vec(), b[..4].to_vec()],
+        1.0,
+        true,
+        &w.tmp.path().join("both.mp4"),
+        &mut |done, total| seen.push((done, total)),
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    assert_eq!((made.bursts, made.photos, made.skipped), (2, 10, 1));
+    assert!((made.seconds - (31.0 + 19.0) / 30.0).abs() < 0.01);
+    assert!(seen.windows(2).all(|p| p[0].0 <= p[1].0), "{seen:?}");
+    assert!(seen
+        .iter()
+        .all(|(done, total)| done < total && *total == 22));
+
     let r = make(&mut w, &tools, &HashSet::new(), "stopped.mp4", true);
     assert!(matches!(r, Err(FaceVideoError::Cancelled)), "{r:?}");
     let out = w.tmp.path().join("stopped.mp4");
     assert!(!out.exists() && !part_path(&out).exists());
+}
+
+/// An upright burst after a wide one: whole in the wide frame, black beside
+/// it; and in reverse, its last photo first.
+#[test]
+fn an_upright_burst_is_whole_beside_wide_ones() {
+    let Some(tools) = tools() else {
+        eprintln!("skipped: no ffmpeg in vendor/");
+        return;
+    };
+    let mut w = world();
+    let up = world_of(200, 300);
+    // The upright photos, into the first library.
+    add_volume(
+        &mut w.cat,
+        &w.lib,
+        "Upright",
+        VolumeKind::External,
+        &up.media,
+        true,
+        None,
+    )
+    .unwrap();
+    let mut both: Vec<Vec<render::Input>> = Vec::new();
+    for media in [&w.media, &up.media, &w.media] {
+        let ids = (0..6).map(|i| {
+            let path = std::fs::canonicalize(media.join(format!("DSC0{i}.jpg"))).unwrap();
+            w.lib.locate(&w.cat, &path).unwrap().unwrap().asset_id
+        });
+        let burst: Vec<render::Input> = (ids.enumerate())
+            .map(|(i, asset)| render::Input {
+                asset,
+                at_ms: i as i64 * 200,
+            })
+            .collect();
+        both.push(bursts::reversed(&burst));
+    }
+    for steady in [true, false] {
+        let made = render::make(
+            &mut w.cat,
+            &w.lib,
+            &Cache::new(w.tmp.path().join("cache")),
+            &tools,
+            &both,
+            1.0,
+            steady,
+            &w.tmp.path().join("shapes.mp4"),
+            &mut |_, _| {},
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!((made.bursts, made.photos), (3, 18));
+        let raw = std::process::Command::new(&tools.ffmpeg)
+            .args(["-v", "error", "-i"])
+            .arg(&made.path)
+            .args(["-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+            .output()
+            .unwrap()
+            .stdout;
+        let frames: Vec<RgbImage> = (raw.chunks(300 * 200 * 3))
+            .map(|f| RgbImage::from_raw(300, 200, f.to_vec()).unwrap())
+            .collect();
+        assert_eq!(frames.len(), 93);
+        let blue = |f: &RgbImage, x: u32, y: u32| f.get_pixel(x, y).0[2] > 120;
+        for (i, f) in frames.iter().enumerate() {
+            let upright = (31..62).contains(&i);
+            assert_eq!(blue(f, 20, 10), !upright, "frame {i}, steady {steady}");
+            assert!(blue(f, 150, 10), "frame {i}, steady {steady}");
+        }
+        if !steady {
+            // The square was at the right in the last photo.
+            assert!(frames[0].get_pixel(200, 90).0[0] > 150);
+            assert!(frames[30].get_pixel(50, 90).0[0] > 150);
+        }
+    }
 }

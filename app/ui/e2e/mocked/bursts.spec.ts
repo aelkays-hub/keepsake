@@ -9,6 +9,67 @@ const calls = (page: Page, cmd: string) =>
     cmd,
   );
 
+test("burst videos: several in one video, in the order dragged, in reverse", async ({ page }) => {
+  await page.setViewportSize({ width: 1300, height: 860 });
+  await page.goto("/?items=1000&ai=on");
+  await page
+    .getByTestId("sidebar")
+    .getByRole("button", { name: "Burst videos", exact: true })
+    .click();
+  const w = page.getByTestId("bursts-screen");
+  const ticks = w.getByTestId("burst-tick");
+  await expect(w.getByTestId("burst-strip")).toHaveCount(0);
+  await ticks.nth(0).check();
+  await expect(w.getByTestId("burst-make-all")).toBeDisabled();
+  await ticks.nth(2).check();
+  await ticks.nth(1).check();
+  // The oldest first, until dragged.
+  const picks = w.getByTestId("burst-pick");
+  const order = () => picks.evaluateAll((l) => l.map((e) => e.getAttribute("aria-label")));
+  expect(await order()).toEqual([
+    "1: 2022-01-02, DSC0300.ARW",
+    "2: 2023-05-06, DSC0200.ARW",
+    "3: 2024-07-20, DSC0100.ARW",
+  ]);
+  const length = w.getByTestId("burst-strip-length");
+  await expect(length).toContainText("3 bursts, 26 photos, 7.6 s");
+  const [from, to] = [await picks.nth(2).boundingBox(), await picks.nth(0).boundingBox()];
+  await page.mouse.move(from!.x + 50, from!.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(to!.x + 60, to!.y + 30, { steps: 4 });
+  await page.mouse.move(to!.x + 10, to!.y + 30, { steps: 4 });
+  await page.mouse.up();
+  await expect(picks.nth(0)).toHaveAttribute("aria-label", "1: 2024-07-20, DSC0100.ARW");
+  // One taken out; what was left out of a burst is kept while another is open.
+  await w.getByTestId("burst-pick-out").nth(1).click();
+  await expect(ticks.nth(2)).not.toBeChecked();
+  await picks.nth(1).click();
+  await expect(w.getByTestId("burst-frame")).toHaveCount(8);
+  await w.getByTestId("burst-leave-out").click();
+  await picks.nth(0).click();
+  await expect(w.getByTestId("burst-frame")).toHaveCount(12);
+  await expect(length).toContainText("2 bursts, 19 photos");
+
+  await w.getByTestId("burst-reverse").check();
+  await w.getByTestId("burst-play").click();
+  await expect(w.getByTestId("burst-frame").last()).toHaveAttribute("aria-pressed", "true");
+  await w.getByTestId("burst-make-all").click();
+  const path = "C:\\Users\\me\\Videos\\2 bursts 2023-05-06 to 2024-07-20 reverse.mp4";
+  await expect(w.getByTestId("burst-made")).toContainText(`Saved ${path} (2 bursts, `);
+  expect(await calls(page, "burst_video_make")).toEqual([
+    {
+      bursts: [
+        { burst: "a100", leftOut: [] },
+        { burst: "a200", leftOut: ["a200"] },
+      ],
+      speed: 1,
+      steady: true,
+      reverse: true,
+      path,
+    },
+  ]);
+});
+
 test("burst videos: open one, leave a photo out, slow it down, make it", async ({ page }) => {
   await page.setViewportSize({ width: 1300, height: 760 });
   await page.goto("/?items=1000&ai=on");
@@ -46,7 +107,13 @@ test("burst videos: open one, leave a photo out, slow it down, make it", async (
   const path = "C:\\Users\\me\\Videos\\Burst 2024-07-20 DSC0100 half speed.mp4";
   await expect(w.getByTestId("burst-made")).toContainText(`Saved ${path}`);
   expect(await calls(page, "burst_video_make")).toEqual([
-    { burst: "a100", leftOut: ["a111"], speed: 0.5, steady: true, path },
+    {
+      bursts: [{ burst: "a100", leftOut: ["a111"] }],
+      speed: 0.5,
+      steady: true,
+      reverse: false,
+      path,
+    },
   ]);
   // No duplicate choice was made or changed.
   expect(await calls(page, "ai_keep_of_group")).toEqual([]);

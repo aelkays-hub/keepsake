@@ -38,9 +38,49 @@ export function videoSeconds(b: BurstDto, used: boolean[], speed: number): numbe
   return first < 0 ? 0 : (last - first) / b.rate / speed;
 }
 
-/** The file name the save dialog suggests. */
-export function videoName(b: BurstDto, speed: number): string {
-  const stem = b.name.replace(/\.[^.]*$/, "");
+/** What the user left out of a burst: which photos, and for each photo of
+ * the burst in order whether it is used. */
+export interface Edit {
+  out: string[];
+  used: boolean[];
+}
+
+/** The photos used of a burst, and how long it runs in the video. */
+export function usedOf(b: BurstDto, edit: Edit | undefined, speed: number) {
+  return edit
+    ? { photos: edit.used.filter(Boolean).length, seconds: videoSeconds(b, edit.used, speed) }
+    : { photos: b.photos, seconds: b.seconds / speed };
+}
+
+/** `picked` with the burst `id` put in, or taken out. One put in goes where
+ * it was taken: before the first that is later. */
+export function pick(picked: BurstDto[], b: BurstDto): BurstDto[] {
+  if (picked.some((p) => p.id === b.id)) return picked.filter((p) => p.id !== b.id);
+  const at = picked.findIndex((p) => p.timeMs > b.timeMs);
+  return at < 0 ? [...picked, b] : [...picked.slice(0, at), b, ...picked.slice(at)];
+}
+
+/** `picked` with the burst `id` moved to before the one now at `index`
+ * (its length: last). */
+export function movePick(picked: BurstDto[], id: string, index: number): BurstDto[] {
+  const from = picked.findIndex((p) => p.id === id);
+  if (from < 0) return picked;
+  const rest = picked.filter((p) => p.id !== id);
+  rest.splice(index > from ? index - 1 : index, 0, picked[from]);
+  return rest;
+}
+
+/** The file name the save dialog suggests for a video of `bursts`. */
+export function videoName(bursts: BurstDto[], speed: number, reverse: boolean): string {
   const slow = speed === 1 ? "" : speed === 0.5 ? " half speed" : " quarter speed";
-  return `Burst ${b.date ? `${b.date} ` : ""}${stem}${slow}.mp4`;
+  const how = `${slow}${reverse ? " reverse" : ""}.mp4`;
+  if (bursts.length !== 1) {
+    const dates = bursts.flatMap((b) => b.date ?? []).sort();
+    const [from, to] = [dates[0], dates[dates.length - 1]];
+    const when = !from ? "" : from === to ? ` ${from}` : ` ${from} to ${to}`;
+    return `${bursts.length} bursts${when}${how}`;
+  }
+  const [b] = bursts;
+  const stem = b.name.replace(/\.[^.]*$/, "");
+  return `Burst ${b.date ? `${b.date} ` : ""}${stem}${how}`;
 }

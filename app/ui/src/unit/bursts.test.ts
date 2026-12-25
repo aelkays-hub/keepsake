@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { BurstDto } from "../api";
-import { about, ofKind, videoName, videoSeconds } from "../bursts";
+import { about, movePick, ofKind, pick, usedOf, videoName, videoSeconds } from "../bursts";
 
 const burst = (over: Partial<BurstDto> = {}): BurstDto => ({
   id: "a1",
@@ -39,7 +39,32 @@ describe("burst videos (ADR-082)", () => {
   });
 
   it("names the video after the burst", () => {
-    expect(videoName(burst(), 1)).toBe("Burst 2024-07-20 DSC01.v2.mp4");
-    expect(videoName(burst({ date: null }), 0.5)).toBe("Burst DSC01.v2 half speed.mp4");
+    expect(videoName([burst()], 1, false)).toBe("Burst 2024-07-20 DSC01.v2.mp4");
+    expect(videoName([burst({ date: null })], 0.5, true)).toBe(
+      "Burst DSC01.v2 half speed reverse.mp4",
+    );
+    const two = [burst(), burst({ date: "2023-01-02" })];
+    expect(videoName(two, 1, false)).toBe("2 bursts 2023-01-02 to 2024-07-20.mp4");
+    expect(videoName([burst(), burst()], 0.25, false)).toBe(
+      "2 bursts 2024-07-20 quarter speed.mp4",
+    );
+  });
+
+  it("puts bursts in by time, then in the order the user gives", () => {
+    const [a, b, c] = [1, 2, 3].map((t) => burst({ id: `a${t}`, timeMs: t }));
+    const ids = (l: BurstDto[]) => l.map((x) => x.id).join(" ");
+    const all = [c, a, b].reduce(pick, []);
+    expect(ids(all)).toBe("a1 a2 a3");
+    expect(ids(pick(all, b))).toBe("a1 a3");
+    expect(ids(movePick(all, "a1", 3))).toBe("a2 a3 a1");
+    expect(ids(movePick(all, "a3", 0))).toBe("a3 a1 a2");
+    expect(ids(movePick(all, "a2", 1))).toBe("a1 a2 a3");
+    expect(ids(movePick(all, "a2", 2))).toBe("a1 a2 a3");
+  });
+
+  it("counts what is used of each", () => {
+    expect(usedOf(burst(), undefined, 0.5)).toEqual({ photos: 13, seconds: 8 });
+    const edit = { out: ["x"], used: [true, true, true, true, false] };
+    expect(usedOf(burst(), edit, 1)).toEqual({ photos: 4, seconds: 1 });
   });
 });

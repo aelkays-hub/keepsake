@@ -273,7 +273,7 @@ export interface MockState {
     picks: Map<number, MockVideoPicks>;
   };
   /** The burst video being made (ADR-082). */
-  burst: { phase: string; id: string | null; done: number; total: number; path: string | null };
+  burst: { phase: string; bursts: number; done: number; total: number; path: string | null };
   /** Duplicate decisions: `keeper`, `not_kept`, `not_duplicate`. */
   choice: Map<number, string>;
   /** AI tags removed by the user. */
@@ -1209,7 +1209,7 @@ export function installMock(): void {
       .filter(Boolean)
       .map((name, i) => ({ id: i + 1, name })),
     faceVideo: { phase: "idle", person: null, done: 0, total: 0, path: null, picks: new Map() },
-    burst: { phase: "idle", id: null, done: 0, total: 0, path: null },
+    burst: { phase: "idle", bursts: 0, done: 0, total: 0, path: null },
     // Two photos marked by an earlier rule, now in no group.
     choice: new Map(
       params.get("dup-left")
@@ -2029,12 +2029,16 @@ export function installMock(): void {
         case "burst_video_status": {
           const v = st.burst;
           if (cmd === "burst_video_make") {
-            const b = MOCK_BURSTS.find((x) => `a${x.from}` === a.burst);
+            const picks = a.bursts as { burst: string; leftOut: string[] }[];
+            const photos = picks.map(
+              (p) =>
+                (MOCK_BURSTS.find((x) => `a${x.from}` === p.burst)?.photos ?? 0) - p.leftOut.length,
+            );
             Object.assign(v, {
               phase: "making",
-              id: a.burst,
+              bursts: picks.length,
               done: 0,
-              total: (b?.photos ?? 0) - (a.leftOut as string[]).length,
+              total: photos.reduce((n, p) => n + p, 0),
               path: a.path,
             });
           } else if (v.phase === "making") {
@@ -2043,12 +2047,12 @@ export function installMock(): void {
           }
           return {
             phase: v.phase,
-            burst: v.id,
             done: v.done,
             total: v.total,
             error: null,
             path: v.phase === "made" ? v.path : null,
             lengthS: v.phase === "made" ? 3.7 : 0,
+            bursts: v.phase === "made" ? v.bursts : 0,
             skipped: 0,
             small: 0,
           };

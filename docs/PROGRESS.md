@@ -3064,3 +3064,10 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - **App/UI:** texts only. Unticking Hold it steady still gives whole photos.
 - Checked on 22 real bursts by making hidden photos again (ADR-085). About a third of the aircraft bursts tried were made in layers; the others as before, a little closer.
 - Run on Windows only; macOS and CI not run.
+
+## Several bursts in one video, and in reverse (ADR-086) (2026-12-25)
+
+- **Core:** `bursts::render::make` takes a list of bursts and writes them one after the other through one encoder, a burst of another shape whole in the frame; `bursts::reversed`.
+- **App/UI:** `burst_video_make` takes `bursts` (each with its photos left out) and `reverse`; tick-boxes in the list, a strip to drag them in order, **Make one video of these**, **Play in reverse**. What is left out of a burst is kept while another one is open.
+- Tests, run here (Windows): bursts unit 27, `burst_tests` 3, `face_video_tests` 8, safety 2, app 202; Vitest 233; Playwright bursts, help and a11y; clippy, fmt, tsc, ESLint and Prettier clean.
+- Not done: a video of several of the owner's own bursts, macOS, CI.

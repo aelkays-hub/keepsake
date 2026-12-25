@@ -1,5 +1,5 @@
 //! Tools → Burst videos (ADR-082): the bursts of the library and a smooth
-//! video of one, whole photos. The work is in `keepsake_core::bursts`;
+//! video of one, or of several one after the other. The work is in `keepsake_core::bursts`;
 //! making runs on a thread of its own, one at a time, and the UI polls.
 
 use std::collections::HashSet;
@@ -11,7 +11,7 @@ use keepsake_core::catalog::{AssetId, Catalog};
 use keepsake_core::render::{source, Cache, RenderTools, Variant};
 use tauri::State;
 
-use crate::api::{BurstDto, BurstPhotoDto, BurstVideoStatusDto};
+use crate::api::{BurstDto, BurstPhotoDto, BurstPickDto, BurstVideoStatusDto};
 use crate::convert;
 use crate::face_video::mp4_path;
 use crate::state::{err, AppState, CmdResult};
@@ -19,7 +19,6 @@ use crate::state::{err, AppState, CmdResult};
 #[derive(Default)]
 struct Job {
     phase: &'static str,
-    burst: Option<AssetId>,
     done: u64,
     total: u64,
     error: Option<String>,
@@ -49,12 +48,12 @@ fn status() -> BurstVideoStatusDto {
     let made = j.made.as_ref();
     BurstVideoStatusDto {
         phase: j.phase.to_owned(),
-        burst: j.burst.map(|b| b.to_string()),
         done: count(j.done),
         total: count(j.total),
         error: j.error.clone(),
         path: made.map(|m| convert::path_text(&m.path)),
         length_s: made.map_or(0.0, |m| m.seconds),
+        bursts: made.map_or(0, |m| count(m.bursts)),
         skipped: made.map_or(0, |m| count(m.skipped)),
         small: made.map_or(0, |m| count(m.small)),
     }
@@ -107,6 +106,24 @@ fn find(id: &str) -> CmdResult<Burst> {
         .ok_or_else(|| "that burst is no longer there: open Burst videos again".into())
 }
 
+/// The photos of a burst the user chose.
+fn inputs(pick: &BurstPickDto) -> CmdResult<Vec<render::Input>> {
+    let b = find(&pick.burst)?;
+    let left_out = pick
+        .left_out
+        .iter()
+        .map(|p| convert::id::<AssetId>(p, "photo"))
+        .collect::<CmdResult<HashSet<_>>>()?;
+    let inputs = bursts::inputs(&b, &left_out);
+    if inputs.len() < 2 {
+        return Err(format!(
+            "{}: a video needs at least two photos of a burst",
+            b.photos[0].name
+        ));
+    }
+    Ok(inputs)
+}
+
 /// The photos of a burst, in order.
 #[tauri::command(async)]
 pub fn burst_photos(state: State<'_, AppState>, burst: String) -> CmdResult<Vec<BurstPhotoDto>> {
@@ -128,30 +145,29 @@ pub fn burst_photos(state: State<'_, AppState>, burst: String) -> CmdResult<Vec<
         .collect())
 }
 
-/// Make the video of `burst` at `path` (from the save dialog), without the
-/// photos `left_out`, at `speed` (1: as fast as it was), the subject held
-/// steady or not, in the background.
+/// Make the video of `bursts`, in this order, at `path` (from the save
+/// dialog), without the photos left out of each, at `speed` (1: as fast as it was), the subject held
+/// steady or not, the photos of each last to first if `reverse`, in the
+/// background.
 #[tauri::command(async)]
 pub fn burst_video_make(
     state: State<'_, AppState>,
-    burst: String,
-    left_out: Vec<String>,
+    bursts: Vec<BurstPickDto>,
     speed: f32,
     steady: bool,
+    reverse: bool,
     path: String,
 ) -> CmdResult<BurstVideoStatusDto> {
     let out = mp4_path(&path)?;
-    let b = find(&burst)?;
     if !render::SPEEDS.contains(&speed) {
         return Err(format!("{speed} is not one of the speeds"));
     }
-    let left_out = left_out
-        .iter()
-        .map(|p| convert::id::<AssetId>(p, "photo"))
-        .collect::<CmdResult<HashSet<_>>>()?;
-    let inputs = bursts::inputs(&b, &left_out);
-    if inputs.len() < 2 {
-        return Err("a video needs at least two photos".into());
+    if bursts.is_empty() {
+        return Err("choose a burst first".into());
+    }
+    let mut inputs = bursts.iter().map(inputs).collect::<CmdResult<Vec<_>>>()?;
+    if reverse {
+        inputs.iter_mut().for_each(|b| *b = bursts::reversed(b));
     }
     let open = state.open()?;
     {
@@ -161,8 +177,7 @@ pub fn burst_video_make(
         }
         *j = Job {
             phase: "making",
-            burst: Some(b.id()),
-            total: inputs.len() as u64 * 2,
+            total: inputs.iter().map(|b| b.len() as u64 * 2).sum(),
             ..Job::default()
         };
         CANCEL.store(false, Ordering::SeqCst);

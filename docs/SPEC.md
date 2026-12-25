@@ -156,6 +156,7 @@ The MVP ships a working camera-card ingest and a browsable, searchable library. 
 
 ### Burst videos
 - **Tools → Burst videos** (ADR-082): the bursts of the library (one camera, at least 5 photos, 2 a second or faster), newest first, as aircraft, people or other. Open one to flip through it and leave photos out, choose real, half or quarter speed, and make a smooth MP4: Keepsake makes the pictures in between, 30 a second. The long side is up to 1,920. **Hold it steady** (on at first; ADR-084, ADR-085) evens out how the camera moved, and its zoom and light; the frame is a little closer than the photos, so that no edge shows, and a plane that moves past a town is moved apart from it and keeps its shape. Unticked, every photo is whole, never cropped. One press of the shutter saved as several files (bracketing) is one photo. A shot kept as RAW and JPEG counts once.
+- **Several bursts in one video** (ADR-086): those ticked in the list, one after the other with a clean cut, oldest first until dragged into another order. The frame has the shape most of them have. **Play in reverse** runs the photos of each burst from the last to the first.
 - Bursts and duplicates do not affect one another: photos marked "not kept" are in their burst, and making a video changes no duplicate choice.
 
 ### Interop

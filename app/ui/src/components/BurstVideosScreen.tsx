@@ -2,6 +2,8 @@
 // aircraft, people or anything else. Open one to flip through its photos,
 // leave some out, choose the speed and make a smooth video: Keepsake makes
 // the pictures in between. Not held steady, every photo is shown whole.
+// Bursts ticked in the list go one after the other in one video (ADR-086),
+// in the order of the strip they are dragged in.
 //
 // It has nothing to do with Duplicates: photos marked "not kept" there are
 // in their burst all the same, and nothing is marked here.
@@ -16,7 +18,17 @@ import {
   type BurstPhotoDto,
   type BurstVideoStatusDto,
 } from "../api";
-import { about, KINDS, ofKind, SPEEDS, videoName, videoSeconds } from "../bursts";
+import {
+  about,
+  KINDS,
+  movePick,
+  ofKind,
+  pick,
+  SPEEDS,
+  usedOf,
+  videoName,
+  type Edit,
+} from "../bursts";
 import { lengthText } from "../faceVideo";
 import * as fmt from "../format";
 
@@ -25,21 +37,34 @@ const POLL_MS = 400;
 /** This many bursts are listed at first, and more each time asked. */
 const PAGE = 200;
 
+/** How the video is made, whatever is in it. */
+interface How {
+  speed: number;
+  steady: boolean;
+  reverse: boolean;
+}
+
 /** A burst's photos, one at a time or flipped through at its speed. */
 function Burst({
   b,
+  edit,
+  how,
   making,
+  onEdit,
+  onHow,
   onMake,
 }: {
   b: BurstDto;
+  edit: Edit | undefined;
+  how: How;
   making: boolean;
-  onMake: (leftOut: string[], speed: number, steady: boolean) => void;
+  onEdit: (e: Edit) => void;
+  onHow: (h: How) => void;
+  onMake: () => void;
 }) {
+  const { speed, steady, reverse } = how;
   const [photos, setPhotos] = useState<BurstPhotoDto[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [out, setOut] = useState<Set<string>>(new Set());
-  const [speed, setSpeed] = useState(1);
-  const [steady, setSteady] = useState(true);
   const [at, setAt] = useState(0);
   const [playing, setPlaying] = useState(false);
   useEffect(() => {
@@ -53,22 +78,23 @@ function Burst({
     };
   }, [b.id]);
 
+  const out = useMemo(() => new Set(edit?.out), [edit]);
   const used = useMemo(() => photos?.map((p) => !out.has(p.photo)) ?? [], [photos, out]);
-  const count = used.filter(Boolean).length;
+  const { photos: count, seconds } = usedOf(b, edit, speed);
   useEffect(() => {
-    if (!playing || count < 2) return;
+    if (!playing || used.filter(Boolean).length < 2) return;
     const t = window.setInterval(
       () =>
         setAt((i) => {
           let n = i;
-          do n = (n + 1) % used.length;
+          do n = (n + (reverse ? used.length - 1 : 1)) % used.length;
           while (!used[n]);
           return n;
         }),
       1000 / b.rate / speed,
     );
     return () => window.clearInterval(t);
-  }, [playing, count, used, b.rate, speed]);
+  }, [playing, used, b.rate, speed, reverse]);
 
   const p = photos?.[at];
   const src = fileUrl(p?.thumb ?? null);
@@ -106,7 +132,10 @@ function Burst({
             onClick={() => {
               const next = new Set(out);
               if (!next.delete(p.photo)) next.add(p.photo);
-              setOut(next);
+              onEdit({
+                out: [...next],
+                used: photos?.map((f) => !next.has(f.photo)) ?? [],
+              });
             }}
             data-testid="burst-leave-out"
           >
@@ -142,7 +171,7 @@ function Burst({
           Speed{" "}
           <select
             value={speed}
-            onChange={(e) => setSpeed(Number(e.target.value))}
+            onChange={(e) => onHow({ ...how, speed: Number(e.target.value) })}
             data-testid="burst-speed"
           >
             {SPEEDS.map(([v, label]) => (
@@ -156,20 +185,29 @@ function Burst({
           <input
             type="checkbox"
             checked={steady}
-            onChange={(e) => setSteady(e.target.checked)}
+            onChange={(e) => onHow({ ...how, steady: e.target.checked })}
             data-testid="burst-steady"
           />{" "}
           Hold it steady
         </label>
+        <label title="The last photo comes first">
+          <input
+            type="checkbox"
+            checked={reverse}
+            onChange={(e) => onHow({ ...how, reverse: e.target.checked })}
+            data-testid="burst-reverse"
+          />{" "}
+          Play in reverse
+        </label>
         <span className="grow muted" data-testid="burst-length">
-          {fmt.plural(count, "photo")}, a video of {lengthText(videoSeconds(b, used, speed))}
+          {fmt.plural(count, "photo")}, a video of {lengthText(seconds)}
         </span>
         <button
           className="primary"
           disabled={making || count < 2}
           onClick={() => {
             setPlaying(false);
-            onMake([...out], speed, steady);
+            onMake();
           }}
           data-testid="burst-make"
         >
@@ -180,10 +218,160 @@ function Burst({
   );
 }
 
+/** The bursts ticked for one video, in its order: dragged to another place
+ * (with pointer events: the app's file drop takes over the browser's drag
+ * and drop on Windows), or moved with the arrow keys. */
+function Strip({
+  picked,
+  edits,
+  how,
+  open,
+  making,
+  onOpen,
+  onOrder,
+  onMake,
+}: {
+  picked: BurstDto[];
+  edits: Map<string, Edit>;
+  how: How;
+  open: string | null;
+  making: boolean;
+  onOpen: (b: BurstDto) => void;
+  onOrder: (next: BurstDto[]) => void;
+  onMake: () => void;
+}) {
+  const press = useRef<{ id: string; x: number; y: number; moved: boolean } | null>(null);
+  const justDragged = useRef(false);
+  const [carry, setCarry] = useState<{ id: string; x: number; y: number; to: number } | null>(null);
+  useEffect(() => {
+    const where = (x: number, y: number): number => {
+      const li = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-pick-index]");
+      if (!li) return -1;
+      const r = li.getBoundingClientRect();
+      return Number(li.dataset.pickIndex) + (x > r.left + r.width / 2 ? 1 : 0);
+    };
+    const end = () => {
+      press.current = null;
+      setCarry(null);
+    };
+    const move = (e: PointerEvent) => {
+      const p = press.current;
+      if (!p || (!p.moved && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 5)) return;
+      p.moved = true;
+      setCarry({ id: p.id, x: e.clientX, y: e.clientY, to: where(e.clientX, e.clientY) });
+    };
+    const up = (e: PointerEvent) => {
+      const p = press.current;
+      if (p?.moved) {
+        // Swallow the click that may follow this release, but no later one.
+        justDragged.current = true;
+        window.setTimeout(() => (justDragged.current = false), 0);
+        const to = where(e.clientX, e.clientY);
+        if (to >= 0) onOrder(movePick(picked, p.id, to));
+      }
+      end();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", end);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", end);
+    };
+  }, [picked, onOrder]);
+
+  const parts = picked.map((b) => usedOf(b, edits.get(b.id), how.speed));
+  const photos = parts.reduce((n, p) => n + p.photos, 0);
+  const seconds = parts.reduce((n, p) => n + p.seconds, 0);
+  const few = picked.find((_, i) => parts[i].photos < 2);
+  return (
+    <div className="burst-strip" data-testid="burst-strip">
+      <div className="row">
+        <span className="grow" data-testid="burst-strip-length">
+          <strong>In the video:</strong> {fmt.plural(picked.length, "burst")},{" "}
+          {fmt.plural(photos, "photo")}, {lengthText(seconds)}
+          <span className="muted">
+            {few
+              ? ` · ${few.name} has fewer than 2 photos left: put some back or take it out`
+              : picked.length < 2
+                ? " · Tick another burst to put them in one video"
+                : " · Drag them into the order you want"}
+          </span>
+        </span>
+        <button onClick={() => onOrder([])} data-testid="burst-strip-clear">
+          Clear
+        </button>
+        <button
+          className="primary"
+          disabled={making || picked.length < 2 || !!few}
+          onClick={onMake}
+          data-testid="burst-make-all"
+        >
+          Make one video of these
+        </button>
+      </div>
+      <ol aria-label="The bursts in the video, in order">
+        {picked.map((b, i) => (
+          <li
+            key={b.id}
+            data-pick-index={i}
+            className={`${carry?.to === i ? "before" : ""}${carry && carry.to === picked.length && i === picked.length - 1 ? "after" : ""}`}
+          >
+            <button
+              className={`burst-pick${b.id === open ? " on" : ""}${b.id === carry?.id ? " lifted" : ""}`}
+              title="Drag it to another place, or use the left and right arrow keys"
+              aria-label={`${i + 1}: ${b.date ?? "No date"}, ${b.name}`}
+              onPointerDown={(e) => {
+                if (e.button === 0)
+                  press.current = { id: b.id, x: e.clientX, y: e.clientY, moved: false };
+              }}
+              onClick={() => {
+                if (!justDragged.current) onOpen(b);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowLeft" && i > 0) onOrder(movePick(picked, b.id, i - 1));
+                else if (e.key === "ArrowRight") onOrder(movePick(picked, b.id, i + 2));
+                else return;
+                e.preventDefault();
+              }}
+              data-testid="burst-pick"
+            >
+              {b.thumb ? (
+                <img src={fileUrl(b.thumb) ?? undefined} alt="" draggable={false} />
+              ) : (
+                <span className="ph" />
+              )}
+              <span className="no">{i + 1}</span>
+            </button>
+            <button
+              className="take-out"
+              aria-label={`Take ${b.name} out of the video`}
+              title="Take it out of the video"
+              onClick={() => onOrder(pick(picked, b))}
+              data-testid="burst-pick-out"
+            >
+              ×
+            </button>
+          </li>
+        ))}
+      </ol>
+      {carry && (
+        <div className="drag-carry" style={{ left: carry.x + 12, top: carry.y + 12 }}>
+          {carry.to >= 0 ? "Put it here" : "Drop it among the bursts in the video"}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function BurstVideosScreen() {
   const [bursts, setBursts] = useState<BurstDto[] | null>(null);
   const [kind, setKind] = useState("");
   const [open, setOpen] = useState<string | null>(null);
+  const [picked, setPicked] = useState<BurstDto[]>([]);
+  const [edits, setEdits] = useState<Map<string, Edit>>(new Map());
+  const [how, setHow] = useState<How>({ speed: 1, steady: true, reverse: false });
   const [most, setMost] = useState(PAGE);
   const [status, setStatus] = useState<BurstVideoStatusDto | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -215,12 +403,14 @@ export function BurstVideosScreen() {
   const shown = list.find((b) => b.id === open);
   const making = status?.phase === "making";
 
-  const make = (b: BurstDto, leftOut: string[], speed: number, steady: boolean) => {
+  const make = (of: BurstDto[]) => {
+    const { speed, steady, reverse } = how;
+    const picks = of.map((b) => ({ burst: b.id, leftOut: edits.get(b.id)?.out ?? [] }));
     setProblem(null);
-    pickSaveVideo("Save the burst video", videoName(b, speed))
+    pickSaveVideo("Save the burst video", videoName(of, speed, reverse))
       .then((path) => {
         if (!path) return;
-        return api.burstVideoMake(b.id, leftOut, speed, steady, path).then((st) => {
+        return api.burstVideoMake(picks, speed, steady, reverse, path).then((st) => {
           setStatus(st);
           poll();
         });
@@ -233,9 +423,9 @@ export function BurstVideosScreen() {
       <h1 className="heading">Burst videos</h1>
       <p className="muted">
         Photos taken in a burst, made into a smooth running video. Keepsake makes the pictures in
-        between. All the photos of a burst are here, those marked “not kept” in Duplicates too, and
-        nothing you do here changes your duplicates. Your photos are not changed; the video is a new
-        file.
+        between. Tick several bursts to put them one after the other in one video. All the photos of
+        a burst are here, those marked “not kept” in Duplicates too, and nothing you do here changes
+        your duplicates. Your photos are not changed; the video is a new file.
       </p>
       {problem && (
         <p className="error" role="alert" data-testid="burst-problem">
@@ -275,7 +465,8 @@ export function BurstVideosScreen() {
       )}
       {status?.phase === "made" && status.path && (
         <p role="status" data-testid="burst-made">
-          Saved {status.path} ({lengthText(status.lengthS)}).
+          Saved {status.path} ({status.bursts > 1 && `${fmt.plural(status.bursts, "burst")}, `}
+          {lengthText(status.lengthS)}).
           {status.skipped > 0 &&
             ` ${fmt.plural(status.skipped, "photo")} could not be read and ${status.skipped === 1 ? "was" : "were"} left out.`}
           {status.small > 0 &&
@@ -298,28 +489,52 @@ export function BurstVideosScreen() {
           or faster.
         </p>
       )}
+      {picked.length > 0 && (
+        <Strip
+          picked={picked}
+          edits={edits}
+          how={how}
+          open={open}
+          making={making}
+          onOpen={(b) => {
+            if (kind && b.kind !== kind) setKind("");
+            setOpen(b.id);
+          }}
+          onOrder={setPicked}
+          onMake={() => make(picked)}
+        />
+      )}
       {list.length > 0 && (
         <div className="burst-layout">
           <div className="burst-list" data-testid="burst-list" tabIndex={-1}>
             <div className="dup-tiles">
               {list.slice(0, most).map((b) => (
-                <button
-                  key={b.id}
-                  className={`card-tile${b.id === open ? " selected" : ""}`}
-                  aria-pressed={b.id === open}
-                  onClick={() => setOpen(b.id)}
-                  data-testid="burst"
-                >
-                  {b.thumb ? (
-                    <img src={fileUrl(b.thumb) ?? undefined} alt="" loading="lazy" />
-                  ) : (
-                    <span className="ph" />
-                  )}
-                  <span className="name">
-                    {b.date ?? "No date"} · {b.name}
-                  </span>
-                  <span className="name muted">{about(b)}</span>
-                </button>
+                <div key={b.id} className={`card-tile${b.id === open ? " selected" : ""}`}>
+                  <button
+                    className="dup-show"
+                    aria-pressed={b.id === open}
+                    onClick={() => setOpen(b.id)}
+                    data-testid="burst"
+                  >
+                    {b.thumb ? (
+                      <img src={fileUrl(b.thumb) ?? undefined} alt="" loading="lazy" />
+                    ) : (
+                      <span className="ph" />
+                    )}
+                    <span className="name">
+                      {b.date ?? "No date"} · {b.name}
+                    </span>
+                    <span className="name muted">{about(b)}</span>
+                  </button>
+                  <input
+                    type="checkbox"
+                    checked={picked.some((p) => p.id === b.id)}
+                    onChange={() => setPicked(pick(picked, b))}
+                    aria-label={`Put ${b.date ?? ""} ${b.name} in one video with others`}
+                    title="Put it in one video with others"
+                    data-testid="burst-tick"
+                  />
+                </div>
               ))}
             </div>
             {list.length > most && (
@@ -333,7 +548,11 @@ export function BurstVideosScreen() {
               key={shown.id}
               b={shown}
               making={making}
-              onMake={(leftOut, speed, steady) => make(shown, leftOut, speed, steady)}
+              edit={edits.get(shown.id)}
+              how={how}
+              onEdit={(e) => setEdits(new Map(edits).set(shown.id, e))}
+              onHow={setHow}
+              onMake={() => make([shown])}
             />
           )}
         </div>

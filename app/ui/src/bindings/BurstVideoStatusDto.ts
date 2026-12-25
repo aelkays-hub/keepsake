@@ -7,15 +7,15 @@ export type BurstVideoStatusDto = {
 /**
  * `idle`, `making`, `made`, `failed` or `stopped`.
  */
-phase: string, 
-/**
- * The burst's id.
- */
-burst: string | null, done: number, total: number, error: string | null, 
+phase: string, done: number, total: number, error: string | null, 
 /**
  * The video, once made.
  */
 path: string | null, lengthS: number, 
+/**
+ * The bursts in it.
+ */
+bursts: number, 
 /**
  * Photos that could not be read (left out), and those taken from
  * their thumbnail (their drive is unplugged).

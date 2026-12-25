@@ -21,6 +21,12 @@ On **Windows** and **macOS**.
    - **Expected:** slower and still smooth.
 5. Start another and click **Stop**.
    - **Expected:** no video and no `.part` file is left.
+6. Tick **Play in reverse**, click **Flip through**, then make the video.
+   - **Expected:** both run from the last photo to the first.
+7. Tick three bursts in the list, one of them with upright photos.
+   - **Expected:** they show in a strip above the list, oldest first, with their photos and length together. Drag one to another place (or use the left and right arrow keys): the order changes. The × takes one out.
+8. Leave a photo out of one of them, click **Make one video of these** and play the file.
+   - **Expected:** the bursts follow one another in your order with a clean cut. The upright one is whole, black beside it.
 
 ## Duplicates: the same moment only, and you decide
 

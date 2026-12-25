@@ -61,6 +61,7 @@ import type { FlightExportStatusDto } from "./bindings/FlightExportStatusDto";
 import type { FaceVideoDaysDto } from "./bindings/FaceVideoDaysDto";
 import type { BurstDto } from "./bindings/BurstDto";
 import type { BurstPhotoDto } from "./bindings/BurstPhotoDto";
+import type { BurstPickDto } from "./bindings/BurstPickDto";
 import type { BurstVideoStatusDto } from "./bindings/BurstVideoStatusDto";
 import type { FaceVideoPicksDto } from "./bindings/FaceVideoPicksDto";
 import type { FaceVideoStatusDto } from "./bindings/FaceVideoStatusDto";
@@ -142,6 +143,7 @@ export type {
   FaceVideoDaysDto,
   BurstDto,
   BurstPhotoDto,
+  BurstPickDto,
   BurstVideoStatusDto,
   FaceVideoPicksDto,
   FaceVideoStatusDto,
@@ -474,12 +476,12 @@ export const api = {
   burstList: () => invoke<BurstDto[]>("burst_list"),
   burstPhotos: (burst: string) => invoke<BurstPhotoDto[]>("burst_photos", { burst }),
   burstVideoMake: (
-    burst: string,
-    leftOut: string[],
+    bursts: BurstPickDto[],
     speed: number,
     steady: boolean,
+    reverse: boolean,
     path: string,
-  ) => invoke<BurstVideoStatusDto>("burst_video_make", { burst, leftOut, speed, steady, path }),
+  ) => invoke<BurstVideoStatusDto>("burst_video_make", { bursts, speed, steady, reverse, path }),
   burstVideoStatus: () => invoke<BurstVideoStatusDto>("burst_video_status"),
   burstVideoCancel: () => invoke<void>("burst_video_cancel"),
   faceVideoChoose: (person: number) => invoke<FaceVideoStatusDto>("face_video_choose", { person }),

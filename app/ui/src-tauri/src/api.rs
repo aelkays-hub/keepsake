@@ -2462,18 +2462,24 @@ dto! {
         pub thumb: Option<String>,
     }
 
+    /// A burst to put in a video, and the photos of it to leave out.
+    pub struct BurstPickDto {
+        pub burst: String,
+        pub left_out: Vec<String>,
+    }
+
     /// Where making a burst's video stands.
     pub struct BurstVideoStatusDto {
         /// `idle`, `making`, `made`, `failed` or `stopped`.
         pub phase: String,
-        /// The burst's id.
-        pub burst: Option<String>,
         pub done: u32,
         pub total: u32,
         pub error: Option<String>,
         /// The video, once made.
         pub path: Option<String>,
         pub length_s: f32,
+        /// The bursts in it.
+        pub bursts: u32,
         /// Photos that could not be read (left out), and those taken from
         /// their thumbnail (their drive is unplugged).
         pub skipped: u32,
