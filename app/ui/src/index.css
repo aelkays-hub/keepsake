@@ -3275,9 +3275,19 @@ button.link {
   border-radius: 50%;
   line-height: 1;
 }
+.face-video .fv-entered {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+.face-video .fv-entered.none {
+  font-weight: 400;
+}
 .face-video .fv-copies {
   position: absolute;
-  bottom: 4px;
+  bottom: 22px;
   right: 6px;
   font-size: 11px;
   color: #fff;
@@ -3285,6 +3295,10 @@ button.link {
 }
 .face-video .lifted {
   opacity: 0.4;
+}
+/* On light buttons in the dark strip. */
+.face-video .fv-strip button {
+  color: var(--text);
 }
 .face-video .fv-strip-item.out {
   opacity: 0.35;

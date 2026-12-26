@@ -69,11 +69,30 @@ pub fn date_of(s: &Scored, typed: &Answers) -> Option<String> {
         .or_else(|| s.photo.local_date.clone())
 }
 
+/// The days of [`Mode::Days`] with the date typed for each photo with no
+/// date as its label (that of the photo used, else of a copy of it). Those
+/// not in the video go by that date, oldest first, then the ones with none;
+/// the film strip and the dated days keep the user's order.
+fn with_typed(mut days: Vec<Day>, typed: &Answers) -> Vec<Day> {
+    let of = |s: &Scored| typed.of(s.asset()).and_then(|a| a.taken.clone());
+    for d in days.iter_mut().filter(|d| d.undated) {
+        d.label = of(d.photo()).or_else(|| d.photos.iter().find_map(of));
+    }
+    let waiting = |d: &Day| d.undated && !d.placed && !d.between;
+    if let Some(start) = days.iter().position(waiting) {
+        let n = days[start..].iter().take_while(|d| waiting(d)).count();
+        // Stable: the same date stays in file-name order.
+        days[start..start + n]
+            .sort_by(|a, b| (a.label.is_none(), &a.label).cmp(&(b.label.is_none(), &b.label)));
+    }
+    days
+}
+
 /// The plan for `picks.mode` ([`Mode::Days`] is [`super::days`]).
 pub fn plan(scored: Vec<Scored>, picks: &Picks, typed: &Answers) -> Plan {
     if picks.mode == Mode::Days {
         return Plan {
-            days: super::days(scored, picks),
+            days: with_typed(super::days(scored, picks), typed),
             ..Plan::default()
         };
     }

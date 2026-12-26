@@ -74,6 +74,22 @@ function Crop({ p, width, label }: { p: FaceVideoPhotoDto; width: number; label:
   );
 }
 
+/** The date the user entered for a photo with no date, in words. */
+const enteredText = (d: FaceVideoDayDto) => (d.label ? `entered as ${d.label}` : "no date");
+
+/** The same, under its picture. */
+function EnteredDate({ d }: { d: FaceVideoDayDto }) {
+  return (
+    <span
+      className={`fv-entered${d.label ? "" : " none"}`}
+      data-testid="fv-entered"
+      title={d.label ? "The date you entered" : "Enter one in Tools → Report → No date"}
+    >
+      {dayLabel(d)}
+    </span>
+  );
+}
+
 export function FaceVideoWindow() {
   const { s, dispatch } = useUi();
   const job = s.faceVideo;
@@ -402,8 +418,9 @@ export function FaceVideoWindow() {
               One photo for each day {who} was photographed, oldest first, lined up on the eyes.
               Keepsake picks the best of each day: alone in the picture first, then facing the
               camera, sharp and well lit. Drag a dated day to change the order. Photos with no date
-              go in only if you drag them: into the film strip, in the order you want (oldest
-              first), to play before the first dated day, or in between two dated days.
+              are sorted by the date you entered for them, and go in only if you drag them: into the
+              film strip, in the order you want (oldest first), to play before the first dated day,
+              or in between two dated days.
             </>
           ) : mode === "years" ? (
             <>
@@ -649,7 +666,10 @@ export function FaceVideoWindow() {
                               title="Drag it into the film strip, or between two dated days"
                               {...grab(d)}
                             >
-                              {p && <Crop p={p} width={96} label={`${data.name}, no date`} />}
+                              {p && (
+                                <Crop p={p} width={96} label={`${data.name}, ${enteredText(d)}`} />
+                              )}
+                              <EnteredDate d={d} />
                               {d.photos.length > 1 && (
                                 <span
                                   className="fv-copies"
@@ -707,8 +727,13 @@ export function FaceVideoWindow() {
                             >
                               <span className="fv-frame-no">{i + 1}</span>
                               {p && (
-                                <Crop p={p} width={120} label={`${data.name}, no date, ${i + 1}`} />
+                                <Crop
+                                  p={p}
+                                  width={120}
+                                  label={`${data.name}, ${enteredText(d)}, ${i + 1}`}
+                                />
                               )}
+                              <EnteredDate d={d} />
                             </button>
                             <button
                               className="fv-unplace"
@@ -759,7 +784,7 @@ export function FaceVideoWindow() {
                           aria-pressed={d.date === openDay}
                           title={
                             d.between
-                              ? "No date. Drag it to another place, or back to the photos with no date"
+                              ? `${d.label ? `${d.label}, the date you entered` : "No date"}. Drag it to another place, or back to the photos with no date`
                               : d.removed
                                 ? `${dayLabel(d)}: left out`
                                 : d.included
@@ -775,7 +800,7 @@ export function FaceVideoWindow() {
                               width={64}
                               label={
                                 d.undated
-                                  ? `${data.name}, no date`
+                                  ? `${data.name}, ${enteredText(d)}`
                                   : `${data.name} on ${mode === "years" ? (p.date ?? dayLabel(d)) : dayLabel(d)}`
                               }
                             />
@@ -801,7 +826,7 @@ export function FaceVideoWindow() {
                 <div className="row">
                   <strong className="grow">
                     {day.undated
-                      ? `No date${day.photos.length > 1 ? `: ${day.photos.length} copies of this photo, shown once` : ""}${day.placed ? `, number ${strip.findIndex((x) => x.date === day.date) + 1} in the film strip` : day.between ? ", between the dated days" : ", not in the film strip"}`
+                      ? `${day.label ? `${day.label}, the date you entered` : "No date"}${day.photos.length > 1 ? `: ${day.photos.length} copies of this photo, shown once` : ""}${day.placed ? `, number ${strip.findIndex((x) => x.date === day.date) + 1} in the film strip` : day.between ? ", between the dated days" : ", not in the film strip"}`
                       : `${dayLabel(day)}: ${fmt.plural(day.photos.length, "photo")}`}
                   </strong>
                   {day.undated ? (
@@ -855,7 +880,7 @@ export function FaceVideoWindow() {
                         <Crop p={p} width={96} label={`Photo ${i + 1} of ${dayLabel(day)}`} />
                         <span className="fv-choice-text">
                           {i === 0 ? "Best · " : ""}
-                          {!daily && p.date ? `${p.date} · ` : ""}
+                          {(!daily || day.undated) && p.date ? `${p.date} · ` : ""}
                           {p.alone ? "alone" : "with others"} · {p.score}
                         </span>
                       </button>

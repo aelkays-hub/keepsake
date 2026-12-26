@@ -102,6 +102,7 @@ describe("face video picks (ADR-077)", () => {
     expect(unplace(data, "undated-a3")).toBe(data.picks);
     expect(dayLabel({ date: "year-2014", undated: false, label: "2014" })).toBe("2014");
     expect(dayLabel({ date: "undated-a1", undated: true, label: null })).toBe("No date");
+    expect(dayLabel({ date: "undated-a1", undated: true, label: "1987" })).toBe("1987");
     expect(dayLabel({ date: "2020-01-01", undated: false, label: null })).toBe("2020-01-01");
   });
 

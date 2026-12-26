@@ -171,7 +171,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       "Name the person in your photos first. Then click By face, right-click their name → Make a face video…",
       "It uses the photos in which they are the primary face. Choose All photos next to Use to include the others, such as group photos.",
       "Keepsake picks the best photo of each day. Click a day to use another photo, or to leave that day out.",
-      "Photos with no date are in their own panel. Drag the ones you want into the Film strip, oldest first: they come before the first dated day. Or drag one in between two dated days.",
+      "Photos with no date are in their own panel, sorted by the date you entered for them (Tools → Report → No date), which is shown under each. Drag the ones you want into the Film strip, oldest first: they come before the first dated day. Or drag one in between two dated days.",
       "Drag a dated day to move it. Back to date order undoes that.",
       "Set the dates with From and To, and how long each day shows with the slider.",
       "Click Make video and choose where to save it.",

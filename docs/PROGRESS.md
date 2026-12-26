@@ -3097,3 +3097,10 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - Version 0.17.0 everywhere, and its release notes: burst videos with sound (PR #168), stricter duplicates, the No date and Pictures of pictures reports, Don't know them, and the new choices in the face video (PR #167).
 - No schema change (still v26): 0.15.0 to 0.17.0 open the same library. No new dependency.
+
+## Face video: the dates entered for photos with no date (ADR-082) (2026-12-25)
+
+- Asked for by the owner: in the video of a photo a day, the photos with no date are sorted by the date typed for them, and show it.
+- **Core:** `face_video::plan::with_typed`. **UI:** the date under each photo in the panel, the film strip and between the days, and in its details.
+- No schema change, no new dependency.
+- Not done: seen by the owner, macOS, CI.

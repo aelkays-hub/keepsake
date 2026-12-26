@@ -30,10 +30,10 @@ export function choosePhoto(
   return { ...p, chosen };
 }
 
-/** A day's label: its date, "No date", or what the app calls it (a year,
- * a typed month). */
+/** A day's label: its date, or what the app calls it (a year, a typed
+ * month, the date typed for a photo with no date), else "No date". */
 export function dayLabel(d: { date: string; undated: boolean; label: string | null }): string {
-  return d.undated ? "No date" : (d.label ?? d.date);
+  return d.label ?? (d.undated ? "No date" : d.date);
 }
 
 /** The videos there are (ADR-082), by the picks' `mode`. */

@@ -733,3 +733,71 @@ fn a_photo_a_year_is_from_the_same_time_of_year_and_typed_dates_count() {
     let old: Picks = serde_json::from_str(r#"{"person":"Sara"}"#).unwrap();
     assert_eq!(old.mode, Mode::Days);
 }
+
+#[test]
+fn photos_with_no_date_go_by_the_date_typed_for_them_and_show_it() {
+    use keepsake_core::ai::prints::{self, Answers};
+    use keepsake_core::face_video::plan::plan;
+
+    let names = [
+        "day.jpg", "a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg", "f.jpg",
+    ];
+    let mut w = World::new(&names);
+    let one = [the_face(0.0, 0.2)];
+    let day = w.photo(names[0], Some(Y2020), &one);
+    let undated: Vec<AssetId> = names[1..].iter().map(|n| w.photo(n, None, &one)).collect();
+    let sara = w.name_first_face(day, "Sara");
+    for p in &undated {
+        w.name_first_face(*p, "Sara");
+    }
+    let [a, b, c, d, e, f] = undated[..] else {
+        panic!("six photos");
+    };
+    let today = chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+    for (photo, date) in [(b, "1995"), (c, "1987-06"), (d, "1987"), (e, "1990")] {
+        prints::set_taken(&w.lib, &w.cat, &[photo], date, today).unwrap();
+    }
+    let typed = Answers::load(&w.lib).unwrap();
+    let s = scored(&mut w, sara);
+    let shown = |picks: &Picks| -> Vec<(AssetId, Option<String>)> {
+        plan(s.clone(), picks, &typed)
+            .days
+            .iter()
+            .map(|d| (d.photo().asset(), d.label.clone()))
+            .collect()
+    };
+    let on = |p: AssetId, date: &str| (p, Some(date.to_owned()));
+
+    // Oldest first; those with no typed date last, by file name.
+    assert_eq!(
+        shown(&Picks::default()),
+        [
+            on(d, "1987"),
+            on(c, "1987-06"),
+            on(e, "1990"),
+            on(b, "1995"),
+            (a, None),
+            (f, None),
+            (day, None),
+        ]
+    );
+    // The film strip and the dated days stay as the user put them, with
+    // the date shown.
+    let picks = Picks {
+        undated_order: vec![b, d],
+        day_order: vec!["2020-01-01".into(), face_video::undated_key(e)],
+        ..Picks::default()
+    };
+    assert_eq!(
+        shown(&picks),
+        [
+            on(b, "1995"),
+            on(d, "1987"),
+            on(c, "1987-06"),
+            (a, None),
+            (f, None),
+            (day, None),
+            on(e, "1990"),
+        ]
+    );
+}

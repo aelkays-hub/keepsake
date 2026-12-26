@@ -59,6 +59,14 @@ On **Windows** and **macOS**.
 3. Tick it again and open that burst in **Burst videos**.
    - **Expected:** all its photos are there. Make the video, then look at Duplicates: your choices are the same.
 
+## Face video: the dates you entered for photos with no date
+
+1. In Tools → **Report → No date**, enter a year for a few photos of one person (Windows and macOS).
+2. Right-click that person in **By face** → **Make a face video…**, with **Pictures** on **One a day**.
+   - **Expected:** in **Photos with no date** each photo has its date under it, oldest first; those with none say **No date** and come last.
+3. Drag one into the film strip, and another in between two dated days.
+   - **Expected:** both still show their date, and stay where you put them.
+
 ## Face video: a photo a year, or one year
 
 1. Click **By face**, right-click a person with photos of many years → **Make a face video…**. Next to **Pictures** choose **One a year**.

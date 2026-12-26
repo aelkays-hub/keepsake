@@ -2792,6 +2792,7 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 **Decision: the person's video** (`face_video::plan`) has a choice, **Pictures**: one a day (as before, the default), one a year, or every day of one year.
 - **One a year** takes the best photo from the same time of year: a month and its two neighbours, by itself the month that the most years have, or one the user picks. A year with none there gives its best photo. The score is the one of ADR-077, and quality is now read for the best 3 of each month as well as of each day.
 - **Dates the user typed** (ADR-080, ADR-081) win over the capture date in the two new videos. A year alone is enough. Photos with neither are counted and not used. The video of a photo a day is unchanged: there photos with no date are placed by hand.
+  **Amended 2026-12-25** (owner: "THE photos with no date, should be sorted when displayed for making a video with the date I have entered and that date should be visible and displayed"): in the video of a photo a day, the panel of photos with no date goes by the typed date, oldest first, those with none last, and each shows its date wherever it is. The film strip and the dated days stay in the order the user gave them.
 - The choices are saved with the person's other picks; files saved before read as one a day.
 
 **Decision: bursts** (`bursts`).
