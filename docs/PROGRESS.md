@@ -3104,3 +3104,8 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - **Core:** `face_video::plan::with_typed`. **UI:** the date under each photo in the panel, the film strip and between the days, and in its details.
 - No schema change, no new dependency.
 - Not done: seen by the owner, macOS, CI.
+
+## Version 0.17.1 (2026-12-25)
+
+- Version 0.17.1 everywhere, and its release notes: the face video sorts photos with no date by the date entered, and shows it (PR #170).
+- No schema change (still v26): 0.15.0 to 0.17.1 open the same library. No new dependency.

@@ -1,3 +1,17 @@
+# Keepsake 0.17.1
+
+Version 0.17.1 uses the dates you enter for photos with no date when you make a face video. It has everything in 0.17.0. No schema change: 0.15.0 to 0.17.1 open the same library.
+
+## New in 0.17.1
+
+**Face video, one photo a day**
+- **Photos with no date are sorted by the date you entered** for them in the No date or Pictures of pictures report, oldest first. Those with no entered date come last.
+- **The date you entered is shown** under each of these photos: in their panel, in the film strip, in between the dated days, and in the photo's details.
+- Photos you have placed in the film strip or in between days stay where you put them.
+- In the light theme, the text and the × on the film strip's photos were almost invisible. They can be read now.
+
+Original photos and videos are never changed.
+
 # Keepsake 0.17.0
 
 Version 0.17.0 turns bursts into smooth videos, finds duplicates more strictly, and helps with photos that have no date. It has everything in 0.16.6. No schema change: 0.15.0 to 0.17.0 open the same library.
