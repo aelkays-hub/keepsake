@@ -72,6 +72,7 @@ test("burst videos: several in one video, in the order dragged, in reverse", asy
   await expect
     .poll(() => calls(page, "burst_sound_sample"))
     .toEqual([{ sound: { kind: "propeller", path: null, volume: 0.4 } }]);
+  await w.getByTestId("burst-size-all").selectOption({ label: "4K" });
   await w.getByTestId("burst-make-all").click();
   const path = "C:\\Users\\me\\Videos\\2 bursts 2023-05-06 to 2024-07-20 2x speed reverse.mp4";
   await expect(w.getByTestId("burst-made")).toContainText(`Saved ${path} (2 bursts, `);
@@ -85,6 +86,7 @@ test("burst videos: several in one video, in the order dragged, in reverse", asy
       steady: true,
       reverse: true,
       sound: { kind: "propeller", path: null, volume: 0.4 },
+      size: "4k",
       path,
     },
   ]);
@@ -141,6 +143,7 @@ test("burst videos: open one, leave a photo out, slow it down, make it", async (
       steady: true,
       reverse: false,
       sound: null,
+      size: "hd",
       path,
     },
   ]);

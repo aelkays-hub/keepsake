@@ -15,7 +15,7 @@ use keepsake_core::ai::prints::Answers;
 use keepsake_core::catalog::{AssetId, Catalog};
 use keepsake_core::face_video::plan::{self, Mode, Plan};
 use keepsake_core::face_video::{self, render, Picks, Quality, Scored};
-use keepsake_core::render::{source, Cache, RenderTools, Variant};
+use keepsake_core::render::{film, source, Cache, RenderTools, Variant};
 use tauri::State;
 
 use crate::api::{
@@ -469,15 +469,22 @@ pub(crate) fn mp4_path(path: &str) -> CmdResult<PathBuf> {
     Ok(PathBuf::from(s))
 }
 
+/// The size the user chose: `hd` or `4k`.
+pub(crate) fn quality_of(size: &str) -> CmdResult<film::Quality> {
+    film::Quality::from_key(size).ok_or_else(|| format!("there is no video size {size}"))
+}
+
 /// Make the video of `person`'s included days at `path` (from the save
-/// dialog), in the background.
+/// dialog), `size` big, in the background.
 #[tauri::command(async)]
 pub fn face_video_make(
     state: State<'_, AppState>,
     person: i64,
+    size: String,
     path: String,
 ) -> CmdResult<FaceVideoStatusDto> {
     let out = mp4_path(&path)?;
+    let quality = quality_of(&size)?;
     let Shown { picks, plan, .. } = shown(&state, person)?;
     let inputs: Vec<render::Input> = plan
         .days
@@ -506,6 +513,7 @@ pub fn face_video_make(
                     &RenderTools::discover(),
                     &inputs,
                     seconds,
+                    quality,
                     &out,
                     &mut progress,
                     &CANCEL,

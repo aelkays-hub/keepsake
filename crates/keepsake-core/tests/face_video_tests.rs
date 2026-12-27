@@ -14,6 +14,7 @@ use keepsake_core::catalog::{AiAnalysis, AssetId, CaptureTime, Catalog, NewFace,
 use keepsake_core::face_video::{self, render, FaceVideoError, Picks};
 use keepsake_core::library::Library;
 use keepsake_core::rebuild::add_volume;
+use keepsake_core::render::film::Quality;
 use keepsake_core::render::{Cache, RenderTools, Variant};
 
 const DAY: i64 = 86_400_000;
@@ -439,6 +440,7 @@ fn the_video_is_made_and_a_stopped_one_leaves_nothing() {
         &tools,
         &inputs,
         0.2,
+        Quality::Hd,
         &out,
         &mut |d, t| steps.push((d, t)),
         &AtomicBool::new(false),
@@ -475,6 +477,7 @@ fn the_video_is_made_and_a_stopped_one_leaves_nothing() {
         &tools,
         &inputs,
         0.2,
+        Quality::FourK,
         &out2,
         &mut |_, _| {},
         &AtomicBool::new(true),

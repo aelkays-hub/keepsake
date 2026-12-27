@@ -1063,7 +1063,7 @@ impl Layers {
             y * w + p.img.height() as f32 / 2.0 - 0.5,
         );
         if fine {
-            sharp(&p.img, x, y).map(|v| v * l)
+            crate::render::film::sharp(&p.img, x, y).map(|v| v * l)
         } else {
             super::motion::pixel(&p.img, x, y).map(|v| v * l)
         }
@@ -1086,33 +1086,6 @@ impl Photo {
             (a[i] * (1.0 - fx) + b[i] * fx) * (1.0 - fy) + (c[i] * (1.0 - fx) + d[i] * fx) * fy
         })
     }
-}
-
-/// `img` at (`x`, `y`) in pixels from the sixteen nearest: sharper than
-/// four, so that a frame in between looks like the photos.
-fn sharp(img: &RgbImage, x: f32, y: f32) -> [f32; 3] {
-    let (w, h) = (img.width() as isize, img.height() as isize);
-    let (x0, y0) = (x.floor(), y.floor());
-    let k = |t: f32| {
-        let (t2, t3) = (t * t, t * t * t);
-        [
-            (-t3 + 2.0 * t2 - t) / 2.0,
-            (3.0 * t3 - 5.0 * t2 + 2.0) / 2.0,
-            (-3.0 * t3 + 4.0 * t2 + t) / 2.0,
-            (t3 - t2) / 2.0,
-        ]
-    };
-    let (kx, ky) = (k(x - x0), k(y - y0));
-    let raw = img.as_raw();
-    let mut out = [0.0f32; 3];
-    for (j, ky) in ky.iter().enumerate() {
-        let row = (y0 as isize + j as isize - 1).clamp(0, h - 1) * w;
-        for (i, kx) in kx.iter().enumerate() {
-            let at = ((row + (x0 as isize + i as isize - 1).clamp(0, w - 1)) * 3) as usize;
-            (0..3).for_each(|c| out[c] += f32::from(raw[at + c]) * kx * ky);
-        }
-    }
-    out.map(|v| v.clamp(0.0, 255.0))
 }
 
 /// The points of the subject in each photo.

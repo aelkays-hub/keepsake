@@ -50,10 +50,16 @@ test("right-click a person: days, leave one out, the time per day, make the vide
   await page.getByTestId("person-menu-video").click();
   await expect(w.getByTestId("fv-summary")).toHaveText("59 days of 60 · 29.5 s");
 
+  await expect(w.getByTestId("fv-size")).toHaveValue("hd");
+  await w.getByTestId("fv-size").selectOption({ label: "4K" });
   await w.getByTestId("fv-make").click();
   await expect(w.getByTestId("fv-made")).toHaveText(
     "Saved C:\\Users\\me\\Videos\\Sara 2015–2021.mp4 (59 days, 29.5 s).",
   );
+  const made = await page.evaluate(() =>
+    (window.__mock?.calls ?? []).filter((c) => c.cmd === "face_video_make").map((c) => c.args),
+  );
+  expect(made).toEqual([expect.objectContaining({ size: "4k" })]);
 
   // Put every day back.
   await w.getByTestId("fv-put-back-all").click();

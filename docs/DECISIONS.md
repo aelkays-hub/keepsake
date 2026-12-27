@@ -2934,3 +2934,30 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 **Measured** on the owner's library (130,133 items, 80,543 sidecars): 726 MB (the library is about 950 MB), made and checked in 108 s to a USB SSD; unpacked and checked in 119 s, swapped in 0.2 s; every file and count the same.
 
 **Consequences.** `before-restore-…` folders are never removed by Keepsake. XMP sidecars beside originals are not part of a backup and are not changed by a restore; an edit made after one writes them again from the restored catalog.
+
+---
+
+## ADR-089 — Sharper videos: the photo itself, read well, in the right colours
+
+**Status**: Accepted (2026-12-27, product owner: "I do not like the way they render and quality right now"; then "Yes, start there", of the first step of the plan). Changes ADR-077 and ADR-082.
+
+**Context**, measured read-only, numbers only.
+- **The source was small.** The picture a Sony A7 III puts in its RAW has 1,616 pixels, of a photo of 6,000. Its bursts were made from that. The RAW developed has 3.4 to 4.8 times the fine detail at 1,920.
+- **Pixels were read from the four nearest**, which leaves about 65% of the fine detail each time. All face videos and the bursts not made in layers did this.
+- **Colours were converted for standard definition and not labelled**: read as HD, (200, 40, 40) came back as (212, 54, 36).
+- **The encoder had the settings of a quick preview**, 4 Mbit/s.
+
+**Decision** (`render::film`, shared by both videos).
+- **Which picture:** the 2560 px preview when it is as big as the video needs; else the photo itself; of a RAW the camera's own picture in it when that is big enough, else the RAW developed by LibRaw. A developed RAW gets the light and colours of the camera's picture, by a smooth curve for each colour, as LibRaw lights each photo by its own rule and that would flicker. When the photo cannot be read, what there is of it, as before.
+- **Pixels from the sixteen nearest**, and burst photos kept 1.2 times bigger than the frame, steady or not.
+- **BT.709, and labelled so.** (200, 40, 40) comes back as (199, 39, 40).
+- **Encoder:** the same order of encoders, tried at the video's own size, with their settings for quality and 0.2 bits a pixel, 12 to 60 Mbit/s.
+- **Size, HD (at first) or 4K:** 1080 or 2160 square for faces; for bursts up to 1,920 long, or what fits 3,840 × 2,160. Never bigger than the photo.
+- **Bursts at 60 a second**, faces still 30.
+- Developed pictures are not kept in the cache: 10 MB each.
+
+**Measured**, old and new made from the same photos: fine detail (spread of the Laplacian, all frames at one size) 32 to 62 for 12 faces over the years, 1 to 2 for a dark A7 III burst, 111 to 133 and 22 to 35 for two A7 IV bursts, 178 in 4K for the first. Making the bursts takes 1.4 to 3.3 times as long, 12 faces 6 s instead of 29. Files are about 3 to 16 times bigger, 3 to 8 MB for a burst of 2 to 3 seconds.
+
+**Not done.** The light from day to day in a face video is not evened out; a face smaller than its place in the video is still enlarged; the pictures in between are still mixed from two photos. No new dependency, no schema change.
+
+**Tests.** `render::film`, `bursts::render`, `face_video::render` (unit), `burst_tests.rs`, `face_video_tests.rs`, `bursts.spec.ts`, `face-video.spec.ts`.

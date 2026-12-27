@@ -343,7 +343,7 @@ impl Field {
 }
 
 /// `img` at (`x`, `y`) in pixels, mixed from the four nearest.
-pub(super) fn pixel(img: &RgbImage, x: f32, y: f32) -> [f32; 3] {
+pub(crate) fn pixel(img: &RgbImage, x: f32, y: f32) -> [f32; 3] {
     let (w, h) = (img.width() as usize, img.height() as usize);
     let x = x.clamp(0.0, (w - 1) as f32);
     let y = y.clamp(0.0, (h - 1) as f32);
@@ -412,7 +412,7 @@ impl Picture {
     /// At (`x`, `y`) in pixels; `beside` is how far that is outside the
     /// frame, 0–1: its edge goes on, softer with the distance.
     fn at(&self, x: f32, y: f32, beside: f32) -> [f32; 3] {
-        let p = pixel(&self.img, x, y);
+        let p = crate::render::film::sharp(&self.img, x, y);
         if beside <= 0.0 {
             return p;
         }
@@ -440,10 +440,10 @@ pub fn between(
     view: View,
     size: (u32, u32),
 ) -> RgbImage {
-    if view == View::WHOLE && t <= 0.0 {
+    if view == View::WHOLE && t <= 0.0 && a.img.dimensions() == size {
         return a.img.clone();
     }
-    if view == View::WHOLE && t >= 1.0 {
+    if view == View::WHOLE && t >= 1.0 && b.img.dimensions() == size {
         return b.img.clone();
     }
     let (fw, fh) = (a.img.width() as f32, a.img.height() as f32);
