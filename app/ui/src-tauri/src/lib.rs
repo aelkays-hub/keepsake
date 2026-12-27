@@ -18,12 +18,14 @@ mod flight_match;
 mod folder_watch;
 mod folders;
 mod import;
+mod library_backup;
 mod maintenance;
 mod prefs;
 mod prints;
 mod registers;
 mod render;
 mod report;
+mod restart;
 mod reveal;
 mod route;
 mod shutdown;
@@ -64,6 +66,7 @@ pub fn run() {
     if args.get(1).map(String::as_str) == Some("--self-check") {
         std::process::exit(self_check(args.get(2)));
     }
+    restart::wait_for_old();
     diagnostics::init();
     // ExifTool and FFmpeg end with the app, so none is left running to block
     // the next installer (Windows: a job object).
@@ -163,6 +166,11 @@ pub fn run() {
             folders::edited_folder_add,
             folders::edited_folder_remove,
             folders::folder_rescan,
+            library_backup::library_backup_info,
+            library_backup::library_backup_set,
+            library_backup::library_backup_now,
+            library_backup::library_backup_stop,
+            library_backup::library_backup_restore,
             prefs::settings_get,
             prefs::settings_set,
             prefs::cache_remove_old,
@@ -360,6 +368,7 @@ pub fn run() {
         // stop the helpers first, or ExifTool keeps running.
         if let tauri::RunEvent::Exit = event {
             shutdown::on_exit(&handle.state::<state::AppState>());
+            restart::at_exit();
         }
     });
 }

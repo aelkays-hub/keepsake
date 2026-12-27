@@ -20,6 +20,7 @@ pub mod history;
 pub mod ingest;
 pub mod jobs;
 pub mod library;
+pub mod library_backup;
 pub mod logs;
 pub mod metadata;
 pub mod paths;

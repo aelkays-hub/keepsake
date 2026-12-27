@@ -382,10 +382,10 @@ test("backup: run to a folder, see it in the history, then verify it", async ({ 
   await openLibrary(page);
   await page.getByTestId("sidebar").getByRole("button", { name: "Backup" }).click();
   const screen = page.getByTestId("backup-screen");
-  await expect(screen.getByText("No backups yet.")).toBeVisible();
+  await expect(screen.getByText("No photo backups yet.")).toBeVisible();
   await screen.getByTestId("backup-dest").fill("E:\\Keepsake backup");
   await screen.getByTestId("backup-start").click();
-  await expect(screen.getByTestId("backup-outcome")).toContainText("Backup finished");
+  await expect(screen.getByTestId("backup-outcome")).toContainText("Photo backup finished");
   expect(await calls(page, "backup_run")).toEqual([{ dest: "E:\\Keepsake backup", label: null }]);
   const dests = screen.getByTestId("backup-destinations").locator("li");
   await expect(dests).toHaveCount(1);
@@ -397,7 +397,7 @@ test("backup: run to a folder, see it in the history, then verify it", async ({ 
   const history = screen.getByTestId("history").locator("tbody tr");
   await expect(history).toHaveCount(2);
   await expect(history.nth(0)).toContainText("Verify");
-  await expect(history.nth(1)).toContainText("Backup");
+  await expect(history.nth(1)).toContainText("Photo backup");
 });
 
 test("settings: cache, workers and Open in are saved; old cache files can be removed", async ({

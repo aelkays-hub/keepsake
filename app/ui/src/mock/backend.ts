@@ -33,6 +33,8 @@ import type { Selection } from "../bindings/Selection";
 import type { FlightFieldsDto } from "../bindings/FlightFieldsDto";
 import type { FlightImportPreviewDto } from "../bindings/FlightImportPreviewDto";
 import type { FlightMatchDto } from "../bindings/FlightMatchDto";
+import type { LibraryBackupInfo } from "../bindings/LibraryBackupInfo";
+import type { LibraryBackupPrefs } from "../bindings/LibraryBackupPrefs";
 import type { SettingsInfo } from "../bindings/SettingsInfo";
 import type { SettingsUpdate } from "../bindings/SettingsUpdate";
 import type { SortSpec } from "../bindings/SortSpec";
@@ -1284,6 +1286,29 @@ export function installMock(): void {
   window.__mock = st;
   let library: string | null = noLibrary ? null : "D:\\Keepsake";
   const all = Array.from({ length: n }, (_, i) => item(i, n));
+  // Database backups: `?backups=<n>`, one a day in D:\\Backups; a backup or
+  // restore is done after four looks.
+  const backup = (day: number) => ({
+    name: `2026-12-${String(day).padStart(2, "0")} 09-00-00`,
+    madeMs: new Date(2026, 11, day, 9).getTime(),
+    bytes: 95e7,
+    items: n,
+  });
+  const backups: LibraryBackupInfo = {
+    prefs: {
+      auto: true,
+      folder: params.has("backups") ? "D:\\Backups" : null,
+      weekly: false,
+      keepRecent: 7,
+      keepOlder: 4,
+    },
+    connected: params.has("backups"),
+    backups: Array.from({ length: Number(params.get("backups") ?? 0) }, (_, i) => backup(26 - i)),
+    running: null,
+    step: null,
+    problem: null,
+  };
+  let backupLooks = 0;
   const views = new Map<number, number[]>();
   let nextView = 0;
   st.shown = (from, to) => (views.get(nextView) ?? []).slice(from, to);
@@ -1995,6 +2020,7 @@ export function installMock(): void {
         case "plugin:dialog|open": {
           const title = String((a.options as { title?: string } | undefined)?.title ?? "");
           if (title.startsWith("Folder where your edited JPGs")) return "D:\\Photos\\Edits";
+          if (title.startsWith("Folder for the database backups")) return "D:\\Backups";
           if (title.startsWith("Import flight matches"))
             return "C:\\Users\\me\\Documents\\matches.csv";
           if (title.startsWith("Choose a sound")) return "C:\\Users\\me\\Videos\\flypast.mp4";
@@ -2686,6 +2712,34 @@ export function installMock(): void {
           return null;
         }
         case "maint_cancel":
+          return null;
+        case "library_backup_info":
+          if (backups.running === "backup" || backups.running === "restore") {
+            backups.step = ["catalog", "sidecars", "checking", null][backupLooks++] ?? null;
+            if (!backups.step) {
+              if (backups.running === "backup") {
+                backups.backups = [backup(27), ...backups.backups];
+                backups.running = null;
+              } else backups.running = "restart";
+            }
+          }
+          return { ...backups };
+        case "library_backup_set": {
+          const p = a.prefs as LibraryBackupPrefs;
+          if (p.keepRecent < 1 || p.keepRecent > 60)
+            throw new Error(`keep between 1 and 60 ${p.weekly ? "weeks" : "days"}`);
+          backups.prefs = p;
+          // Z: is a drive that is not connected.
+          backups.connected = !!p.folder && !p.folder.startsWith("Z:");
+          return { ...backups };
+        }
+        case "library_backup_now":
+        case "library_backup_restore":
+          backups.running = cmd === "library_backup_now" ? "backup" : "restore";
+          backupLooks = 0;
+          return null;
+        case "library_backup_stop":
+          backups.running = null;
           return null;
         case "settings_get":
           return st.settings;

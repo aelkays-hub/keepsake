@@ -3386,3 +3386,44 @@ button.link {
 .face-video .fv-choice-text {
   font-size: 12px;
 }
+
+/* Backup → Database only: the backups, newest first. */
+.library-backups {
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.library-backups li {
+  padding: 4px 0;
+  border-top: 1px solid var(--border);
+}
+
+/* Backup: which kind, as two large choices. */
+.backup-kinds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.backup-kinds button {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  text-align: left;
+  white-space: normal;
+}
+
+.backup-kinds button strong {
+  font-size: 1.15em;
+}
+
+.backup-kinds button[aria-pressed="true"] {
+  background: var(--accent-fill);
+  color: var(--accent-text);
+  border-color: var(--accent-fill);
+}

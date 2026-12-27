@@ -355,6 +355,40 @@ pub struct Settings {
     pub import: ImportSettings,
     pub ai: AiSettings,
     pub edited: EditedSettings,
+    pub library_backup: LibraryBackupSettings,
+}
+
+/// Backups of the library alone, by themselves (ADR-088).
+///
+/// ```toml
+/// [library_backup]
+/// folder = 'D:\Backups'
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LibraryBackupSettings {
+    /// Make them automatically, once there is a folder.
+    pub auto: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folder: Option<PathBuf>,
+    /// Once a week instead of once a day.
+    pub weekly: bool,
+    /// Kept: the newest of each of this many days, then of each of
+    /// `keep_older` weeks before them. Made weekly: weeks, then months.
+    pub keep_recent: u32,
+    pub keep_older: u32,
+}
+
+impl Default for LibraryBackupSettings {
+    fn default() -> Self {
+        Self {
+            auto: true,
+            folder: None,
+            weekly: false,
+            keep_recent: 7,
+            keep_older: 4,
+        }
+    }
 }
 
 /// Edited photos folders (ADR-071): where Camera Raw, Photoshop or Topaz
@@ -495,6 +529,18 @@ mod tests {
         assert_eq!(s.render.workers, Some(2));
         assert_eq!(s.render.max_bytes, DEFAULT_CACHE_BYTES);
         assert!(s.render.pause_on_battery);
+    }
+
+    #[test]
+    fn library_backups_start_daily_seven_days_and_four_weeks_without_a_folder() {
+        let s: Settings = toml::from_str("default_library = 'D:/K'\n").unwrap();
+        let b = &s.library_backup;
+        assert!(b.auto && b.folder.is_none() && !b.weekly);
+        assert_eq!((b.keep_recent, b.keep_older), (7, 4));
+        let s: Settings = toml::from_str("[library_backup]\nfolder = 'D:/B'\n").unwrap();
+        assert!(s.library_backup.auto);
+        let text = toml::to_string_pretty(&s).unwrap();
+        assert_eq!(toml::from_str::<Settings>(&text).unwrap(), s);
     }
 
     #[test]

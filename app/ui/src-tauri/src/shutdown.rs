@@ -33,13 +33,15 @@ pub(crate) fn stop(state: &AppState, wait: Duration) -> bool {
     state.render.stop();
     crate::import::request_stop(state);
     state.maint.request_stop();
+    state.library_backup.request_stop();
     state.ai.stop_install();
     let stopped = loop {
         let idle = state.render.finished()
             && !state
                 .import_running
                 .load(std::sync::atomic::Ordering::SeqCst)
-            && !state.maint.is_running();
+            && !state.maint.is_running()
+            && !state.library_backup.is_running();
         if idle || Instant::now() >= deadline {
             break idle;
         }

@@ -464,6 +464,7 @@ Arrows move through the selection when more than one item is selected, otherwise
 
 - `config.toml` holds `[render]` (cache folder, limit, workers, battery) and `[open.apps]` (Open in, per type). The Settings screen writes it through `settings_set`, which checks the values, reloads the open library's settings (keeping its views) and restarts the render service.
 - `<library>/history.json` holds backup and verify runs (`keepsake_core::history`), from the app and the CLI. The Backup screen's destinations and "last verified" dates are read from it.
+- Database backups (ADR-088): `keepsake_core::library_backup`. The app's `library_backup.rs` has the clock thread and one worker at a time; `commands::adopt` finishes a prepared restore before the catalog is opened. The Backup screen (`DatabaseBackup.tsx`) polls `library_backup_info`; `library-backup://problem` shows the notice.
 - One backup or verify runs at a time in the app, on its own thread, reporting `maint://progress` and `maint://done`.
 
 ## Helper processes end with the app

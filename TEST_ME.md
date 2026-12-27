@@ -6,6 +6,25 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 
 ---
 
+## Database backup
+
+Windows and macOS alike.
+
+1. Tools → **Backup**.
+   - **Expected:** two choices, **Photos and videos** and **Database only**, each saying what it copies.
+2. Click **Database only**, then **Browse…**, and choose an empty folder on another drive.
+   - **Expected:** **Back up by itself** is ticked, **Once a day**, 7 days, 4 weeks. "No database backups here yet."
+3. Click **Back up database now**.
+   - **Expected:** it says what it is doing (up to about two minutes on a large library), then the backup is listed with its date and size. The folder holds no photo or video.
+4. Give a photo a new tag. Click **Restore…** beside the backup, then **Restore database and restart**.
+   - **Expected:** Keepsake restarts by itself; the tag is gone, everything else is there. The library's `backups` folder has a `before-restore-…` folder.
+5. Choose **Once a week**.
+   - **Expected:** the two numbers now say **Keep the last (weeks)** and **Then one a month for (months)**. **Once a day** puts days and weeks back.
+6. Leave Keepsake open the next day.
+   - **Expected:** a new backup is made by itself within a few minutes.
+7. Unplug the drive and leave Keepsake open on a day without a backup.
+   - **Expected:** "Your database was not backed up", once; it is made after you plug the drive in.
+
 ## Burst videos
 
 On **Windows** and **macOS**.

@@ -122,6 +122,8 @@ pub struct AppState {
     pub render: crate::render::RenderState,
     /// The running backup or verify.
     pub maint: crate::maintenance::MaintState,
+    /// Backups of the library alone (ADR-088).
+    pub library_backup: crate::library_backup::LibraryBackupState,
     /// On-device AI status and the model download.
     pub ai: crate::ai::AiState,
     pub faces: crate::faces::FacesState,
@@ -185,6 +187,17 @@ impl AppState {
         });
         *lock(&self.open) = Some(Arc::clone(&open));
         Ok(open)
+    }
+
+    /// Open `lib` with its cache under `dir`, without the settings.
+    #[cfg(test)]
+    pub(crate) fn adopt_for_test(&self, lib: Library, dir: &Path) {
+        *lock(&self.open) = Some(Arc::new(Open {
+            lib,
+            cache: Cache::new(dir.join("cache")),
+            settings: Settings::default(),
+            readers: Mutex::default(),
+        }));
     }
 
     pub fn open(&self) -> CmdResult<Arc<Open>> {

@@ -92,10 +92,20 @@ export const HELP_TOPICS: HelpTopic[] = [
   },
   {
     id: "backup",
-    title: "Back up and check your library",
+    title: "Back up your photos and videos",
     steps: [
-      "Open Tools → Backup, choose a destination and start the backup. Only what is new is copied, and every copy is checked.",
+      "Open Tools → Backup → Photos and videos, choose a destination and start the backup. It copies the picture and video files, and the database. Only what is new is copied, and every copy is checked.",
       "Click Verify now on a backup at any time to re-read every file and compare it with the catalog. Missing, damaged or changed files are listed.",
+    ],
+  },
+  {
+    id: "database-backup",
+    title: "Back up only the database: names, tags and dates",
+    steps: [
+      "Open Tools → Backup → Database only and choose a folder, best on another drive. Keepsake then copies its database there once a day while it is open. Your photos and videos are not copied.",
+      "Choose there how often, and how many to keep. At first that is the last 7 days, then one a week for 4 weeks. If you choose once a week, it is the last 7 weeks, then one a month for 4 months. Back up database now makes one at once.",
+      "To go back, click Restore… beside a date. Your database as it is now is kept first, and Keepsake restarts by itself.",
+      "If the drive is not connected, Keepsake tells you and backs up when it is.",
     ],
   },
   {

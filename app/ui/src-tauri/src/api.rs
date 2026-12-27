@@ -1678,6 +1678,43 @@ dto! {
         pub import: ImportPrefs,
     }
 
+    /// Backup → Database only (ADR-088).
+    pub struct LibraryBackupPrefs {
+        /// By themselves, once there is a folder.
+        pub auto: bool,
+        pub folder: Option<String>,
+        /// Once a week instead of once a day.
+        pub weekly: bool,
+        /// Days, then weeks; made weekly: weeks, then months.
+        pub keep_recent: u32,
+        pub keep_older: u32,
+    }
+
+    pub struct LibraryBackupItem {
+        pub name: String,
+        #[ts(type = "number")]
+        pub made_ms: i64,
+        #[ts(type = "number")]
+        pub bytes: u64,
+        /// Photos and videos in its catalog.
+        #[ts(type = "number")]
+        pub items: u64,
+    }
+
+    pub struct LibraryBackupInfo {
+        pub prefs: LibraryBackupPrefs,
+        /// The folder is there.
+        pub connected: bool,
+        /// Newest first.
+        pub backups: Vec<LibraryBackupItem>,
+        /// `backup` or `restore`, while one runs; `restart` when a restore
+        /// is ready.
+        pub running: Option<String>,
+        /// `catalog`, `sidecars` or `checking`.
+        pub step: Option<String>,
+        pub problem: Option<String>,
+    }
+
     pub struct SettingsSaved {
         pub settings: SettingsInfo,
         /// The cache moved: the previous folder, whose files can be removed.

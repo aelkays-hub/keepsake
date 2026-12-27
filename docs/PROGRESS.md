@@ -3109,3 +3109,13 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - Version 0.17.1 everywhere, and its release notes: the face video sorts photos with no date by the date entered, and shows it (PR #170).
 - No schema change (still v26): 0.15.0 to 0.17.1 open the same library. No new dependency.
+
+## Database backups (ADR-088) (2026-12-27)
+
+- Asked for by the owner: back up the database, not the photos; how many to keep and how often are in Settings.
+- **Core:** `library_backup` (`make`, `clean`, `due`, `to_remove`, `prepare_restore`, `finish_restore`) and `[library_backup]` in `config.toml`. **App:** `library_backup.rs`, a clock thread and five commands; a prepared restore is finished before the library is opened. **UI:** Settings → Database backup, a notice when one is missed, a Help topic.
+- Tried on the owner's library, read-only: backed up to a trial folder and restored into a scratch copy, everything the same (both removed afterwards).
+- No schema change, no new dependency.
+- A new real-app test (backup, restore, restart) found that a restarted Keepsake was ended with the old one on Windows; it now restarts itself (`restart.rs`).
+- After the owner tried it (the two backups could not be told apart): both are on the Backup screen, which starts with a choice between **Photos and videos** and **Database only**; every button and heading names its kind; Settings only links there.
+- Not done: used by the owner, macOS, CI.

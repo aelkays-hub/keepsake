@@ -181,7 +181,7 @@ test("backup and verify with the keyboard", async ({ page }) => {
   await page.keyboard.type("E:\\Backup");
   await tabTo(page, screen.getByTestId("backup-start"));
   await page.keyboard.press("Enter");
-  await expect(screen.getByTestId("backup-outcome")).toContainText("Backup finished");
+  await expect(screen.getByTestId("backup-outcome")).toContainText("Photo backup finished");
   await tabTo(page, screen.getByTestId("verify-now"));
   await page.keyboard.press("Enter");
   await expect(screen.getByTestId("backup-outcome")).toContainText("Verification finished");

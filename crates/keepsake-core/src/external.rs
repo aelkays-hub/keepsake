@@ -206,7 +206,7 @@ fn launch((prog, args): (String, Vec<String>)) -> Result<(), LibraryError> {
 /// A program the user opens stays open when Keepsake closes: on Windows it
 /// leaves the job that ends Keepsake's helpers with the app
 /// (`keepsake_platform::close_helpers_with_app`).
-fn outlive_app(cmd: &mut Command) {
+pub fn outlive_app(cmd: &mut Command) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
