@@ -193,6 +193,12 @@ export function Sidebar() {
           section: { kind: "all" },
           screen: "bursts",
         },
+        {
+          key: "aircraft-videos",
+          label: "Aircraft videos",
+          section: { kind: "all" },
+          screen: "aircraft-videos",
+        },
         { key: "backup", label: "Backup", section: { kind: "all" }, screen: "backup" },
         { key: "report", label: "Report", section: { kind: "all" }, screen: "report" },
         {

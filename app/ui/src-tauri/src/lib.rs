@@ -1,6 +1,7 @@
 mod about;
 mod ai;
 mod aircraft;
+mod aircraft_video;
 pub mod api;
 mod ask;
 mod background;
@@ -341,6 +342,14 @@ pub fn run() {
             undated::undated_look_stop,
             undated::undated_move,
             undated::undated_date,
+            aircraft_video::aircraft_video_choose,
+            aircraft_video::aircraft_video_show,
+            aircraft_video::aircraft_video_photos,
+            aircraft_video::aircraft_video_save,
+            aircraft_video::aircraft_video_default_name,
+            aircraft_video::aircraft_video_make,
+            aircraft_video::aircraft_video_status,
+            aircraft_video::aircraft_video_cancel,
             burst_video::burst_list,
             burst_video::burst_photos,
             burst_video::burst_sound_sample,

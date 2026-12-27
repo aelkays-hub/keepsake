@@ -2534,3 +2534,96 @@ dto! {
         pub small: u32,
     }
 }
+
+dto! {
+    /// Which aircraft a video is of (ADR-090): every part given must be
+    /// named on the photo.
+    pub struct AircraftOfDto {
+        pub registration: Option<String>,
+        pub airline: Option<String>,
+        pub aircraft_type: Option<String>,
+    }
+
+    /// One picture of an aircraft video.
+    pub struct AircraftVideoItemDto {
+        /// `C-FTJP`, `C-FTJP 2019` or `C-FTJP 2019-05-06`.
+        pub key: String,
+        pub photo: String,
+        pub name: String,
+        pub thumb: Option<String>,
+        pub registration: String,
+        pub airline: Option<String>,
+        pub aircraft_type: Option<String>,
+        /// `YYYY-MM-DD`.
+        pub date: String,
+        /// How many photos there are to choose from.
+        pub photos: u32,
+        pub chosen_by_user: bool,
+        pub removed: bool,
+    }
+
+    /// A photo to choose for a picture.
+    pub struct AircraftVideoPhotoDto {
+        pub photo: String,
+        pub name: String,
+        pub date: String,
+        pub thumb: Option<String>,
+    }
+
+    pub struct AircraftVideoChoiceDto {
+        pub key: String,
+        pub photo: String,
+    }
+
+    /// What the user changed, saved for these aircraft.
+    pub struct AircraftVideoPicksDto {
+        /// By registration (aircraft of one type together), not by date.
+        pub by_registration: bool,
+        /// The pictures' keys in the user's order, once one was dragged.
+        pub order: Vec<String>,
+        pub removed: Vec<String>,
+        pub chosen: Vec<AircraftVideoChoiceDto>,
+        pub seconds: f32,
+        /// A line under each picture: which aircraft, and when.
+        pub captions: bool,
+    }
+
+    /// The pictures of a video, in its order.
+    pub struct AircraftVideoDto {
+        /// `Air Canada Boeing 777-300ER`.
+        pub title: String,
+        /// One of each `aircraft`, or of each a `year` or a `day`.
+        pub per: String,
+        pub items: Vec<AircraftVideoItemDto>,
+        pub picks: AircraftVideoPicksDto,
+        /// Pictures in the video, and how long it is.
+        pub included: u32,
+        pub length_s: f32,
+        /// Photos that cannot be used: no date, or two registrations.
+        pub left_out: u32,
+        pub min_seconds: f32,
+        pub max_seconds: f32,
+        /// The aircraft finder is installed.
+        pub finder: bool,
+    }
+
+    /// Where choosing the photos or making the video stands.
+    pub struct AircraftVideoStatusDto {
+        /// `idle`, `choosing`, `making` (running), or `ready` (chosen),
+        /// `made`, `failed`, `stopped`.
+        pub phase: String,
+        pub done: u32,
+        pub total: u32,
+        pub error: Option<String>,
+        /// The video, once made.
+        pub path: Option<String>,
+        pub pictures: u32,
+        /// Photos that could not be read (left out), and those taken from
+        /// their thumbnail (their drive is unplugged).
+        pub skipped: u32,
+        /// The lines of text could not be drawn.
+        pub no_text: bool,
+        pub small: u32,
+        pub length_s: f32,
+    }
+}

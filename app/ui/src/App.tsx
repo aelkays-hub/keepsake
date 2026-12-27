@@ -19,6 +19,7 @@ import { LibraryBackupBanner } from "./components/LibraryBackupBanner";
 import { CalendarView } from "./components/CalendarView";
 import { CrashBanner } from "./components/CrashBanner";
 import { DetailsView } from "./components/DetailsView";
+import { AircraftVideosScreen } from "./components/AircraftVideosScreen";
 import { BurstVideosScreen } from "./components/BurstVideosScreen";
 import { DuplicatesScreen } from "./components/DuplicatesScreen";
 import { FirstRun } from "./components/FirstRun";
@@ -131,6 +132,12 @@ function Main() {
     return (
       <main className="main screen-main" aria-label="Duplicates">
         <DuplicatesScreen />
+      </main>
+    );
+  if (s.screen === "aircraft-videos")
+    return (
+      <main className="main screen-main" aria-label="Aircraft videos">
+        <AircraftVideosScreen />
       </main>
     );
   if (s.screen === "bursts")

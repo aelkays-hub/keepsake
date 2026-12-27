@@ -218,6 +218,19 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "aircraft-video",
+    title: "Make a video of aircraft over the years",
+    steps: [
+      "Open Tools → Aircraft videos. Choose One aircraft, An airline or A type, then click one in the list; type in Find to shorten it. For an airline, Type narrows it to one type of aircraft.",
+      "Keepsake shows one picture of each day for one aircraft, or one of each aircraft for an airline or a type. Change that at Pictures: a year, or a day.",
+      "It picks the best photo of each: sharp, well lit, the whole aircraft in it, and only one aircraft. Photos you gave stars go first.",
+      "Click a picture to use another photo, or to leave it out. Drag a picture to another place, or choose Order: By date, or By type and registration.",
+      "Set how long each picture shows, and choose the Size: HD, or 4K for a big or sharp screen. Untick Write which aircraft it is to leave out the line of text.",
+      "Click Make video and choose where to save it. Every aircraft is about the same size and in the middle. It is never turned around, so some face left and some right.",
+      "Your changes are kept for the next time. A photo needs a date and one registration to be used.",
+    ],
+  },
+  {
     id: "face-video-missing",
     title: "Faces: a day is missing from the face video",
     steps: [

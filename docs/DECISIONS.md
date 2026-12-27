@@ -2961,3 +2961,24 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 **Not done.** The light from day to day in a face video is not evened out; a face smaller than its place in the video is still enlarged; the pictures in between are still mixed from two photos. No new dependency, no schema change.
 
 **Tests.** `render::film`, `bursts::render`, `face_video::render` (unit), `burst_tests.rs`, `face_video_tests.rs`, `bursts.spec.ts`, `face-video.spec.ts`.
+
+---
+
+## ADR-090 — Aircraft videos over the years
+
+**Status**: Accepted (2026-12-27, product owner: "pictures of a single registration over the years", "AI to decide which is the best picture to use from a single day", "a video of all registrations I have for an airline or for a type for the airline"; then "Yes, start").
+
+**Decision** (`aircraft_video`, Tools → Aircraft videos).
+- **Four levels:** one registration, an airline, a type in an airline, a type. One picture a day or year of one aircraft; of the others one of each aircraft, or of each a year or a day.
+- **Which photos:** by the keywords on the photo itself. A photo with no date, or that names two registrations, is not used and is counted on the screen: which aircraft is which is not known.
+- **The best one** of each: up to 6 photos are looked at, those with stars first, else spread over the time. The aircraft finder already used by Read aircraft gives the box; the score is of how whole, side-on, sharp and well lit the aircraft is, and that it is alone. Thumbnails are read, not the photos. No new model.
+- **Lined up** by the box: at most 74% of the width or 62% of the height, in the middle, never cut, never enlarged more than 1.6 times. The view stays inside the photo, so no edge shows unless the photo is too small; then plain black.
+- **Never mirrored:** a registration would read backwards. So some aircraft face left and some right.
+- **The user decides:** another photo, left out, dragged to another place, by date or by type and registration. Kept in `recipes/aircraft-videos/`.
+- **A line of text**, on at first: registration, airline, type, date. Drawn by FFmpeg's subtitle filter, so no font or text library is added. With an FFmpeg that cannot, the video is made without and the screen says so.
+
+**Measured** on the owner's library, read-only, numbers only: an airline's 9,581 photos fall into 348 aircraft in 0.6 s; looking at 142 photos took 5.8 s on the graphics card, 91 took 10 s without it. An aircraft was found in all 233; the photo chosen had the whole aircraft in it for 46 of 46. 16 pictures of 1.5 s in HD took 37 s to make, 33 MB.
+
+**Not done.** Aircraft are not turned or lined up by nose and tail, only by the box. A photo with a wrong registration is used as it is named. No sound. No new dependency, no schema change.
+
+**Tests.** `aircraft_video` (unit), `aircraft_video_tests.rs`, `aircraftVideo.test.ts`, `aircraft-videos.spec.ts`.

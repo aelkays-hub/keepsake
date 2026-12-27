@@ -2,6 +2,7 @@
 //! methods only on repositories from a [`super::WriteTx`].
 
 mod ai;
+mod aircraft_photos;
 mod aircraft_report;
 mod assets;
 mod browse;
@@ -31,6 +32,7 @@ pub use ai::{
     Ai, AiCounts, AircraftReadRow, DayItem, EditAdviceRow, FinRow, RangeItem, RegisterRow,
     RegisterSource,
 };
+pub use aircraft_photos::{AircraftOf, AircraftPhoto};
 pub use aircraft_report::{
     AircraftGroup, AircraftReport, AircraftReportRepo, AircraftRow, AircraftTotals, AircraftYear,
     FLIGHT_KINDS, NO_FLIGHT_FROM,

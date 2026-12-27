@@ -184,7 +184,7 @@ pub fn face_video_cancel() {
     CANCEL.store(true, Ordering::SeqCst);
 }
 
-fn thumb(cat: &Catalog, cache: &Cache, asset: AssetId) -> Option<String> {
+pub(crate) fn thumb(cat: &Catalog, cache: &Cache, asset: AssetId) -> Option<String> {
     let hash = source::source_hash(cat, asset).ok()??;
     convert::cached(cache, Some(&hash), Variant::Thumb1024)
         .or_else(|| convert::cached(cache, Some(&hash), Variant::Thumb256))

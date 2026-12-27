@@ -59,6 +59,12 @@ import type { EditSuggestionDto } from "./bindings/EditSuggestionDto";
 import type { MeasuredDto } from "./bindings/MeasuredDto";
 import type { FlightExportStatusDto } from "./bindings/FlightExportStatusDto";
 import type { FaceVideoDaysDto } from "./bindings/FaceVideoDaysDto";
+import type { AircraftOfDto } from "./bindings/AircraftOfDto";
+import type { AircraftVideoDto } from "./bindings/AircraftVideoDto";
+import type { AircraftVideoItemDto } from "./bindings/AircraftVideoItemDto";
+import type { AircraftVideoPhotoDto } from "./bindings/AircraftVideoPhotoDto";
+import type { AircraftVideoPicksDto } from "./bindings/AircraftVideoPicksDto";
+import type { AircraftVideoStatusDto } from "./bindings/AircraftVideoStatusDto";
 import type { BurstDto } from "./bindings/BurstDto";
 import type { BurstPhotoDto } from "./bindings/BurstPhotoDto";
 import type { BurstPickDto } from "./bindings/BurstPickDto";
@@ -145,6 +151,12 @@ export type {
   FaceDto,
   FacesStatus,
   FaceVideoDaysDto,
+  AircraftOfDto,
+  AircraftVideoDto,
+  AircraftVideoItemDto,
+  AircraftVideoPhotoDto,
+  AircraftVideoPicksDto,
+  AircraftVideoStatusDto,
   BurstDto,
   BurstPhotoDto,
   BurstPickDto,
@@ -491,6 +503,21 @@ export const api = {
     invoke<FlightExportStatusDto>("flight_export_start", { path, aviationOnly }),
   flightExportStatus: () => invoke<FlightExportStatusDto>("flight_export_status"),
   flightExportCancel: () => invoke<void>("flight_export_cancel"),
+  /** Choose the best photos of these aircraft, in the background; `per`
+   * null: as last time (ADR-090). */
+  aircraftVideoChoose: (of: AircraftOfDto, per: string | null) =>
+    invoke<AircraftVideoStatusDto>("aircraft_video_choose", { of, per }),
+  aircraftVideoStatus: () => invoke<AircraftVideoStatusDto>("aircraft_video_status"),
+  aircraftVideoCancel: () => invoke<void>("aircraft_video_cancel"),
+  aircraftVideoShow: (of: AircraftOfDto) => invoke<AircraftVideoDto>("aircraft_video_show", { of }),
+  aircraftVideoPhotos: (of: AircraftOfDto, key: string) =>
+    invoke<AircraftVideoPhotoDto[]>("aircraft_video_photos", { of, key }),
+  aircraftVideoSave: (of: AircraftOfDto, picks: AircraftVideoPicksDto) =>
+    invoke<AircraftVideoDto>("aircraft_video_save", { of, picks }),
+  aircraftVideoDefaultName: (of: AircraftOfDto) =>
+    invoke<string>("aircraft_video_default_name", { of }),
+  aircraftVideoMake: (of: AircraftOfDto, size: VideoSize, path: string) =>
+    invoke<AircraftVideoStatusDto>("aircraft_video_make", { of, size, path }),
   burstList: () => invoke<BurstDto[]>("burst_list"),
   burstPhotos: (burst: string) => invoke<BurstPhotoDto[]>("burst_photos", { burst }),
   burstVideoMake: (

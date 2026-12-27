@@ -2150,7 +2150,7 @@ button.danger {
 .dup-picture img {
   display: block;
   width: 100%;
-  max-height: 42vh;
+  max-height: 34vh;
   object-fit: contain;
   background: var(--panel-2);
 }
@@ -2395,6 +2395,105 @@ button.danger {
   right: 3px;
   padding: 0 6px;
   line-height: 18px;
+}
+
+/* Aircraft videos (ADR-090) */
+.air-layout {
+  grid-template-columns: minmax(220px, 26%) minmax(0, 1fr);
+}
+.air-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.air-list {
+  flex: 1;
+  padding: 2px;
+}
+.air-list > button {
+  display: block;
+  width: 100%;
+  margin-bottom: 4px;
+  text-align: left;
+}
+.air-list > button.on {
+  border-color: var(--accent);
+}
+.air-list > button .small {
+  display: block;
+  font-size: 11px;
+}
+.air-video h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.air-video > .row {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.air-video p {
+  margin: 0;
+}
+.air-video button.link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+}
+.air-open {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 8px;
+}
+.air-open .burst-picture {
+  flex: none;
+  height: 34vh;
+}
+.air-open .burst-frames img,
+.air-open .burst-frames .ph {
+  display: block;
+  width: 108px;
+  height: 72px;
+  object-fit: cover;
+}
+.air-tiles {
+  margin: 0;
+  padding: 2px;
+  list-style: none;
+}
+.air-tiles li {
+  position: relative;
+}
+.air-tiles li.before::before,
+.air-tiles li.after::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.air-tiles li.before::before {
+  left: -6px;
+}
+.air-tiles li.after::after {
+  right: -6px;
+}
+.air-tiles .card-tile {
+  width: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+.air-tiles .card-tile.out {
+  opacity: 0.45;
+}
+.air-tiles .card-tile.lifted {
+  opacity: 0.4;
 }
 
 /* Edit suggestions (ADR-042) */
