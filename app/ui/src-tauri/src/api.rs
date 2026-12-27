@@ -1685,8 +1685,9 @@ dto! {
         pub folder: Option<String>,
         /// Once a week instead of once a day.
         pub weekly: bool,
-        pub keep_days: u32,
-        pub keep_weeks: u32,
+        /// Days, then weeks; made weekly: weeks, then months.
+        pub keep_recent: u32,
+        pub keep_older: u32,
     }
 
     pub struct LibraryBackupItem {

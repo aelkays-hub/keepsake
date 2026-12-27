@@ -11,4 +11,8 @@ auto: boolean, folder: string | null,
 /**
  * Once a week instead of once a day.
  */
-weekly: boolean, keepDays: number, keepWeeks: number, };
+weekly: boolean, 
+/**
+ * Days, then weeks; made weekly: weeks, then months.
+ */
+keepRecent: number, keepOlder: number, };

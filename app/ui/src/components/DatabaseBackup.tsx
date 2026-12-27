@@ -81,8 +81,8 @@ export function DatabaseBackup() {
   const [info, setInfo] = useState<LibraryBackupInfo | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [ask, setAsk] = useState<LibraryBackupItem | null>(null);
-  const [days, setDays] = useState("7");
-  const [weeks, setWeeks] = useState("4");
+  const [recent, setRecent] = useState("7");
+  const [older, setOlder] = useState("4");
   const load = useCallback(
     () =>
       api
@@ -92,12 +92,12 @@ export function DatabaseBackup() {
     [],
   );
   useEffect(() => void load(), [load]);
-  const savedDays = info?.prefs.keepDays;
-  const savedWeeks = info?.prefs.keepWeeks;
+  const savedRecent = info?.prefs.keepRecent;
+  const savedOlder = info?.prefs.keepOlder;
   useEffect(() => {
-    if (savedDays !== undefined) setDays(String(savedDays));
-    if (savedWeeks !== undefined) setWeeks(String(savedWeeks));
-  }, [savedDays, savedWeeks]);
+    if (savedRecent !== undefined) setRecent(String(savedRecent));
+    if (savedOlder !== undefined) setOlder(String(savedOlder));
+  }, [savedRecent, savedOlder]);
   // While one runs, once a second; else now and then (one may start).
   const running = info?.running ?? null;
   useEffect(() => {
@@ -114,8 +114,8 @@ export function DatabaseBackup() {
       .then(setInfo)
       .catch((e) => {
         setProblem(String(e));
-        setDays(String(p.keepDays));
-        setWeeks(String(p.keepWeeks));
+        setRecent(String(p.keepRecent));
+        setOlder(String(p.keepOlder));
       });
   };
   const start = (work: Promise<void>) => {
@@ -178,33 +178,34 @@ export function DatabaseBackup() {
           </select>
         </label>
         <label>
-          Keep the last (days)
+          {p.weekly ? "Keep the last (weeks)" : "Keep the last (days)"}
           <input
             type="number"
             min={1}
             max={60}
-            value={days}
-            onChange={(e) => setDays(e.target.value)}
-            onBlur={() => Number(days) !== p.keepDays && save({ keepDays: Number(days) })}
-            data-testid="lb-days"
+            value={recent}
+            onChange={(e) => setRecent(e.target.value)}
+            onBlur={() => Number(recent) !== p.keepRecent && save({ keepRecent: Number(recent) })}
+            data-testid="lb-recent"
           />
         </label>
         <label>
-          Then one a week for (weeks)
+          {p.weekly ? "Then one a month for (months)" : "Then one a week for (weeks)"}
           <input
             type="number"
             min={0}
             max={52}
-            value={weeks}
-            onChange={(e) => setWeeks(e.target.value)}
-            onBlur={() => Number(weeks) !== p.keepWeeks && save({ keepWeeks: Number(weeks) })}
-            data-testid="lb-weeks"
+            value={older}
+            onChange={(e) => setOlder(e.target.value)}
+            onBlur={() => Number(older) !== p.keepOlder && save({ keepOlder: Number(older) })}
+            data-testid="lb-older"
           />
         </label>
       </div>
       <p className="muted">
         Older backups are removed only after a new one has been made and checked, and only ones
-        Keepsake made here. Of several on one day, the newest is kept.
+        Keepsake made here. Of several {p.weekly ? "in one week" : "on one day"}, the newest is
+        kept.
       </p>
 
       {p.folder && !info.connected && (

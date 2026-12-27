@@ -1299,8 +1299,8 @@ export function installMock(): void {
       auto: true,
       folder: params.has("backups") ? "D:\\Backups" : null,
       weekly: false,
-      keepDays: 7,
-      keepWeeks: 4,
+      keepRecent: 7,
+      keepOlder: 4,
     },
     connected: params.has("backups"),
     backups: Array.from({ length: Number(params.get("backups") ?? 0) }, (_, i) => backup(26 - i)),
@@ -2726,7 +2726,8 @@ export function installMock(): void {
           return { ...backups };
         case "library_backup_set": {
           const p = a.prefs as LibraryBackupPrefs;
-          if (p.keepDays < 1 || p.keepDays > 60) throw new Error("keep between 1 and 60 days");
+          if (p.keepRecent < 1 || p.keepRecent > 60)
+            throw new Error(`keep between 1 and 60 ${p.weekly ? "weeks" : "days"}`);
           backups.prefs = p;
           // Z: is a drive that is not connected.
           backups.connected = !!p.folder && !p.folder.startsWith("Z:");

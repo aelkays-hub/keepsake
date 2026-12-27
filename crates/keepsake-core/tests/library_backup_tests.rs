@@ -149,7 +149,7 @@ fn cleaning_removes_only_its_own_old_backups() {
     write(&folder, "2026-12-01 09-00-00/my notes.txt", "mine");
     let other = Library::create(&_d.path().join("other")).unwrap();
     back_up(&other, &folder, -5);
-    assert_eq!(clean(&folder, lib.id(), 2, 0).unwrap(), 2);
+    assert_eq!(clean(&folder, lib.id(), false, 2, 0).unwrap(), 2);
     let names: Vec<String> = list(&folder, lib.id())
         .unwrap()
         .into_iter()

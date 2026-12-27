@@ -22,8 +22,8 @@ test("starts with a folder to choose, daily, 7 days and 4 weeks", async ({ page 
   const card = await open(page, "");
   await expect(card.getByTestId("lb-auto")).toBeChecked();
   await expect(card.getByTestId("lb-often")).toHaveValue("day");
-  await expect(card.getByTestId("lb-days")).toHaveValue("7");
-  await expect(card.getByTestId("lb-weeks")).toHaveValue("4");
+  await expect(card.getByTestId("lb-recent")).toHaveValue("7");
+  await expect(card.getByTestId("lb-older")).toHaveValue("4");
   await expect(card.getByTestId("lb-now")).toBeDisabled();
   await card.getByTestId("lb-browse").click();
   await expect(card.getByTestId("lb-folder")).not.toHaveValue("");
@@ -33,18 +33,24 @@ test("starts with a folder to choose, daily, 7 days and 4 weeks", async ({ page 
 
 test("the choices are saved, and a wrong number is refused and put back", async ({ page }) => {
   const card = await open(page, "&backups=3");
+  await expect(card.getByLabel("Keep the last (days)")).toHaveValue("7");
+  await expect(card.getByLabel("Then one a week for (weeks)")).toHaveValue("4");
+  await expect(card).toContainText("Of several on one day");
   await card.getByTestId("lb-often").selectOption("week");
-  await card.getByTestId("lb-days").fill("14");
-  await card.getByTestId("lb-days").blur();
+  await expect(card.getByLabel("Keep the last (weeks)")).toHaveValue("7");
+  await expect(card.getByLabel("Then one a month for (months)")).toHaveValue("4");
+  await expect(card).toContainText("Of several in one week");
+  await card.getByTestId("lb-recent").fill("14");
+  await card.getByTestId("lb-recent").blur();
   await expect
     .poll(async () => (await calls(page, "library_backup_set")).at(-1))
     .toEqual({
-      prefs: { auto: true, folder: "D:\\Backups", weekly: true, keepDays: 14, keepWeeks: 4 },
+      prefs: { auto: true, folder: "D:\\Backups", weekly: true, keepRecent: 14, keepOlder: 4 },
     });
-  await card.getByTestId("lb-days").fill("0");
-  await card.getByTestId("lb-days").blur();
-  await expect(card.getByTestId("lb-problem")).toContainText("between 1 and 60 days");
-  await expect(card.getByTestId("lb-days")).toHaveValue("14");
+  await card.getByTestId("lb-recent").fill("0");
+  await card.getByTestId("lb-recent").blur();
+  await expect(card.getByTestId("lb-problem")).toContainText("between 1 and 60 weeks");
+  await expect(card.getByTestId("lb-recent")).toHaveValue("14");
 });
 
 test("back up now shows what it does, then the new backup", async ({ page }) => {

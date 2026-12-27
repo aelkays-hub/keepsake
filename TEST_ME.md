@@ -18,9 +18,11 @@ Windows and macOS alike.
    - **Expected:** it says what it is doing (up to about two minutes on a large library), then the backup is listed with its date and size. The folder holds no photo or video.
 4. Give a photo a new tag. Click **Restore…** beside the backup, then **Restore database and restart**.
    - **Expected:** Keepsake restarts by itself; the tag is gone, everything else is there. The library's `backups` folder has a `before-restore-…` folder.
-5. Leave Keepsake open the next day.
+5. Choose **Once a week**.
+   - **Expected:** the two numbers now say **Keep the last (weeks)** and **Then one a month for (months)**. **Once a day** puts days and weeks back.
+6. Leave Keepsake open the next day.
    - **Expected:** a new backup is made by itself within a few minutes.
-6. Unplug the drive and leave Keepsake open on a day without a backup.
+7. Unplug the drive and leave Keepsake open on a day without a backup.
    - **Expected:** "Your database was not backed up", once; it is made after you plug the drive in.
 
 ## Burst videos

@@ -373,9 +373,10 @@ pub struct LibraryBackupSettings {
     pub folder: Option<PathBuf>,
     /// Once a week instead of once a day.
     pub weekly: bool,
-    /// Kept: the newest of each of this many days, then of this many weeks.
-    pub keep_days: u32,
-    pub keep_weeks: u32,
+    /// Kept: the newest of each of this many days, then of each of
+    /// `keep_older` weeks before them. Made weekly: weeks, then months.
+    pub keep_recent: u32,
+    pub keep_older: u32,
 }
 
 impl Default for LibraryBackupSettings {
@@ -384,8 +385,8 @@ impl Default for LibraryBackupSettings {
             auto: true,
             folder: None,
             weekly: false,
-            keep_days: 7,
-            keep_weeks: 4,
+            keep_recent: 7,
+            keep_older: 4,
         }
     }
 }
@@ -535,7 +536,7 @@ mod tests {
         let s: Settings = toml::from_str("default_library = 'D:/K'\n").unwrap();
         let b = &s.library_backup;
         assert!(b.auto && b.folder.is_none() && !b.weekly);
-        assert_eq!((b.keep_days, b.keep_weeks), (7, 4));
+        assert_eq!((b.keep_recent, b.keep_older), (7, 4));
         let s: Settings = toml::from_str("[library_backup]\nfolder = 'D:/B'\n").unwrap();
         assert!(s.library_backup.auto);
         let text = toml::to_string_pretty(&s).unwrap();

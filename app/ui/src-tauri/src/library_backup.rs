@@ -221,8 +221,8 @@ fn back_up(app: &AppHandle, state: &AppState) -> CmdResult<()> {
                     secs = started.elapsed().as_secs(),
                     "database backed up"
                 );
-                let (days, weeks) = (s.keep_days as usize, s.keep_weeks as usize);
-                core::clean(&folder, open.lib.id(), days, weeks)
+                let (recent, older) = (s.keep_recent as usize, s.keep_older as usize);
+                core::clean(&folder, open.lib.id(), s.weekly, recent, older)
                     .map_err(|e| format!("backed up, but an old backup could not go: {e}"))
             })();
             let failed = made.err().filter(|_| !cancel.load(Ordering::SeqCst));
@@ -243,8 +243,8 @@ fn prefs(s: &LibraryBackupSettings) -> LibraryBackupPrefs {
         auto: s.auto,
         folder: s.folder.as_deref().map(convert::path_text),
         weekly: s.weekly,
-        keep_days: s.keep_days,
-        keep_weeks: s.keep_weeks,
+        keep_recent: s.keep_recent,
+        keep_older: s.keep_older,
     }
 }
 
@@ -285,11 +285,16 @@ pub fn library_backup_info(state: State<'_, AppState>) -> CmdResult<LibraryBacku
 
 /// Check and take over `p`.
 fn apply(s: &mut LibraryBackupSettings, p: &LibraryBackupPrefs) -> CmdResult<()> {
-    if !(1..=60).contains(&p.keep_days) {
-        return Err("keep between 1 and 60 days".into());
+    let (recent, older) = if p.weekly {
+        ("weeks", "months")
+    } else {
+        ("days", "weeks")
+    };
+    if !(1..=60).contains(&p.keep_recent) {
+        return Err(format!("keep between 1 and 60 {recent}"));
     }
-    if p.keep_weeks > 52 {
-        return Err("keep at most 52 weeks".into());
+    if p.keep_older > 52 {
+        return Err(format!("keep at most 52 {older}"));
     }
     let folder = p
         .folder
@@ -304,8 +309,8 @@ fn apply(s: &mut LibraryBackupSettings, p: &LibraryBackupPrefs) -> CmdResult<()>
         auto: p.auto,
         folder,
         weekly: p.weekly,
-        keep_days: p.keep_days,
-        keep_weeks: p.keep_weeks,
+        keep_recent: p.keep_recent,
+        keep_older: p.keep_older,
     };
     Ok(())
 }
@@ -469,15 +474,15 @@ mod tests {
         p.folder = Some("relative".into());
         assert!(apply(&mut s, &p).is_err());
         p.folder = Some("  ".into());
-        p.keep_days = 0;
+        p.keep_recent = 0;
         assert!(apply(&mut s, &p).is_err());
-        p.keep_days = 14;
-        p.keep_weeks = 53;
+        p.keep_recent = 14;
+        p.keep_older = 53;
         assert!(apply(&mut s, &p).is_err());
         assert_eq!(s, LibraryBackupSettings::default(), "nothing taken");
-        p.keep_weeks = 0;
+        p.keep_older = 0;
         apply(&mut s, &p).unwrap();
-        assert_eq!((s.folder, s.keep_days, s.keep_weeks), (None, 14, 0));
+        assert_eq!((s.folder, s.keep_recent, s.keep_older), (None, 14, 0));
     }
 
     #[test]

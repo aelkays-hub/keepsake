@@ -150,27 +150,34 @@ pub fn due(weekly: bool, last: Option<NaiveDate>, today: NaiveDate) -> bool {
     }
 }
 
-/// Which of `made` (newest first) to remove: kept are the newest of each of
-/// the last `days` days that have one, then the newest of each of the
-/// `weeks` weeks before those. The newest is always kept.
-pub fn to_remove(made: &[NaiveDateTime], days: usize, weeks: usize) -> Vec<usize> {
+/// Which of `made` (newest first) to remove. Made daily: kept are the newest
+/// of each of the last `recent` days that have one, then the newest of each
+/// of the `older` weeks before those. Made weekly: the same with weeks, then
+/// months. The newest is always kept.
+pub fn to_remove(made: &[NaiveDateTime], weekly: bool, recent: usize, older: usize) -> Vec<usize> {
     let week = |d: NaiveDate| (d.iso_week().year(), d.iso_week().week());
-    let mut kept_days: BTreeSet<NaiveDate> = BTreeSet::new();
-    let mut day_weeks = BTreeSet::new();
-    let mut kept_weeks = BTreeSet::new();
+    // The short and the long period a day is in.
+    let periods = |d: NaiveDate| {
+        if weekly {
+            (week(d), (d.year(), d.month()))
+        } else {
+            ((d.year(), d.ordinal()), week(d))
+        }
+    };
+    let mut kept_short = BTreeSet::new();
+    let mut covered = BTreeSet::new();
+    let mut kept_long = BTreeSet::new();
     let mut gone = Vec::new();
     for (i, t) in made.iter().enumerate() {
-        let d = t.date();
-        if kept_days.contains(&d) {
+        let (short, long) = periods(t.date());
+        if kept_short.contains(&short) {
             gone.push(i);
-        } else if kept_days.len() < days.max(1) {
-            kept_days.insert(d);
-            day_weeks.insert(week(d));
-        } else if !day_weeks.contains(&week(d))
-            && !kept_weeks.contains(&week(d))
-            && kept_weeks.len() < weeks
+        } else if kept_short.len() < recent.max(1) {
+            kept_short.insert(short);
+            covered.insert(long);
+        } else if !covered.contains(&long) && !kept_long.contains(&long) && kept_long.len() < older
         {
-            kept_weeks.insert(week(d));
+            kept_long.insert(long);
         } else {
             gone.push(i);
         }
@@ -183,13 +190,14 @@ pub fn to_remove(made: &[NaiveDateTime], days: usize, weeks: usize) -> Vec<usize
 pub fn clean(
     folder: &Path,
     id: uuid::Uuid,
-    days: usize,
-    weeks: usize,
+    weekly: bool,
+    recent: usize,
+    older: usize,
 ) -> Result<u64, LibraryError> {
     let all = list(folder, id)?;
     let times: Vec<NaiveDateTime> = all.iter().map(|f| f.when).collect();
     let mut n = 0;
-    for i in to_remove(&times, days, weeks) {
+    for i in to_remove(&times, weekly, recent, older) {
         remove_backup(&all[i].dir)?;
         n += 1;
     }
@@ -653,7 +661,7 @@ mod tests {
         for i in 0..90 {
             let d = day(9, 1) + chrono::Duration::days(i);
             have.insert(0, d.and_hms_opt(9, 0, 0).unwrap());
-            for i in to_remove(&have, 7, 4).into_iter().rev() {
+            for i in to_remove(&have, false, 7, 4).into_iter().rev() {
                 have.remove(i);
             }
             assert!(have.len() <= 11, "{}", have.len());
@@ -671,9 +679,39 @@ mod tests {
     }
 
     #[test]
+    fn a_weekly_habit_settles_at_seven_weeks_and_four_months() {
+        let mut have: Vec<NaiveDateTime> = Vec::new();
+        for i in 0..60 {
+            let d = day(1, 4) + chrono::Duration::weeks(i);
+            have.insert(0, d.and_hms_opt(9, 0, 0).unwrap());
+            for i in to_remove(&have, true, 7, 4).into_iter().rev() {
+                have.remove(i);
+            }
+            assert!(have.len() <= 11, "{}", have.len());
+        }
+        assert_eq!(have.len(), 11);
+        for w in have[..7].windows(2) {
+            assert_eq!((w[0].date() - w[1].date()).num_days(), 7);
+        }
+        // Then one a month: each in the month before the last.
+        for w in have[6..].windows(2) {
+            let n = |t: &NaiveDateTime| t.date().year() * 12 + t.date().month0() as i32;
+            assert_eq!(n(&w[0]) - n(&w[1]), 1);
+        }
+    }
+
+    #[test]
+    fn made_weekly_two_in_one_week_keep_the_newest() {
+        let t = |d| day(12, d).and_hms_opt(9, 0, 0).unwrap();
+        // December 21 to 27, 2026 is one week.
+        assert_eq!(to_remove(&[t(27), t(25), t(20)], true, 7, 4), [1]);
+        assert_eq!(to_remove(&[t(27), t(25), t(20)], false, 7, 4), [0usize; 0]);
+    }
+
+    #[test]
     fn several_on_one_day_keep_the_newest_and_the_newest_always_stays() {
         let t = |h| day(12, 27).and_hms_opt(h, 0, 0).unwrap();
-        assert_eq!(to_remove(&[t(12), t(9), t(8)], 7, 4), [1, 2]);
-        assert_eq!(to_remove(&[t(12)], 0, 0), Vec::<usize>::new());
+        assert_eq!(to_remove(&[t(12), t(9), t(8)], false, 7, 4), [1, 2]);
+        assert_eq!(to_remove(&[t(12)], false, 0, 0), Vec::<usize>::new());
     }
 }
