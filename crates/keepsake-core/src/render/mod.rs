@@ -17,6 +17,7 @@
 pub mod backfill;
 pub mod cache;
 pub mod card;
+pub mod film;
 pub mod full;
 pub mod recipe;
 pub mod service;

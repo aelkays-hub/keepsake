@@ -3,10 +3,12 @@
 //! a little closer than the photos (ADR-085); else every photo is whole.
 //! Several bursts can follow one another in one video (ADR-086).
 //!
-//! The photos are only read: their 2560 px preview, else the picture in the
-//! file, else (its drive unplugged) the thumbnail. The video is a new file,
+//! The photos are only read: their 2560 px preview when it is big enough,
+//! else the photo itself, a RAW developed (ADR-089), else (its drive
+//! unplugged) what there is of it. The video is a new file,
 //! written by the face video's encoder ([`Ffmpeg`]).
 
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -19,17 +21,19 @@ use super::points::{same, Pair, Points};
 use super::sound::{Sound, Track};
 use super::steady::{views, View};
 use crate::catalog::{AssetId, Catalog};
-use crate::face_video::render::{Ffmpeg, FrameSink, FPS};
+use crate::face_video::render::{Ffmpeg, FrameSink};
 use crate::face_video::FaceVideoError as Error;
 use crate::library::Library;
 use crate::probe::exiftool::ExifTool;
-use crate::render::video::detect;
-use crate::render::{source, still, Cache, RenderTools, Variant};
+use crate::render::film::{self, Found, Quality, Taken};
+use crate::render::{still, Cache, RenderTools};
 
-/// The video's long edge, at most (pixels). Its shape is the photos'.
-pub const LONG_EDGE: u32 = 1920;
-/// The photos are kept this much bigger than the frame when the frame is
-/// closer than they are.
+/// Frames per second: movement is smoother than at the face video's 30.
+pub const FPS: u32 = 60;
+/// This many photos are read side by side.
+const AT_ONCE: usize = 4;
+/// The photos are kept this much bigger than the frame: it is closer than
+/// they are, and reading between their pixels costs less detail.
 const KEPT: f64 = 1.2;
 /// Twice and one and a half times as fast as it was, as fast, half and a
 /// quarter of that.
@@ -82,8 +86,10 @@ fn with_a_frame(inputs: &[Input], speed: f32) -> Vec<Input> {
 
 /// The video's size for photos of `w` × `h`: the same shape, even sides (as
 /// H.264 needs), never bigger than the photo.
-pub fn size_for(w: u32, h: u32) -> (u32, u32) {
-    fitted(w, h, LONG_EDGE)
+pub fn size_for(w: u32, h: u32, quality: Quality) -> (u32, u32) {
+    let (long, short) = quality.within();
+    let edge = f64::from(short) * f64::from(w.max(h)) / f64::from(w.min(h).max(1));
+    fitted(w, h, long.min(edge.round() as u32))
 }
 
 fn fitted(w: u32, h: u32, edge: u32) -> (u32, u32) {
@@ -135,47 +141,6 @@ pub fn whole(img: &RgbImage, size: (u32, u32)) -> Result<RgbImage, Error> {
     let (x, y) = ((w - nw) / 2, (h - nh) / 2);
     imageops::replace(&mut out, &fitted, i64::from(x), i64::from(y));
     Ok(out)
-}
-
-/// Where a photo's picture came from.
-struct Source {
-    img: RgbImage,
-    small: bool,
-}
-
-fn read(
-    cat: &mut Catalog,
-    lib: &Library,
-    cache: &Cache,
-    tools: &RenderTools,
-    exif: Option<&ExifTool>,
-    asset: AssetId,
-) -> Result<Source, Error> {
-    let open = |p: &Path| -> Result<RgbImage, Error> {
-        Ok(still::decode(&std::fs::read(p)?, None)?.to_rgb8())
-    };
-    if let Some(p) = cache.lookup(cat, asset, Variant::Preview2560)? {
-        if let Ok(img) = open(&p) {
-            return Ok(Source { img, small: false });
-        }
-    }
-    let original = source::locate(cat, lib, asset).and_then(|src| {
-        let scratch = cache.temp_path("frame")?;
-        still::picture(&src, tools, exif, &scratch)
-    });
-    match original {
-        Ok(img) => Ok(Source {
-            img: img.to_rgb8(),
-            small: false,
-        }),
-        Err(e) => match cache.lookup(cat, asset, Variant::Thumb1024)? {
-            Some(p) => Ok(Source {
-                img: open(&p)?,
-                small: true,
-            }),
-            None => Err(e.into()),
-        },
-    }
 }
 
 /// What is known of the photos before the first frame can be placed.
@@ -339,19 +304,38 @@ struct Reader<'a> {
     cache: &'a Cache,
     tools: &'a RenderTools,
     exif: Option<ExifTool>,
+    quality: Quality,
 }
 
 impl Reader<'_> {
-    fn read(&mut self, asset: AssetId) -> Result<Source, Error> {
-        let exif = self.exif.as_ref();
-        read(self.cat, self.lib, self.cache, self.tools, exif, asset)
+    /// The pictures of `photos`, in order, read side by side.
+    fn read(&mut self, photos: &[Input]) -> Vec<Result<Taken, Error>> {
+        let found: Vec<Result<Found, _>> = (photos.iter())
+            .map(|i| film::find(self.cat, self.lib, self.cache, i.asset))
+            .collect();
+        let (tools, exif) = (self.tools, self.exif.as_ref());
+        let enough = |img: &RgbImage| {
+            let (w, h) = size_for(img.width(), img.height(), self.quality);
+            let long = img.width().max(img.height());
+            // A preview as big as its frame may be of a bigger photo.
+            f64::from(long) >= f64::from(w.max(h)) * KEPT
+        };
+        std::thread::scope(|s| {
+            let all: Vec<_> = (found.into_iter())
+                .map(|f| s.spawn(move || Ok(f?.read(tools, exif, &enough)?)))
+                .collect();
+            (all.into_iter())
+                .map(|t| t.join().unwrap_or(Err(Error::Nothing)))
+                .collect()
+        })
     }
 
     /// The frame for a video of all of `bursts`.
     fn frame(&mut self, bursts: &[Vec<Input>]) -> Option<(u32, u32)> {
+        let quality = self.quality;
         let sizes: Vec<(u32, u32)> = (bursts.iter())
-            .filter_map(|b| b.iter().find_map(|i| self.read(i.asset).ok()))
-            .map(|p| size_for(p.img.width(), p.img.height()))
+            .filter_map(|b| (b.iter()).find_map(|i| self.read(&[*i]).pop()?.ok()))
+            .map(|p| size_for(p.img.width(), p.img.height(), quality))
             .collect();
         frame_of(&sizes)
     }
@@ -371,6 +355,7 @@ pub fn make(
     speed: f32,
     steady: bool,
     sound: Option<&Sound>,
+    quality: Quality,
     out: &Path,
     progress: &mut dyn FnMut(u64, u64),
     cancel: &AtomicBool,
@@ -383,6 +368,7 @@ pub fn make(
         cache,
         tools,
         exif: ExifTool::start(&tools.exiftool, Duration::from_secs(30)).ok(),
+        quality,
     };
     let mut enc = None;
     let made = all(
@@ -443,23 +429,32 @@ fn all(
         // Kept packed: a long burst would fill the memory.
         let mut kept: Vec<Vec<u8>> = Vec::new();
         let mut small = 0;
+        let mut ahead = VecDeque::new();
         for (i, input) in inputs.iter().enumerate() {
             progress(before + i as u64, total);
             if cancel.load(Ordering::Relaxed) {
                 return Err(Error::Cancelled);
             }
-            match from.read(input.asset) {
+            if ahead.is_empty() {
+                let next = &inputs[i..(i + AT_ONCE).min(inputs.len())];
+                ahead.extend(from.read(next));
+            }
+            let Some(read) = ahead.pop_front() else {
+                break;
+            };
+            match read {
                 Ok(p) => {
                     small += u64::from(p.small);
                     let (w, h) = p.img.dimensions();
                     let (_, keep) = *size.get_or_insert_with(|| {
-                        let out = inside((w, h), *frame.get_or_insert(size_for(w, h)));
+                        let out =
+                            inside((w, h), *frame.get_or_insert(size_for(w, h, from.quality)));
                         // Closer than the photos, so from bigger ones; the
                         // shape stays exactly the frame's.
                         let (long, has) = (out.0.max(out.1), w.max(h));
                         let edge = ((f64::from(long) * KEPT) as u32).min(has);
                         let kept = fitted(out.0 * 2, out.1 * 2, edge);
-                        (out, if steady && has > long { kept } else { out })
+                        (out, if has > long { kept } else { out })
                     });
                     let img = whole(&p.img, keep)?;
                     plan.add(input.at_ms, &img);
@@ -484,10 +479,7 @@ fn all(
         made.small += small;
         let sink: &mut Ffmpeg = match enc {
             Some(e) => e,
-            None => {
-                let encoder = detect(&from.tools.ffmpeg, None)?;
-                enc.insert(Ffmpeg::start(&from.tools.ffmpeg, &encoder, frame, out)?)
-            }
+            None => enc.insert(Ffmpeg::start(&from.tools.ffmpeg, frame, FPS, out)?),
         };
         let mut sink = Framed { size: frame, sink };
         let mut again = |k: usize| {
@@ -520,10 +512,14 @@ mod tests {
 
     #[test]
     fn the_video_has_the_photos_shape_and_even_sides() {
-        assert_eq!(size_for(6000, 4000), (1920, 1280));
-        assert_eq!(size_for(4000, 6000), (1280, 1920));
-        assert_eq!(size_for(1616, 1080), (1616, 1080));
-        assert_eq!(size_for(801, 533), (802, 534));
+        assert_eq!(size_for(6000, 4000, Quality::Hd), (1920, 1280));
+        assert_eq!(size_for(4000, 6000, Quality::Hd), (1280, 1920));
+        assert_eq!(size_for(1616, 1080, Quality::Hd), (1616, 1080));
+        assert_eq!(size_for(801, 533, Quality::Hd), (802, 534));
+        assert_eq!(size_for(6000, 4000, Quality::FourK), (3240, 2160));
+        assert_eq!(size_for(4000, 6000, Quality::FourK), (2160, 3240));
+        assert_eq!(size_for(6000, 3376, Quality::FourK), (3840, 2160));
+        assert_eq!(size_for(2560, 1707, Quality::FourK), (2560, 1708));
     }
 
     #[test]
@@ -570,22 +566,22 @@ mod tests {
 
     #[test]
     fn it_lasts_as_long_as_the_burst_did_or_longer_when_slowed() {
-        // 3 a second: 10 frames each step, 20 over the photo left out.
+        // 3 a second: 20 frames each step, 40 over the photo left out.
         let at = [0, 333, 667, 1333];
-        assert_eq!(frames(&at, 1.0), [0, 10, 20, 40]);
-        assert_eq!(frames(&at, 0.5), [0, 20, 40, 80]);
+        assert_eq!(frames(&at, 1.0), [0, 20, 40, 80]);
+        assert_eq!(frames(&at, 0.5), [0, 40, 80, 160]);
         assert_eq!(frames(&[5, 6, 7], 1.0), [0, 1, 2]);
         assert!(frames(&[], 1.0).is_empty());
     }
 
     #[test]
     fn it_is_as_fast_as_asked_for_a_quick_burst_too() {
-        assert_eq!(frames(&[0, 333, 667, 1333], 2.0), [0, 5, 10, 20]);
-        // 20 a second for 2 seconds.
+        assert_eq!(frames(&[0, 333, 667, 1333], 2.0), [0, 10, 20, 40]);
+        // 40 a second for 1 second.
         let burst: Vec<Input> = (0..=40)
             .map(|k| Input {
                 asset: AssetId(uuid::Uuid::new_v4()),
-                at_ms: k * 50,
+                at_ms: k * 25,
             })
             .collect();
         for (speed, last) in [(1.0, 60), (1.5, 40), (2.0, 30)] {
@@ -630,8 +626,8 @@ mod tests {
         let pic = |v: u8| RgbImage::from_fn(96, 64, |x, y| Rgb([v, (x * 2) as u8, (y * 3) as u8]));
         let all = [pic(10), pic(60), pic(110)];
         let out = run(&all, false);
-        assert_eq!(out.len(), 13);
-        assert_eq!((&out[0], &out[6], &out[12]), (&all[0], &all[1], &all[2]));
+        assert_eq!(out.len(), 25);
+        assert_eq!((&out[0], &out[12], &out[24]), (&all[0], &all[1], &all[2]));
     }
 
     /// The whole of it: a plane that jumps about in the photos runs smoothly

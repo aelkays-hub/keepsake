@@ -14,6 +14,7 @@ use keepsake_core::catalog::{AssetId, CaptureTime, Catalog, DuplicateChoice, Vol
 use keepsake_core::face_video::{render::part_path, FaceVideoError};
 use keepsake_core::library::Library;
 use keepsake_core::rebuild::add_volume;
+use keepsake_core::render::film::Quality;
 use keepsake_core::render::{Cache, RenderTools};
 
 /// 2020-01-01 12:00 UTC.
@@ -150,6 +151,7 @@ fn make(
         1.0,
         true,
         None,
+        Quality::Hd,
         &w.tmp.path().join(name),
         &mut |_, _| {},
         &AtomicBool::new(stop),
@@ -169,14 +171,14 @@ fn the_video_is_whole_and_smooth_and_a_stopped_one_leaves_nothing() {
             .collect()
     };
     let originals = read(&w);
-    // 6 photos, 6 frames from each to the next; one left out changes
+    // 6 photos, 12 frames from each to the next; one left out changes
     // nothing in the time.
     let left_out = HashSet::from([w.ids[2]]);
     for (name, out) in [("all.mp4", HashSet::new()), ("less.mp4", left_out)] {
         let made = make(&mut w, &tools, &out, name, false).unwrap();
         assert_eq!((made.skipped, made.small), (0, 0));
         assert_eq!(made.photos, 6 - out.len() as u64);
-        assert!((made.seconds - 31.0 / 30.0).abs() < 0.01);
+        assert!((made.seconds - 61.0 / 60.0).abs() < 0.01);
         let probe = std::process::Command::new(&tools.ffprobe)
             .args([
                 "-v",
@@ -193,7 +195,7 @@ fn the_video_is_whole_and_smooth_and_a_stopped_one_leaves_nothing() {
         // The photos' own size and shape: nothing cropped.
         assert_eq!(
             String::from_utf8_lossy(&probe.stdout).trim(),
-            "video,300,200,31"
+            "video,300,200,61"
         );
     }
     assert_eq!(read(&w), originals, "the photos are not changed");
@@ -211,13 +213,14 @@ fn the_video_is_whole_and_smooth_and_a_stopped_one_leaves_nothing() {
         1.0,
         true,
         None,
+        Quality::Hd,
         &w.tmp.path().join("both.mp4"),
         &mut |done, total| seen.push((done, total)),
         &AtomicBool::new(false),
     )
     .unwrap();
     assert_eq!((made.bursts, made.photos, made.skipped), (2, 10, 1));
-    assert!((made.seconds - (31.0 + 19.0) / 30.0).abs() < 0.01);
+    assert!((made.seconds - (61.0 + 37.0) / 60.0).abs() < 0.01);
     assert!(seen.windows(2).all(|p| p[0].0 <= p[1].0), "{seen:?}");
     assert!(seen
         .iter()
@@ -274,6 +277,7 @@ fn an_upright_burst_is_whole_beside_wide_ones() {
             1.0,
             steady,
             None,
+            Quality::Hd,
             &w.tmp.path().join("shapes.mp4"),
             &mut |_, _| {},
             &AtomicBool::new(false),
@@ -290,17 +294,17 @@ fn an_upright_burst_is_whole_beside_wide_ones() {
         let frames: Vec<RgbImage> = (raw.chunks(300 * 200 * 3))
             .map(|f| RgbImage::from_raw(300, 200, f.to_vec()).unwrap())
             .collect();
-        assert_eq!(frames.len(), 93);
+        assert_eq!(frames.len(), 183);
         let blue = |f: &RgbImage, x: u32, y: u32| f.get_pixel(x, y).0[2] > 120;
         for (i, f) in frames.iter().enumerate() {
-            let upright = (31..62).contains(&i);
+            let upright = (61..122).contains(&i);
             assert_eq!(blue(f, 20, 10), !upright, "frame {i}, steady {steady}");
             assert!(blue(f, 150, 10), "frame {i}, steady {steady}");
         }
         if !steady {
             // The square was at the right in the last photo.
             assert!(frames[0].get_pixel(200, 90).0[0] > 150);
-            assert!(frames[30].get_pixel(50, 90).0[0] > 150);
+            assert!(frames[60].get_pixel(50, 90).0[0] > 150);
         }
     }
 }
@@ -329,6 +333,7 @@ fn a_sound_goes_under_the_video() {
                 source,
                 volume: 0.7,
             }),
+            Quality::Hd,
             &w.tmp.path().join(name),
             &mut |_, _| {},
             &AtomicBool::new(false),
@@ -369,7 +374,7 @@ fn a_sound_goes_under_the_video() {
         assert_eq!(streams.len(), 2, "{streams:?}");
         assert_eq!(streams[1].0, "aac");
         for (_, s) in &streams {
-            assert!((s - 62.0 / 30.0).abs() < 0.03, "{}: {streams:?}", b.key);
+            assert!((s - 122.0 / 60.0).abs() < 0.03, "{}: {streams:?}", b.key);
         }
         assert!((0.4..0.9).contains(&top), "{}: {top}", b.key);
     }

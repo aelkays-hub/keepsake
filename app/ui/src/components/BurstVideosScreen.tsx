@@ -20,7 +20,9 @@ import {
   type BurstPhotoDto,
   type BurstSoundDto,
   type BurstVideoStatusDto,
+  type VideoSize,
 } from "../api";
+import { VideoSizeSelect } from "./VideoSizeSelect";
 import {
   about,
   KINDS,
@@ -47,6 +49,7 @@ interface How {
   steady: boolean;
   reverse: boolean;
   sound: BurstSoundDto | null;
+  size: VideoSize;
 }
 
 /** The speed, beside one burst and beside the bursts ticked. */
@@ -311,6 +314,11 @@ function Burst({
       </ol>
       <div className="row">
         <Speed how={how} onHow={onHow} testid="burst-speed" />
+        <VideoSizeSelect
+          size={how.size}
+          onSize={(size) => onHow({ ...how, size })}
+          testid="burst-size"
+        />
         <label title="Evens out how the camera moved. The video shows a little less than the whole photo for this. Untick it for whole photos">
           <input
             type="checkbox"
@@ -437,6 +445,11 @@ function Strip({
           </span>
         </span>
         <Speed how={how} onHow={onHow} testid="burst-speed-all" />
+        <VideoSizeSelect
+          size={how.size}
+          onSize={(size) => onHow({ ...how, size })}
+          testid="burst-size-all"
+        />
         <label title="The whole video backwards: the last burst first, each from its last photo to its first">
           <input
             type="checkbox"
@@ -519,7 +532,13 @@ export function BurstVideosScreen() {
   const [open, setOpen] = useState<string | null>(null);
   const [picked, setPicked] = useState<BurstDto[]>([]);
   const [edits, setEdits] = useState<Map<string, Edit>>(new Map());
-  const [how, setHow] = useState<How>({ speed: 1, steady: true, reverse: false, sound: null });
+  const [how, setHow] = useState<How>({
+    speed: 1,
+    steady: true,
+    reverse: false,
+    sound: null,
+    size: "hd",
+  });
   const [most, setMost] = useState(PAGE);
   const [status, setStatus] = useState<BurstVideoStatusDto | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -552,13 +571,13 @@ export function BurstVideosScreen() {
   const making = status?.phase === "making";
 
   const make = (of: BurstDto[]) => {
-    const { speed, steady, reverse, sound } = how;
+    const { speed, steady, reverse, sound, size } = how;
     const picks = of.map((b) => ({ burst: b.id, leftOut: edits.get(b.id)?.out ?? [] }));
     setProblem(null);
     pickSaveVideo("Save the burst video", videoName(of, speed, reverse))
       .then((path) => {
         if (!path) return;
-        return api.burstVideoMake(picks, speed, steady, reverse, sound, path).then((st) => {
+        return api.burstVideoMake(picks, speed, steady, reverse, sound, size, path).then((st) => {
           setStatus(st);
           poll();
         });

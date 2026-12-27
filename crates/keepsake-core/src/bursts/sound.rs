@@ -10,7 +10,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use crate::face_video::render::FPS;
+use super::render::FPS;
 use crate::face_video::FaceVideoError as Error;
 use crate::probe::exiftool::path_arg;
 
@@ -302,7 +302,7 @@ mod tests {
         let t = track(10.0, 7.0, false);
         assert!((t.loudest() as f32 / RATE as f32 - 7.0).abs() < 0.3);
         // Two bursts of 3 and 2 seconds: a pass for each.
-        let out = t.fit(&[90, 60]);
+        let out = t.fit(&[180, 120]);
         assert_eq!(out.len(), 5 * RATE * 2);
         let at = |from: f32, to: f32| {
             let i = |s: f32| (s * RATE as f32) as usize * 2;
@@ -321,7 +321,7 @@ mod tests {
         let mut t = track(10.0, 5.0, true);
         t.samples.iter_mut().for_each(|s| *s = [0.5; 2]);
         t.volume = 0.5;
-        let out = t.fit(&[120]);
+        let out = t.fit(&[240]);
         let at = |s: f32| out[(s * RATE as f32) as usize * 2];
         assert!((at(2.0) - 0.45).abs() < 0.01);
         assert!(at(0.4) < at(1.0) && at(1.0) < at(2.0));
@@ -331,7 +331,7 @@ mod tests {
     #[test]
     fn a_short_sound_goes_round_without_a_jump() {
         let t = track(2.0, 1.0, false);
-        let out = t.fit(&[300]);
+        let out = t.fit(&[600]);
         assert_eq!(out.len(), 10 * RATE * 2);
         let left: Vec<f32> = out.iter().step_by(2).copied().collect();
         // A hum of 200 a second moves at most this much from one to the next.

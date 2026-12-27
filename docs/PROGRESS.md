@@ -3124,3 +3124,11 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - Version 0.17.2 everywhere, and its release notes: database backups (PR #172, ADR-088).
 - No schema change (still v26): 0.15.0 to 0.17.2 open the same library. No new dependency.
+
+## Sharper face and burst videos (2026-12-27)
+
+- Asked for by the owner: better video quality; this is the first step of the plan (ADR-089).
+- **Core:** `render::film` (which picture of a photo, sharp reading, the camera's colours on a developed RAW, HD colours, an encoder for finished videos), used by `face_video::render` and `bursts::render`. Bursts are at 60 a second. **UI:** Size, HD or 4K, in both.
+- Old and new videos were made from the owner's photos through a copy of the database and compared by numbers; all trial files were removed or are outside the repository.
+- No schema change, no new dependency.
+- Tried by the owner in a test copy: good. Not done: macOS, CI.

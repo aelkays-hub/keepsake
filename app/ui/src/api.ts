@@ -256,6 +256,9 @@ export function fileUrl(path: string | null | undefined): string | null {
   return convertFileSrc(path);
 }
 
+/** How big a video Keepsake makes is. */
+export type VideoSize = "hd" | "4k";
+
 export const api = {
   appInfo: () => invoke<AppInfo>("app_info"),
   thirdPartyNotices: () => invoke<string>("third_party_notices"),
@@ -496,6 +499,7 @@ export const api = {
     steady: boolean,
     reverse: boolean,
     sound: BurstSoundDto | null,
+    size: VideoSize,
     path: string,
   ) =>
     invoke<BurstVideoStatusDto>("burst_video_make", {
@@ -504,6 +508,7 @@ export const api = {
       steady,
       reverse,
       sound,
+      size,
       path,
     }),
   /** A few seconds of a sound as it is in a video: a WAV file. */
@@ -517,8 +522,8 @@ export const api = {
   faceVideoSave: (person: number, picks: FaceVideoPicksDto) =>
     invoke<FaceVideoDaysDto>("face_video_save", { person, picks }),
   faceVideoDefaultName: (person: number) => invoke<string>("face_video_default_name", { person }),
-  faceVideoMake: (person: number, path: string) =>
-    invoke<FaceVideoStatusDto>("face_video_make", { person, path }),
+  faceVideoMake: (person: number, size: VideoSize, path: string) =>
+    invoke<FaceVideoStatusDto>("face_video_make", { person, size, path }),
   flightImportPreview: (path: string) =>
     invoke<FlightImportPreviewDto>("flight_import_preview", { path }),
   flightImportApply: (path: string, fileBlake3: string) =>

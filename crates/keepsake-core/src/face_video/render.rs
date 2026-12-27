@@ -1,29 +1,28 @@
 //! Making the face video (ADR-077): each day's photo is read (the 2560 px
-//! preview when it is big enough for the face, else the full-size
-//! picture), turned, scaled and cropped so the eyes land in the same place
+//! preview when it is big enough for the face, else the photo itself,
+//! ADR-089), turned, scaled and cropped so the eyes land in the same place
 //! ([`line_up`]), and the days follow one another with a short blend
 //! ([`write_frames`]). Frames go straight to ffmpeg's H.264 encoder (the
-//! graphics card's where it works, as for video proxies), into a
+//! graphics card's where it works, [`film::encoder`]), into a
 //! temporary file that becomes the video only when it is complete.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use image::{DynamicImage, RgbImage};
 
 use super::FaceVideoError;
-use crate::ai::faces::align::{similarity, warp, TEMPLATE};
+use crate::ai::faces::align::{similarity, Similarity, TEMPLATE};
 use crate::catalog::{AssetId, Catalog};
 use crate::library::Library;
-use crate::probe::exiftool::path_arg;
-use crate::render::full::{full_image, Member};
-use crate::render::video::{detect, Encoder};
-use crate::render::{still, Cache, RenderTools, Variant};
+use crate::probe::exiftool::{path_arg, ExifTool};
+use crate::render::film::{self, Quality};
+use crate::render::video::Encoder;
+use crate::render::{still, Cache, RenderTools};
 
-/// The video is this many pixels square.
-pub const SIZE: u32 = 1080;
 /// Frames per second.
 pub const FPS: u32 = 30;
 /// The distance between the eyes, as a share of the width.
@@ -84,10 +83,23 @@ pub fn line_up(img: &RgbImage, landmarks: &[[f32; 2]; 5], size: u32) -> Option<R
             let k = small.width() as f32 / img.width().max(1) as f32;
             let lm = landmarks.map(|[x, y]| [x * k, y * k]);
             let t = similarity(&lm, &target(size))?;
-            return warp(&small, &t, size);
+            return placed(&small, &t, size);
         }
     }
-    warp(img, &t, size)
+    placed(img, &t, size)
+}
+
+/// The `size` × `size` picture `t` makes of `img`, sharp; black outside it.
+fn placed(img: &RgbImage, t: &Similarity, size: u32) -> Option<RgbImage> {
+    let (w, h) = (img.width() as f32, img.height() as f32);
+    let mut out = RgbImage::new(size, size);
+    for (u, v, px) in out.enumerate_pixels_mut() {
+        let [x, y] = t.invert([u as f32, v as f32])?;
+        if x > -0.5 && y > -0.5 && x < w - 0.5 && y < h - 0.5 {
+            px.0 = film::sharp(img, x, y).map(|c| c.round() as u8);
+        }
+    }
+    Some(out)
 }
 
 /// `a` with `alpha` of `b` over it (0: all `a`; 1: all `b`).
@@ -153,38 +165,27 @@ pub struct Input {
     pub landmarks: [[f32; 2]; 5],
 }
 
-fn open_image(path: &Path) -> Result<RgbImage, FaceVideoError> {
-    let bytes = std::fs::read(path)?;
-    Ok(still::decode(&bytes, None)?.to_rgb8())
-}
-
-/// The day's frame: the 2560 px preview when the face is big enough in
-/// it, else the full-size picture.
+/// The day's frame, `size` square: from the preview when the face is as big
+/// in it as in the frame, else from the photo itself.
+#[allow(clippy::too_many_arguments)]
 pub fn frame_of(
     cat: &mut Catalog,
     lib: &Library,
     cache: &Cache,
     tools: &RenderTools,
+    exif: Option<&ExifTool>,
     input: &Input,
+    size: u32,
 ) -> Result<RgbImage, FaceVideoError> {
     let px = |img: &RgbImage| {
         let (w, h) = (img.width() as f32, img.height() as f32);
         input.landmarks.map(|[x, y]| [x * w, y * h])
     };
-    if let Some(p) = cache.lookup(cat, input.asset, Variant::Preview2560)? {
-        if let Ok(img) = open_image(&p) {
-            let lm = px(&img);
-            if enlargement(&lm, SIZE).is_some_and(|s| s <= 1.2) {
-                return line_up(&img, &lm, SIZE).ok_or_else(|| {
-                    FaceVideoError::Ffmpeg("the face could not be lined up".into())
-                });
-            }
-        }
-    }
-    let full = full_image(cat, lib, cache, tools, input.asset, Member::Primary)?;
-    let img = open_image(&full)?;
-    let lm = px(&img);
-    line_up(&img, &lm, SIZE)
+    let enough = |img: &RgbImage| enlargement(&px(img), size).is_some_and(|s| s <= 1.0);
+    let img = film::find(cat, lib, cache, input.asset)?
+        .read(tools, exif, &enough)?
+        .img;
+    line_up(&img, &px(&img), size)
         .ok_or_else(|| FaceVideoError::Ffmpeg("the face could not be lined up".into()))
 }
 
@@ -215,7 +216,7 @@ pub fn ffmpeg_args(e: &Encoder, size: (u32, u32), fps: u32, out: &str) -> Vec<St
         "-",
         "-an",
         "-vf",
-        &format!("format={}", e.pix_fmt),
+        &film::colours(&e.pix_fmt),
         "-c:v",
         &e.name,
     ]
@@ -251,16 +252,17 @@ impl Ffmpeg {
     /// Ready for frames of `size` (width, height; both even).
     pub fn start(
         ffmpeg: &Path,
-        e: &Encoder,
         size: (u32, u32),
+        fps: u32,
         out: &Path,
     ) -> Result<Self, FaceVideoError> {
+        let e = film::encoder(ffmpeg, size, fps)?;
         let part = part_path(out);
         let mut cmd = Command::new(ffmpeg);
         cmd.args(ffmpeg_args(
-            e,
+            &e,
             size,
-            FPS,
+            fps,
             &path_arg(&part).map_err(|e| FaceVideoError::Ffmpeg(e.to_string()))?,
         ))
         .stdin(Stdio::piped())
@@ -384,6 +386,7 @@ pub fn make(
     tools: &RenderTools,
     inputs: &[Input],
     seconds: f32,
+    quality: Quality,
     out: &Path,
     progress: &mut dyn FnMut(u64, u64),
     cancel: &AtomicBool,
@@ -391,8 +394,9 @@ pub fn make(
     if inputs.is_empty() {
         return Err(FaceVideoError::Nothing);
     }
-    let encoder = detect(&tools.ffmpeg, None)?;
-    let mut enc = Ffmpeg::start(&tools.ffmpeg, &encoder, (SIZE, SIZE), out)?;
+    let size = quality.square();
+    let mut enc = Ffmpeg::start(&tools.ffmpeg, (size, size), FPS, out)?;
+    let exif = ExifTool::start(&tools.exiftool, Duration::from_secs(30)).ok();
     let total = inputs.len() as u64;
     let mut skipped = 0u64;
     let mut stopped = false;
@@ -404,7 +408,7 @@ pub fn make(
                 return None;
             }
             progress(i as u64, total);
-            match frame_of(cat, lib, cache, tools, input) {
+            match frame_of(cat, lib, cache, tools, exif.as_ref(), input, size) {
                 Ok(f) => Some(Some(f)),
                 Err(FaceVideoError::Catalog(e)) => {
                     failed = Some(e.into());
@@ -474,11 +478,11 @@ mod tests {
 
     #[test]
     fn the_eyes_land_in_the_same_place() {
-        let t = target(SIZE);
+        let t = target(1080);
         let eye_y = (t[0][1] + t[1][1]) / 2.0;
-        assert!((eye_y - SIZE as f32 * EYE_LINE).abs() < 0.5, "{t:?}");
-        assert!(((t[1][0] - t[0][0]) - SIZE as f32 * EYE_SHARE).abs() < 1.0);
-        assert!(((t[0][0] + t[1][0]) / 2.0 - SIZE as f32 / 2.0).abs() < 0.5);
+        assert!((eye_y - 1080.0 * EYE_LINE).abs() < 0.5, "{t:?}");
+        assert!(((t[1][0] - t[0][0]) - 1080.0 * EYE_SHARE).abs() < 1.0);
+        assert!(((t[0][0] + t[1][0]) / 2.0 - 1080.0 / 2.0).abs() < 0.5);
     }
 
     #[test]

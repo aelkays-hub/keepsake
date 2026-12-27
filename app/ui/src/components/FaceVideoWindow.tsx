@@ -20,7 +20,9 @@ import {
   type FaceVideoPicksDto,
   type FaceVideoStatusDto,
   type PersonDto,
+  type VideoSize,
 } from "../api";
+import { VideoSizeSelect } from "./VideoSizeSelect";
 import type { FaceVideoDayDto } from "../bindings/FaceVideoDayDto";
 import type { FaceVideoPhotoDto } from "../bindings/FaceVideoPhotoDto";
 import { cropStyle } from "../faces";
@@ -109,6 +111,7 @@ export function FaceVideoWindow() {
   const justDragged = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [seconds, setSeconds] = useState<number | null>(null);
+  const [size, setSize] = useState<VideoSize>("hd");
   const timer = useRef(0);
   const secTimer = useRef(0);
   const box = useRef<HTMLDivElement>(null);
@@ -215,7 +218,7 @@ export function FaceVideoWindow() {
       .then((name) => pickSaveVideo(`Save ${person.name}'s face video`, name))
       .then((path) => {
         if (!path) return;
-        return api.faceVideoMake(person.id, path).then((st) => {
+        return api.faceVideoMake(person.id, size, path).then((st) => {
           setStatus(st);
           poll(person.id, (done) => {
             if (done.phase === "failed") setProblem(done.error ?? "Making the video failed.");
@@ -917,6 +920,7 @@ export function FaceVideoWindow() {
         )}
 
         <div className="modal-foot">
+          <VideoSizeSelect size={size} onSize={setSize} testid="fv-size" disabled={busy} />
           <button onClick={close}>Close</button>
           <button
             className="primary"

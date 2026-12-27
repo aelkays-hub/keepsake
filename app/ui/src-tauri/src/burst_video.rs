@@ -14,7 +14,7 @@ use tauri::State;
 
 use crate::api::{BurstDto, BurstPhotoDto, BurstPickDto, BurstSoundDto, BurstVideoStatusDto};
 use crate::convert;
-use crate::face_video::mp4_path;
+use crate::face_video::{mp4_path, quality_of};
 use crate::state::{err, AppState, CmdResult};
 
 #[derive(Default)]
@@ -174,7 +174,7 @@ pub fn burst_sound_sample(sound: BurstSoundDto) -> CmdResult<tauri::ipc::Respons
 /// Make the video of `bursts`, in this order, at `path` (from the save
 /// dialog), without the photos left out of each, at `speed` (1: as fast as it was), the subject held
 /// steady or not, the whole video from its last photo to its first if
-/// `reverse`, with `sound` under it, in the background.
+/// `reverse`, with `sound` under it, `size` big, in the background.
 #[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]
 pub fn burst_video_make(
@@ -184,12 +184,14 @@ pub fn burst_video_make(
     steady: bool,
     reverse: bool,
     sound: Option<BurstSoundDto>,
+    size: String,
     path: String,
 ) -> CmdResult<BurstVideoStatusDto> {
     let out = mp4_path(&path)?;
     if !render::SPEEDS.contains(&speed) {
         return Err(format!("{speed} is not one of the speeds"));
     }
+    let quality = quality_of(&size)?;
     if bursts.is_empty() {
         return Err("choose a burst first".into());
     }
@@ -224,6 +226,7 @@ pub fn burst_video_make(
                     speed,
                     steady,
                     sound.as_ref(),
+                    quality,
                     &out,
                     &mut |done, total| {
                         let mut j = job();
