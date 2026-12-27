@@ -16,15 +16,39 @@ import {
 import { copyDiagnosticReport } from "../diagnostics";
 import { LAYOUTS, layoutExample } from "../importLayouts";
 import * as fmt from "../format";
+import { useUi } from "../state";
 import { AircraftSettings } from "./AircraftSettings";
 import { AiSettings } from "./AiSettings";
+import { showBackupKind, type BackupKind } from "../backupKind";
 import { CloudSettings } from "./CloudSettings";
 import { EditedFoldersSettings } from "./EditedFoldersSettings";
 import { FlickrSettings } from "./FlickrSettings";
 import { FacesSettings } from "./FacesSettings";
-import { LibraryBackupSettings } from "./LibraryBackupSettings";
 
 const GB = 1024 ** 3;
+
+/** Both kinds of backup have their options on the Backup screen. */
+function Backups() {
+  const { dispatch } = useUi();
+  const go = (k: BackupKind) => {
+    showBackupKind(k);
+    dispatch({ t: "screen", screen: "backup" });
+  };
+  return (
+    <div className="card" data-testid="settings-backups">
+      <h2>Backups</h2>
+      <p className="muted">
+        Where backups go, how often they are made and how many are kept is on the Backup screen.
+      </p>
+      <div className="row">
+        <button onClick={() => go("photos")}>Photos and videos…</button>
+        <button onClick={() => go("database")} data-testid="settings-database-backup">
+          Database only…
+        </button>
+      </div>
+    </div>
+  );
+}
 
 function CardImport({
   value,
@@ -397,7 +421,7 @@ export function SettingsScreen() {
         Keepsake {version}
       </p>
       <Library info={info} />
-      <LibraryBackupSettings />
+      <Backups />
       <AiSettings />
       <FacesSettings />
       <AircraftSettings />

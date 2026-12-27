@@ -1678,7 +1678,7 @@ dto! {
         pub import: ImportPrefs,
     }
 
-    /// Settings → Database backup (ADR-088).
+    /// Backup → Database only (ADR-088).
     pub struct LibraryBackupPrefs {
         /// By themselves, once there is a folder.
         pub auto: bool,

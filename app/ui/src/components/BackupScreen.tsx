@@ -1,4 +1,7 @@
-// Backup: copy the library's originals and sidecars to another drive,
+// Backup, of two kinds, chosen at the top: the photos and videos, or only
+// the database (DatabaseBackup.tsx).
+//
+// Photos and videos: copy the library's originals and sidecars to another drive,
 // incrementally (only what is not there yet), checking every copy against
 // the catalog's hash; verify a backup later; see the history.
 
@@ -12,9 +15,51 @@ import {
   type MaintDone,
   type MaintProgress,
 } from "../api";
+import { backupKind, showBackupKind, type BackupKind } from "../backupKind";
 import * as fmt from "../format";
+import { DatabaseBackup } from "./DatabaseBackup";
+
+const KINDS: { kind: BackupKind; title: string; text: string }[] = [
+  {
+    kind: "photos",
+    title: "Photos and videos",
+    text: "The picture and video files themselves, with a copy of the database. Large. You start it.",
+  },
+  {
+    kind: "database",
+    title: "Database only",
+    text: "Names, tags, dates, ratings and edits. No picture or video files. Small. Runs by itself.",
+  },
+];
 
 export function BackupScreen() {
+  const [kind, setKind] = useState<BackupKind>(backupKind);
+  return (
+    <section className="screen" aria-label="Backup" data-testid="backup-screen">
+      <h1 className="heading">Backup</h1>
+      <p id="backup-kind">What do you want to back up?</p>
+      <div className="backup-kinds" role="group" aria-labelledby="backup-kind">
+        {KINDS.map((k) => (
+          <button
+            key={k.kind}
+            aria-pressed={kind === k.kind}
+            onClick={() => {
+              showBackupKind(k.kind);
+              setKind(k.kind);
+            }}
+            data-testid={`backup-kind-${k.kind}`}
+          >
+            <strong>{k.title}</strong>
+            <span>{k.text}</span>
+          </button>
+        ))}
+      </div>
+      {kind === "database" ? <DatabaseBackup /> : <PhotoBackup />}
+    </section>
+  );
+}
+
+function PhotoBackup() {
   const [o, setO] = useState<BackupOverview | null>(null);
   const [dest, setDest] = useState("");
   const [label, setLabel] = useState("");
@@ -75,16 +120,15 @@ export function BackupScreen() {
       ? Math.min(100, Math.round((progress.bytesDone / progress.bytesTotal) * 100))
       : 0;
   return (
-    <section className="screen" aria-label="Backup" data-testid="backup-screen">
-      <h1 className="heading">Backup</h1>
+    <div data-testid="photo-backup">
       <p className="muted">
-        Copies every original and its sidecars to another drive, laid out by date, with a copy of
-        the library. Only new items are copied on later runs, and every copy is checked against the
-        catalog. A damaged original is never copied over a good backup.
+        Copies every photo and video, with its edits, to another drive, laid out by date. Only new
+        items are copied on later runs, and every copy is checked. A damaged original is never
+        copied over a good backup.
       </p>
 
       <div className="card">
-        <h2>Back up to a new place</h2>
+        <h2>Back up photos and videos to a new place</h2>
         <div className="row">
           <input
             className="grow"
@@ -118,7 +162,7 @@ export function BackupScreen() {
             onClick={() => start(dest, label || null)}
             data-testid="backup-start"
           >
-            Start backup
+            Start photo backup
           </button>
         </div>
       </div>
@@ -132,7 +176,7 @@ export function BackupScreen() {
                   ? "Verifying…"
                   : progress?.kind === "folder"
                     ? "Adding a folder…"
-                    : "Backing up…"}
+                    : "Backing up photos and videos…"}
               </h2>
               <progress max={100} value={pct} aria-label="Progress" />
               <p className="muted">
@@ -151,8 +195,8 @@ export function BackupScreen() {
       )}
 
       <div className="card">
-        <h2>Backups</h2>
-        {o && o.destinations.length === 0 && <p className="muted">No backups yet.</p>}
+        <h2>Your photo and video backups</h2>
+        {o && o.destinations.length === 0 && <p className="muted">No photo backups yet.</p>}
         <ul className="dest-list" data-testid="backup-destinations">
           {o?.destinations.map((d) => (
             <li key={d.volume}>
@@ -177,7 +221,7 @@ export function BackupScreen() {
                 onClick={() => d.path && start(d.path, d.label)}
                 title={d.online ? "" : "Connect the drive first"}
               >
-                Back up now
+                Back up photos now
               </button>
               <button
                 disabled={running || !d.online}
@@ -195,7 +239,7 @@ export function BackupScreen() {
       </div>
 
       <div className="card">
-        <h2>History</h2>
+        <h2>History of photo backups</h2>
         {o && o.runs.length === 0 ? (
           <p className="muted">Nothing yet.</p>
         ) : (
@@ -214,7 +258,7 @@ export function BackupScreen() {
               {o?.runs.map((r) => (
                 <tr key={`${r.kind}${r.startedMs}${r.volume}`}>
                   <td>{fmt.when(r.finishedMs)}</td>
-                  <td>{r.kind === "backup" ? "Backup" : "Verify"}</td>
+                  <td>{r.kind === "backup" ? "Photo backup" : "Verify"}</td>
                   <td title={r.destination ?? ""}>{r.label}</td>
                   <td className="num">{fmt.count(r.files)}</td>
                   <td className="num">{r.kind === "backup" ? fmt.bytes(r.bytes) : "—"}</td>
@@ -227,7 +271,7 @@ export function BackupScreen() {
           </table>
         )}
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -235,7 +279,7 @@ function Outcome({ d }: { d: MaintDone }) {
   if (d.error) return <p className="error">{d.error}</p>;
   const r = d.run;
   if (!r) return null;
-  const what = d.kind === "backup" ? "Backup" : "Verification";
+  const what = d.kind === "backup" ? "Photo backup" : "Verification";
   return (
     <div data-testid="backup-outcome">
       <h2 className={r.ok ? "ok" : "bad"}>

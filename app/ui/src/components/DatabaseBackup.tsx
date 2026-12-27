@@ -1,4 +1,4 @@
-// Settings → Database backup (ADR-088): the library alone (names, tags,
+// Backup → Database only (ADR-088): the library alone (names, tags,
 // dates, edits), without the photos, made by itself once a day or a week,
 // with how many to keep; Back up now, and Restore to go back to one.
 
@@ -23,7 +23,7 @@ const STEPS: Record<string, string> = {
 /** What is going on, in words. */
 function runningText(running: string, step: string | null): string {
   if (running === "restart") return "Restarting Keepsake…";
-  const what = running === "restore" ? "Getting the backup ready" : "Backing up";
+  const what = running === "restore" ? "Getting the backup ready" : "Backing up the database";
   return `${what}${step ? `: ${STEPS[step] ?? step}` : ""}…`;
 }
 
@@ -54,7 +54,7 @@ function RestoreDialog({
           if (e.key === "Escape") close();
         }}
       >
-        <h2 id="lb-title">Go back to {fmt.when(item.madeMs)}?</h2>
+        <h2 id="lb-title">Take the database back to {fmt.when(item.madeMs)}?</h2>
         <p>
           Names, tags, dates, ratings and everything else Keepsake knows will be as they were then.
           Anything you changed since will not be there. Your photos and videos are not touched.
@@ -69,7 +69,7 @@ function RestoreDialog({
             Cancel
           </button>
           <button className="primary" onClick={go} data-testid="lb-restore-go">
-            Restore and restart
+            Restore database and restart
           </button>
         </footer>
       </div>
@@ -77,7 +77,7 @@ function RestoreDialog({
   );
 }
 
-export function LibraryBackupSettings() {
+export function DatabaseBackup() {
   const [info, setInfo] = useState<LibraryBackupInfo | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [ask, setAsk] = useState<LibraryBackupItem | null>(null);
@@ -133,8 +133,8 @@ export function LibraryBackupSettings() {
       <h2>Database backup</h2>
       <p className="muted">
         A copy of everything Keepsake knows about your photos: names, tags, dates, ratings and
-        edits. The photos and videos themselves are not copied. Choose a folder on another drive, so
-        a copy is left if this one fails.
+        edits. <strong>Your photo and video files are not in it.</strong> Choose a folder on another
+        drive, so a copy is left if this one fails.
       </p>
       <label className="block">
         Folder
@@ -224,7 +224,7 @@ export function LibraryBackupSettings() {
           disabled={!!running || !info.connected}
           data-testid="lb-now"
         >
-          Back up now
+          Back up database now
         </button>
         {running && (
           <>
@@ -242,8 +242,8 @@ export function LibraryBackupSettings() {
         <>
           <p className="muted" data-testid="lb-total">
             {info.backups.length === 0
-              ? "No backups here yet."
-              : `${fmt.plural(info.backups.length, "backup")}, ${fmt.bytes(total)}`}
+              ? "No database backups here yet."
+              : `${fmt.plural(info.backups.length, "database backup")}, ${fmt.bytes(total)}`}
           </p>
           {info.backups.length > 0 && (
             <ul className="library-backups" aria-label="Database backups">
@@ -252,7 +252,7 @@ export function LibraryBackupSettings() {
                   <span className="grow">
                     {fmt.when(b.madeMs)}{" "}
                     <span className="muted">
-                      {fmt.plural(b.items, "photo and video", "photos and videos")} ·{" "}
+                      details of {fmt.plural(b.items, "photo and video", "photos and videos")} ·{" "}
                       {fmt.bytes(b.bytes)}
                     </span>
                   </span>

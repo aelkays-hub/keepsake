@@ -1,4 +1,4 @@
-// Settings → Database backup (ADR-088): the folder, how often, how many to
+// Backup → Database only (ADR-088): the folder, how often, how many to
 // keep, Back up now and Restore; and the notice when one was missed.
 // Against the mock backend.
 
@@ -13,7 +13,8 @@ const calls = (page: Page, cmd: string) =>
 async function open(page: Page, query: string) {
   await page.goto(`/?items=1000${query}`);
   await expect(page.getByTestId("count")).toHaveText("1,000 items");
-  await page.getByTestId("sidebar").getByRole("button", { name: "Settings" }).click();
+  await page.getByTestId("sidebar").getByRole("button", { name: "Backup" }).click();
+  await page.getByTestId("backup-kind-database").click();
   return page.getByTestId("library-backup");
 }
 
@@ -27,7 +28,7 @@ test("starts with a folder to choose, daily, 7 days and 4 weeks", async ({ page 
   await card.getByTestId("lb-browse").click();
   await expect(card.getByTestId("lb-folder")).not.toHaveValue("");
   await expect(card.getByTestId("lb-now")).toBeEnabled();
-  await expect(card.getByTestId("lb-total")).toHaveText("No backups here yet.");
+  await expect(card.getByTestId("lb-total")).toHaveText("No database backups here yet.");
 });
 
 test("the choices are saved, and a wrong number is refused and put back", async ({ page }) => {
@@ -50,10 +51,10 @@ test("back up now shows what it does, then the new backup", async ({ page }) => 
   const card = await open(page, "&backups=2");
   await expect(card.getByTestId("lb-item")).toHaveCount(2);
   await card.getByTestId("lb-now").click();
-  await expect(card.getByTestId("lb-running")).toContainText("Backing up");
+  await expect(card.getByTestId("lb-running")).toContainText("Backing up the database");
   await expect(card.getByTestId("lb-restore").first()).toBeDisabled();
   await expect(card.getByTestId("lb-item")).toHaveCount(3, { timeout: 10000 });
-  await expect(card.getByTestId("lb-total")).toContainText("3 backups");
+  await expect(card.getByTestId("lb-total")).toContainText("3 database backups");
 });
 
 test("restoring asks first, then restarts", async ({ page }) => {
@@ -71,6 +72,27 @@ test("restoring asks first, then restarts", async ({ page }) => {
   await expect(card.getByTestId("lb-running")).toHaveText("Restarting Keepsake…", {
     timeout: 10000,
   });
+});
+
+test("the two kinds are told apart, and Settings leads to each", async ({ page }) => {
+  await page.goto("/?items=1000&backups=1");
+  await expect(page.getByTestId("count")).toHaveText("1,000 items");
+  const side = page.getByTestId("sidebar");
+  await side.getByRole("button", { name: "Backup" }).click();
+  const photos = page.getByTestId("backup-kind-photos");
+  const database = page.getByTestId("backup-kind-database");
+  await expect(photos).toHaveAttribute("aria-pressed", "true");
+  await expect(database).toContainText("No picture or video files");
+  await expect(page.getByTestId("photo-backup")).toBeVisible();
+  await expect(page.getByTestId("library-backup")).toHaveCount(0);
+  await database.click();
+  await expect(page.getByTestId("photo-backup")).toHaveCount(0);
+  await expect(page.getByTestId("lb-now")).toHaveText("Back up database now");
+  await photos.click();
+  await expect(page.getByTestId("backup-start")).toHaveText("Start photo backup");
+  await side.getByRole("button", { name: "Settings" }).click();
+  await page.getByTestId("settings-database-backup").click();
+  await expect(page.getByTestId("library-backup")).toBeVisible();
 });
 
 test("a missed backup is said on any screen, until dismissed", async ({ page }) => {
@@ -91,6 +113,8 @@ test("the card in both themes", async ({ page }, info) => {
     await page.emulateMedia({ colorScheme: scheme });
     const card = await open(page, "&backups=9");
     await expect(card.getByTestId("lb-item")).toHaveCount(9);
-    await card.screenshot({ path: info.outputPath(`card-${scheme}.png`) });
+    await page
+      .getByTestId("backup-screen")
+      .screenshot({ path: info.outputPath(`card-${scheme}.png`) });
   }
 });

@@ -100,8 +100,11 @@ for (const scheme of ["light", "dark"] as const) {
     await page.getByTestId("sidebar").getByRole("button", { name: "Backup" }).click();
     await page.getByTestId("backup-dest").fill("E:\\Backup");
     await page.getByTestId("backup-start").click();
-    await expect(page.getByTestId("backup-outcome")).toContainText("Backup finished");
+    await expect(page.getByTestId("backup-outcome")).toContainText("Photo backup finished");
     all.push(...(await check(page, "backup")));
+    await page.getByTestId("backup-kind-database").click();
+    await expect(page.getByTestId("library-backup")).toBeVisible();
+    all.push(...(await check(page, "database backup")));
 
     await page.getByTestId("sidebar").getByRole("button", { name: "Report", exact: true }).click();
     await expect(page.getByTestId("report-table").locator("tbody tr").first()).toBeVisible();

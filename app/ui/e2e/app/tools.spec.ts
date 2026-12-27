@@ -200,7 +200,7 @@ test("backup copies and verifies, and both are in the history", async () => {
     const screen = page.getByTestId("backup-screen");
     await screen.getByTestId("backup-dest").fill(w.p("backup"));
     await screen.getByTestId("backup-start").click();
-    await expect(screen.getByTestId("backup-outcome")).toContainText("Backup finished", {
+    await expect(screen.getByTestId("backup-outcome")).toContainText("Photo backup finished", {
       timeout: 120_000,
     });
     const copied = files(w.p("backup"));
@@ -223,7 +223,7 @@ test("backup copies and verifies, and both are in the history", async () => {
     expect(history[0].files).toBeGreaterThanOrEqual(7);
 
     // A second backup copies nothing new.
-    await screen.getByRole("button", { name: "Back up now" }).click();
+    await screen.getByRole("button", { name: "Back up photos now" }).click();
     await expect(screen.getByTestId("backup-outcome")).toContainText("0 B copied this time", {
       timeout: 120_000,
     });
@@ -249,11 +249,13 @@ test("a database backup is made, and restoring one restarts with it and keeps th
     await app.connect();
     let page = await app.page("main");
     await expect(page.getByTestId("count")).toHaveText("7 items");
-    const settings = (p: Page) =>
-      p.getByTestId("sidebar").getByRole("button", { name: "Settings" }).click();
-    await settings(page);
+    const database = async (p: Page) => {
+      await p.getByTestId("sidebar").getByRole("button", { name: "Backup" }).click();
+      await p.getByTestId("backup-kind-database").click();
+    };
+    await database(page);
     let card = page.getByTestId("library-backup");
-    await expect(card.getByTestId("lb-total")).toHaveText("No backups here yet.");
+    await expect(card.getByTestId("lb-total")).toHaveText("No database backups here yet.");
     await card.getByTestId("lb-now").click();
     await expect(card.getByTestId("lb-item")).toHaveCount(1, { timeout: 60_000 });
     const made = files(w.p("db"));
@@ -273,7 +275,7 @@ test("a database backup is made, and restoring one restarts with it and keeps th
     expect(kept.some((f) => f.endsWith(path.join("recipes", "after.json")))).toBe(true);
     expect(kept.some((f) => f.endsWith("catalog.db"))).toBe(true);
     expect(fs.existsSync(path.join(w.p("lib"), ".restore"))).toBe(false);
-    await settings(page);
+    await database(page);
     card = page.getByTestId("library-backup");
     await expect(card.getByTestId("lb-item")).toHaveCount(1);
     await expect(card.getByTestId("lb-now")).toBeEnabled();

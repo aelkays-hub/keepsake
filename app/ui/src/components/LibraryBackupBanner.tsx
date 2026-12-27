@@ -15,7 +15,8 @@ export function LibraryBackupBanner() {
   return (
     <div className="crash-banner" role="alert" data-testid="lb-banner">
       <div className="grow">
-        <strong>Your database was not backed up.</strong> <span className="muted">{problem}</span>
+        <strong>Your database (names, tags, dates) was not backed up.</strong>{" "}
+        <span className="muted">{problem}</span>
       </div>
       <button onClick={() => setProblem(null)}>Dismiss</button>
     </div>

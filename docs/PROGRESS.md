@@ -3117,4 +3117,5 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Tried on the owner's library, read-only: backed up to a trial folder and restored into a scratch copy, everything the same (both removed afterwards).
 - No schema change, no new dependency.
 - A new real-app test (backup, restore, restart) found that a restarted Keepsake was ended with the old one on Windows; it now restarts itself (`restart.rs`).
+- After the owner tried it (the two backups could not be told apart): both are on the Backup screen, which starts with a choice between **Photos and videos** and **Database only**; every button and heading names its kind; Settings only links there.
 - Not done: used by the owner, macOS, CI.

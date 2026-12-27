@@ -362,7 +362,7 @@ export const api = {
   folderRescan: (volume: string, path: string | null) =>
     invoke<void>("folder_rescan", { volume, path }),
 
-  /** Backups of the library alone (Settings → Database backup). */
+  /** Backups of the library alone (Backup → Database only). */
   libraryBackupInfo: () => invoke<LibraryBackupInfo>("library_backup_info"),
   libraryBackupSet: (prefs: LibraryBackupPrefs) =>
     invoke<LibraryBackupInfo>("library_backup_set", { prefs }),

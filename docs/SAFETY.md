@@ -90,7 +90,7 @@ Copies are written to a hidden temporary name, verified by BLAKE3 and only then 
 | `crates/keepsake-core/src/backup.rs` `snapshot_library` `copy_tree` · `crates/keepsake-core/src/catalog/mod.rs` `snapshot_to` | `<backup>/.keepsake-library/`: a consistent copy of the catalog (`VACUUM INTO`) and the library files, built beside the old copy and swapped in | `cli_tests.rs::backup_is_incremental_and_verified` |
 | `crates/keepsake-core/src/backup.rs` `remove_stale_temps` | deletes only its own `*.keepsake-partial-backup` files left by a stopped backup | `library_writes_tests.rs::a_backup_removes_only_its_own_unfinished_files` |
 
-### Database backups (the folder chosen in Settings → Database backup)
+### Database backups (the folder chosen in Backup → Database only)
 
 The library alone, never a photo or video (ADR-088). Each backup is built under a temporary name, checked, then renamed.
 
