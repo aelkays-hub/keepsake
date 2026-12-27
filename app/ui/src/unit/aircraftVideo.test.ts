@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import type { AircraftReport } from "../bindings/AircraftReport";
 import type { AircraftReportRow } from "../bindings/AircraftReportRow";
-import { aboutRow, moveKey, ofRow, pers, typesOf, videoRows } from "../aircraftVideo";
+import {
+  aboutRow,
+  moveKey,
+  ofRow,
+  pers,
+  typesOf,
+  unusedSection,
+  videoRows,
+} from "../aircraftVideo";
 
 const row = (name: string, over: Partial<AircraftReportRow> = {}): AircraftReportRow => ({
   name,
@@ -75,6 +83,28 @@ describe("aircraft videos (ADR-090)", () => {
     expect(ofRow("types", "Boeing 747").aircraftType).toBe("Boeing 747");
     expect(pers(ofRow("registrations", "C-FTJP")).map(([k]) => k)).toEqual(["day", "year"]);
     expect(pers(ofRow("types", "Boeing 747"))[0][0]).toBe("aircraft");
+  });
+
+  it("opens the photos not used, with what to come back to", () => {
+    const at = {
+      level: "airlines" as const,
+      find: "k",
+      of: ofRow("airlines", "KLM", "Boeing 747"),
+    };
+    const two = unusedSection(at, "two");
+    expect(two.title).toBe("KLM Boeing 747: photos with two registrations");
+    expect(two.airVideos).toBe(at);
+    expect(two.query).toEqual({
+      kind: "photo",
+      tags: ["Aircraft|Registration", "Aircraft|Airline|KLM", "Aircraft|Type|Boeing 747"],
+      twoRegistrations: true,
+    });
+    const one = unusedSection({ ...at, of: ofRow("registrations", "C-FTJP") }, "undated");
+    expect(one.query).toEqual({
+      kind: "photo",
+      tags: ["Aircraft|Registration|C-FTJP"],
+      undated: true,
+    });
   });
 
   it("moves a picture before another, or last", () => {

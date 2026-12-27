@@ -9,8 +9,8 @@ use image::{DynamicImage, Rgb, RgbImage};
 use keepsake_core::ai::aircraft::planes::Plane;
 use keepsake_core::aircraft_video::{self, render, Looks, Per};
 use keepsake_core::catalog::{
-    AircraftOf, AssetId, AssetTag, CaptureTime, Catalog, CatalogError, TagPath, TagSource,
-    VolumeKind,
+    AircraftOf, AssetId, AssetTag, CaptureTime, Catalog, CatalogError, MediaKind, SearchQuery,
+    TagPath, TagSource, VolumeKind,
 };
 use keepsake_core::face_video::render::part_path;
 use keepsake_core::library::Library;
@@ -108,11 +108,14 @@ fn some(s: &str) -> Option<String> {
 fn photos_are_found_at_each_level_by_what_is_named_on_them() {
     let w = klm();
     let find = |of: AircraftOf| {
-        let (p, left) = w
+        let (p, unused) = w
             .cat
             .read(|tx| tx.aircraft_report().photos_of(&of))
             .unwrap();
-        (p.iter().map(|p| p.asset).collect::<Vec<_>>(), left)
+        (
+            p.iter().map(|p| p.asset).collect::<Vec<_>>(),
+            unused.two_registrations,
+        )
     };
     let of = AircraftOf::default;
     let one = AircraftOf {
@@ -136,6 +139,41 @@ fn photos_are_found_at_each_level_by_what_is_named_on_them() {
         ..of()
     };
     assert_eq!(find(kind).0, vec![w.ids[0], w.ids[1]]);
+}
+
+#[test]
+fn the_photos_not_used_are_counted_as_the_library_shows_them() {
+    let mut w = klm();
+    let undated = w.ids[1];
+    w.cat
+        .write(|tx| {
+            let mut a = tx.assets().require(undated)?;
+            a.capture = None;
+            tx.assets().update(&a)
+        })
+        .unwrap();
+    let of = AircraftOf {
+        registration: some("PH-BFA"),
+        ..Default::default()
+    };
+    let (photos, unused) = w
+        .cat
+        .read(|tx| tx.aircraft_report().photos_of(&of))
+        .unwrap();
+    assert_eq!(photos.len(), 1);
+    assert_eq!((unused.undated, unused.two_registrations), (1, 1));
+    let shown = |undated, two_registrations| {
+        let q = SearchQuery {
+            tags: vec!["Aircraft|Registration|PH-BFA".into()],
+            kind: Some(MediaKind::Photo),
+            undated,
+            two_registrations,
+            ..Default::default()
+        };
+        w.cat.read(|tx| tx.search().query(&q)).unwrap()
+    };
+    assert_eq!(shown(true, false), vec![undated]);
+    assert_eq!(shown(false, true), vec![w.ids[3]]);
 }
 
 #[test]

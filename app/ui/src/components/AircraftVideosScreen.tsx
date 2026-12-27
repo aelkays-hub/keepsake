@@ -25,12 +25,14 @@ import {
   ofRow,
   pers,
   typesOf,
+  unusedSection,
   videoRows,
   type Level,
 } from "../aircraftVideo";
 import { lengthText } from "../faceVideo";
 import * as fmt from "../format";
 import { useDragOrder } from "../useDragOrder";
+import { useUi } from "../state";
 import { VideoSizeSelect } from "./VideoSizeSelect";
 
 /** How often the screen asks where choosing or making stands (ms). */
@@ -229,9 +231,7 @@ function Video({
       </div>
       <p className="muted" data-testid="air-length">
         {fmt.plural(v.included, "picture")}, a video of {lengthText(v.lengthS)}. Click one to use
-        another photo or leave it out; drag it to another place.
-        {v.leftOut > 0 &&
-          ` ${fmt.plural(v.leftOut, "photo")} with no date or with two registrations ${v.leftOut === 1 ? "is" : "are"} not used.`}{" "}
+        another photo or leave it out; drag it to another place.{" "}
         {picks.order.length > 0 && (
           <button
             className="link"
@@ -331,13 +331,39 @@ function Video({
   );
 }
 
+/** The photos that cannot be in the video, each kind with a link to them. */
+function Unused({ v, onShow }: { v: AircraftVideoDto; onShow: (why: "undated" | "two") => void }) {
+  if (v.undated + v.twoRegistrations === 0) return null;
+  return (
+    <p className="muted" data-testid="air-unused">
+      Not used:{" "}
+      {v.undated > 0 && (
+        <button className="link" onClick={() => onShow("undated")} data-testid="air-undated">
+          {fmt.plural(v.undated, "photo")} with no date
+        </button>
+      )}
+      {v.undated > 0 && v.twoRegistrations > 0 && ", "}
+      {v.twoRegistrations > 0 && (
+        <button className="link" onClick={() => onShow("two")} data-testid="air-two">
+          {fmt.plural(v.twoRegistrations, "photo")} with two registrations
+        </button>
+      )}
+      . Click to see them; once they have a date and one registration, the video can use them.
+    </p>
+  );
+}
+
 export function AircraftVideosScreen() {
+  const { s, dispatch } = useUi();
+  // Back from the photos not used: what was chosen then.
+  const [at] = useState(() => (s.section.kind === "report" ? s.section.airVideos : undefined));
   const [report, setReport] = useState<AircraftReport | null>(null);
-  const [level, setLevel] = useState<Level>("registrations");
-  const [find, setFind] = useState("");
+  const [level, setLevel] = useState<Level>(at?.level ?? "registrations");
+  const [find, setFind] = useState(at?.find ?? "");
   const [most, setMost] = useState(PAGE);
-  const [name, setName] = useState<string | null>(null);
-  const [of, setOf] = useState<AircraftOfDto | null>(null);
+  const [of, setOf] = useState<AircraftOfDto | null>(at?.of ?? null);
+  /** The row chosen in the list. */
+  const name = of && (of.registration ?? of.airline ?? of.aircraftType);
   const [video, setVideo] = useState<AircraftVideoDto | null>(null);
   const [status, setStatus] = useState<AircraftVideoStatusDto | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -377,12 +403,16 @@ export function AircraftVideosScreen() {
       .aircraftReport()
       .then((r) => live.current && setReport(r))
       .catch(failed);
+    if (at) {
+      now.current = at.of;
+      next.current = { of: at.of, per: null };
+    }
     poll();
     return () => {
       live.current = false;
       window.clearTimeout(timer.current);
     };
-  }, [poll, failed]);
+  }, [poll, failed, at]);
 
   const choose = (of: AircraftOfDto, per: string | null) => {
     now.current = of;
@@ -508,7 +538,6 @@ export function AircraftVideosScreen() {
                     aria-pressed={on}
                     disabled={making}
                     onClick={() => {
-                      setName(row.name);
                       choose(o, null);
                     }}
                     data-testid="air-row"
@@ -561,6 +590,14 @@ export function AircraftVideosScreen() {
                   </label>
                 )}
               </div>
+            )}
+            {of && video && (
+              <Unused
+                v={video}
+                onShow={(why) =>
+                  dispatch({ t: "open", section: unusedSection({ level, find, of }, why) })
+                }
+              />
             )}
             {of && video && video.items.length === 0 && (
               <p data-testid="air-empty">No photo with a date and one registration.</p>

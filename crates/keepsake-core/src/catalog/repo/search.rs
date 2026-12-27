@@ -84,6 +84,9 @@ pub struct SearchQuery {
     /// (ADR-043, ADR-063).
     #[serde(default)]
     pub aircraft: bool,
+    /// Only photos that name two registrations or more (ADR-090).
+    #[serde(default)]
+    pub two_registrations: bool,
     /// Only these assets, worked out by the caller (the photos a person is
     /// the primary face of, ADR-078).
     #[serde(default)]
@@ -227,6 +230,14 @@ pub(crate) fn filter_sql(q: &SearchQuery) -> Result<FilterSql, CatalogError> {
         ));
         f.args.push(Box::new(t.to_owned()));
         f.args.push(Box::new(t.to_owned()));
+    }
+    if q.two_registrations {
+        f.wh.push(format!(
+            "a.id IN (SELECT tx.asset_id FROM asset_tags tx WHERE tx.tag_id IN (
+               {} SELECT id FROM tag_paths WHERE path LIKE 'Aircraft|Registration|%')
+               GROUP BY tx.asset_id HAVING count(DISTINCT tx.tag_id) > 1)",
+            super::tags::PATHS_CTE
+        ));
     }
     if q.hide_not_kept {
         f.wh.push(

@@ -22,7 +22,9 @@ Windows and macOS alike. Needs photos with a registration (Read aircraft).
    - **Expected:** one picture of each aircraft, then only those of the type. **Pictures** can also be one a year or a day.
 6. Start a large airline and click **Stop**; start making a video and click **Stop**.
    - **Expected:** both stop; no video and no `.part` file is left.
-7. Leave the screen and come back to the same aircraft.
+7. Choose an airline with **Not used:** under the pictures and click **photos with two registrations**.
+   - **Expected:** the library shows those photos, as many as the link said. Remove the wrong registration from one, then click **← Back to aircraft videos**: the same airline is open and the number is one lower.
+8. Leave the screen and come back to the same aircraft.
    - **Expected:** your changes are still there.
 
 ## Sharper videos

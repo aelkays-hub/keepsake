@@ -82,6 +82,22 @@ function Heading() {
     );
   } else if (s.section.kind === "report" && s.section.fromTree) {
     title = s.section.title;
+  } else if (s.section.kind === "report" && s.section.airVideos) {
+    // The photos an aircraft video cannot use (ADR-090).
+    return (
+      <div className="heading-row">
+        <h1 className="heading" data-testid="heading">
+          {s.section.title}
+        </h1>
+        <button
+          onClick={() => dispatch({ t: "screen", screen: "aircraft-videos" })}
+          title="Aircraft videos as you left it"
+          data-testid="air-back"
+        >
+          ← Back to aircraft videos
+        </button>
+      </div>
+    );
   } else if (s.section.kind === "report") {
     title = (
       <>

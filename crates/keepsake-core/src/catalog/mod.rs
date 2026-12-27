@@ -36,8 +36,8 @@ pub use repo::{
     EventSpan, Events, FaceCounts, FaceRow, FaceScan, FaceState, Faces, Facet, FacetColumn, Files,
     Imports, Job, JobCounts, JobState, Jobs, Labels, LibraryReport, Meta, NewFace, NewJob, Person,
     PersonPhoto, Priority, RangeItem, Recipes, RegisterRow, RegisterSource, Renditions, Report,
-    ReportRow, Search, SearchQuery, Sequences, Shared, Sidecars, Sort, SortField, Tags, Volumes,
-    UNKNOWN,
+    ReportRow, Search, SearchQuery, Sequences, Shared, Sidecars, Sort, SortField, Tags, Unused,
+    Volumes, UNKNOWN,
 };
 pub use repo::{Derivation, Derivations, FROM_RAW};
 pub use repo::{

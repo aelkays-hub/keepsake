@@ -35,6 +35,17 @@ pub struct AircraftPhoto {
     pub rating: u8,
 }
 
+/// How many photos of the aircraft asked for cannot be used. One can be in
+/// both.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Unused {
+    /// With no date.
+    pub undated: u64,
+    /// Naming two registrations or more: which aircraft is which is not
+    /// known.
+    pub two_registrations: u64,
+}
+
 #[derive(Default)]
 struct Named {
     registrations: Vec<String>,
@@ -51,10 +62,8 @@ fn best(names: &[String], asked: Option<&String>) -> Option<String> {
 }
 
 impl<M> AircraftReportRepo<'_, M> {
-    /// The photos of `of`, oldest first, and how many were left out: with
-    /// no date, or naming two registrations, as it is not known which of
-    /// the aircraft is which.
-    pub fn photos_of(&self, of: &AircraftOf) -> Result<(Vec<AircraftPhoto>, u64), CatalogError> {
+    /// The photos of `of`, oldest first, and how many cannot be used.
+    pub fn photos_of(&self, of: &AircraftOf) -> Result<(Vec<AircraftPhoto>, Unused), CatalogError> {
         let mut st = self.conn.prepare(&format!(
             "{PATHS_CTE}
              SELECT DISTINCT at.asset_id, tp.path
@@ -96,17 +105,18 @@ impl<M> AircraftReportRepo<'_, M> {
             "SELECT capture_local_date, capture_ts_ms, ifnull(primary_name, ''), rating
                FROM assets WHERE id = ?1 AND media_kind = 'photo'",
         )?;
-        let (mut out, mut left_out) = (Vec::with_capacity(named.len()), 0);
+        let (mut out, mut unused) = (Vec::with_capacity(named.len()), Unused::default());
         for (asset, n) in named {
             let mut q = st.query([asset])?;
             let Some(r) = q.next()? else {
                 continue;
             };
             let (day, time): (Option<String>, Option<i64>) = (r.get(0)?, r.get(1)?);
+            unused.undated += u64::from(time.is_none());
+            unused.two_registrations += u64::from(n.registrations.len() > 1);
             let ([registration], Some(day), Some(time_ms)) =
                 (n.registrations.as_slice(), day, time)
             else {
-                left_out += 1;
                 continue;
             };
             out.push(AircraftPhoto {
@@ -121,6 +131,6 @@ impl<M> AircraftReportRepo<'_, M> {
             });
         }
         out.sort_by(|a, b| (a.time_ms, &a.name, a.asset).cmp(&(b.time_ms, &b.name, b.asset)));
-        Ok((out, left_out))
+        Ok((out, unused))
     }
 }

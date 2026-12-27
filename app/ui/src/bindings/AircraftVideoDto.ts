@@ -19,9 +19,10 @@ per: string, items: Array<AircraftVideoItemDto>, picks: AircraftVideoPicksDto,
  */
 included: number, lengthS: number, 
 /**
- * Photos that cannot be used: no date, or two registrations.
+ * Photos that cannot be used, for having no date and for naming
+ * two registrations.
  */
-leftOut: number, minSeconds: number, maxSeconds: number, 
+undated: number, twoRegistrations: number, minSeconds: number, maxSeconds: number, 
 /**
  * The aircraft finder is installed.
  */

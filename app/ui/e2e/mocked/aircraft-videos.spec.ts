@@ -34,8 +34,8 @@ test("aircraft videos: one aircraft over the years, changed and made", async ({ 
   await expect(w.getByTestId("air-per")).toHaveValue("day");
   const length = w.getByTestId("air-length");
   await expect(length).toContainText("3 pictures, a video of 4.5 s");
-  await expect(length).toContainText(
-    "2 photos with no date or with two registrations are not used",
+  await expect(w.getByTestId("air-unused")).toContainText(
+    "Not used: 1 photo with no date, 2 photos with two registrations",
   );
 
   // Dragged: the last one first. The drag does not open it.
@@ -103,6 +103,28 @@ test("aircraft videos: an airline, one of its types, a year each", async ({ page
   const of = { registration: null, airline: "Air Canada", aircraftType: "Boeing 787-9" };
   const asked = await calls(page, "aircraft_video_choose");
   expect(asked[asked.length - 1]).toEqual({ of, per: "year" });
+});
+
+test("aircraft videos: the photos not used, and back", async ({ page }) => {
+  const w = await open(page);
+  await w.getByTestId("air-level-airlines").click();
+  await w.getByTestId("air-find").fill("air");
+  await w.getByTestId("air-row").filter({ hasText: "Air Canada" }).click();
+  await w.getByTestId("air-type").selectOption("Boeing 787-9");
+  await w.getByTestId("air-two").click();
+  const heading = page.getByTestId("heading");
+  await expect(heading).toHaveText("Air Canada Boeing 787-9: photos with two registrations");
+  await page.getByTestId("air-back").click();
+  // As it was left.
+  await expect(w.getByTestId("air-type")).toHaveValue("Boeing 787-9");
+  await expect(w.getByTestId("air-find")).toHaveValue("air");
+  await expect(w.getByTestId("air-item")).toHaveCount(1);
+  await w.getByTestId("air-undated").click();
+  await expect(heading).toHaveText("Air Canada Boeing 787-9: photos with no date");
+  // The sidebar goes back to it too.
+  const tools = page.getByTestId("sidebar");
+  await tools.getByRole("button", { name: "Aircraft videos", exact: true }).click();
+  await expect(w.getByTestId("air-find")).toHaveValue("air");
 });
 
 test("aircraft videos: stopped, another chosen meanwhile, no finder yet", async ({ page }) => {

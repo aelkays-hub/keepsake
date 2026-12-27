@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
 use keepsake_core::aircraft_video::{self, captions, render, Group, Looks, Per, Picks, Shown};
-use keepsake_core::catalog::{AircraftOf, AssetId, Catalog};
+use keepsake_core::catalog::{AircraftOf, AssetId, Catalog, Unused};
 use keepsake_core::render::{Cache, RenderTools};
 use keepsake_core::settings::Settings;
 use tauri::State;
@@ -45,7 +45,7 @@ struct Chosen {
     of: AircraftOf,
     per: Per,
     groups: Vec<Group>,
-    left_out: u64,
+    unused: Unused,
 }
 static CHOSEN: Mutex<Option<Chosen>> = Mutex::new(None);
 /// What was seen in photos looked at already.
@@ -191,7 +191,7 @@ pub fn aircraft_video_choose(
         }
         let per = picks.per();
         let mut cat = open.lib.open_catalog().map_err(err)?;
-        let (photos, left_out) = cat
+        let (photos, unused) = cat
             .read(|tx| tx.aircraft_report().photos_of(&of))
             .map_err(err)?;
         let groups = aircraft_video::groups(&photos, per);
@@ -209,7 +209,7 @@ pub fn aircraft_video_choose(
                 of,
                 per,
                 groups,
-                left_out,
+                unused,
             });
         }
         Ok(None)
@@ -289,7 +289,8 @@ fn video_dto(state: &AppState, of: &AircraftOf) -> CmdResult<AircraftVideoDto> {
         included: count(included as u64),
         length_s: aircraft_video::length_s(included, picks.seconds()),
         picks: picks_dto(&picks),
-        left_out: count(c.left_out),
+        undated: count(c.unused.undated),
+        two_registrations: count(c.unused.two_registrations),
         min_seconds: aircraft_video::MIN_SECONDS,
         max_seconds: aircraft_video::MAX_SECONDS,
         finder: aircraft_video::finder_installed(),

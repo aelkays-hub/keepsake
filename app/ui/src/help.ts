@@ -227,7 +227,8 @@ export const HELP_TOPICS: HelpTopic[] = [
       "Click a picture to use another photo, or to leave it out. Drag a picture to another place, or choose Order: By date, or By type and registration.",
       "Set how long each picture shows, and choose the Size: HD, or 4K for a big or sharp screen. Untick Write which aircraft it is to leave out the line of text.",
       "Click Make video and choose where to save it. Every aircraft is about the same size and in the middle. It is never turned around, so some face left and some right.",
-      "Your changes are kept for the next time. A photo needs a date and one registration to be used.",
+      "Your changes are kept for the next time.",
+      "A photo needs a date and one registration to be used. Not used: shows how many have no date, and how many have two registrations. Click either to see those photos in the library and correct their tags or date, then Back to aircraft videos.",
     ],
   },
   {

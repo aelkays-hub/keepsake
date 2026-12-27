@@ -2970,7 +2970,7 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 
 **Decision** (`aircraft_video`, Tools → Aircraft videos).
 - **Four levels:** one registration, an airline, a type in an airline, a type. One picture a day or year of one aircraft; of the others one of each aircraft, or of each a year or a day.
-- **Which photos:** by the keywords on the photo itself. A photo with no date, or that names two registrations, is not used and is counted on the screen: which aircraft is which is not known.
+- **Which photos:** by the keywords on the photo itself. A photo with no date, or that names two registrations, is not used: which aircraft is which is not known. The screen counts both, each with a link to those photos in the library, to correct them, and a way back.
 - **The best one** of each: up to 6 photos are looked at, those with stars first, else spread over the time. The aircraft finder already used by Read aircraft gives the box; the score is of how whole, side-on, sharp and well lit the aircraft is, and that it is alone. Thumbnails are read, not the photos. No new model.
 - **Lined up** by the box: at most 74% of the width or 62% of the height, in the middle, never cut, never enlarged more than 1.6 times. The view stays inside the photo, so no edge shows unless the photo is too small; then plain black.
 - **Never mirrored:** a registration would read backwards. So some aircraft face left and some right.

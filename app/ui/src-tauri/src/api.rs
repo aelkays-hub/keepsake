@@ -90,6 +90,10 @@ dto! {
         #[serde(default)]
         #[ts(optional)]
         pub aircraft: Option<bool>,
+        /// Only photos that name two registrations or more.
+        #[serde(default)]
+        #[ts(optional)]
+        pub two_registrations: Option<bool>,
         /// Only the photos this person is the primary face of (ADR-078).
         #[serde(default)]
         #[ts(optional)]
@@ -2599,8 +2603,10 @@ dto! {
         /// Pictures in the video, and how long it is.
         pub included: u32,
         pub length_s: f32,
-        /// Photos that cannot be used: no date, or two registrations.
-        pub left_out: u32,
+        /// Photos that cannot be used, for having no date and for naming
+        /// two registrations.
+        pub undated: u32,
+        pub two_registrations: u32,
         pub min_seconds: f32,
         pub max_seconds: f32,
         /// The aircraft finder is installed.

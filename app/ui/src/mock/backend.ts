@@ -797,7 +797,8 @@ function mockAirVideo(air: MockState["air"], of: AircraftOfDto): AircraftVideoDt
     picks,
     included,
     lengthS: included * picks.seconds,
-    leftOut: 2,
+    undated: 1,
+    twoRegistrations: 2,
     minSeconds: 0.2,
     maxSeconds: 5,
     finder: new URLSearchParams(location.search).get("planes") !== "off",
@@ -1483,6 +1484,11 @@ export function installMock(): void {
       if (!tagsOf(it.i).some((t) => t === want || t.startsWith(`${want}|`))) return false;
     for (const not of q.withoutTags ?? [])
       if (tagsOf(it.i).some((t) => t === not || t.startsWith(`${not}|`))) return false;
+    if (
+      q.twoRegistrations &&
+      tagsOf(it.i).filter((t) => t.startsWith("Aircraft|Registration|")).length < 2
+    )
+      return false;
     if (q.unnamedFaces && !st.unnamedFaces.has(it.i)) return false;
     if (q.primaryPerson) {
       const faces = [...st.faceRows.values()].filter(

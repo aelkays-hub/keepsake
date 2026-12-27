@@ -3138,5 +3138,6 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Asked for by the owner; the third step of the video plan (ADR-090). On `feat/aircraft-videos`, which starts from the sharper videos.
 - **Core:** `aircraft_video` (one picture of each aircraft, year or day; the best photo; lined up; the line of text; the user's picks), `AircraftReport::photos_of`. **App:** eight commands. **UI:** Tools → Aircraft videos, `useDragOrder`. Help.
 - Tried on a copy of the owner's database, numbers only; trial files are outside the repository.
+- Asked for after the first try: links to the photos not used (no date, two registrations), and Back to aircraft videos. New library filter `two_registrations`.
 - No schema change, no new dependency.
-- Not done: seen by the owner, macOS, CI.
+- Not done: macOS, CI.
