@@ -3103,7 +3103,7 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Asked for by the owner: in the video of a photo a day, the photos with no date are sorted by the date typed for them, and show it.
 - **Core:** `face_video::plan::with_typed`. **UI:** the date under each photo in the panel, the film strip and between the days, and in its details.
 - No schema change, no new dependency.
-- Tried by the owner in a test copy: good. Not done: macOS, CI.
+- Not done: seen by the owner, macOS, CI.
 
 ## Version 0.17.1 (2026-12-25)
 
