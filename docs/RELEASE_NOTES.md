@@ -1,3 +1,21 @@
+# Keepsake 0.17.2
+
+Version 0.17.2 backs up your Keepsake database by itself: the names, tags, dates, ratings and edits that exist nowhere else. It has everything in 0.17.1. No schema change: 0.15.0 to 0.17.2 open the same library.
+
+## New in 0.17.2
+
+**Database backups**
+- **By itself, once a day or once a week**, while Keepsake is open. Choose a folder in Tools → Backup → **Database only**, best on another drive. Until you do, nothing is backed up by itself.
+- **Small.** Your photo and video files are not in it. A library of 130,000 items takes about 730 MB.
+- **How many are kept:** the last 7 days, then one a week for 4 weeks. Once a week, it is the last 7 weeks, then one a month for 4 months. You can change the numbers. An old backup goes only after a new one has been made and checked.
+- **Restore…** takes the database back to the day you choose. Your database as it was is kept first, in the library's `backups` folder, and Keepsake restarts by itself.
+- If the drive is not connected, Keepsake tells you once, and backs up when it is.
+
+**Backup screen**
+- It starts with a choice, **Photos and videos** or **Database only**, and every button says which one it is for. The backup of your photos and videos works as before.
+
+Original photos and videos are never changed.
+
 # Keepsake 0.17.1
 
 Version 0.17.1 uses the dates you enter for photos with no date when you make a face video. It has everything in 0.17.0. No schema change: 0.15.0 to 0.17.1 open the same library.
