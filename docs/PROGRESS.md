@@ -3103,7 +3103,7 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Asked for by the owner: in the video of a photo a day, the photos with no date are sorted by the date typed for them, and show it.
 - **Core:** `face_video::plan::with_typed`. **UI:** the date under each photo in the panel, the film strip and between the days, and in its details.
 - No schema change, no new dependency.
-- Not done: seen by the owner, macOS, CI.
+- Tried by the owner in a test copy: good. Not done: macOS, CI.
 
 ## Version 0.17.1 (2026-12-25)
 
@@ -3131,4 +3131,4 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - **Core:** `render::film` (which picture of a photo, sharp reading, the camera's colours on a developed RAW, HD colours, an encoder for finished videos), used by `face_video::render` and `bursts::render`. Bursts are at 60 a second. **UI:** Size, HD or 4K, in both.
 - Old and new videos were made from the owner's photos through a copy of the database and compared by numbers; all trial files were removed or are outside the repository.
 - No schema change, no new dependency.
-- Not done: seen by the owner, macOS, CI.
+- Tried by the owner in a test copy: good. Not done: macOS, CI.
