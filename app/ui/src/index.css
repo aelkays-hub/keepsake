@@ -3386,3 +3386,17 @@ button.link {
 .face-video .fv-choice-text {
   font-size: 12px;
 }
+
+/* Settings → Database backup: the backups, newest first. */
+.library-backups {
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.library-backups li {
+  padding: 4px 0;
+  border-top: 1px solid var(--border);
+}

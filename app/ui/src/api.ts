@@ -105,6 +105,9 @@ import type { AircraftReport } from "./bindings/AircraftReport";
 import type { AskAnswer } from "./bindings/AskAnswer";
 import type { NameTreeNode } from "./bindings/NameTreeNode";
 import type { LibraryReport } from "./bindings/LibraryReport";
+import type { LibraryBackupInfo } from "./bindings/LibraryBackupInfo";
+import type { LibraryBackupItem } from "./bindings/LibraryBackupItem";
+import type { LibraryBackupPrefs } from "./bindings/LibraryBackupPrefs";
 import type { MaintDone } from "./bindings/MaintDone";
 import type { MaintProgress } from "./bindings/MaintProgress";
 import type { MemberDto } from "./bindings/MemberDto";
@@ -192,6 +195,9 @@ export type {
   ImportResult,
   LibraryReport,
   AircraftReport,
+  LibraryBackupInfo,
+  LibraryBackupItem,
+  LibraryBackupPrefs,
   MaintDone,
   MaintProgress,
   MemberDto,
@@ -356,6 +362,13 @@ export const api = {
   folderRescan: (volume: string, path: string | null) =>
     invoke<void>("folder_rescan", { volume, path }),
 
+  /** Backups of the library alone (Settings → Database backup). */
+  libraryBackupInfo: () => invoke<LibraryBackupInfo>("library_backup_info"),
+  libraryBackupSet: (prefs: LibraryBackupPrefs) =>
+    invoke<LibraryBackupInfo>("library_backup_set", { prefs }),
+  libraryBackupNow: () => invoke<void>("library_backup_now"),
+  libraryBackupStop: () => invoke<void>("library_backup_stop"),
+  libraryBackupRestore: (name: string) => invoke<void>("library_backup_restore", { name }),
   settingsGet: () => invoke<SettingsInfo>("settings_get"),
   settingsSet: (update: SettingsUpdate) => invoke<SettingsSaved>("settings_set", { update }),
   cacheRemoveOld: (path: string) => invoke<number>("cache_remove_old", { path }),
@@ -764,6 +777,8 @@ export const events = {
     listen<MaintProgress>("maint://progress", (e) => f(e.payload)),
   maintDone: (f: (e: MaintDone) => void): Promise<UnlistenFn> =>
     listen<MaintDone>("maint://done", (e) => f(e.payload)),
+  libraryBackupProblem: (f: (e: string) => void): Promise<UnlistenFn> =>
+    listen<string>("library-backup://problem", (e) => f(e.payload)),
   folderDone: (f: (e: FolderDone) => void): Promise<UnlistenFn> =>
     listen<FolderDone>("folder://done", (e) => f(e.payload)),
   folderSaved: (f: (e: FolderSaved) => void): Promise<UnlistenFn> =>

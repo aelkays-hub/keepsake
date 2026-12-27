@@ -33,6 +33,7 @@ pub fn app_info(state: State<'_, AppState>) -> AppInfo {
 
 /// Make `lib` the open library and the default, and start background work.
 fn adopt(app: &AppHandle, state: &AppState, lib: Library) -> CmdResult<AppInfo> {
+    crate::library_backup::finish_restore(state, &lib)?;
     let root = std::fs::canonicalize(lib.root()).map_err(err)?;
     let mut settings = Settings::load().map_err(err)?;
     settings.default_library = Some(PathBuf::from(convert::path_text(&root)));

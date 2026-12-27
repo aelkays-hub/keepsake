@@ -18,7 +18,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const repo = path.resolve(here, "../../../..");
 export const exe = (name: string, profile = "debug") =>
   path.join(repo, "target", profile, process.platform === "win32" ? `${name}.exe` : name);
-export const vendor = path.join(repo, "vendor");
+export const vendor = process.env.KEEPSAKE_VENDOR ?? path.join(repo, "vendor");
 const ffmpeg = path.join(vendor, process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg");
 
 export class World {
@@ -159,6 +159,7 @@ export class App {
   port = 0;
   log = "";
   exited: string | null = null;
+  private restarted: number[] = [];
 
   constructor(
     private world: World,
@@ -268,8 +269,45 @@ export class App {
     throw new Error(`no ${kind} window`);
   }
 
+  /** The app restarted by itself: attach to the new process, which has the
+   * same debugging port. */
+  async reconnect(): Promise<void> {
+    const deadline = Date.now() + 60_000;
+    while (!this.exited && Date.now() < deadline) await new Promise((r) => setTimeout(r, 200));
+    if (!this.exited) throw new Error("the app did not restart");
+    await this.browser?.close().catch(() => undefined);
+    this.browser = null;
+    while (!this.browser && Date.now() < deadline) {
+      try {
+        this.browser = await chromium.connectOverCDP(`http://127.0.0.1:${this.port}`, {
+          timeout: 10_000,
+        });
+      } catch {
+        await new Promise((r) => setTimeout(r, 500));
+      }
+    }
+    if (!this.browser)
+      throw new Error(`could not attach after the restart\n${await this.diagnose()}`);
+    // Not our child: found by its program, for close().
+    const out = execFileSync(
+      "powershell",
+      [
+        "-NoProfile",
+        "-Command",
+        'Get-CimInstance Win32_Process -Filter "Name=\'keepsake-app.exe\'" | ForEach-Object { "$($_.ProcessId)|$($_.ExecutablePath)" }',
+      ],
+      { encoding: "utf8" },
+    );
+    const ours = path.resolve(this.proc.spawnfile).toLowerCase();
+    for (const line of out.split(/\r?\n/)) {
+      const [pid, file] = line.split("|");
+      if (file && path.resolve(file).toLowerCase() === ours) this.restarted.push(Number(pid));
+    }
+  }
+
   async close() {
     await this.browser?.close().catch(() => undefined);
     if (this.proc.pid) killTree(this.proc.pid);
+    this.restarted.forEach(killTree);
   }
 }

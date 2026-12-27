@@ -99,6 +99,16 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "database-backup",
+    title: "Back up only your names, tags and dates",
+    steps: [
+      "Open Settings → Database backup and choose a folder, best on another drive. Keepsake then copies its database there once a day while it is open. Your photos and videos are not copied.",
+      "Choose there how often, and how many to keep. At first that is the last 7 days, then one a week for 4 weeks. Back up now makes one at once.",
+      "To go back, click Restore… beside a date. Your database as it is now is kept first, and Keepsake restarts by itself.",
+      "If the drive is not connected, Keepsake tells you and backs up when it is.",
+    ],
+  },
+  {
     id: "duplicates",
     title: "Find duplicates",
     steps: [

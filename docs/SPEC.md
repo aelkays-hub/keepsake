@@ -103,6 +103,7 @@ The MVP ships a working camera-card ingest and a browsable, searchable library. 
 
 ### Backup and verification
 - Backup screen: choose a destination, run an incremental verified backup with progress and Stop, and see every backup and verify in a history (`<library>/history.json`), with the last verification date per destination.
+- **Database backup** (Settings): the library alone (catalog, sidecars, recipes; no photo or video) copied to a chosen folder, by itself once a day or once a week, or with **Back up now**; each copy is checked. Kept: the newest of each of the last 7 days, then one a week for 4 weeks (both can be changed). **Restore…** goes back to one after a restart and keeps the database as it was in the library's `backups` folder. A missed backup is said once (ADR-088).
 - Verify any previously imported destination or backup on demand (re-hash, compare against catalog).
 - Visual report of missing, corrupt, or mismatched files.
 

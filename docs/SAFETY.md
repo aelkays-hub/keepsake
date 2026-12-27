@@ -90,6 +90,24 @@ Copies are written to a hidden temporary name, verified by BLAKE3 and only then 
 | `crates/keepsake-core/src/backup.rs` `snapshot_library` `copy_tree` · `crates/keepsake-core/src/catalog/mod.rs` `snapshot_to` | `<backup>/.keepsake-library/`: a consistent copy of the catalog (`VACUUM INTO`) and the library files, built beside the old copy and swapped in | `cli_tests.rs::backup_is_incremental_and_verified` |
 | `crates/keepsake-core/src/backup.rs` `remove_stale_temps` | deletes only its own `*.keepsake-partial-backup` files left by a stopped backup | `library_writes_tests.rs::a_backup_removes_only_its_own_unfinished_files` |
 
+### Database backups (the folder chosen in Settings → Database backup)
+
+The library alone, never a photo or video (ADR-088). Each backup is built under a temporary name, checked, then renamed.
+
+| Code | What it writes | Tests |
+|---|---|---|
+| `crates/keepsake-core/src/library_backup.rs` `make` `build` `copy_tree` `zip_tree` · `crates/keepsake-core/src/catalog/mod.rs` `snapshot_to` | `<folder>/<date time>/`: a consistent copy of the catalog (`VACUUM INTO`), the library's files, recipes and cards, `sidecars.zip` and `backup.json`; an unfinished one is removed | `library_backup_tests.rs::a_backup_is_whole_checked_and_listed` `library_backup_tests.rs::the_folder_must_be_connected_and_outside_the_library` |
+| `crates/keepsake-core/src/library_backup.rs` `remove_partials` | deletes only this library's own unfinished backups | `library_backup_tests.rs::a_stopped_backup_leaves_nothing_and_a_crashed_one_is_cleared` |
+| `crates/keepsake-core/src/library_backup.rs` `remove_backup` | after a new backup is in place, deletes the files Keepsake made in this library's older backups, beyond how many are kept; anything else in the folder stays | `library_backup_tests.rs::cleaning_removes_only_its_own_old_backups` |
+| `app/ui/src-tauri/src/library_backup.rs` `library_backup_set` | makes the folder the user chose | `library-backup.spec.ts::starts with a folder to choose, daily, 7 days and 4 weeks` |
+
+Restoring one writes only in the library folder:
+
+| Code | What it writes | Tests |
+|---|---|---|
+| `crates/keepsake-core/src/library_backup.rs` `prepare_restore` `copy_tree` `unzip` `check_catalog` | `<library>/.restore/`: the backup unpacked, then read through (its catalog is opened read-only) | `library_backup_tests.rs::a_damaged_newer_or_foreign_backup_changes_nothing` |
+| `crates/keepsake-core/src/library_backup.rs` `finish_restore` `rename` | at the next start, renames what is there to `<library>/backups/before-restore-<time>/` and the unpacked backup into its place, then removes `.restore/`. Nothing of the user's is deleted | `library_backup_tests.rs::restoring_puts_everything_back_and_keeps_what_was_there` `library_backup_tests.rs::a_swap_cut_short_anywhere_is_finished_at_the_next_start` |
+
 ### The rendition cache (thumbnails, previews, proxies; can always be made again)
 
 | Code | What it writes | Tests |

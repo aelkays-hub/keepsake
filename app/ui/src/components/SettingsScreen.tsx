@@ -22,6 +22,7 @@ import { CloudSettings } from "./CloudSettings";
 import { EditedFoldersSettings } from "./EditedFoldersSettings";
 import { FlickrSettings } from "./FlickrSettings";
 import { FacesSettings } from "./FacesSettings";
+import { LibraryBackupSettings } from "./LibraryBackupSettings";
 
 const GB = 1024 ** 3;
 
@@ -396,6 +397,7 @@ export function SettingsScreen() {
         Keepsake {version}
       </p>
       <Library info={info} />
+      <LibraryBackupSettings />
       <AiSettings />
       <FacesSettings />
       <AircraftSettings />

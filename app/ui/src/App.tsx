@@ -15,6 +15,7 @@ import { EditAdviceWindow } from "./components/EditAdviceWindow";
 import { FaceVideoWindow } from "./components/FaceVideoWindow";
 import { NameFindWindow } from "./components/NameFindWindow";
 import { BackupScreen } from "./components/BackupScreen";
+import { LibraryBackupBanner } from "./components/LibraryBackupBanner";
 import { CalendarView } from "./components/CalendarView";
 import { CrashBanner } from "./components/CrashBanner";
 import { DetailsView } from "./components/DetailsView";
@@ -244,6 +245,7 @@ function Shell() {
       <Main />
       {s.inspector && s.screen === "library" && <Inspector />}
       <StatusBar />
+      <LibraryBackupBanner />
       <CrashBanner />
       {s.viewer && <Viewer />}
       {s.dialog === "timeShift" && <TimeShiftDialog />}

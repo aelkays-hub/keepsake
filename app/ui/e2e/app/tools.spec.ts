@@ -233,6 +233,56 @@ test("backup copies and verifies, and both are in the history", async () => {
   }
 });
 
+test("a database backup is made, and restoring one restarts with it and keeps the rest", async () => {
+  const w = new World();
+  library(w, false, false);
+  fs.mkdirSync(w.p("db"));
+  const config = path.join(w.config, "config.toml");
+  const text = fs.readFileSync(config, "utf8");
+  expect(text).toContain("[library_backup]");
+  fs.writeFileSync(
+    config,
+    text.replace("[library_backup]", `[library_backup]\nfolder = '${w.p("db")}'`),
+  );
+  const app = new App(w);
+  try {
+    await app.connect();
+    let page = await app.page("main");
+    await expect(page.getByTestId("count")).toHaveText("7 items");
+    const settings = (p: Page) =>
+      p.getByTestId("sidebar").getByRole("button", { name: "Settings" }).click();
+    await settings(page);
+    let card = page.getByTestId("library-backup");
+    await expect(card.getByTestId("lb-total")).toHaveText("No backups here yet.");
+    await card.getByTestId("lb-now").click();
+    await expect(card.getByTestId("lb-item")).toHaveCount(1, { timeout: 60_000 });
+    const made = files(w.p("db"));
+    expect(made.some((f) => f.endsWith("catalog.db"))).toBe(true);
+    expect(made.some((f) => /\.(jpg|mp4)$/i.test(f))).toBe(false);
+
+    // A change after the backup, which going back takes away again.
+    const marker = path.join(w.p("lib"), "recipes", "after.json");
+    fs.writeFileSync(marker, "{}");
+    await card.getByTestId("lb-restore").click();
+    await page.getByTestId("lb-restore-go").click();
+    await app.reconnect();
+    page = await app.page("main");
+    await expect(page.getByTestId("count")).toHaveText("7 items");
+    expect(fs.existsSync(marker)).toBe(false);
+    const kept = files(path.join(w.p("lib"), "backups"));
+    expect(kept.some((f) => f.endsWith(path.join("recipes", "after.json")))).toBe(true);
+    expect(kept.some((f) => f.endsWith("catalog.db"))).toBe(true);
+    expect(fs.existsSync(path.join(w.p("lib"), ".restore"))).toBe(false);
+    await settings(page);
+    card = page.getByTestId("library-backup");
+    await expect(card.getByTestId("lb-item")).toHaveCount(1);
+    await expect(card.getByTestId("lb-now")).toBeEnabled();
+  } finally {
+    await app.close();
+    w.cleanup();
+  }
+});
+
 test("Open in runs the program set for the type; settings are saved", async () => {
   const w = new World();
   library(w, false, false);

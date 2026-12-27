@@ -2912,3 +2912,25 @@ No new dependency.
 CC0 asks for no credit; it is given in the third-party notices all the same. No new program or library: the FFmpeg already used does it. No schema change; the choice is not saved.
 
 **Tests.** `bursts::sound` (unit), `burst_tests.rs` (`a_sound_goes_under_the_video`), `burst_video` (app), `bursts.spec.ts`.
+
+---
+
+## ADR-088 — Database backups: the library alone, by themselves, and back again
+
+**Status**: Accepted (2026-12-27, product owner: "What I need a backup for my database"; then "Build it with those starting values").
+
+**Context.** The Backup screen copies every original with the library: about 3.7 TB here, more than any drive has free. The owner's photos are backed up elsewhere. What exists nowhere else is the library: names, tags, typed dates, ratings and edits, under 1 GB.
+
+**Decision.**
+- **What.** `keepsake_core::library_backup` makes `<folder>/<YYYY-MM-DD HH-MM-SS>/`: `catalog.db` (`VACUUM INTO`, consistent while the app writes), the library's JSON files, `recipes/`, `cards/`, `sidecars.zip` and `backup.json`. The sidecars are one zip because there are 80,000 of them: 11 backups would be 880,000 small files. The `zip` crate was already a dependency, so there is no new one.
+- **Checked, then named.** It is built under a `.partial` name. The catalog copy is read through (`quick_check`) and every file in the zip is read back before the rename. A folder without `.partial` is whole.
+- **When.** Once a day (or 7 days after the last) while the app is open, two minutes after the library opens at the earliest; never during an import, another backup or a scan, nor on battery when Settings say to pause then. **Starting values:** on once there is a folder, daily, 7 days, then one a week for 4 weeks: at most 11.
+- **What goes.** Only after a new one is in place, only this library's (`backup.json` names it), and only the files Keepsake made. The newest always stays.
+- **A missing folder means the drive is not connected.** It is made only while the user chooses it, never later: otherwise it would be made on whichever drive has the letter then. The app says so once and tries again.
+- **Restore** unpacks and checks the backup in `<library>/.restore/` while the app runs, then restarts. The swap happens before the catalog is opened: renames within the library folder, each done at most once, so a swap cut short is finished at the next start. What was there moves whole to `<library>/backups/before-restore-<time>/`. A backup of another library, from a newer schema, or with anything missing is refused before anything changes.
+
+- **The restart is Keepsake's own** (`restart.rs`), not Tauri's: on Windows a restarted app would be in the old one's job and end with it. It is started outside the job at exit, and waits for the old process to be gone (its standard input ends) before it opens anything.
+
+**Measured** on the owner's library (130,133 items, 80,543 sidecars): 726 MB (the library is about 950 MB), made and checked in 108 s to a USB SSD; unpacked and checked in 119 s, swapped in 0.2 s; every file and count the same.
+
+**Consequences.** `before-restore-…` folders are never removed by Keepsake. XMP sidecars beside originals are not part of a backup and are not changed by a restore; an edit made after one writes them again from the restored catalog.
