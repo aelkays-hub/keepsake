@@ -2975,7 +2975,7 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 - **Lined up** by the box: at most 74% of the width or 62% of the height, in the middle, never cut, never enlarged more than 1.6 times. The view stays inside the photo, so no edge shows unless the photo is too small; then plain black.
 - **Never mirrored:** a registration would read backwards. So some aircraft face left and some right.
 - **The user decides:** another photo, left out, dragged to another place, by date or by type and registration. Kept in `recipes/aircraft-videos/`.
-- **A line of text**, on at first: registration, airline, type, date. Drawn by FFmpeg's subtitle filter, so no font or text library is added. With an FFmpeg that cannot, the video is made without and the screen says so.
+- **A line of text**, on at first: registration, airline, type, date. Drawn by FFmpeg's subtitle filter, so no font or text library is added. The FFmpeg we ship for macOS (ADR-056) has no such filter: there macOS draws the text itself (CoreText, part of the system, called through hand-written declarations as in ADR-020). If neither can, the video is made without and the screen says so.
 
 **Measured** on the owner's library, read-only, numbers only: an airline's 9,581 photos fall into 348 aircraft in 0.6 s; looking at 142 photos took 5.8 s on the graphics card, 91 took 10 s without it. An aircraft was found in all 233; the photo chosen had the whole aircraft in it for 46 of 46. 16 pictures of 1.5 s in HD took 37 s to make, 33 MB.
 

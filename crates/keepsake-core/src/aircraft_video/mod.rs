@@ -17,6 +17,8 @@
 //! video is a new file.
 
 pub mod captions;
+#[cfg(target_os = "macos")]
+mod core_text;
 pub mod render;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};

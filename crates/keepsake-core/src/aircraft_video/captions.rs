@@ -3,7 +3,8 @@
 //!
 //! FFmpeg writes them, as a subtitle file of one line a second over black:
 //! red where the letters are, green where their dark edge is. They are kept
-//! as that and drawn on the pictures, so that they fade with them.
+//! as that and drawn on the pictures, so that they fade with them. The FFmpeg
+//! shipped on a Mac cannot write text; there macOS does it (`core_text`).
 
 use std::io::Read;
 use std::path::Path;
@@ -19,6 +20,9 @@ use crate::face_video::FaceVideoError as Error;
 const STRIP: f32 = 0.09;
 const LEFT: f32 = 0.022;
 const LETTERS: f32 = 0.042;
+/// The dark edge's width and the space under the line.
+const EDGE: f32 = 0.0032;
+const UNDER: f32 = 0.022;
 
 /// `C-FTJP · Air Canada · Boeing 777-300ER · 6 May 2019`.
 pub fn text(p: &AircraftPhoto) -> String {
@@ -70,6 +74,39 @@ impl Line {
         }
     }
 
+    /// From how much of each pixel is letter: the dark edge is put around
+    /// the letters, `edge` pixels wide.
+    #[cfg(any(target_os = "macos", test))]
+    fn edged(letters: &[u8], w: u32, edge: f32) -> Self {
+        let wide = w.max(1) as usize;
+        let high = letters.len() / wide;
+        let far = edge.ceil().max(0.0) as isize;
+        // How much of a letter's pixel its edge puts at each distance.
+        let around: Vec<(isize, isize, f32)> = (-far..=far)
+            .flat_map(|y| (-far..=far).map(move |x| (x, y)))
+            .map(|(x, y)| (x, y, (edge + 0.5 - (x as f32).hypot(y as f32)).min(1.0)))
+            .filter(|(_, _, much)| *much > 0.0)
+            .collect();
+        let mut whole = letters.to_vec();
+        for (i, l) in letters.iter().enumerate().filter(|(_, l)| **l > 0) {
+            for (dx, dy, much) in &around {
+                let at = (i % wide)
+                    .checked_add_signed(*dx)
+                    .zip((i / wide).checked_add_signed(*dy));
+                if let Some((x, y)) = at.filter(|(x, y)| *x < wide && *y < high) {
+                    let v = (f32::from(*l) * much) as u8;
+                    whole[y * wide + x] = whole[y * wide + x].max(v);
+                }
+            }
+        }
+        let strip: Vec<u8> = letters
+            .iter()
+            .zip(&whole)
+            .flat_map(|(l, all)| [*l, all.saturating_sub(*l), 0])
+            .collect();
+        Self::of(&strip, w)
+    }
+
     /// Draw it at the bottom left of `img`.
     pub fn draw(&self, img: &mut RgbImage) {
         let Some(top) = img.height().checked_sub(self.h) else {
@@ -110,9 +147,9 @@ fn subtitles(lines: &[String], frame: (u32, u32), strip: u32) -> String {
          Text\n",
         frame.0,
         high * LETTERS,
-        high * 0.0032,
+        high * EDGE,
         (frame.0 as f32 * LEFT).round(),
-        (high * 0.022).round(),
+        (high * UNDER).round(),
     );
     let at = |t: usize| format!("{}:{:02}:{:02}.00", t / 3600, t / 60 % 60, t % 60);
     for (k, l) in lines.iter().enumerate() {
@@ -151,7 +188,28 @@ pub fn draw(
     std::fs::write(ass, subtitles(lines, frame, strip))?;
     let drawn = run(ffmpeg, lines.len(), (frame.0, strip), ass);
     let _ = std::fs::remove_file(ass);
+    #[cfg(target_os = "macos")]
+    let drawn = drawn.or_else(|e| by_macos(lines, frame, strip).ok_or(e));
     drawn
+}
+
+/// The lines drawn by macOS, the same size and place as FFmpeg's.
+#[cfg(target_os = "macos")]
+fn by_macos(lines: &[String], frame: (u32, u32), strip: u32) -> Option<Vec<Line>> {
+    let high = frame.1 as f32;
+    // A subtitle's size is its line's height; a font's is about 0.83 of it.
+    let size = high * LETTERS * 0.83;
+    let left = (frame.0 as f32 * LEFT).round();
+    // The baseline: above the space under the line and the letters' tails.
+    let up = ((high * UNDER) + size * 0.21).round();
+    lines
+        .iter()
+        .map(|l| {
+            let at = (f64::from(left), f64::from(up));
+            let px = super::core_text::letters(l, f64::from(size), at, (frame.0, strip))?;
+            Some(Line::edged(&px, frame.0, high * EDGE))
+        })
+        .collect()
 }
 
 fn run(ffmpeg: &Path, n: usize, (w, h): (u32, u32), ass: &Path) -> Result<Vec<Line>, Error> {
@@ -222,6 +280,27 @@ mod tests {
         let s = subtitles(&["a".into(), "{\\b1}x".into()], (1920, 1080), 98);
         assert!(s.contains("Dialogue: 0,0:00:00.00,0:00:01.00,L,,0,0,0,,a\n"));
         assert!(s.contains("0:00:01.00,0:00:02.00,L,,0,0,0,,(/b1)x\n"));
+    }
+
+    #[test]
+    fn an_edge_goes_round_the_letters_and_not_over_them() {
+        // One letter pixel in the middle of 7 by 7, an edge of 2.
+        let mut px = vec![0; 49];
+        px[24] = 255;
+        let l = Line::edged(&px, 7, 2.0);
+        assert_eq!((l.w, l.h), (6, 7));
+        let at = |x: usize, y: usize| l.px[y * 6 + x];
+        assert_eq!(at(3, 3), [255, 0]);
+        assert_eq!(at(4, 3), [0, 255]);
+        assert_eq!(at(3, 1)[0], 0);
+        assert!(at(3, 1)[1] > 100);
+        assert_eq!(at(1, 1), [0, 0], "round, not square");
+        // At the very corner nothing goes over the side.
+        let mut px = vec![0; 49];
+        px[0] = 255;
+        assert_eq!(Line::edged(&px, 7, 2.0).px[0], [255, 0]);
+        // No letters, no line.
+        assert_eq!(Line::edged(&[0; 49], 7, 2.0).w, 0);
     }
 
     #[test]
