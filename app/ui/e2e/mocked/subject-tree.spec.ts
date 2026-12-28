@@ -54,6 +54,8 @@ test("photos dropped on a subject get it, in place of others of its group", asyn
   await node(page, "Dog").click();
   await expect(page.getByTestId("heading")).toHaveText("Animals › Dog");
   const before = await countOf(page, "Dog");
+  // The heading changes before the grid does: wait for the grid.
+  await expect(page.getByTestId("count")).toHaveText(items(before));
   // One photo is a cat's: then Cat has a line, and the photo leaves Dog.
   const [first, second] = await page.evaluate(() => window.__mock?.shown(0, 2) ?? []);
   await page.evaluate((i) => window.__mock?.keywords.set(i, ["Cat"]), first);
