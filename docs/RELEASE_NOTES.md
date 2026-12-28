@@ -1,3 +1,22 @@
+# Keepsake 0.18.1
+
+Version 0.18.1 lets you browse your other photos by what is in them, and add the country, city and place name to a photo. It has everything in 0.18.0. No schema change: 0.15.0 to 0.18.1 open the same library.
+
+## New in 0.18.1
+
+**By subject**, a new choice above the sidebar tree
+- **For the photos with no aircraft and no people:** groups such as Animals, Nature, Food & drink and Transport, then each subject, year and month, with counts.
+- **It uses the tags made on your computer** by Tag photos. Photos the AI was not sure of are under **Not sure**, and those with no tag under **No subject yet**.
+- **You correct it by dragging:** drop photos on the right subject. Your own choice always wins over the AI's.
+- Your other keywords are under **My keywords**.
+
+**Country, city and place name**
+- Three new fields in the panel beside a photo, for one photo or for all those selected.
+- They are kept as keywords with your other edits, so you can search for them.
+- They are not filled in from a photo's GPS position yet.
+
+Original photos and videos are never changed.
+
 # Keepsake 0.18.0
 
 Version 0.18.0 makes videos of your aircraft over the years, and makes face and burst videos much sharper. It has everything in 0.17.2. No schema change: 0.15.0 to 0.18.0 open the same library.
