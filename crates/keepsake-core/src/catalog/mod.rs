@@ -30,13 +30,14 @@ pub use repo::FinRow;
 pub use repo::Shot;
 pub use repo::{box_iou, name_key, OTHER_FACE_SHARE, RESTORED_MODEL, SAME_FACE_IOU};
 pub use repo::{
-    Ai, AiCounts, AircraftGroup, AircraftReadRow, AircraftReport, AircraftReportRepo, AircraftRow,
-    AircraftTotals, AircraftYear, Assets, Browse, BrowseRow, CalendarBucket, CalendarLevel,
-    DayCount, DayItem, DriveRow, EditAdviceRow, EditFields, EventSpan, Events, FaceCounts, FaceRow,
-    FaceScan, FaceState, Faces, Facet, FacetColumn, Files, Imports, Job, JobCounts, JobState, Jobs,
-    Labels, LibraryReport, Meta, NewFace, NewJob, Person, PersonPhoto, Priority, RangeItem,
-    Recipes, RegisterRow, RegisterSource, Renditions, Report, ReportRow, Search, SearchQuery,
-    Sequences, Shared, Sidecars, Sort, SortField, Tags, Volumes, UNKNOWN,
+    Ai, AiCounts, AircraftGroup, AircraftOf, AircraftPhoto, AircraftReadRow, AircraftReport,
+    AircraftReportRepo, AircraftRow, AircraftTotals, AircraftYear, Assets, Browse, BrowseRow,
+    CalendarBucket, CalendarLevel, DayCount, DayItem, DriveRow, EditAdviceRow, EditFields,
+    EventSpan, Events, FaceCounts, FaceRow, FaceScan, FaceState, Faces, Facet, FacetColumn, Files,
+    Imports, Job, JobCounts, JobState, Jobs, Labels, LibraryReport, Meta, NewFace, NewJob, Person,
+    PersonPhoto, Priority, RangeItem, Recipes, RegisterRow, RegisterSource, Renditions, Report,
+    ReportRow, Search, SearchQuery, Sequences, Shared, Sidecars, Sort, SortField, Tags, Unused,
+    Volumes, UNKNOWN,
 };
 pub use repo::{Derivation, Derivations, FROM_RAW};
 pub use repo::{

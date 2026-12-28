@@ -23,7 +23,11 @@ import type { HistoryRun } from "../bindings/HistoryRun";
 import type { Details } from "../bindings/Details";
 import type { ImportRequest } from "../bindings/ImportRequest";
 import type { ItemKind } from "../bindings/ItemKind";
+import type { AircraftOfDto } from "../bindings/AircraftOfDto";
 import type { AircraftReport } from "../bindings/AircraftReport";
+import type { AircraftVideoDto } from "../bindings/AircraftVideoDto";
+import type { AircraftVideoPicksDto } from "../bindings/AircraftVideoPicksDto";
+import type { AircraftVideoStatusDto } from "../bindings/AircraftVideoStatusDto";
 import type { LibraryReport } from "../bindings/LibraryReport";
 import type { Preset } from "../bindings/Preset";
 import type { Query } from "../bindings/Query";
@@ -273,6 +277,16 @@ export interface MockState {
     total: number;
     path: string | null;
     picks: Map<number, MockVideoPicks>;
+  };
+  /** The aircraft video (ADR-090): where it stands, and the picks of each. */
+  air: {
+    phase: string;
+    done: number;
+    total: number;
+    path: string | null;
+    of: AircraftOfDto | null;
+    per: string;
+    picks: Map<string, AircraftVideoPicksDto>;
   };
   /** The burst video being made (ADR-082). */
   burst: { phase: string; bursts: number; done: number; total: number; path: string | null };
@@ -708,6 +722,87 @@ function mockTreeOf(names: Map<string | null, (string | null)[]>): NameTreeNode[
         ? -1
         : b.photos - a.photos || a.name.localeCompare(b.name),
   );
+}
+
+/** The aircraft video's status, as the app gives it. */
+function mockAirStatus(air: MockState["air"]): AircraftVideoStatusDto {
+  const made = air.phase === "made";
+  return {
+    phase: air.phase,
+    done: air.done,
+    total: air.total,
+    error: null,
+    path: made ? air.path : null,
+    pictures: made ? 3 : 0,
+    noText: false,
+    skipped: 0,
+    small: 0,
+    lengthS: made ? 4.5 : 0,
+  };
+}
+
+/** Which photo a picture starts from. */
+const mockAirSeed = (key: string) => [...key].reduce((n, c) => (n * 7 + c.charCodeAt(0)) % 900, 0);
+
+/** The pictures of an aircraft video: three days of each aircraft. */
+function mockAirVideo(air: MockState["air"], of: AircraftOfDto): AircraftVideoDto {
+  const picks = air.picks.get(JSON.stringify(of)) ?? {
+    byRegistration: false,
+    order: [],
+    removed: [],
+    chosen: [],
+    seconds: 1.5,
+    captions: true,
+  };
+  const rows = mockAircraftReport().registrations.filter(
+    (r) =>
+      (!of.registration || r.name === of.registration) &&
+      (!of.airline || r.airlines.includes(of.airline)) &&
+      (!of.aircraftType || r.types.includes(of.aircraftType)),
+  );
+  const items = rows
+    .flatMap((r, k) =>
+      (air.per === "aircraft" ? [2018 + k] : [2018, 2020, 2024]).map((y) => {
+        const date = `${y}-05-06`;
+        const key = air.per === "aircraft" ? r.name : `${r.name} ${air.per === "year" ? y : date}`;
+        const chosen = picks.chosen.find((c) => c.key === key);
+        const photo = chosen?.photo ?? `a${mockAirSeed(key)}`;
+        return {
+          key,
+          photo,
+          name: "DSC00.ARW",
+          thumb: THUMBS[Number(photo.slice(1)) % 16],
+          registration: r.name,
+          airline: r.airlines[0] ?? null,
+          aircraftType: r.types[0] ?? null,
+          date,
+          photos: 3,
+          chosenByUser: !!chosen,
+          removed: picks.removed.includes(key),
+        };
+      }),
+    )
+    .sort((x, y) => {
+      const at = (k: string) => picks.order.indexOf(k);
+      if (picks.order.length) return at(x.key) - at(y.key);
+      const by = (i: typeof x) =>
+        picks.byRegistration ? `${i.aircraftType} ${i.key}` : `${i.date} ${i.key}`;
+      return by(x).localeCompare(by(y));
+    });
+  const included = items.filter((i) => !i.removed).length;
+  return {
+    title: [of.registration, of.airline, of.aircraftType].filter(Boolean).join(" "),
+    per: air.per,
+    items,
+    picks,
+    included,
+    lengthS: included * picks.seconds,
+    undated: 1,
+    twoRegistrations: 2,
+    minSeconds: 0.2,
+    maxSeconds: 5,
+    finder: new URLSearchParams(location.search).get("planes") !== "off",
+  };
 }
 
 function mockAircraftReport(): AircraftReport {
@@ -1213,6 +1308,7 @@ export function installMock(): void {
       .filter(Boolean)
       .map((name, i) => ({ id: i + 1, name })),
     faceVideo: { phase: "idle", person: null, done: 0, total: 0, path: null, picks: new Map() },
+    air: { phase: "idle", done: 0, total: 0, path: null, of: null, per: "", picks: new Map() },
     burst: { phase: "idle", bursts: 0, done: 0, total: 0, path: null },
     // Two photos marked by an earlier rule, now in no group.
     choice: new Map(
@@ -1388,6 +1484,11 @@ export function installMock(): void {
       if (!tagsOf(it.i).some((t) => t === want || t.startsWith(`${want}|`))) return false;
     for (const not of q.withoutTags ?? [])
       if (tagsOf(it.i).some((t) => t === not || t.startsWith(`${not}|`))) return false;
+    if (
+      q.twoRegistrations &&
+      tagsOf(it.i).filter((t) => t.startsWith("Aircraft|Registration|")).length < 2
+    )
+      return false;
     if (q.unnamedFaces && !st.unnamedFaces.has(it.i)) return false;
     if (q.primaryPerson) {
       const faces = [...st.faceRows.values()].filter(
@@ -2029,6 +2130,41 @@ export function installMock(): void {
         }
         // Three made-up bursts of the first photos: 12 of an aircraft, 8 of
         // people, 6 of something else.
+        case "aircraft_video_choose":
+          st.air.of = a.of as AircraftOfDto;
+          st.air.per = String(a.per ?? (st.air.of.registration ? "day" : "aircraft"));
+          Object.assign(st.air, { phase: "choosing", done: 0, total: 6, path: null });
+          return mockAirStatus(st.air);
+        case "aircraft_video_cancel":
+          if (st.air.phase === "choosing" || st.air.phase === "making") st.air.phase = "stopped";
+          return null;
+        case "aircraft_video_status":
+          if (st.air.phase === "choosing" || st.air.phase === "making") {
+            st.air.done = Math.min(st.air.total, st.air.done + 3);
+            if (st.air.done === st.air.total)
+              st.air.phase = st.air.phase === "making" ? "made" : "ready";
+          }
+          return mockAirStatus(st.air);
+        case "aircraft_video_save":
+          st.air.picks.set(JSON.stringify(a.of), a.picks as AircraftVideoPicksDto);
+          return mockAirVideo(st.air, a.of as AircraftOfDto);
+        case "aircraft_video_show":
+          return mockAirVideo(st.air, a.of as AircraftOfDto);
+        case "aircraft_video_photos":
+          return [0, 1, 2].map((k) => {
+            const date = String(a.key).split(" ")[1] ?? "2019-05-06";
+            return {
+              photo: `a${mockAirSeed(String(a.key)) + k}`,
+              name: `DSC0${k}.ARW`,
+              date: date.length === 4 ? `${date}-05-06` : date,
+              thumb: THUMBS[(mockAirSeed(String(a.key)) + k) % 16],
+            };
+          });
+        case "aircraft_video_default_name":
+          return `${mockAirVideo(st.air, a.of as AircraftOfDto).title} 2018–2024.mp4`;
+        case "aircraft_video_make":
+          Object.assign(st.air, { phase: "making", done: 0, total: 6, path: a.path });
+          return mockAirStatus(st.air);
         case "burst_list":
           return MOCK_BURSTS.map((b) => ({
             id: `a${b.from}`,

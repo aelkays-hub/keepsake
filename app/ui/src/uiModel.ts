@@ -2,6 +2,7 @@
 // (unit-tested). The React provider lives in state.tsx.
 
 import { emptyQuery, type AiTask, type Query, type Selection, type SortSpec } from "./api";
+import type { AircraftVideosAt } from "./aircraftVideo";
 import * as sel from "./selection";
 import type { TreeName } from "./treeMemory";
 
@@ -23,6 +24,9 @@ export type Section =
       /** Opened from Tools → Report → Aircraft: Show its day works from its
        * photos, and Back to aircraft comes back to it (ADR-063). */
       aircraft?: boolean;
+      /** Opened from Tools → Aircraft videos (ADR-090): what was chosen
+       * there, to go back to. */
+      airVideos?: AircraftVideosAt;
       /** A question asked in plain English (ADR-064): what it was
        * understood as. Show its day works from its photos too. */
       ask?: { understood: string; by: string; note: string | null };
@@ -49,6 +53,7 @@ export interface DayJump {
 
 /** The library, or one of the full-window screens. */
 export type Screen =
+  | "aircraft-videos"
   | "bursts"
   | "library"
   | "folders"

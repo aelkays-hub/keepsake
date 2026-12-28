@@ -3132,3 +3132,13 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Old and new videos were made from the owner's photos through a copy of the database and compared by numbers; all trial files were removed or are outside the repository.
 - No schema change, no new dependency.
 - Tried by the owner in a test copy: good. Not done: macOS, CI.
+
+## Aircraft videos over the years (2026-12-27)
+
+- Asked for by the owner; the third step of the video plan (ADR-090). On `feat/aircraft-videos`, which starts from the sharper videos.
+- **Core:** `aircraft_video` (one picture of each aircraft, year or day; the best photo; lined up; the line of text; the user's picks), `AircraftReport::photos_of`. **App:** eight commands. **UI:** Tools → Aircraft videos, `useDragOrder`. Help.
+- Tried on a copy of the owner's database, numbers only; trial files are outside the repository.
+- Asked for after the first try: links to the photos not used (no date, two registrations), and Back to aircraft videos. New library filter `two_registrations`.
+- The first Mac check failed: our FFmpeg for macOS cannot write text, so a Mac's videos had no line under the pictures. macOS now draws it (`core_text.rs`). Checked by the Mac tests only; nobody has looked at one on a Mac yet.
+- No schema change, no new dependency.
+- Not done: macOS, CI.

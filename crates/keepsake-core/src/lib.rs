@@ -1,4 +1,5 @@
 pub mod ai;
+pub mod aircraft_video;
 pub mod ask;
 pub mod backup;
 pub mod bursts;

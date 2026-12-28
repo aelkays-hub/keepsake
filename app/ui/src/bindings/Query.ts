@@ -52,6 +52,10 @@ unnamedFaces?: boolean,
  */
 aircraft?: boolean, 
 /**
+ * Only photos that name two registrations or more.
+ */
+twoRegistrations?: boolean, 
+/**
  * Only the photos this person is the primary face of (ADR-078).
  */
 primaryPerson?: string, };
