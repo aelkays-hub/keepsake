@@ -1,5 +1,5 @@
-// Dropping photos from the grid on a line of the sidebar's aircraft or
-// face tree (`TreeDrop`): what the line does to them, and finding the line
+// Dropping photos from the grid on a line of the sidebar's aircraft,
+// face or subject tree (`TreeDrop`): what the line does to them, and finding the line
 // under the pointer.
 
 import { api, type Selection } from "./api";
@@ -11,9 +11,14 @@ export const DROP_ATTR = "data-drop";
 
 /** Give the photos of `selection` what `target` names. */
 export function dropOn(target: TreeDrop, selection: Selection): Promise<EditResult> {
-  return target.kind === "aircraft"
-    ? api.replaceKeywords(selection, target.tags)
-    : api.facesTagPerson(selection, target.name);
+  switch (target.kind) {
+    case "aircraft":
+      return api.replaceKeywords(selection, target.tags);
+    case "face":
+      return api.facesTagPerson(selection, target.name);
+    case "subject":
+      return api.editKeywords(selection, [target.name], target.others);
+  }
 }
 
 /** The line under (x, y) that takes a drop, with what it does. */

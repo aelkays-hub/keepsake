@@ -387,7 +387,7 @@ export function Sidebar() {
             <h3>{g.title}</h3>
             {g.switcher && (
               <div
-                className="segmented tree-mode four"
+                className="segmented tree-mode five"
                 role="group"
                 aria-label="Show the library"
                 data-testid="tree-mode"
@@ -398,6 +398,7 @@ export function Sidebar() {
                     ["folder", "By folder"],
                     ["aircraft", "By aircraft"],
                     ["face", "By face"],
+                    ["subject", "By subject"],
                   ] as const
                 ).map(([m, label]) => (
                   <button
@@ -408,7 +409,9 @@ export function Sidebar() {
                         ? "By airline, then type, then registration, from the aircraft keywords"
                         : m === "face"
                           ? "By the people named in the photos, then by year and month; the photos with a face that has no name last"
-                          : undefined
+                          : m === "subject"
+                            ? "Photos and videos with no aircraft and no people, by what they show, then by year and month"
+                            : undefined
                     }
                     onClick={() => setMode(m)}
                     onKeyDown={(ev) => ev.stopPropagation()}
@@ -428,6 +431,11 @@ export function Sidebar() {
               <p className="muted tree-empty" data-testid="tree-face-empty">
                 No face is found or named yet. Turn on Recognise faces (Settings → On-device AI),
                 then right-click a photo and choose Name and find.
+              </p>
+            )}
+            {g.switcher && mode === "subject" && names.loaded && names.nodes.length === 0 && (
+              <p className="muted tree-empty" data-testid="tree-subject-empty">
+                Every photo here shows an aircraft or people: see By aircraft and By face.
               </p>
             )}
             <ul>

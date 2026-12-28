@@ -87,6 +87,10 @@ pub struct SearchQuery {
     /// Only photos that name two registrations or more (ADR-090).
     #[serde(default)]
     pub two_registrations: bool,
+    /// Only the items of this node of the tree by subject (ADR-091):
+    /// `Animals`, `Animals|Cat`, `Not sure|Car`, `No subject yet`.
+    #[serde(default)]
+    pub subject: Option<String>,
     /// Only these assets, worked out by the caller (the photos a person is
     /// the primary face of, ADR-078).
     #[serde(default)]
@@ -311,6 +315,13 @@ pub(crate) fn filter_sql(q: &SearchQuery) -> Result<FilterSql, CatalogError> {
                      AND fu.state IN ('unknown', 'suggested'))"
                 .into(),
         );
+    }
+    if let Some(path) = &q.subject {
+        let (clause, names) = super::subject_tree::filter(path)?;
+        f.wh.push(clause);
+        for n in names {
+            f.args.push(Box::new(n));
+        }
     }
     if let Some(ids) = &q.only {
         let list: Vec<String> = ids.iter().map(ToString::to_string).collect();

@@ -25,6 +25,7 @@ mod report;
 mod search;
 mod sequences;
 mod sidecars;
+mod subject_tree;
 mod tags;
 mod volumes;
 
@@ -66,6 +67,7 @@ pub use report::{DriveRow, LibraryReport, Report, ReportRow, UNKNOWN};
 pub use search::{Search, SearchQuery};
 pub use sequences::{Sequences, Shot};
 pub use sidecars::Sidecars;
+pub use subject_tree::{SubjectGroup, NOT_SURE, NO_SUBJECT, OWN_KEYWORDS};
 pub use tags::Tags;
 pub use volumes::Volumes;
 

@@ -4,7 +4,7 @@
 // web storage, so the tree comes back as it was after a restart; if the
 // storage cannot be used, the tree simply starts at the top.
 
-export type TreeName = "date" | "folder" | "aircraft" | "face";
+export type TreeName = "date" | "folder" | "aircraft" | "face" | "subject";
 
 const OPEN_KEY = (t: TreeName) => `keepsake.tree.${t}.open`;
 const SCROLL_KEY = (t: TreeName) => `keepsake.tree.${t}.scroll`;
@@ -59,7 +59,7 @@ const TREE_KEY = "keepsake.sidebarTree";
 /** Which tree the sidebar shows (By date the first time). */
 export function rememberedTree(): TreeName {
   const m = read(TREE_KEY);
-  return m === "folder" || m === "aircraft" || m === "face" ? m : "date";
+  return m === "folder" || m === "aircraft" || m === "face" || m === "subject" ? m : "date";
 }
 
 export function keepTree(tree: TreeName) {

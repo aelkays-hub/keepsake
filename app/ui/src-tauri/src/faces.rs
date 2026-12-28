@@ -18,7 +18,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::api::{
     AiInstallProgress, FaceDto, FaceGroupsDto, FaceReportDto, FaceReportPersonDto, FacesStatus,
     NameFacesDto, NameTreeMonth, NameTreeNode, NameTreeYear, PersonDto, PhotoFacesDto, Query,
-    SuggestDto,
+    SubjectGroupDto, SuggestDto,
 };
 use crate::convert;
 use crate::state::{err, AppState, CmdResult, Open};
@@ -389,24 +389,42 @@ pub fn faces_tree(state: State<'_, AppState>) -> CmdResult<Vec<NameTreeNode>> {
     Ok(t.iter().map(tree_node).collect())
 }
 
+/// The sidebar's tree by subject (ADR-091): what shows no aircraft and no
+/// people, by what it shows, then by year and month.
+#[tauri::command(async)]
+pub fn subjects_tree(state: State<'_, AppState>) -> CmdResult<Vec<SubjectGroupDto>> {
+    let open = state.open()?;
+    let cat = open.cat()?;
+    let t = cat.read(|tx| tx.tags().subject_tree()).map_err(err)?;
+    Ok(t.into_iter()
+        .map(|g| SubjectGroupDto {
+            name: g.name,
+            photos: g.photos,
+            subjects: g.subjects.iter().map(tree_node).collect(),
+            years: g.years.iter().map(tree_year).collect(),
+            all: g.all,
+        })
+        .collect())
+}
+
 fn tree_node(n: &keepsake_core::catalog::NameTreeNode) -> NameTreeNode {
     NameTreeNode {
         name: n.name.clone(),
         photos: n.photos,
-        years: n
-            .years
+        years: n.years.iter().map(tree_year).collect(),
+    }
+}
+
+fn tree_year(y: &keepsake_core::catalog::NameTreeYear) -> NameTreeYear {
+    NameTreeYear {
+        year: y.year,
+        photos: y.photos,
+        months: y
+            .months
             .iter()
-            .map(|y| NameTreeYear {
-                year: y.year,
-                photos: y.photos,
-                months: y
-                    .months
-                    .iter()
-                    .map(|m| NameTreeMonth {
-                        month: m.month,
-                        photos: m.photos,
-                    })
-                    .collect(),
+            .map(|m| NameTreeMonth {
+                month: m.month,
+                photos: m.photos,
             })
             .collect(),
     }

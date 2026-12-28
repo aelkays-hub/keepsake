@@ -110,6 +110,7 @@ import type { ImportResult } from "./bindings/ImportResult";
 import type { AircraftReport } from "./bindings/AircraftReport";
 import type { AskAnswer } from "./bindings/AskAnswer";
 import type { NameTreeNode } from "./bindings/NameTreeNode";
+import type { SubjectGroupDto } from "./bindings/SubjectGroupDto";
 import type { LibraryReport } from "./bindings/LibraryReport";
 import type { LibraryBackupInfo } from "./bindings/LibraryBackupInfo";
 import type { LibraryBackupItem } from "./bindings/LibraryBackupItem";
@@ -364,6 +365,7 @@ export const api = {
   /** The sidebar's tree by airline, type or registration (ADR-053). */
   /** The sidebar's tree by face: each person, then the unnamed faces. */
   facesTree: () => invoke<NameTreeNode[]>("faces_tree"),
+  subjectsTree: () => invoke<SubjectGroupDto[]>("subjects_tree"),
   flightReport: () => invoke<FlightReportDto>("flight_report"),
   flightReportCsv: (path: string) => invoke<string>("flight_report_csv", { path }),
   backupRun: (dest: string, label: string | null) => invoke<void>("backup_run", { dest, label }),

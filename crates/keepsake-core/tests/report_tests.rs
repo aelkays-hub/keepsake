@@ -1230,3 +1230,154 @@ fn every_face_tree_node_opens_exactly_its_photos() {
         assert_opens(&cat, n, &base);
     }
 }
+
+// ---- The sidebar's tree by subject (ADR-091) ----
+
+use keepsake_core::catalog::{SubjectGroup, NOT_SURE, NO_SUBJECT, OWN_KEYWORDS};
+
+fn subject_tree(cat: &Catalog) -> Vec<SubjectGroup> {
+    cat.read(|tx| tx.tags().subject_tree()).unwrap()
+}
+
+/// AI tags, each with how sure it is.
+fn ai_tags(cat: &mut Catalog, a: &Asset, tags: &[(&str, f64)]) {
+    let tags: Vec<AssetTag> = tags
+        .iter()
+        .map(|(p, c)| AssetTag {
+            path: TagPath::new([*p]).unwrap(),
+            source: TagSource::Ai,
+            confidence: Some(*c),
+        })
+        .collect();
+    cat.write(|tx| tx.tags().set_for_asset(a.id, TagSource::Ai, &tags))
+        .unwrap();
+}
+
+/// Photos of animals and places, and those that have another tree.
+fn album() -> Catalog {
+    let mut cat = setup(&[]);
+    let mut put = |day: Option<&str>, ai: &[(&str, f64)], own: &[&str], with_face: bool| {
+        let a = asset(MediaKind::Photo, day, None, None);
+        add(&mut cat, &a, &[]);
+        ai_tags(&mut cat, &a, ai);
+        tag(&mut cat, &a, TagSource::User, own);
+        if with_face {
+            faces(&mut cat, &a, 1);
+        }
+    };
+    let cat_ = ("Cat", 0.8);
+    put(Some("2019-01-05"), &[cat_], &[], false);
+    // Two subjects of two groups, and two of one.
+    put(
+        Some("2019-03-02"),
+        &[("Sunset", 0.5), ("Sea", 0.02)],
+        &[],
+        false,
+    );
+    put(None, &[cat_, ("Dog", 0.3)], &[], false);
+    // The user's own wins over what the AI is sure of, and over a face.
+    put(Some("2020-02-02"), &[("Car", 0.9)], &["Bird"], false);
+    put(Some("2020-02-03"), &[("People", 0.9)], &["dog|Rex"], true);
+    // Only guessed; and a guess at people with no face found.
+    put(
+        Some("2021-06-01"),
+        &[("Car", 0.01), ("Bus", 0.006)],
+        &[],
+        false,
+    );
+    put(
+        Some("2021-06-02"),
+        &[("Portrait", 0.01), ("People", 0.01)],
+        &[],
+        false,
+    );
+    // Another keyword of the user's, beside a subject and alone.
+    put(Some("2022-01-01"), &[("Lake", 0.6)], &["Trip|Banff"], false);
+    put(Some("2022-01-02"), &[], &["Trip"], false);
+    // Nothing known.
+    put(Some("2023-01-02"), &[], &[], false);
+    put(Some("2023-01-03"), &[], &["AI|Fog"], false);
+    // Aircraft and people: not here.
+    put(
+        Some("2024-01-01"),
+        &[("Airplane", 0.01), ("Sky", 0.9)],
+        &[],
+        false,
+    );
+    put(
+        Some("2024-01-02"),
+        &[("Sky", 0.9)],
+        &["Aircraft|Airline|KLM", "Sunset"],
+        false,
+    );
+    put(Some("2024-01-03"), &[("Party", 0.9)], &[], true);
+    put(
+        Some("2024-01-04"),
+        &[("Party", 0.9), ("People", 0.4)],
+        &[],
+        false,
+    );
+    put(
+        Some("2024-01-05"),
+        &[("Party", 0.9)],
+        &["People|Sara", "Wedding"],
+        false,
+    );
+    cat
+}
+
+#[test]
+fn the_subject_tree_goes_by_group_then_subject() {
+    let t = subject_tree(&album());
+    let got: Vec<_> = t
+        .iter()
+        .filter(|g| g.photos > 0)
+        .map(|g| {
+            let of = g.subjects.iter();
+            let of = of.map(|n| (n.name.as_deref().unwrap(), n.photos));
+            (g.name.as_str(), g.photos, of.collect())
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            // The photo of a cat and a dog counts once in the group.
+            ("Animals", 4, vec![("Bird", 1), ("Cat", 2), ("Dog", 2)]),
+            ("Sky & weather", 1, vec![("Sunset", 1)]),
+            ("Water", 2, vec![("Lake", 1), ("Sea", 1)]),
+            (OWN_KEYWORDS, 2, vec![("Trip", 2)]),
+            (NOT_SURE, 2, vec![("Bus", 1), ("Car", 1), ("People", 1)]),
+            (NO_SUBJECT, 2, vec![]),
+        ]
+    );
+    // An empty group is there with its names, for what a drop replaces.
+    let sport = t.iter().find(|g| g.name == "Sport & outdoors").unwrap();
+    assert!(sport.photos == 0 && sport.all.contains(&"Golf".to_owned()));
+}
+
+#[test]
+fn every_line_of_the_subject_tree_opens_exactly_its_photos() {
+    check_subject_tree(&album());
+}
+
+fn check_subject_tree(cat: &Catalog) {
+    let of = |path: String| SearchQuery {
+        subject: Some(path),
+        ..Default::default()
+    };
+    for g in subject_tree(cat) {
+        if g.name != OWN_KEYWORDS || g.photos > 0 {
+            assert_eq!(found(cat, &of(g.name.clone())), g.photos, "{}", g.name);
+        }
+        for n in &g.subjects {
+            let name = n.name.as_deref().unwrap();
+            assert_opens(cat, n, &of(format!("{}|{name}", g.name)));
+        }
+        let rest = NameTreeNode {
+            name: None,
+            photos: g.photos,
+            years: g.years,
+        };
+        assert_opens(cat, &rest, &of(g.name));
+    }
+}

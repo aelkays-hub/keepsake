@@ -56,6 +56,11 @@ aircraft?: boolean,
  */
 twoRegistrations?: boolean, 
 /**
+ * Only the items of this node of the tree by subject (ADR-091):
+ * `Animals`, `Animals|Cat`, `Not sure|Car`, `No subject yet`.
+ */
+subject?: string, 
+/**
  * Only the photos this person is the primary face of (ADR-078).
  */
 primaryPerson?: string, };

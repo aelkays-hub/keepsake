@@ -47,6 +47,7 @@ pub use repo::{
 pub use repo::{FlickrQueued, FlickrRepo, FlickrUpload};
 pub use repo::{FlightReport, FlightReportRepo, FlightRow};
 pub use repo::{NameTreeMonth, NameTreeNode, NameTreeYear};
+pub use repo::{SubjectGroup, NOT_SURE, NO_SUBJECT, OWN_KEYWORDS};
 pub use repo::{FLIGHT_KINDS, NO_FLIGHT_FROM};
 pub use snapshot::{AssetSnapshot, CatalogSnapshot, FtsRow};
 
