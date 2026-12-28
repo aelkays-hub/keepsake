@@ -67,10 +67,11 @@ export const HELP_TOPICS: HelpTopic[] = [
   },
   {
     id: "rate",
-    title: "Rate, label, comment and add keywords",
+    title: "Rate, label, comment, add places and keywords",
     steps: [
       "Select one or more items. Press 1 to 5 for stars (0 clears), and 6 to 9 for the Red, Yellow, Green and Blue labels.",
       "Use the inspector (Ctrl+I shows or hides it) for comments and keywords. Every edit applies to the whole selection.",
+      "Country, City and Place name in the inspector say where photos were taken. Select many photos to fill them in at once. Press Enter to save; empty a field to clear it. To find the photos again, pick the place under Tag in the search bar.",
       "Edits are written to XMP sidecar files; the original file is never changed.",
     ],
   },

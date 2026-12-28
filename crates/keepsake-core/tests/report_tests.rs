@@ -1296,7 +1296,12 @@ fn album() -> Catalog {
     put(Some("2022-01-02"), &[], &["Trip"], false);
     // Nothing known.
     put(Some("2023-01-02"), &[], &[], false);
-    put(Some("2023-01-03"), &[], &["AI|Fog"], false);
+    put(
+        Some("2023-01-03"),
+        &[],
+        &["AI|Fog", "Place|City|Paris"],
+        false,
+    );
     // Aircraft and people: not here.
     put(
         Some("2024-01-01"),

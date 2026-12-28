@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 
 import { api, fileUrl, type Details, type Row, type SelectionSummary } from "../api";
 import { keywordChips, selectionPayload, useEdits } from "../edits";
+import { PlaceBlock } from "./PlaceBlock";
 import * as fmt from "../format";
 import * as sel from "../selection";
 import { useUi } from "../state";
@@ -194,6 +195,14 @@ export function Inspector() {
           data-testid="comment"
         />
       </label>
+      <PlaceBlock
+        key={`${row?.id}-${n}`}
+        multi={multi}
+        own={d.keywords}
+        summary={summary}
+        known={suggest}
+        edits={edits}
+      />
       <div className="block">
         Keywords
         {/* An edited JPG took its RAW's keywords (ADR-069). */}

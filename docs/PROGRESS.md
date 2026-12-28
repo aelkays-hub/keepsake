@@ -3152,5 +3152,6 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - Asked for by the owner: a tree to explore the photos with no aircraft and no people (ADR-091). On `feat/subject-tree`.
 - **Core:** `Tags::subject_tree`, search filter `subject`. **App:** `subjects_tree`. **UI:** By subject, drop to correct, Help.
+- **Country, city and place name** (asked for by the owner the same day, ADR-092): three fields in the inspector, for the whole selection, kept as `Place|…` keywords. Not done: filling them in from GPS.
 - Tried on a copy of the owner's database, numbers only.
 - No schema change, no new dependency. Not done: macOS, CI, a try by the owner.

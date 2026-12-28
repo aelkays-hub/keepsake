@@ -173,6 +173,9 @@ pub const NO_SUBJECT: &str = "No subject yet";
 /// The keyword new tags of an online AI are put under (ADR-034).
 const CLOUD_KEYWORDS: &str = "AI";
 
+/// Where a photo was taken (`Place|City|Toronto`), not what it shows.
+const PLACE_KEYWORDS: &str = "Place";
+
 /// One group of the tree.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SubjectGroup {
@@ -226,7 +229,7 @@ fn cte(cand: &str) -> String {
            UNION ALL
            SELECT id, 8, name FROM tops
             WHERE id NOT IN (SELECT id FROM known)
-              AND name COLLATE NOCASE NOT IN ('{AIRCRAFT_KEYWORDS}', '{CLOUD_KEYWORDS}')),
+              AND name COLLATE NOCASE NOT IN ('{AIRCRAFT_KEYWORDS}', '{CLOUD_KEYWORDS}', '{PLACE_KEYWORDS}')),
          cand(asset_id) AS MATERIALIZED ({cand}),
          -- Of each item. The user says: of aircraft or people (`other`), a
          -- subject (`own`), another keyword (`more`). The AI: it sees

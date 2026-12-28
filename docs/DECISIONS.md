@@ -3000,3 +3000,16 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 **Not done.** Photos the AI is sure show people, but where no face was found, are in neither this tree nor By face. No bird species. No new dependency, no schema change.
 
 **Tests.** `subject_tree` (unit), `report_tests.rs`, `nameTree.test.ts`, `subject-tree.spec.ts`.
+
+## ADR-092 — Country, city and place name
+
+**Status**: Accepted (2026-12-28, product owner: "we need to have a country, city, place name as part of the attributes to tag the pictures").
+
+**Decision** (`places.ts`, `PlaceBlock.tsx`).
+- **Three fields in the inspector:** Country, City, Place name, for one photo or the whole selection. Enter or leaving a field saves it; emptying it clears it. Where the photos differ it says Mixed, and what is typed then replaces all. Places already used are suggested.
+- **Kept as keywords:** `Place|Country|Canada`, `Place|City|Toronto`, `Place|Name|CN Tower`, one of each per photo (`edit_replace_keywords`, as for aircraft). So they are in the sidecar, in the search's Tag filter, and need no schema change.
+- **Not a subject:** `Place` is no line of the tree by subject, and a photo with only a place is still under No subject yet.
+
+**Not done.** Filling places in from GPS: that needs a map service, which would be sent the photos' positions, or place data added to Keepsake. Either is the owner's decision. The standard XMP place fields (`photoshop:City` and others) are neither read nor written. No tree by place.
+
+**Tests.** `places.test.ts`, `places.spec.ts`; `report_tests.rs` for the tree.

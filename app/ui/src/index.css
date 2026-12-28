@@ -658,6 +658,10 @@ textarea {
   margin: 8px 0;
   overflow-wrap: anywhere;
 }
+.inspector .places {
+  display: grid;
+  gap: 6px;
+}
 .inspector .edit {
   display: flex;
   justify-content: space-between;
