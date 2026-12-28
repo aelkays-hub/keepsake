@@ -1,3 +1,25 @@
+# Keepsake 0.18.0
+
+Version 0.18.0 makes videos of your aircraft over the years, and makes face and burst videos much sharper. It has everything in 0.17.2. No schema change: 0.15.0 to 0.18.0 open the same library.
+
+## New in 0.18.0
+
+**Aircraft videos** (Tools → Aircraft videos)
+- **One aircraft over the years, an airline, one type in an airline, or a type.** For one aircraft you get a picture for each day or each year. For the others you get one picture of each aircraft, or one of each aircraft a year or a day.
+- **Keepsake picks the best photo:** sharp, well lit, the whole aircraft in it, and only that aircraft when it can. Photos you gave stars go first. This is done on your computer.
+- **You decide:** use another photo, leave one out, or drag them into your own order. Your changes are kept for the next time.
+- **Every aircraft is in the middle and about the same size**, never cut off and never mirrored. A line at the bottom says the registration, airline, type and date; you can turn it off.
+- **Photos that cannot be used are counted**, those with no date or with two registrations. Click the count to see and correct them, then go back to your video.
+
+**Sharper face and burst videos**
+- **Made from the photo itself**, also from a RAW, when the preview is too small. Before, many were made from a small preview.
+- **HD or 4K**, with the new Size choice.
+- **The colours are those of your photos.** Before, they were slightly off.
+- **Burst videos move more smoothly**, at 60 pictures a second.
+- They take longer to make, and the files are bigger.
+
+Original photos and videos are never changed.
+
 # Keepsake 0.17.2
 
 Version 0.17.2 backs up your Keepsake database by itself: the names, tags, dates, ratings and edits that exist nowhere else. It has everything in 0.17.1. No schema change: 0.15.0 to 0.17.2 open the same library.
