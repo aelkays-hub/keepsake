@@ -3131,7 +3131,7 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - **Core:** `render::film` (which picture of a photo, sharp reading, the camera's colours on a developed RAW, HD colours, an encoder for finished videos), used by `face_video::render` and `bursts::render`. Bursts are at 60 a second. **UI:** Size, HD or 4K, in both.
 - Old and new videos were made from the owner's photos through a copy of the database and compared by numbers; all trial files were removed or are outside the repository.
 - No schema change, no new dependency.
-- Tried by the owner in a test copy: good. Not done: macOS, CI.
+- Tried by the owner in a test copy: good. Merged as PR #174, CI green on Windows and macOS.
 
 ## Aircraft videos over the years (2026-12-27)
 
@@ -3141,4 +3141,9 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Asked for after the first try: links to the photos not used (no date, two registrations), and Back to aircraft videos. New library filter `two_registrations`.
 - The first Mac check failed: our FFmpeg for macOS cannot write text, so a Mac's videos had no line under the pictures. macOS now draws it (`core_text.rs`). Checked by the Mac tests only; nobody has looked at one on a Mac yet.
 - No schema change, no new dependency.
-- Not done: macOS, CI.
+- Merged as PR #175, CI green on Windows and macOS.
+
+## Version 0.18.0 (2026-12-28)
+
+- Version 0.18.0 everywhere, and its release notes: aircraft videos (PR #175, ADR-090), sharper face and burst videos (PR #174, ADR-089).
+- No schema change (still v26): 0.15.0 to 0.18.0 open the same library. No new dependency.
