@@ -3154,4 +3154,9 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - **Core:** `Tags::subject_tree`, search filter `subject`. **App:** `subjects_tree`. **UI:** By subject, drop to correct, Help.
 - **Country, city and place name** (asked for by the owner the same day, ADR-092): three fields in the inspector, for the whole selection, kept as `Place|…` keywords. Not done: filling them in from GPS.
 - Tried on a copy of the owner's database, numbers only.
-- No schema change, no new dependency. Not done: macOS, CI, a try by the owner.
+- No schema change, no new dependency. PR #177.
+
+## Version 0.18.1 (2026-12-28)
+
+- Version 0.18.1 everywhere, and its release notes: By subject (ADR-091), country, city and place name (ADR-092), both PR #177.
+- No schema change (still v26): 0.15.0 to 0.18.1 open the same library. No new dependency.
