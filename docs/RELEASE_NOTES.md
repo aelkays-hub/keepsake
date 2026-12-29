@@ -1,3 +1,41 @@
+# Keepsake 0.19.0
+
+Version 0.19.0 is about people: correct a name in every photo at once, and let Keepsake match new photos to the people you have already named. It also adds a location report and better face videos. It has everything in 0.18.2. No schema change: 0.15.0 to 0.19.0 open the same library.
+
+## New in 0.19.0
+
+**Names: correct a name everywhere**
+- **Tools → Names** lists everyone you have named, each name in a box. Correct one or several, then save. You have 2 seconds to undo.
+- The new name goes into the tags and the sidecar of every photo that person is in, and into By face, search and their face video.
+- **One person under two spellings?** Give one the name of the other and tick that they are the same person. Joining them cannot be undone.
+- If Keepsake is closed before a change is done, it finishes the next time it is open.
+
+**Match faces: name new photos of people you know**
+- **Tools → Match faces** compares every face with no name with everyone you have named, and shows the likely matches by person. Click the wrong ones, then confirm the rest.
+- Nothing is named until you confirm it. Faces that are too small are left out.
+- After an import has been searched for faces, a notice tells you when there are matches.
+
+**Location report**
+- **Tools → Report → Location** counts your photos and videos by the country, city and place name you gave them. Find a place, open its photos, or export the list to CSV.
+
+**Not a face**
+- In **Name and find**, **Not a face** hides a hand or anything else taken for a face. You have 2 seconds to undo.
+
+## Better in 0.19.0
+
+**Face videos**
+- Keepsake chooses better photos: sharper ones, with the head turned a similar way from one to the next. It also evens out the light between them.
+- Small, soft photos, often the older ones, are shown smaller over a blurred background instead of being enlarged. You can turn this off.
+
+## Fixed in 0.19.0
+
+**Add route with Flightradar24**
+- Keepsake asked too fast. When Flightradar24 said to slow down, photos failed for good. Now it asks about once every 7 seconds, and if told to slow down it waits and goes on by itself.
+- Photos from the last hours of the UTC day (the evening, in North America) failed when Add route was run on them at once. Now they wait until three hours after they were taken, and are then looked up by themselves.
+- **Photos that failed before:** run Add route on them again.
+
+Original photos and videos are never changed.
+
 # Keepsake 0.18.2
 
 Version 0.18.2 keeps Read aircraft going when the graphics card stops responding. It has everything in 0.18.1. No schema change: 0.15.0 to 0.18.2 open the same library.

@@ -3225,3 +3225,8 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - Reported by the owner: "Flightradar24 asks to slow down". Add route now asks once each 6.5 seconds, pauses the whole list when asked to, and holds a photo until its flights can be known (ADR-098). On `fix/add-route-pace`.
 - No schema change, no new dependency.
+
+## Version 0.19.0 (2026-12-29)
+
+- Version 0.19.0 everywhere, and its release notes: Names (ADR-097), Match faces (ADR-096), the location report (ADR-095), Not a face in Name and find, and a better choice of photo in face videos (ADR-093), all in PR #183; and Add route at Flightradar24's pace (ADR-098, PR #184).
+- No schema change (still v26): 0.15.0 to 0.19.0 open the same library. No new dependency.
