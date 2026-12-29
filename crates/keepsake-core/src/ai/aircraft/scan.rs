@@ -1432,9 +1432,42 @@ pub fn stop_target(cat: &mut Catalog, target: &Target) -> Result<u64, AiError> {
     stop(cat, &ids)
 }
 
-/// How `ids` are getting on, and the latest problem.
+/// How `ids` are getting on, and the latest problem. A photo whose read
+/// failed but that was accepted or dismissed since the read was asked for
+/// is settled: it counts as done, and its old problem is not told again. One
+/// asked for again after its review, and failed, is a failure.
 pub fn status(cat: &Catalog, ids: &[AssetId]) -> Result<(CloudStatus, Option<String>), AiError> {
-    job_status(cat, JOB_AI_AIRCRAFT, ids)
+    let all = job_status(cat, JOB_AI_AIRCRAFT, ids)?;
+    if all.0.failed == 0 {
+        return Ok(all);
+    }
+    let open: Vec<AssetId> = cat.read(|tx| {
+        let mut open = Vec::with_capacity(ids.len());
+        for id in ids {
+            let asked = tx
+                .jobs()
+                .find(JOB_AI_AIRCRAFT, *id)?
+                .filter(|j| j.state == JobState::Failed)
+                .map(|j| j.enqueued_ms);
+            let settled = match asked {
+                Some(asked) => tx
+                    .ai()
+                    .aircraft_read(*id)?
+                    .and_then(|r| r.reviewed_ms)
+                    .is_some_and(|at| at >= asked),
+                None => false,
+            };
+            if !settled {
+                open.push(*id);
+            }
+        }
+        Ok::<_, crate::catalog::CatalogError>(open)
+    })?;
+    let settled = (ids.len() - open.len()) as u64;
+    let (mut st, problem) = job_status(cat, JOB_AI_AIRCRAFT, &open)?;
+    st.items += settled;
+    st.done += settled;
+    Ok((st, problem))
 }
 
 /// Stop: drop the queued jobs of `ids` (items read stay read).
