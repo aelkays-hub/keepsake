@@ -10,6 +10,7 @@
 
 use std::fmt::Display;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
 use fast_image_resize::{
@@ -47,8 +48,27 @@ impl Accel {
     }
 }
 
+/// Set once the graphics card has stopped responding: it is not used again
+/// until Keepsake is restarted. ONNX Runtime keeps the dead device for as
+/// long as any model is on it, so a new one could not be relied on.
+static GPU_LOST: AtomicBool = AtomicBool::new(false);
+
+/// DirectX's "device removed", "hung", "reset" and "internal driver error".
+fn says_gpu_lost(message: &str) -> bool {
+    ["887A0005", "887A0006", "887A0007", "887A0020"]
+        .iter()
+        .any(|code| message.contains(code))
+}
+
 fn err(e: impl Display) -> AiError {
-    AiError::Inference(e.to_string())
+    let message = e.to_string();
+    if says_gpu_lost(&message) {
+        if !GPU_LOST.swap(true, Ordering::SeqCst) {
+            tracing::warn!("AI: the graphics card stopped responding; using the processor");
+        }
+        return AiError::GpuLost(message);
+    }
+    AiError::Inference(message)
 }
 
 static ENV: OnceLock<Result<Environment, String>> = OnceLock::new();
@@ -132,7 +152,8 @@ fn gpu_session(_env: &Environment, _model: &Path) -> Result<(Session, Accel), Ai
 }
 
 /// A session for the model at `model`, with ONNX Runtime from `runtime`:
-/// on the graphics card if `gpu` and it works, else on the CPU. Shared by
+/// on the graphics card if `gpu` and it works (and has not stopped
+/// responding since Keepsake started), else on the CPU. Shared by
 /// the image encoder and the face models (ADR-040).
 pub(crate) fn open_session(
     model: &Path,
@@ -146,7 +167,7 @@ pub(crate) fn open_session(
         return Err(AiError::Runtime(format!("{} not found", runtime.display())));
     }
     let env = environment(runtime)?;
-    if gpu {
+    if gpu && !GPU_LOST.load(Ordering::SeqCst) {
         match gpu_session(&env, model) {
             Ok(s) => return Ok(s),
             Err(e) => tracing::warn!("AI: GPU not used, falling back to the CPU: {e}"),
@@ -249,6 +270,20 @@ mod tests {
         assert!((v[0] - 1.0).abs() < 1e-6); // red 255 → 1
         assert!((v[plane] + 1.0).abs() < 1e-6); // green 0 → −1
         assert!(v[2 * plane].abs() < 0.01); // blue 128 → ~0
+    }
+
+    #[test]
+    fn a_dead_graphics_card_is_told_from_other_failures() {
+        // As ONNX Runtime words them.
+        assert!(says_gpu_lost(
+            "ExecutionProvider.cpp(952)\\onnxruntime.dll!00007FF8E1621449: Exception(147) \
+             tid(4e98) 887A0005 The GPU device instance has been suspended."
+        ));
+        assert!(says_gpu_lost(
+            "887A0006 The GPU will not respond to more commands"
+        ));
+        assert!(!says_gpu_lost("8007000E Not enough memory resources"));
+        assert!(!says_gpu_lost("the model has no pooler_output"));
     }
 
     #[test]

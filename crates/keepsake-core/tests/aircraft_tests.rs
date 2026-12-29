@@ -252,6 +252,80 @@ const FOUND: [&str; 3] = [
     "Aircraft|Type|Boeing 777-300ER",
 ];
 
+/// On the graphics card it reads one picture, then the card hangs and every
+/// later one fails, as DirectML does.
+struct HangingReader {
+    inner: FakeReader,
+    left: usize,
+}
+
+impl Reader for HangingReader {
+    fn read(&mut self, img: &DynamicImage) -> Result<Vec<TextLine>, AiError> {
+        if self.left == 0 {
+            return Err(AiError::GpuLost("887A0005 suspended".into()));
+        }
+        self.left -= 1;
+        self.inner.read(img)
+    }
+
+    fn embed(&mut self, _: &DynamicImage) -> Result<Option<Embedding>, AiError> {
+        Ok(None)
+    }
+
+    fn accel(&self) -> Accel {
+        Accel::DirectMl
+    }
+}
+
+/// ADR-094: when the graphics card hangs, the photo it hung on and all those
+/// after it are read on the processor; none fails.
+#[test]
+fn reading_goes_on_with_the_processor_when_the_graphics_card_hangs() {
+    let mut w = World::new(&["a.jpg", "b.jpg", "c.jpg"]);
+    let before = hashes(&w.media);
+    let ids = ["a.jpg", "b.jpg", "c.jpg"].map(|n| w.asset(n));
+    assert_eq!(scan::enqueue(&mut w.cat, &ids).unwrap(), 3);
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let loads = Arc::new(Mutex::new(Vec::new()));
+    let (on_cpu, asked, s) = (fake(&AIR_CANADA, &seen), Arc::clone(&loads), seen.clone());
+    let loader: ReaderLoader = Arc::new(move |gpu| {
+        asked.lock().unwrap().push(gpu);
+        if !gpu {
+            return on_cpu(false);
+        }
+        Ok(Box::new(HangingReader {
+            inner: FakeReader {
+                lines: AIR_CANADA.to_vec(),
+                seen: Arc::clone(&s),
+            },
+            left: 1,
+        }) as Box<dyn Reader + Send>)
+    });
+    let tools = RenderTools {
+        exiftool: PathBuf::from("none"),
+        ffprobe: PathBuf::from("none"),
+        ffmpeg: PathBuf::from("none"),
+        dcraw: PathBuf::from("none"),
+    };
+    let (mut ready, mut failed) = (Vec::new(), 0);
+    w.service_with(tools, loader, true)
+        .run(&AtomicBool::new(false), &mut |e| match e {
+            RenderEvent::AircraftReady { accel } => ready.push(*accel),
+            RenderEvent::Failed { .. } => failed += 1,
+            _ => {}
+        })
+        .unwrap();
+    assert_eq!(*loads.lock().unwrap(), [true, false], "loaded again once");
+    assert_eq!(ready, [Accel::DirectMl, Accel::Cpu]);
+    assert_eq!(failed, 0);
+    assert_eq!(seen.lock().unwrap().len(), 3, "each photo read once");
+    for id in ids {
+        assert_eq!(w.job_state(id), JobState::Done);
+        assert_eq!(w.offered(id), FOUND);
+    }
+    assert_eq!(hashes(&w.media), before, "originals unchanged");
+}
+
 #[test]
 fn the_aircraft_worker_reads_the_full_size_picture_and_keeps_it_for_review() {
     let mut w = World::new(&["a.jpg", "b.jpg"]);

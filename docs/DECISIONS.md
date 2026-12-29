@@ -3013,3 +3013,19 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 **Not done.** Filling places in from GPS: that needs a map service, which would be sent the photos' positions, or place data added to Keepsake. Either is the owner's decision. The standard XMP place fields (`photoshop:City` and others) are neither read nor written. No tree by place.
 
 **Tests.** `places.test.ts`, `places.spec.ts`; `report_tests.rs` for the tree.
+
+## ADR-094 — When the graphics card hangs, go on with the processor
+
+**Status**: Accepted (2026-12-29, product owner: "aircraft read failed twice with a GPU error msg").
+
+**What happened.** The graphics card stopped responding while a photo was read (`887A0006`, and Windows' LiveKernelEvent 141). ONNX Runtime's models on that card are then dead (`887A0005` for every later call), and Keepsake went on asking them: each photo after it failed until Keepsake was restarted.
+
+**Decision** (`ai/model.rs`, `render/service.rs`, the app's `undated.rs`).
+- **Its own error,** `AiError::GpuLost`, for DirectX's codes for a removed, hung or reset device.
+- **The worker loads its models again on the processor** and does the same photo again, once. So neither that photo nor those after it fail. This holds for Read aircraft, faces, tags and duplicates, and the ages of the photos with no date.
+- **The card is not used again until Keepsake is restarted.** ONNX Runtime keeps the dead device while any model is on it, so trying the card again could not be relied on, and a card that hung once often hangs again.
+- Settings shows where it runs, as before: processor (CPU).
+
+**Not done.** Keepsake cannot stop a card or its driver from hanging. **Use the graphics card when possible** in Settings turns it off for good.
+
+**Tests.** `aircraft_tests.rs` and `face_store_tests.rs` with stand-ins that hang; the codes in `model.rs`. Not tried with a real hang.

@@ -234,7 +234,7 @@ Builds on v1. Adds multi-view composition, time-lapse, maps, and AI.
 - Import GPX track file and correlate with assets by timestamp.
 
 ### On-device AI
-- **Done early (ADR-035), off until turned on in Settings → On-device AI**, which downloads the model once (372 MB, SigLIP 2 base, Apache-2.0) into this computer's cache folder. It runs on the graphics card where it can, else the processor, from the thumbnails; no photo leaves the computer and no original is changed.
+- **Done early (ADR-035), off until turned on in Settings → On-device AI**, which downloads the model once (372 MB, SigLIP 2 base, Apache-2.0) into this computer's cache folder. It runs on the graphics card where it can, else the processor (also from then on if the card hangs, ADR-094), from the thumbnails; no photo leaves the computer and no original is changed.
 - **Only the dates you ask about, one task at a time:** right-click a year, month or day in the sidebar's calendar tree (or press the Menu key or Shift+F10).
   - **Find duplicates** compares that period's RAW photos and opens the Duplicates screen on it, showing how far it has got.
   - **Tag photos** tags all of that period's photos and shows its progress in a window, with Stop and Hide.

@@ -3160,3 +3160,9 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - Version 0.18.1 everywhere, and its release notes: By subject (ADR-091), country, city and place name (ADR-092), both PR #177.
 - No schema change (still v26): 0.15.0 to 0.18.1 open the same library. No new dependency.
+
+## When the graphics card hangs (2026-12-29)
+
+- Reported by the owner: Read aircraft failed twice with a GPU error (ADR-094). On `fix/gpu-hang`.
+- Cause: the graphics card hung (recorded by Windows), and Keepsake kept using it, so every later photo failed. Now the models are loaded again on the processor and the photo is read again.
+- No schema change, no new dependency.

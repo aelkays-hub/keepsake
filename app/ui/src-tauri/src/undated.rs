@@ -8,7 +8,7 @@ use std::sync::{LazyLock, Mutex, MutexGuard};
 
 use keepsake_core::ai::faces::age::Band;
 use keepsake_core::ai::undated::{self, Kind, Photo, Section};
-use keepsake_core::ai::{prints, ImageModel};
+use keepsake_core::ai::{prints, AiError, ImageModel};
 use keepsake_core::catalog::{AssetId, Catalog};
 use keepsake_core::render::{source, Cache, Variant};
 use keepsake_core::settings::Settings;
@@ -161,7 +161,14 @@ pub fn undated_look(state: State<'_, AppState>) -> CmdResult<UndatedLookDto> {
                     &open.lib,
                     &mut cat,
                     &open.cache,
-                    &mut |img| model.embed(img),
+                    &mut |img| match model.embed(img) {
+                        // The graphics card hung: go on with the processor.
+                        Err(AiError::GpuLost(_)) => {
+                            model = ImageModel::load_installed(false)?;
+                            model.embed(img)
+                        }
+                        r => r,
+                    },
                     &mut |done, total| {
                         let mut j = job();
                         j.done = done;
