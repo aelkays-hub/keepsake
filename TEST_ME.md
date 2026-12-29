@@ -6,6 +6,17 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 
 ---
 
+## Not a face in Name and find
+
+Windows and macOS alike, with **Recognise faces** on.
+
+1. Right-click a photo with a face → **Name and find…**, pick a face and click **Not a face**, then **Undo**.
+   - **Expected:** nothing changes.
+2. Click **Not a face** again and wait 2 seconds.
+   - **Expected:** the face is gone from the window, and does not come back when you open it again.
+3. Name a face and click **Name and find**. Among the faces found, click one and then **Not a face**.
+   - **Expected:** after 2 seconds it is gone; **Confirm** names only the others.
+
 ## When the graphics card hangs
 
 Windows and macOS alike. A real hang cannot be made on purpose; the automatic tests stand in for it.

@@ -2456,6 +2456,8 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 
 **Amended 2026-12-22** (owner: "in the face report want to add show picture where that face is and back to report"): **Show picture** under each face with no name shows its whole photo over the report, the face outlined (`FacePicture.tsx`), with **Back to report**. It is drawn over the report rather than opened in the library, because leaving the report loses the ticks and groups the faces again. A button of its own, because a click on the face ticks it. Then ("befor I commit a face I need a 2 seconds wait to be able to undo"): Name and Not a face save after 2 seconds, with **Undo**. Waiting, rather than saving and reversing, means that an undone name never reaches a sidecar or keyword. Leaving the report within the 2 seconds saves at once, since the user did ask for it.
 
+**Amended 2026-12-29** (owner: "it recognizes a hand as a face...we should have an option to say this is not a face"): **Not a face** in Name and find too, for the picked face, and for those clicked while reviewing or checking what was found. It waits 2 seconds with Undo, as here (`useSaveSoon.ts`, shared).
+
 **Amended 2026-12-22, small faces grouped** (owner: "how can we regroup the 16207 faces that are not grouped?"): 15,552 of the owner's 16,244 unnamed faces were under Name and find's 60 px minimum (`MIN_MATCH_PX`), so they were never compared. Points 3 and "The person's own cut-off" above change:
 - **Every face kept is grouped** (they are at least 40 px wide, `MIN_FACE_PX`), up to 30,000 at once (was 8,000). Name and find keeps its 60 px minimum.
 - **Groups are at least 60% alike** (`GROUP_MIN_MATCH`), or Name and find's setting when stricter. At the owner's 45%, two people run together.

@@ -171,6 +171,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     steps: [
       "Right-click a photo the person is in → Name and find…",
       "Pick their face, type their name and click Name and find. Your photos are searched for that face.",
+      "If what is picked is a hand or something else, click Not a face: it is hidden for good. You have 2 seconds to Undo. When checking the faces found, click the wrong ones first.",
       "Click any face that is not them, then Confirm. Move the slider to Looser to be offered more faces, or to Stricter for fewer mistakes.",
       "To correct mistakes afterwards, click Check …'s faces (with their name) once the faces are confirmed: the least alike come first. Click the wrong ones, then Remove.",
       "Their photos are now under By face, above the sidebar tree.",
