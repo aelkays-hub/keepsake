@@ -382,7 +382,7 @@ pub fn run_batch(
             continue;
         }
         let r = match ask_one(client, &ask, now, &|| pause(gap)) {
-            Err(AiError::Cloud { retry: true, .. }) => {
+            Err(AiError::Cloud { retry: true, .. } | AiError::Later { .. }) => {
                 pause(SLOW_DOWN);
                 ask_one(client, &ask, now, &|| pause(gap))
             }

@@ -1525,12 +1525,24 @@ impl RenderService {
                         reason: message,
                     });
                 }
+                Err(crate::ai::AiError::NotYet { message, until_ms }) => {
+                    // Only this photo is too new: the others go on.
+                    Self::write_busy(cat, cancel, |t| t.jobs().defer(job.id, &message, until_ms))?;
+                    let _ = tx.send(RenderEvent::Deferred {
+                        job: job.id,
+                        kind: job.kind.clone(),
+                        asset: job.asset_id,
+                        reason: message,
+                    });
+                }
                 Err(e) => {
                     let e = Self::ai_error(cat, &job, e)?;
                     self.settle_err(cat, cancel, tx, shared, route::JOB_AI_ROUTE, &job, e)?;
                     Self::sleep(cancel, lk::MIN_GAP);
                 }
             }
+            // As far apart as the source allows, however it answered.
+            Self::sleep(cancel, sources.wait());
         }
         Ok(())
     }

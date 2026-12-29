@@ -3220,3 +3220,8 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Asked for by the owner: a list of all names, each in a box to correct, changed in every photo's tags (ADR-097). On `feat/names`, which starts from `feat/match-faces`.
 - Tools → Names: correct one or several names, or join two spellings of one person; 2 seconds to undo; finished by itself if Keepsake is closed half way.
 - No schema change, no new dependency.
+
+## Add route and Flightradar24's pace (2026-12-29)
+
+- Reported by the owner: "Flightradar24 asks to slow down". Add route now asks once each 6.5 seconds, pauses the whole list when asked to, and holds a photo until its flights can be known (ADR-098). On `fix/add-route-pace`.
+- No schema change, no new dependency.

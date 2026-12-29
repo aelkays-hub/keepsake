@@ -4322,3 +4322,31 @@ fn one_photo_read_finds_the_flight_of_the_registration_offered() {
         ..old
     }));
 }
+
+#[test]
+fn a_photo_too_new_for_its_flights_waits_while_the_others_go_on() {
+    // An hour before the end of today (UTC): tomorrow is needed too.
+    let now = keepsake_core::jobs::now_ms() / 1000;
+    let late = now - now % 86_400 + 86_400 - 3_600;
+    let (mut w, ids) = route_world(&["a.jpg", "b.jpg"], &[late, PHOTO_S]);
+    assert_eq!(route::enqueue(&mut w.cat, &ids).unwrap(), 2);
+    let sky = Arc::new(FakeSky {
+        asked: Mutex::new(Vec::new()),
+    });
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    w.service(fake(&AIR_CANADA, &seen))
+        .with_flights(sky.clone())
+        .run(&AtomicBool::new(false), &mut |_| {})
+        .unwrap();
+    assert_eq!(sky.asked.lock().unwrap().len(), 1, "only the old photo's");
+    let j = w
+        .cat
+        .read(|tx| tx.jobs().find(route::JOB_AI_ROUTE, ids[0]))
+        .unwrap()
+        .unwrap();
+    assert_eq!((j.state, j.attempts), (JobState::Queued, 0));
+    assert_eq!(j.not_before_ms, (late + 3 * 3_600) * 1000);
+    let (st, problem) = route::status(&w.cat, &ids).unwrap();
+    assert_eq!((st.done, st.pending, st.failed), (1, 1, 0));
+    assert!(problem.unwrap().contains("too new"));
+}
