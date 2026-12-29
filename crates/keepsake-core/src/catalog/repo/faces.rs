@@ -99,6 +99,10 @@ pub struct PersonPhoto {
     pub picture_height: Option<u32>,
     /// The photo's file name.
     pub name: Option<String>,
+    /// The size of its original file.
+    pub bytes: Option<u64>,
+    /// Its original is a RAW.
+    pub raw: bool,
 }
 
 /// Another face counts as company in a photo from this share of the
@@ -421,7 +425,7 @@ impl<M> Faces<'_, M> {
                       WHERE o.asset_id = f.asset_id AND o.id <> f.id AND o.state <> 'hidden'
                         AND o.w >= f.w * {OTHER_FACE_SHARE}),
                     (SELECT s.height FROM face_scans s WHERE s.asset_id = f.asset_id),
-                    a.primary_name
+                    a.primary_name, a.size_bytes, a.is_raw
                FROM faces f JOIN assets a ON a.id = f.asset_id
               WHERE f.person_id = ?1 AND f.state = 'confirmed' AND a.media_kind = 'photo'
               ORDER BY a.capture_ts_ms, f.id"
@@ -434,6 +438,8 @@ impl<M> Faces<'_, M> {
                     others: r.get(17)?,
                     picture_height: r.get(18)?,
                     name: r.get(19)?,
+                    bytes: r.get::<_, Option<i64>>(20)?.and_then(|n| n.try_into().ok()),
+                    raw: r.get::<_, Option<bool>>(21)?.unwrap_or(false),
                 })
             })?
             .collect::<Result<_, _>>()?;

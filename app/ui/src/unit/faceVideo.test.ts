@@ -5,11 +5,13 @@ import {
   choosePhoto,
   dayLabel,
   dateOrder,
+  leaveOut,
   lengthText,
   moveDay,
   placeAt,
   putBackAll,
   reordered,
+  softDays,
   stripKeys,
   toggleDay,
   unplace,
@@ -28,6 +30,7 @@ const picks = (): FaceVideoPicksDto => ({
   mode: "days",
   year: null,
   month: null,
+  evenLight: true,
 });
 
 describe("face video picks (ADR-077)", () => {
@@ -35,6 +38,28 @@ describe("face video picks (ADR-077)", () => {
     const p = { ...picks(), removed: ["2020-01-05", "year-2014", "year-2015"] };
     const days = ["year-2014", "year-2015", "year-2016"].map((date) => ({ date }));
     expect(putBackAll({ picks: p, days: days as never }).removed).toEqual(["2020-01-05"]);
+  });
+
+  it("leaves out the days in the video whose face is small, by the photo used (ADR-093)", () => {
+    const d = (date: string, soft: boolean[], chosen = 0, more = {}) => ({
+      date,
+      chosen,
+      included: true,
+      undated: false,
+      photos: soft.map((s) => ({ soft: s })),
+      ...more,
+    });
+    const days = [
+      d("2020-01-01", [true]),
+      d("2020-01-02", [true, false], 1),
+      d("2020-01-03", [false, true], 1),
+      d("2020-01-04", [true], 0, { included: false }),
+      d("undated-x", [true], 0, { undated: true }),
+    ];
+    const soft = softDays({ days: days as never });
+    expect(soft).toEqual(["2020-01-01", "2020-01-03"]);
+    const p = { ...picks(), removed: ["2020-01-02", "2020-01-03"] };
+    expect(leaveOut(p, soft).removed).toEqual(["2020-01-01", "2020-01-02", "2020-01-03"]);
   });
 
   it("leaves a day out and puts it back, in date order", () => {

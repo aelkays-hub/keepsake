@@ -15,6 +15,19 @@ Windows and macOS alike. A real hang cannot be made on purpose; the automatic te
 2. In Settings, turn off **Use the graphics card when possible**, restart Keepsake and read a few photos.
    - **Expected:** they are read on the processor.
 
+## Face video: a better choice of face
+
+Windows and macOS alike.
+
+1. Click **By face**, right-click a person with many photos → **Make a face video…**
+   - **Expected:** the days appear within seconds. Some have the mark ◌, and a line says in how many photos the face is small.
+2. Click a day with several photos.
+   - **Expected:** **Best** is on the first. If another one is used, it says **Fits its neighbours**. Clicking a photo uses that one.
+3. Click **Leave them out**.
+   - **Expected:** the days with ◌ are left out and the line is gone. **Put back all days** undoes it.
+4. Make the video twice: with **Even out the light** ticked, and without.
+   - **Expected:** with it, the faces change less from dark to bright and from yellowish to bluish. Without it, each photo is as it was taken. The photos themselves do not change.
+
 ## Browse by subject
 
 Windows and macOS alike. Needs photos tagged by the on-device AI (Tag photos).

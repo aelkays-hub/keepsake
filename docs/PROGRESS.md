@@ -3166,3 +3166,10 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Reported by the owner: Read aircraft failed twice with a GPU error (ADR-094). On `fix/gpu-hang`.
 - Cause: the graphics card hung (recorded by Windows), and Keepsake kept using it, so every later photo failed. Now the models are loaded again on the processor and the photo is read again.
 - No schema change, no new dependency.
+
+## A better choice of face for the face video (2026-12-29)
+
+- The second step of the video plan (ADR-093). On `feat/face-choice`, which starts from `fix/gpu-hang`.
+- **Core:** `face_video::look`, `like`, `light`. **UI:** a mark and **Leave them out** for small faces, **Even out the light**, Fits its neighbours. Help.
+- Tried on a copy of the owner's database, numbers only, for the two most photographed people: a third to a quarter of the days use another photo, the pose changes 13% less from picture to picture, and the steps in brightness (measured for one of them) are less than half as big. Finding the photos takes 2 to 6 seconds.
+- No schema change, no new dependency.

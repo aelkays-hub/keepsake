@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use image::{DynamicImage, RgbImage};
 
-use super::FaceVideoError;
+use super::{light, FaceVideoError};
 use crate::ai::faces::align::{similarity, Similarity, TEMPLATE};
 use crate::catalog::{AssetId, Catalog};
 use crate::library::Library;
@@ -73,17 +73,46 @@ pub fn enlargement(landmarks: &[[f32; 2]; 5], size: u32) -> Option<f32> {
 /// picture is first made smaller with a good filter, so the frame is not
 /// grainy. `None` if the landmarks are all in one place.
 pub fn line_up(img: &RgbImage, landmarks: &[[f32; 2]; 5], size: u32) -> Option<RgbImage> {
-    let t = similarity(landmarks, &target(size))?;
+    straightened(img, landmarks, &target(size), size)
+}
+
+/// [`line_up`] with the landmarks landing on `to`.
+pub(super) fn straightened(
+    img: &RgbImage,
+    landmarks: &[[f32; 2]; 5],
+    to: &[[f32; 2]; 5],
+    size: u32,
+) -> Option<RgbImage> {
+    let t = similarity(landmarks, to)?;
     let scale = t.scale();
     if scale < 0.8 {
-        let long = img.width().max(img.height());
-        let to = ((long as f32 * scale * 1.25).ceil() as u32).max(1);
-        if let Ok(small) = still::fit(&DynamicImage::ImageRgb8(img.clone()), to) {
+        // Only the part that shows, and a little around it, is made smaller.
+        let s = size as f32;
+        let mut corners = [[0.0f32; 2]; 4];
+        for (c, at) in corners
+            .iter_mut()
+            .zip([[0.0, 0.0], [s, 0.0], [0.0, s], [s, s]])
+        {
+            *c = t.invert(at)?;
+        }
+        let around = 8.0 / scale.max(0.01);
+        let span = |axis: usize, end: u32| {
+            let lo = corners.iter().map(|c| c[axis]).fold(f32::MAX, f32::min) - around;
+            let hi = corners.iter().map(|c| c[axis]).fold(f32::MIN, f32::max) + around;
+            let lo = (lo.max(0.0) as u32).min(end.saturating_sub(1));
+            let hi = (hi.max(0.0).ceil() as u32).clamp(lo + 1, end.max(lo + 1));
+            (lo, hi - lo)
+        };
+        let (x0, w) = span(0, img.width());
+        let (y0, h) = span(1, img.height());
+        let part = image::imageops::crop_imm(img, x0, y0, w, h).to_image();
+        let long = ((w.max(h) as f32 * scale * 1.25).ceil() as u32).max(1);
+        if let Ok(small) = still::fit(&DynamicImage::ImageRgb8(part), long) {
             let small = small.to_rgb8();
-            let k = small.width() as f32 / img.width().max(1) as f32;
-            let lm = landmarks.map(|[x, y]| [x * k, y * k]);
-            let t = similarity(&lm, &target(size))?;
-            return placed(&small, &t, size);
+            let kx = small.width() as f32 / w as f32;
+            let ky = small.height() as f32 / h as f32;
+            let lm = landmarks.map(|[x, y]| [(x - x0 as f32) * kx, (y - y0 as f32) * ky]);
+            return placed(&small, &similarity(&lm, to)?, size);
         }
     }
     placed(img, &t, size)
@@ -375,7 +404,22 @@ pub struct Made {
     pub seconds: f32,
 }
 
-/// Make the video of `inputs` (oldest first) at `out`. `progress(done,
+/// The usual light on the face in `inputs`, from their thumbnails.
+fn usual_light(cat: &mut Catalog, cache: &Cache, inputs: &[Input]) -> Option<light::Light> {
+    let seen: Vec<light::Light> = inputs
+        .iter()
+        .filter_map(|i| {
+            let img = crate::ai::analyze::thumbnail(cat, cache, i.asset).ok()?;
+            let img = img.into_rgb8();
+            let (w, h) = (img.width() as f32, img.height() as f32);
+            light::of(&img, &i.landmarks.map(|[x, y]| [x * w, y * h]))
+        })
+        .collect();
+    light::usual(&seen)
+}
+
+/// Make the video of `inputs` (oldest first) at `out`; `even`: with the
+/// light evened out between the pictures ([`light`]). `progress(done,
 /// total)` after each day; `cancel` stops it and removes the unfinished
 /// file. Photos that cannot be read are left out and counted.
 #[allow(clippy::too_many_arguments)]
@@ -387,6 +431,7 @@ pub fn make(
     inputs: &[Input],
     seconds: f32,
     quality: Quality,
+    even: bool,
     out: &Path,
     progress: &mut dyn FnMut(u64, u64),
     cancel: &AtomicBool,
@@ -397,6 +442,11 @@ pub fn make(
     let size = quality.square();
     let mut enc = Ffmpeg::start(&tools.ffmpeg, (size, size), FPS, out)?;
     let exif = ExifTool::start(&tools.exiftool, Duration::from_secs(30)).ok();
+    let usual = if even {
+        usual_light(cat, cache, inputs)
+    } else {
+        None
+    };
     let total = inputs.len() as u64;
     let mut skipped = 0u64;
     let mut stopped = false;
@@ -409,7 +459,12 @@ pub fn make(
             }
             progress(i as u64, total);
             match frame_of(cat, lib, cache, tools, exif.as_ref(), input, size) {
-                Ok(f) => Some(Some(f)),
+                Ok(mut f) => {
+                    if let Some(u) = &usual {
+                        light::even(&mut f, u);
+                    }
+                    Some(Some(f))
+                }
                 Err(FaceVideoError::Catalog(e)) => {
                     failed = Some(e.into());
                     None

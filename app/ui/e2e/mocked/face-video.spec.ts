@@ -338,3 +338,34 @@ test("a photo a year, from a time of year, and the days of one year", async ({ p
   await expect(w.getByTestId("fv-summary")).toHaveText("60 days of 60 · 1:00");
   await expect(w.getByTestId("fv-pool-item")).toHaveCount(6);
 });
+
+test("small faces are marked and left out in one go; the light can stay as it was", async ({
+  page,
+}) => {
+  await person(page, "Sara").first().click({ button: "right" });
+  await page.getByTestId("person-menu-video").click();
+  const w = page.getByTestId("face-video");
+  await expect(w.getByTestId("fv-summary")).toHaveText("60 days of 60 · 1:00");
+  await expect(w.getByTestId("fv-soft")).toContainText("In 2 photos the face is small");
+  await expect(w.locator(".fv-soft-mark")).toHaveCount(2);
+
+  // Another photo of the day, with a bigger face, takes the mark away.
+  const small = w.getByTestId("fv-day").nth(5);
+  await expect(small.locator(".fv-soft-mark")).toBeVisible();
+  await small.click();
+  await expect(w.getByTestId("fv-choice").first()).toContainText("small");
+
+  await w.getByTestId("fv-soft-out").click();
+  await expect(w.getByTestId("fv-summary")).toHaveText("58 days of 60 · 58.0 s");
+  await expect(w.getByTestId("fv-soft")).toHaveCount(0);
+
+  const even = w.getByTestId("fv-even-light");
+  await expect(even).toBeChecked();
+  await even.click();
+  await expect(even).not.toBeChecked();
+  await w.getByRole("button", { name: "Close" }).click();
+  await person(page, "Sara").first().click({ button: "right" });
+  await page.getByTestId("person-menu-video").click();
+  await expect(w.getByTestId("fv-summary")).toHaveText("58 days of 60 · 58.0 s");
+  await expect(even).not.toBeChecked();
+});

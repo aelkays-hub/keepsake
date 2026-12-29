@@ -2386,6 +2386,8 @@ dto! {
         pub score: u8,
         /// The date the user typed for it, else its capture day.
         pub date: Option<String>,
+        /// The face is so small in it that it will look soft.
+        pub soft: bool,
     }
 
     /// One day of the face video.
@@ -2445,6 +2447,8 @@ dto! {
         /// The time of year looked in first for a photo a year (1–12);
         /// null: the one most years have.
         pub month: Option<u32>,
+        /// Even out the light between the pictures.
+        pub even_light: bool,
     }
 
     /// The person's days, with their picks applied.

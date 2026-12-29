@@ -62,11 +62,10 @@ impl World {
         std::fs::create_dir_all(&media).unwrap();
         let (img, _) = face_picture(3.0);
         for name in names {
-            std::fs::write(
-                media.join(name),
-                jpeg(&DynamicImage::ImageRgb8(img.clone())),
-            )
-            .unwrap();
+            // The name after the picture: each file has its own previews.
+            let mut bytes = jpeg(&DynamicImage::ImageRgb8(img.clone()));
+            bytes.extend(name.as_bytes());
+            std::fs::write(media.join(name), bytes).unwrap();
         }
         add_volume(
             &mut cat,
@@ -441,6 +440,7 @@ fn the_video_is_made_and_a_stopped_one_leaves_nothing() {
         &inputs,
         0.2,
         Quality::Hd,
+        true,
         &out,
         &mut |d, t| steps.push((d, t)),
         &AtomicBool::new(false),
@@ -478,6 +478,7 @@ fn the_video_is_made_and_a_stopped_one_leaves_nothing() {
         &inputs,
         0.2,
         Quality::FourK,
+        true,
         &out2,
         &mut |_, _| {},
         &AtomicBool::new(true),
@@ -803,4 +804,176 @@ fn photos_with_no_date_go_by_the_date_typed_for_them_and_show_it() {
             on(e, "1990"),
         ]
     );
+}
+
+/// [`the_face`] with the nose moved to a side, by `t` of the eyes' distance.
+fn turned(t: f32) -> NewFace {
+    let mut f = the_face(0.0, 0.2);
+    f.landmarks[2][0] += t * (f.landmarks[1][0] - f.landmarks[0][0]);
+    f
+}
+
+#[test]
+fn a_photo_posed_like_those_beside_it_is_used_when_nearly_as_good() {
+    use keepsake_core::ai::prints::Answers;
+    use keepsake_core::face_video::plan::plan;
+
+    let names = [
+        "1.jpg",
+        "2 straight.jpg",
+        "2 turned.jpg",
+        "2 crowd.jpg",
+        "3.jpg",
+    ];
+    let mut w = World::new(&names);
+    let one = w.photo(names[0], Some(Y2020), &[turned(0.12)]);
+    let straight = w.photo(names[1], Some(Y2020 + DAY), &[turned(0.0)]);
+    let like = w.photo(names[2], Some(Y2020 + DAY + 1000), &[turned(0.11)]);
+    let crowd = w.photo(
+        names[3],
+        Some(Y2020 + DAY + 2000),
+        &[turned(0.12), the_face(0.4, 0.2)],
+    );
+    let three = w.photo(names[4], Some(Y2020 + 2 * DAY), &[turned(0.12)]);
+    let sara = w.name_first_face(one, "Sara");
+    for p in [straight, like, crowd, three] {
+        w.name_first_face(p, "Sara");
+    }
+    let s = scored(&mut w, sara);
+    let used = |picks: &Picks| -> Vec<AssetId> {
+        plan(s.clone(), picks, &Answers::default())
+            .days
+            .iter()
+            .filter(|d| d.included)
+            .map(|d| d.photo().asset())
+            .collect()
+    };
+    // The straight one is the day's best on its own.
+    let best = face_video::days(s.clone(), &Picks::default());
+    assert_eq!(best[1].photo().asset(), straight);
+    let mut picks = Picks::default();
+    assert_eq!(used(&picks), [one, like, three], "not the crowd's");
+
+    // With the days beside it left out there is nothing to be like.
+    picks.removed = ["2020-01-01".into(), "2020-01-03".into()].into();
+    assert_eq!(used(&picks), [straight]);
+
+    // The user's choice stays.
+    picks.removed.clear();
+    picks.chosen.insert("2020-01-02".into(), straight);
+    assert_eq!(used(&picks), [one, straight, three]);
+}
+
+#[test]
+fn a_face_too_small_for_the_video_is_marked() {
+    let mut w = World::new(&["small.jpg", "big.jpg", "shown.jpg"]);
+    let mut far = the_face(0.0, 0.1);
+    let [cx, cy] = far.landmarks[2];
+    // Half as big a face in the photo.
+    far.landmarks = far
+        .landmarks
+        .map(|[x, y]| [cx + (x - cx) / 2.0, cy + (y - cy) / 2.0]);
+    let small = w.photo("small.jpg", Some(Y2020), std::slice::from_ref(&far));
+    let big = w.photo("big.jpg", Some(Y2020 + DAY), std::slice::from_ref(&far));
+    let shown = w.photo("shown.jpg", Some(Y2020 + 2 * DAY), &[far]);
+    let sara = w.name_first_face(small, "Sara");
+    for p in [big, shown] {
+        w.name_first_face(p, "Sara");
+    }
+    // The preview tells the size of the last: 1,024 pixels.
+    w.pictures(shown);
+    let mut rows = w.cat.read(|tx| tx.faces().person_photos(sara)).unwrap();
+    rows.sort_by(|a, b| a.name.cmp(&b.name));
+    assert!(rows.iter().all(|r| r.bytes.is_some() && !r.raw), "{rows:?}");
+    // The files are on a drive that is away: nothing of them is needed.
+    std::fs::remove_file(w.media.join("shown.jpg")).unwrap();
+    let mut s = scored(&mut w, sara);
+    let soft = |s: &[face_video::Scored], a: AssetId| {
+        let x = s.iter().find(|x| x.asset() == a).unwrap();
+        (x.parts.soft(), x.parts.enlarge)
+    };
+    // A file of a few kilobytes has few pixels.
+    assert!(soft(&s, small).0, "{:?}", soft(&s, small));
+    assert!(soft(&s, shown).0, "{:?}", soft(&s, shown));
+    // One of 6 MB, or a RAW, has enough.
+    let i = s.iter().position(|x| x.asset() == big).unwrap();
+    for (bytes, raw) in [(6_000_000, false), (1000, true)] {
+        s[i].photo.bytes = Some(bytes);
+        s[i].photo.raw = raw;
+        let seen = face_video::look::look(
+            &mut w.cat,
+            &w.cache,
+            &s,
+            &[],
+            &[i],
+            &mut HashMap::new(),
+            &mut |_, _| {},
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert!(seen[&i].enlarge.unwrap() < face_video::look::SOFT);
+    }
+}
+
+#[test]
+fn the_light_is_evened_out_between_the_pictures() {
+    let Some(tools) = tools() else {
+        eprintln!("skipped: no ffmpeg in vendor/");
+        return;
+    };
+    let names = ["a.jpg", "dark.jpg", "c.jpg", "d.jpg"];
+    let mut w = World::new(&names);
+    let mut inputs = Vec::new();
+    for (i, n) in names.iter().enumerate() {
+        let id = w.photo(n, Some(Y2020 + i as i64 * DAY), &[the_face(0.0, 0.2)]);
+        let (mut img, _) = face_picture(3.0);
+        if i == 1 {
+            img.pixels_mut()
+                .for_each(|p| p.0 = p.0.map(|v| (f32::from(v) * 0.6) as u8));
+        }
+        let bytes = jpeg(&DynamicImage::ImageRgb8(img));
+        let hash = keepsake_core::render::source::source_hash(&w.cat, id)
+            .unwrap()
+            .unwrap();
+        for v in [Variant::Thumb1024, Variant::Preview2560] {
+            w.cache.put_bytes(&mut w.cat, &hash, v, &bytes).unwrap();
+        }
+        inputs.push(render::Input {
+            asset: id,
+            landmarks: the_face(0.0, 0.2).landmarks,
+        });
+    }
+    // The brightness of the middle of the last frame of each picture.
+    let mut brightness = |even: bool| -> Vec<i32> {
+        let out = w._tmp.path().join(format!("{even}.mp4"));
+        render::make(
+            &mut w.cat,
+            &w.lib,
+            &w.cache,
+            &tools,
+            &inputs,
+            0.2,
+            Quality::Hd,
+            even,
+            &out,
+            &mut |_, _| {},
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        let raw = std::process::Command::new(&tools.ffmpeg)
+            .args(["-v", "error", "-i"])
+            .arg(&out)
+            .args(["-vf", "crop=300:300:390:480,scale=1:1:flags=area"])
+            .args(["-f", "rawvideo", "-pix_fmt", "gray", "-"])
+            .output()
+            .unwrap()
+            .stdout;
+        assert_eq!(raw.len(), 24);
+        [5, 11, 17, 23].map(|i| i32::from(raw[i])).to_vec()
+    };
+    let (own, even) = (brightness(false), brightness(true));
+    let gap = |v: &[i32]| v[0] - v[1];
+    assert!(gap(&own) > 30, "{own:?}");
+    assert!(gap(&even) * 2 < gap(&own), "{own:?} {even:?}");
+    assert!((even[0] - own[0]).abs() <= 3, "{own:?} {even:?}");
 }

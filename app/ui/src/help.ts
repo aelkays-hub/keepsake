@@ -192,10 +192,12 @@ export const HELP_TOPICS: HelpTopic[] = [
     steps: [
       "Name the person in your photos first. Then click By face, right-click their name → Make a face video…",
       "It uses the photos in which they are the primary face. Choose All photos next to Use to include the others, such as group photos.",
-      "Keepsake picks the best photo of each day. Click a day to use another photo, or to leave that day out.",
+      "Keepsake picks the best photo of each day; of photos nearly as good, the one posed most like the pictures beside it. Click a day to use another photo, or to leave that day out.",
+      "A day marked ◌ has a small face in its photo, which will look soft. Choose another photo, or Leave them out for all of them.",
       "Photos with no date are in their own panel, sorted by the date you entered for them (Tools → Report → No date), which is shown under each. Drag the ones you want into the Film strip, oldest first: they come before the first dated day. Or drag one in between two dated days.",
       "Drag a dated day to move it. Back to date order undoes that.",
       "Set the dates with From and To, and how long each day shows with the slider.",
+      "Even out the light keeps the video from flickering between dark and bright days. Untick it to have each photo exactly as it is.",
       "Choose the Size: HD, or 4K for a big or sharp screen. 4K takes longer and the file is bigger; faces that are small in their photo do not get sharper.",
       "Click Make video and choose where to save it.",
     ],

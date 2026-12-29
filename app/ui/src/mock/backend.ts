@@ -454,6 +454,7 @@ export interface MockVideoPicks {
   mode: string;
   year: number | null;
   month: number | null;
+  evenLight: boolean;
 }
 
 /** A person's saved picks, or the defaults. */
@@ -471,6 +472,7 @@ function mockPicks(st: MockState, person: number): MockVideoPicks {
       mode: "days",
       year: null,
       month: null,
+      evenLight: true,
     }
   );
 }
@@ -525,6 +527,7 @@ function mockVideoDays(
       alone: true,
       score: c.score,
       date: entered[photo] ?? null,
+      soft: false,
     }));
     const want = picks.chosen.find((c) => c.date === date)?.photo;
     const at = photos.findIndex((x) => x.photo === want);
@@ -544,7 +547,7 @@ function mockVideoDays(
   const inRange = (d: string) => (!picks.from || d >= picks.from) && (!picks.to || d <= picks.to);
   const days = [...byDay.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, list]) => {
+    .map(([date, list], n) => {
       const photos = list.map((i, k) => ({
         photo: `a${i}`,
         faceId: i * 10 + 1,
@@ -558,6 +561,8 @@ function mockVideoDays(
         alone: k === 0,
         score: 90 - k * 25,
         date: date as string | null,
+        // Two days with a small face.
+        soft: k === 0 && (n === 5 || n === 6),
       }));
       const want = picks.chosen.find((c) => c.date === date)?.photo;
       const at = photos.findIndex((p) => p.photo === want);
@@ -569,7 +574,8 @@ function mockVideoDays(
         placed: false,
         between: false,
         photos,
-        chosen: Math.max(at, 0),
+        // On one day the second best fits the pictures beside it.
+        chosen: at >= 0 ? at : n === 8 && photos.length > 1 ? 1 : 0,
         chosenByUser: at >= 0,
         included: !removed && inRange(date),
         removed,

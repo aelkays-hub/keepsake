@@ -208,6 +208,7 @@ fn photo_dto(cat: &Catalog, cache: &Cache, typed: &Answers, s: &Scored) -> FaceV
         alone: s.photo.others == 0,
         score: ((s.score / MAX_SCORE).clamp(0.0, 1.0) * 100.0).round() as u8,
         date: plan::date_of(s, typed),
+        soft: s.parts.soft(),
     }
 }
 
@@ -246,6 +247,7 @@ fn picks_dto(p: &Picks) -> FaceVideoPicksDto {
         mode: mode_key(p.mode).into(),
         year: p.year,
         month: p.month,
+        even_light: !p.own_light,
     }
 }
 
@@ -403,6 +405,7 @@ pub fn face_video_save(
     p.mode = mode_of(&picks.mode)?;
     p.year = picks.year;
     p.month = picks.month.filter(|m| (1..=12).contains(m));
+    p.own_light = !picks.even_light;
     face_video::save_picks(&open.lib, &p).map_err(err)?;
     days_dto(&state, person)
 }
@@ -499,6 +502,7 @@ pub fn face_video_make(
         return Err("no days are included, so there is nothing to make".into());
     }
     let seconds = picks.seconds();
+    let even = !picks.own_light;
     let open = state.open()?;
     begin("making", person)?;
     let spawned = std::thread::Builder::new()
@@ -514,6 +518,7 @@ pub fn face_video_make(
                     &inputs,
                     seconds,
                     quality,
+                    even,
                     &out,
                     &mut progress,
                     &CANCEL,

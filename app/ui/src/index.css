@@ -3458,6 +3458,13 @@ button.link {
 .face-video .fv-date {
   font-size: 11px;
 }
+.face-video .fv-soft-mark {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  color: #fff;
+  text-shadow: 0 0 3px #000;
+}
 .face-video .fv-mark {
   position: absolute;
   top: 2px;
