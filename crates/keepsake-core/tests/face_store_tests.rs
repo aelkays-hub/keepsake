@@ -168,6 +168,47 @@ fn fake(seen: &Arc<Mutex<Vec<(u32, u32)>>>) -> FinderLoader {
     })
 }
 
+/// The graphics card hangs on the first picture (ADR-094).
+struct HangingFinder;
+
+impl FaceFinder for HangingFinder {
+    fn find_and_describe(&mut self, _: &DynamicImage) -> Result<Vec<(Face, Embedding)>, AiError> {
+        Err(AiError::GpuLost("887A0006 hung".into()))
+    }
+
+    fn accel(&self) -> Accel {
+        Accel::DirectMl
+    }
+}
+
+#[test]
+fn faces_are_found_on_the_processor_when_the_graphics_card_hangs() {
+    let mut w = World::new(&["a.jpg", "b.jpg"]);
+    let ids = [w.asset("a.jpg"), w.asset("b.jpg")];
+    for id in ids {
+        w.thumb(id);
+    }
+    scan::enqueue(&mut w.cat, &ids, false).unwrap();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let loads = Arc::new(Mutex::new(0));
+    let (on_cpu, n) = (fake(&seen), Arc::clone(&loads));
+    // The first load stands for the graphics card, whatever is asked for.
+    let loader: FinderLoader = Arc::new(move |gpu| {
+        *n.lock().unwrap() += 1;
+        if *n.lock().unwrap() > 1 {
+            assert!(!gpu, "not the graphics card again");
+            return on_cpu(false);
+        }
+        Ok(Box::new(HangingFinder) as Box<dyn FaceFinder + Send>)
+    });
+    w.service(loader)
+        .run(&AtomicBool::new(false), &mut |_| {})
+        .unwrap();
+    assert_eq!(*loads.lock().unwrap(), 2, "loaded again once");
+    let st = scan::status(&w.cat).unwrap();
+    assert_eq!((st.scanned, st.faces, st.pending), (2, 2, 0));
+}
+
 #[test]
 fn the_face_worker_searches_thumbnails_and_stores_the_faces() {
     let mut w = World::new(&["a.jpg", "b.jpg"]);

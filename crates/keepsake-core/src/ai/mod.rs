@@ -105,6 +105,10 @@ pub enum AiError {
     Runtime(String),
     #[error("inference failed: {0}")]
     Inference(String),
+    /// The graphics card hung or was reset: every model loaded on it is of
+    /// no more use. Load them again, on the processor (ADR-094).
+    #[error("the graphics card stopped responding: {0}")]
+    GpuLost(String),
     #[error("image: {0}")]
     Image(String),
     /// The asset has no thumbnail yet (the job waits for it).

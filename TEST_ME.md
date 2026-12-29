@@ -6,6 +6,15 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 
 ---
 
+## When the graphics card hangs
+
+Windows and macOS alike. A real hang cannot be made on purpose; the automatic tests stand in for it.
+
+1. Run **Read aircraft** on a folder of aircraft photos.
+   - **Expected:** the photos are read. If the graphics card hangs on the way, reading goes on, slower; Settings then says it runs on the **processor (CPU)** until Keepsake is restarted, and no photo fails with a GPU error.
+2. In Settings, turn off **Use the graphics card when possible**, restart Keepsake and read a few photos.
+   - **Expected:** they are read on the processor.
+
 ## Browse by subject
 
 Windows and macOS alike. Needs photos tagged by the on-device AI (Tag photos).

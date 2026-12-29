@@ -896,7 +896,18 @@ impl RenderService {
             let t0 = Instant::now();
             let purpose = Purpose::of_job(&job.kind).unwrap_or(Purpose::Duplicates);
             let (model, labels) = (&mut state.0, &state.1);
-            match ai::analyze::prepare(cat, &self.cache, model, labels, job.asset_id, purpose) {
+            let mut found =
+                ai::analyze::prepare(cat, &self.cache, model, labels, job.asset_id, purpose);
+            if let Some(again) = Self::off_gpu(&found, || Self::load_ai(false)) {
+                *state = again;
+                let _ = tx.send(RenderEvent::AiReady {
+                    accel: state.0.accel(),
+                });
+                let (model, labels) = (&mut state.0, &state.1);
+                found =
+                    ai::analyze::prepare(cat, &self.cache, model, labels, job.asset_id, purpose);
+            }
+            match found {
                 Ok(p) => ready.push((job, p, t0.elapsed())),
                 Err(e) => {
                     let e = Self::ai_error(cat, &job, e)?;
@@ -969,7 +980,7 @@ impl RenderService {
                 Self::sleep(cancel, FINGERPRINT_WAIT);
                 continue;
             }
-            match self.face_batch(cat, cancel, tx, shared, finder.as_mut()) {
+            match self.face_batch(cat, cancel, tx, shared, &loader, &mut finder) {
                 Ok(true) => {}
                 Ok(false) if self.opts.until_empty => break,
                 Ok(false) => Self::sleep(cancel, Duration::from_secs(1)),
@@ -989,7 +1000,8 @@ impl RenderService {
         cancel: &AtomicBool,
         tx: &Sender<RenderEvent>,
         shared: &Shared,
-        finder: &mut dyn FaceFinder,
+        loader: &FinderLoader,
+        finder: &mut Box<dyn FaceFinder + Send>,
     ) -> Result<bool, RenderError> {
         let now = now_ms();
         let jobs: Vec<Job> = cat.write(|t| {
@@ -1014,7 +1026,15 @@ impl RenderService {
                 asset: job.asset_id,
             });
             let t0 = Instant::now();
-            match face_scan::prepare(cat, &self.cache, finder, job.asset_id) {
+            let mut found = face_scan::prepare(cat, &self.cache, finder.as_mut(), job.asset_id);
+            if let Some(again) = Self::off_gpu(&found, || loader(false)) {
+                *finder = again;
+                let _ = tx.send(RenderEvent::FacesReady {
+                    accel: finder.accel(),
+                });
+                found = face_scan::prepare(cat, &self.cache, finder.as_mut(), job.asset_id);
+            }
+            match found {
                 Ok(p) => ready.push((job, p, t0.elapsed())),
                 Err(e) => {
                     let e = Self::ai_error(cat, &job, e)?;
@@ -1129,15 +1149,25 @@ impl RenderService {
             // A lookup made while reading may leave others to ask again.
             refresh_after = None;
             let t0 = Instant::now();
-            let read = aircraft_scan::read_asset(
-                cat,
-                &self.lib,
-                &self.cache,
-                &self.tools,
-                reader.as_mut(),
-                &lists,
-                job.asset_id,
-            );
+            let mut read_it = |reader: &mut Box<dyn aircraft_scan::Reader + Send>| {
+                aircraft_scan::read_asset(
+                    cat,
+                    &self.lib,
+                    &self.cache,
+                    &self.tools,
+                    reader.as_mut(),
+                    &lists,
+                    job.asset_id,
+                )
+            };
+            let mut read = read_it(&mut reader);
+            if let Some(again) = Self::off_gpu(&read, || loader(false)) {
+                reader = again;
+                let _ = tx.send(RenderEvent::AircraftReady {
+                    accel: reader.accel(),
+                });
+                read = read_it(&mut reader);
+            }
             if let (Ok(out), Some(lookup)) = (&read, self.lookup.as_deref()) {
                 self.look_up(cat, cancel, lookup, out);
             }
@@ -1666,6 +1696,26 @@ impl RenderService {
     /// Does a cache of `bytes` count as full?
     fn is_full(&self, bytes: u64) -> bool {
         bytes > pct_of(self.opts.max_bytes, FULL_PCT)
+    }
+
+    /// The models again, by `load` on the processor, when `result` says the
+    /// graphics card stopped responding (ADR-094): the caller then does the
+    /// same photo again. `None`: nothing of the kind, or they cannot be
+    /// loaded (the job fails, and is tried again later).
+    fn off_gpu<T, M>(
+        result: &Result<T, AiError>,
+        load: impl FnOnce() -> Result<M, AiError>,
+    ) -> Option<M> {
+        let Err(AiError::GpuLost(_)) = result else {
+            return None;
+        };
+        match load() {
+            Ok(m) => Some(m),
+            Err(e) => {
+                tracing::warn!("models not loaded again on the processor: {e}");
+                None
+            }
+        }
     }
 
     fn load_ai(gpu: bool) -> Result<(ImageModel, LabelSet), AiError> {
