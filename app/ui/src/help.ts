@@ -189,6 +189,17 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "names",
+    title: "Names: correct a name in every photo at once",
+    steps: [
+      "Open Tools → Names. Everyone you have named is listed, each name in a box; type in Find to shorten the list.",
+      "Correct one or more names in their boxes, then click Save changes. You have 2 seconds to click Undo (or press Esc).",
+      "The new name is put in the tags and the sidecar of every photo that person is in, and in By face, search and their face video. Your photo files are not changed.",
+      "One person under two spellings? Give one the other's name and tick that they are the same person: they are joined, for good.",
+      "For someone with thousands of photos it takes a while and you can go on working. If Keepsake is closed first, it finishes the next time it is open.",
+    ],
+  },
+  {
     id: "faces-primary",
     title: "Faces: the primary face, who a photo is mostly of",
     steps: [

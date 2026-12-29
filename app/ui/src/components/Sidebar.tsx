@@ -194,6 +194,12 @@ export function Sidebar() {
           screen: "match-faces",
         },
         {
+          key: "names",
+          label: "Names",
+          section: { kind: "all" },
+          screen: "names",
+        },
+        {
           key: "bursts",
           label: "Burst videos",
           section: { kind: "all" },

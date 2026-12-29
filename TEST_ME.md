@@ -6,6 +6,19 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 
 ---
 
+## Names
+
+Windows and macOS alike. Needs some people named.
+
+1. Open **Tools → Names**, correct a name in its box and click **Save 1 change**, then **Undo**.
+   - **Expected:** nothing is changed; the box keeps what you typed.
+2. Press Enter in the box and wait.
+   - **Expected:** a line says in how many photos the name changed. **By face**, the photos' tags and Search have the new name; the old one is gone.
+3. Give one name the name of someone else.
+   - **Expected:** it is saved only after you tick that they are the same person. If both are in the same photos, it says so.
+4. Change the name of someone with thousands of photos and close Keepsake while it runs. Open it again and wait a minute.
+   - **Expected:** the change is finished: only the new name is left.
+
 ## Match faces
 
 Windows and macOS alike, with **Recognise faces** on, some people named, and photos of them with faces not named yet.

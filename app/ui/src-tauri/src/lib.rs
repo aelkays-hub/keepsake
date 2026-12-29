@@ -21,6 +21,7 @@ mod folders;
 mod import;
 mod library_backup;
 mod maintenance;
+mod names;
 mod prefs;
 mod prints;
 mod registers;
@@ -339,6 +340,11 @@ pub fn run() {
             faces::faces_not_faces,
             faces::faces_dont_know,
             faces::faces_put_back,
+            names::names_list,
+            names::names_together,
+            names::names_status,
+            names::names_rename,
+            names::names_finish,
             prints::prints_report,
             prints::prints_of_photo,
             prints::prints_answer,

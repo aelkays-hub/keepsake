@@ -220,6 +220,18 @@ impl Tags<'_, Rw> {
         parent.ok_or_else(|| CatalogError::Invalid("empty tag path".into()))
     }
 
+    /// Spell the last part of `path` as it is given, where the tag exists in
+    /// another case.
+    pub fn respell(&self, path: &TagPath) -> Result<(), CatalogError> {
+        if let Some(id) = find_path(self.conn, path)? {
+            self.conn.execute(
+                "UPDATE tags SET name = ?2 WHERE id = ?1",
+                params![id, path.leaf()],
+            )?;
+        }
+        Ok(())
+    }
+
     /// Replace all of an asset's tags from one source.
     pub fn set_for_asset(
         &self,

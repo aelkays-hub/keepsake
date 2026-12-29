@@ -3214,3 +3214,9 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Tools → Match faces: every face with no name compared with everyone named, by person; click the wrong ones, confirm one person or everyone, 2 seconds to undo.
 - A notice after an import's face search, and a way there from Report → Faces.
 - No schema change, no new dependency.
+
+## Names (2026-12-29)
+
+- Asked for by the owner: a list of all names, each in a box to correct, changed in every photo's tags (ADR-097). On `feat/names`, which starts from `feat/match-faces`.
+- Tools → Names: correct one or several names, or join two spellings of one person; 2 seconds to undo; finished by itself if Keepsake is closed half way.
+- No schema change, no new dependency.

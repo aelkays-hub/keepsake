@@ -415,7 +415,7 @@ fn without_the_models_the_face_worker_says_why_and_the_rest_goes_on() {
 
 // ── Name and find (step 3) ─────────────────────────────────────────────────
 
-use keepsake_core::ai::faces::{known, people};
+use keepsake_core::ai::faces::{known, names, people};
 use keepsake_core::catalog::CaptureTime;
 
 const YEAR: i64 = 365 * 24 * 3600 * 1000;
@@ -1460,4 +1460,179 @@ fn a_face_as_like_two_people_is_not_offered_as_either() {
     let m = known::matches(&w.cat, people::DEFAULT_MATCH).unwrap();
     assert!(m.people.is_empty());
     assert_eq!(m.unnamed, 1);
+}
+
+// ── Names (ADR-097) ─────────────────────────────────────────────────────────
+
+fn people_named(w: &World) -> Vec<String> {
+    names::names(&w.cat)
+        .unwrap()
+        .into_iter()
+        .map(|n| format!("{} {} {}", n.name, n.photos, n.faces))
+        .collect()
+}
+
+/// Every sidecar's text, joined.
+fn sidecars_text(dir: &std::path::Path) -> String {
+    let mut out = String::new();
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return out;
+    };
+    for e in rd.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            out += &sidecars_text(&p);
+        } else if p.extension().is_some_and(|x| x == "xmp") {
+            out += &std::fs::read_to_string(&p).unwrap();
+        }
+    }
+    out
+}
+
+#[test]
+fn a_corrected_name_is_corrected_everywhere() {
+    let mut w = world(4);
+    let before = hashes(&w.media);
+    let t = Some(Y2020);
+    let a = photo_with(&mut w, "p0.jpg", t, &[face_with(0.1, emb(128))]);
+    let b = photo_with(
+        &mut w,
+        "p1.jpg",
+        t,
+        &[face_with(0.1, emb(126)), face_with(0.6, stranger(0))],
+    );
+    // Only a "not Sarra" in this one, and only the keyword in the last.
+    let c = photo_with(&mut w, "p2.jpg", t, &[face_with(0.1, stranger(0))]);
+    let d = w.asset("p3.jpg");
+    let (fa, fb, fc) = (face_of(&w, a, 0), face_of(&w, b, 0), face_of(&w, c, 0));
+    people::name_face(&w.lib, &mut w.cat, fa, "Sarra", 1).unwrap();
+    let id = people::name_face(&w.lib, &mut w.cat, fb, "Sarra", 1).unwrap();
+    known::answer(&w.lib, &mut w.cat, id, &[], &[fc]).unwrap();
+    let tag = |s: &str| TagPath::parse_lightroom(s).unwrap();
+    MetadataService::new(&w.lib, &mut w.cat)
+        .set_user_tags(d, &[tag("Holiday"), tag("People|sarra")])
+        .unwrap();
+    let mut picks = keepsake_core::face_video::load_picks(&w.lib, "Sarra").unwrap();
+    picks.removed.insert("2020-01-01".into());
+    keepsake_core::face_video::save_picks(&w.lib, &picks).unwrap();
+    assert_eq!(people_named(&w), ["Sarra 3 2"]);
+    assert!(sidecars_text(&w.lib.sidecars_dir()).contains("Sarra"));
+
+    let mut seen = Vec::new();
+    let out = names::rename(&w.lib, &mut w.cat, "Sarra", " Sara ", false, &mut |d, n| {
+        seen.push((d, n))
+    })
+    .unwrap();
+    assert_eq!((out.photos, out.failed.len()), (4, 0));
+    assert_eq!(seen.last(), Some(&(4, 4)));
+    assert_eq!(people_named(&w), ["Sara 3 2"]);
+    assert_eq!(keywords_of(&mut w, a), ["People|Sara"]);
+    assert_eq!(keywords_of(&mut w, d), ["Holiday", "People|Sara"]);
+    // The same person: same id, and still not the one in c.
+    let now = w
+        .cat
+        .read(|tx| tx.faces().person_named("sara"))
+        .unwrap()
+        .unwrap();
+    assert_eq!((now.id, now.name.as_str()), (id, "Sara"));
+    let text = sidecars_text(&w.lib.sidecars_dir());
+    assert!(text.contains("Sara") && !text.to_lowercase().contains("sarra"));
+    assert!(names::unfinished(&w.lib).unwrap().is_empty());
+    let picks = keepsake_core::face_video::load_picks(&w.lib, "Sara").unwrap();
+    assert!(picks.removed.contains("2020-01-01") && picks.person == "Sara");
+
+    // Only the case.
+    names::rename(&w.lib, &mut w.cat, "Sara", "SARA", false, &mut |_, _| {}).unwrap();
+    assert_eq!(people_named(&w), ["SARA 3 2"]);
+    assert_eq!(keywords_of(&mut w, a), ["People|SARA"]);
+    let text = sidecars_text(&w.lib.sidecars_dir());
+    assert!(text.contains("SARA") && !text.contains("Sara"));
+
+    // A rebuild from the sidecars has the new name, and the photos are as
+    // they were.
+    rebuild(&mut w);
+    assert_eq!(people_named(&w), ["SARA 3 2"]);
+    assert_eq!(hashes(&w.media), before);
+
+    for bad in ["", "  ", "A|B", "A/B"] {
+        assert!(names::rename(&w.lib, &mut w.cat, "SARA", bad, false, &mut |_, _| {}).is_err());
+    }
+}
+
+#[test]
+fn two_spellings_become_one_person_only_when_asked() {
+    let mut w = world(3);
+    let t = Some(Y2020);
+    let a = photo_with(&mut w, "p0.jpg", t, &[face_with(0.1, emb(128))]);
+    let b = photo_with(&mut w, "p1.jpg", t, &[face_with(0.1, emb(126))]);
+    let both = photo_with(
+        &mut w,
+        "p2.jpg",
+        t,
+        &[face_with(0.1, emb(125)), face_with(0.6, emb(124))],
+    );
+    let (fa, fb) = (face_of(&w, a, 0), face_of(&w, b, 0));
+    let (f0, f1) = (face_of(&w, both, 0), face_of(&w, both, 1));
+    let ali = people::name_face(&w.lib, &mut w.cat, fa, "Ali", 1).unwrap();
+    let aly = people::name_face(&w.lib, &mut w.cat, fb, "Aly", 1).unwrap();
+    people::name_face(&w.lib, &mut w.cat, f0, "Ali", 1).unwrap();
+    // Said not to be Aly, and Ali's: once they are one, only the latter.
+    known::answer(&w.lib, &mut w.cat, aly, &[], &[f1]).unwrap();
+    people::name_face(&w.lib, &mut w.cat, f1, "Ali", 1).unwrap();
+    assert_eq!(names::together(&w.cat, "Ali", "Aly").unwrap(), 0);
+
+    let e = names::rename(&w.lib, &mut w.cat, "Aly", "ali", false, &mut |_, _| {});
+    assert!(e.unwrap_err().to_string().contains("Ali already"));
+    assert_eq!(people_named(&w), ["Ali 2 3", "Aly 1 1"], "nothing changed");
+
+    names::rename(&w.lib, &mut w.cat, "Aly", "ali", true, &mut |_, _| {}).unwrap();
+    assert_eq!(people_named(&w), ["Ali 3 4"]);
+    assert_eq!(keywords_of(&mut w, b), ["People|Ali"]);
+    let f = w.cat.read(|tx| tx.faces().get(fb)).unwrap().unwrap();
+    assert_eq!((f.person, f.state), (Some(ali), FaceState::Confirmed));
+    assert!(w
+        .cat
+        .read(|tx| tx.faces().rejected_for(f1))
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
+fn a_change_of_name_cut_short_is_finished() {
+    let mut w = world(2);
+    let t = Some(Y2020);
+    let a = photo_with(&mut w, "p0.jpg", t, &[face_with(0.1, emb(128))]);
+    let b = photo_with(&mut w, "p1.jpg", t, &[face_with(0.1, emb(126))]);
+    for p in [a, b] {
+        let f = face_of(&w, p, 0);
+        people::name_face(&w.lib, &mut w.cat, f, "Tm", 1).unwrap();
+    }
+    // As left when Keepsake is closed after the person and one photo.
+    let left = [names::NameChange {
+        from: "Tm".into(),
+        to: "Tom".into(),
+        photos: vec![a, b],
+    }];
+    std::fs::write(
+        w.lib.recipes_dir().join("name-changes.json"),
+        serde_json::to_vec(&left).unwrap(),
+    )
+    .unwrap();
+    w.cat
+        .write(|tx| tx.faces().rename_person("Tm", "Tom"))
+        .unwrap();
+    let change = keepsake_core::metadata::Change::RenamePerson {
+        from: "Tm".into(),
+        to: "Tom".into(),
+    };
+    MetadataService::new(&w.lib, &mut w.cat)
+        .change(a, &change)
+        .unwrap();
+    assert_eq!(names::unfinished(&w.lib).unwrap(), left);
+
+    let out = names::finish(&w.lib, &mut w.cat, &mut |_, _| {}).unwrap();
+    assert_eq!((out.photos, out.failed.len()), (2, 0));
+    assert_eq!(people_named(&w), ["Tom 2 2"]);
+    assert!(names::unfinished(&w.lib).unwrap().is_empty());
+    assert!(!sidecars_text(&w.lib.sidecars_dir()).contains("Tm"));
 }

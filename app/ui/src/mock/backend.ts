@@ -172,6 +172,8 @@ export interface MockState {
   label: Map<number, string | null>;
   comment: Map<number, string | null>;
   keywords: Map<number, string[]>;
+  /** Names (ADR-097): how many looks a change still takes, and how it went. */
+  names: { left: number; names: number; photos: number; unfinished: number };
   /** Photos with a face that has no name (the face tree; ADR-053). */
   unnamedFaces: Set<number>;
   /** Pictures of pictures: the answers (ADR-080). */
@@ -1259,6 +1261,7 @@ export function installMock(): void {
         ),
     ),
     unnamedFaces: new Set(),
+    names: { left: 0, names: 0, photos: 0, unfinished: 0 },
     prints: new Map(),
     undated: { phase: "idle", done: 0, moved: new Map() },
     primary: new Map(),
@@ -3203,6 +3206,62 @@ export function installMock(): void {
                     ? (st.prints.get(i)?.taken ?? null)
                     : typed.trim() || null,
               });
+          }
+          return null;
+        }
+        case "names_list":
+        case "names_together":
+        case "names_status":
+        case "names_rename":
+        case "names_finish": {
+          // Tools → Names (ADR-097).
+          const key = (n: string) => n.trim().toLowerCase();
+          const photosOf = (name: string) =>
+            [...st.keywords]
+              .filter(([, k]) => k.some((x) => key(x) === key(`People|${name}`)))
+              .map(([i]) => i);
+          const list = () => {
+            const all = new Map<string, string>();
+            for (const k of [...st.keywords.values()].flat())
+              if (k.startsWith("People|")) all.set(key(k.slice(7)), k.slice(7));
+            for (const p of st.people) if (!all.has(key(p.name))) all.set(key(p.name), p.name);
+            return [...all.values()].sort((x, y) => x.localeCompare(y));
+          };
+          if (cmd === "names_list")
+            return list().map((name) => ({ name, photos: photosOf(name).length, faces: 0 }));
+          if (cmd === "names_together") {
+            const b = new Set(photosOf(String(a.b)));
+            return photosOf(String(a.a)).filter((i) => b.has(i)).length;
+          }
+          if (cmd === "names_status") {
+            const running = st.names.left > 0;
+            if (running) st.names.left -= 1;
+            return {
+              running,
+              done: 1,
+              total: 2,
+              names: st.names.names,
+              photos: st.names.photos,
+              problem: null,
+              unfinished: running ? 0 : st.names.unfinished,
+            };
+          }
+          st.names = { left: 2, names: 0, photos: 0, unfinished: 0 };
+          for (const c of (a.changes ?? []) as { from: string; to: string; join: boolean }[]) {
+            const other = list().find((n) => key(n) === key(c.to) && key(n) !== key(c.from));
+            if (other && !c.join) throw `someone else is called ${other} already`;
+            const to = other ?? c.to;
+            for (const i of photosOf(c.from)) {
+              const k = (st.keywords.get(i) ?? []).map((x) =>
+                key(x) === key(`People|${c.from}`) ? `People|${to}` : x,
+              );
+              st.keywords.set(i, [...new Set(k)]);
+              st.names.photos += 1;
+            }
+            const p = st.people.find((x) => key(x.name) === key(c.from));
+            if (p && other) st.people.splice(st.people.indexOf(p), 1);
+            else if (p) p.name = to;
+            st.names.names += 1;
           }
           return null;
         }

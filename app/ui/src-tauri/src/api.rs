@@ -619,6 +619,42 @@ dto! {
         pub unnamed_faces: u64,
     }
 
+    /// Someone named (Tools → Names, ADR-097).
+    pub struct NameDto {
+        pub name: String,
+        #[ts(type = "number")]
+        pub photos: u64,
+        /// Their confirmed faces.
+        #[ts(type = "number")]
+        pub faces: u64,
+    }
+
+    /// `from` is to be called `to`; `join`: also when someone else is
+    /// called that, and then both are one person.
+    pub struct NameChangeDto {
+        pub from: String,
+        pub to: String,
+        pub join: bool,
+    }
+
+    /// How changing names stands, or how the last change went.
+    pub struct NamesStatusDto {
+        pub running: bool,
+        /// Photos of the name being changed.
+        #[ts(type = "number")]
+        pub done: u64,
+        #[ts(type = "number")]
+        pub total: u64,
+        /// Names and photos changed so far.
+        #[ts(type = "number")]
+        pub names: u64,
+        #[ts(type = "number")]
+        pub photos: u64,
+        pub problem: Option<String>,
+        /// Changes not finished in every photo (while none runs).
+        pub unfinished: u32,
+    }
+
     /// The unnamed faces in groups that look alike (ADR-068).
     pub struct FaceGroupsDto {
         /// Biggest first; each group's faces most alike first.

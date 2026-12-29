@@ -28,7 +28,10 @@ import type { UndatedDto } from "./bindings/UndatedDto";
 import type { UndatedLookDto } from "./bindings/UndatedLookDto";
 import type { PrintsDto } from "./bindings/PrintsDto";
 import type { KnownFacesDto } from "./bindings/KnownFacesDto";
+import type { NameChangeDto } from "./bindings/NameChangeDto";
+import type { NameDto } from "./bindings/NameDto";
 import type { NameFacesDto } from "./bindings/NameFacesDto";
+import type { NamesStatusDto } from "./bindings/NamesStatusDto";
 import type { FacesStatus } from "./bindings/FacesStatus";
 import type { PersonDto } from "./bindings/PersonDto";
 import type { PhotoFacesDto } from "./bindings/PhotoFacesDto";
@@ -723,6 +726,11 @@ export const api = {
   facesNameMany: (faces: number[], name: string) =>
     invoke<NameFacesDto>("faces_name_many", { faces, name }),
   /** "Not a face" on several faces; returns how many were hidden. */
+  namesList: () => invoke<NameDto[]>("names_list"),
+  namesTogether: (a: string, b: string) => invoke<number>("names_together", { a, b }),
+  namesStatus: () => invoke<NamesStatusDto>("names_status"),
+  namesRename: (changes: NameChangeDto[]) => invoke<void>("names_rename", { changes }),
+  namesFinish: () => invoke<void>("names_finish"),
   facesKnown: () => invoke<KnownFacesDto>("faces_known"),
   facesKnownCount: () => invoke<number>("faces_known_count"),
   facesKnownAnswer: (person: number, confirm: number[], reject: number[]) =>

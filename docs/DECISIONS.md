@@ -3080,3 +3080,19 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 **Not done.** Faces narrower than 60 pixels in the searched picture are not compared: they stay in Report → Faces.
 
 **Tests.** `face_store_tests.rs`, `matchFaces.test.ts`, `match-faces.spec.ts`.
+
+## ADR-097 — Names: correct a name in every photo
+
+**Status**: Accepted (2026-12-29, product owner: "a name adjustment utility, where I get a list of all names and text box to update, this should reflect in all tags").
+
+**Decision** (`ai/faces/names.rs`, the app's `names.rs`, `NamesScreen.tsx`). Tools → Names lists everyone named, each name in a box; several can be changed and saved together.
+- **Changed everywhere:** the person their faces belong to, the `People|<name>` keyword of each photo, its sidecar (the keyword, the names of the face boxes, and "not this person"), and the person's face video choices. The photos themselves are never written.
+- **The same person.** Their faces, and what was said not to be them, stay theirs, so matching works as before.
+- **A name someone else has joins the two,** only once the user ticks that they are the same person, because it cannot be taken apart again. The screen says in how many photos both are: two names on one photo are most likely two people.
+- **In the background,** a few photos at a time. What is under way is in `recipes/name-changes.json` until every photo is done, and a change cut short is finished the next time the library is open.
+
+**Only people.** Other tags are changed in the inspector.
+
+**Measured** on a copy of the product owner's library: 502 photos in 5 seconds (development build).
+
+**Tests.** `face_store_tests.rs`, `names.test.ts`, `names.spec.ts`.

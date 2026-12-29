@@ -504,6 +504,20 @@ pub fn save_picks(lib: &Library, picks: &Picks) -> Result<(), FaceVideoError> {
     Ok(())
 }
 
+/// The person is called `to` now (ADR-097): their saved picks go with them,
+/// unless `to` has some already.
+pub fn move_picks(lib: &Library, from: &str, to: &str) -> Result<(), FaceVideoError> {
+    let old = picks_path(lib, from);
+    if !old.exists() || picks_path(lib, to).exists() {
+        return Ok(());
+    }
+    let mut picks = read_picks(&old, from)?;
+    picks.person = to.to_owned();
+    save_picks(lib, &picks)?;
+    std::fs::remove_file(&old)?;
+    Ok(())
+}
+
 /// A photo with no date is a "day" of its own, keyed `undated-<asset>`.
 pub const UNDATED_PREFIX: &str = "undated-";
 

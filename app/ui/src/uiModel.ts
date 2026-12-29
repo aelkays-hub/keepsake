@@ -27,6 +27,8 @@ export type Section =
       /** Opened from Tools → Aircraft videos (ADR-090): what was chosen
        * there, to go back to. */
       airVideos?: AircraftVideosAt;
+      /** Opened from Tools → Names (ADR-097), to go back to. */
+      names?: boolean;
       /** A question asked in plain English (ADR-064): what it was
        * understood as. Show its day works from its photos too. */
       ask?: { understood: string; by: string; note: string | null };
@@ -64,6 +66,7 @@ export type Screen =
   | "help"
   | "duplicates"
   | "match-faces"
+  | "names"
   | "about";
 
 export type Dialog = "timeShift" | null;
