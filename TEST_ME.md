@@ -6,6 +6,21 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 
 ---
 
+## Match faces
+
+Windows and macOS alike, with **Recognise faces** on, some people named, and photos of them with faces not named yet.
+
+1. Open **Tools → Match faces**.
+   - **Expected:** each person with the faces that look like them, all ticked. Above, how many matched, and how many matched nobody.
+2. Click a wrong face, then **Confirm … as …** under that person, then **Undo**.
+   - **Expected:** the face gets a ✕. Nothing is saved.
+3. Click **Confirm …** again and wait 2 seconds.
+   - **Expected:** a line says how many were named. The face with the ✕ is not offered as that person again. The photos named are under the person in **By face**.
+4. Click **Confirm all** at the top.
+   - **Expected:** everyone's remaining faces are named.
+5. Import new photos of someone named, and wait until they are searched for faces.
+   - **Expected:** a notice says how many faces look like people you have named; **Match faces** opens them.
+
 ## Location report
 
 Windows and macOS alike. Needs photos with Country, City or Place name (the inspector).

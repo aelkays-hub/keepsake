@@ -16,11 +16,14 @@ type Box = Pick<FaceDto, "x" | "y" | "w" | "h">;
 export function FacePicture({
   face,
   side,
+  backTo = "report",
   onClose,
 }: {
   face: Shown & (Box | Partial<Record<keyof Box, undefined>>);
   /** Beside the photo: to edit it. */
   side?: React.ReactNode;
+  /** Where it was shown from, for the way back. */
+  backTo?: string;
   onClose: () => void;
 }) {
   // The thumbnail shows until there is a preview.
@@ -61,8 +64,13 @@ export function FacePicture({
       data-testid="face-picture"
     >
       <header className="viewer-bar">
-        <button ref={back} onClick={onClose} title="Back to report (Esc)" data-testid="face-back">
-          ← Back to report
+        <button
+          ref={back}
+          onClick={onClose}
+          title={`Back to ${backTo} (Esc)`}
+          data-testid="face-back"
+        >
+          ← Back to {backTo}
         </button>
         <span className="viewer-name" data-testid="face-picture-name">
           {d?.name ?? ""}

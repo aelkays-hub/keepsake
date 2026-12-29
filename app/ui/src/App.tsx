@@ -15,6 +15,8 @@ import { EditAdviceWindow } from "./components/EditAdviceWindow";
 import { FaceVideoWindow } from "./components/FaceVideoWindow";
 import { NameFindWindow } from "./components/NameFindWindow";
 import { BackupScreen } from "./components/BackupScreen";
+import { KnownFacesBanner } from "./components/KnownFacesBanner";
+import { MatchFacesScreen } from "./components/MatchFacesScreen";
 import { LibraryBackupBanner } from "./components/LibraryBackupBanner";
 import { CalendarView } from "./components/CalendarView";
 import { CrashBanner } from "./components/CrashBanner";
@@ -150,6 +152,12 @@ function Main() {
         <DuplicatesScreen />
       </main>
     );
+  if (s.screen === "match-faces")
+    return (
+      <main className="main screen-main" aria-label="Match faces">
+        <MatchFacesScreen />
+      </main>
+    );
   if (s.screen === "aircraft-videos")
     return (
       <main className="main screen-main" aria-label="Aircraft videos">
@@ -268,6 +276,7 @@ function Shell() {
       <Main />
       {s.inspector && s.screen === "library" && <Inspector />}
       <StatusBar />
+      <KnownFacesBanner />
       <LibraryBackupBanner />
       <CrashBanner />
       {s.viewer && <Viewer />}

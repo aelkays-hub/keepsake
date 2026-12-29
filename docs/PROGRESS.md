@@ -3207,3 +3207,10 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Asked for by the owner: a report by country, city and place (ADR-095). On `feat/location-report`, which starts from `feat/face-choice`.
 - Report → Location: a tree with counts and dates, from the places typed in the inspector; every line opens its photos; Find; Export to CSV….
 - No schema change, no new dependency.
+
+## Match faces (2026-12-29)
+
+- Asked for by the owner: new photos of people already named had to be named one at a time (ADR-096). On `feat/match-faces`, which starts from `feat/location-report`.
+- Tools → Match faces: every face with no name compared with everyone named, by person; click the wrong ones, confirm one person or everyone, 2 seconds to undo.
+- A notice after an import's face search, and a way there from Report → Faces.
+- No schema change, no new dependency.

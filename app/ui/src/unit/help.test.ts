@@ -104,6 +104,8 @@ describe("help", () => {
       "Taken within",
       "Hold it steady",
       "Take these marks off",
+      "Match faces",
+      "Look again",
     ]) {
       expect(help, `Help: ${label}`).toContain(label);
       expect(app, `App: ${label}`).toContain(label);

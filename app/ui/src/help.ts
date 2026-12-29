@@ -153,6 +153,17 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "faces-match",
+    title: "Faces: match new photos to people you have named",
+    steps: [
+      "After an import, once the new photos are searched for faces, Keepsake says how many look like people you have already named. Click Match faces, or open Tools → Match faces at any time.",
+      "Each person is shown with the faces that look like them. Click any face that is wrong: it gets a ✕. Not sure? Click Show picture under it.",
+      "Click Confirm under one person, or Confirm all at the top for everyone. You have 2 seconds to click Undo (or press Esc).",
+      "A face with a ✕ is not offered as that person again. Look again compares the faces that are left, also with those just confirmed.",
+      "Very small faces are not compared, and new people have to be named first: use Tools → Report → Faces.",
+    ],
+  },
+  {
     id: "faces-name",
     title: "Faces: name many faces at once",
     steps: [

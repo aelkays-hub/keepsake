@@ -629,6 +629,26 @@ dto! {
         pub match_pct: u8,
     }
 
+    /// The faces with no name that look like one person already named
+    /// (Tools → Match faces, ADR-096).
+    pub struct KnownPersonDto {
+        pub person: PersonDto,
+        /// Most alike first, each with its likeness.
+        pub faces: Vec<FaceDto>,
+    }
+
+    /// Every face with no name compared with everyone named (ADR-096).
+    pub struct KnownFacesDto {
+        /// The most faces first.
+        pub people: Vec<KnownPersonDto>,
+        /// Faces with no name, in all.
+        #[ts(type = "number")]
+        pub unnamed: u64,
+        /// Of those, too small to compare.
+        #[ts(type = "number")]
+        pub small: u64,
+    }
+
     /// What naming several faces at once did (ADR-068).
     pub struct NameFacesDto {
         pub person: PersonDto,

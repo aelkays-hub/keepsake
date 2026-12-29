@@ -19,6 +19,7 @@ import {
   type Breakdown,
   type ReportLine,
 } from "../report";
+import { lastReport, type ReportKind } from "../reportKind";
 import { useUi } from "../state";
 import { sortRows, type SortValue, type TableSort } from "../tableSort";
 import { SortHeader } from "./SortHeader";
@@ -30,15 +31,10 @@ import { PrintsReportView } from "./PrintsReportView";
 import { UndatedReportView } from "./UndatedReportView";
 import { FlickrReportView } from "./FlickrReportView";
 
-type Kind =
-  "library" | "aircraft" | "flights" | "places" | "faces" | "prints" | "undated" | "flickr";
-/** The report shown last. */
-let lastKind: Kind = "library";
-
 export function ReportScreen() {
-  const [kind, setKindState] = useState<Kind>(lastKind);
-  const setKind = (k: Kind) => {
-    lastKind = k;
+  const [kind, setKindState] = useState<ReportKind>(lastReport.kind);
+  const setKind = (k: ReportKind) => {
+    lastReport.kind = k;
     setKindState(k);
   };
   return (

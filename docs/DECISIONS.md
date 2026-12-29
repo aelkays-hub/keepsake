@@ -3063,3 +3063,20 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 **Not done.** Filling in places from GPS (see ADR-092), and a tree by place in the sidebar.
 
 **Tests.** `report_tests.rs`, `placeReport.test.ts`, `place-report.spec.ts`.
+
+## ADR-096 — Match faces: new photos against everyone named
+
+**Status**: Accepted (2026-12-29, product owner: "why can't it just go through all the unnamed pictures and figure out if the face exists").
+
+**Before.** New photos were searched for faces after an import, but a face was only compared with a person when Name and find was run for that person.
+
+**Decision** (`ai/faces/known.rs`, `MatchFacesScreen.tsx`, `KnownFacesBanner.tsx`). Tools → Match faces.
+- **Every face with no name is compared with everyone named,** in the way Name and find does: with the person's average face from around the same years, and not where the user said it is not them.
+- **One person or none.** A face goes to the person it is most like, if it is at least the cut-off alike (Name and find's, but never looser than 0.55) and 0.05 more like them than like anyone else. A person is in a photo once.
+- **Still confirmed by the user** (ADR-040). Measured on the product owner's library with faces already named, each left out of its own person's average: of the faces large enough to compare, with that lead, 86–88% were offered and 98% of the offers were right. Two wrong names in a hundred are hard to find later, so nothing is named by itself. One button confirms everyone.
+- **Nothing is stored by looking.** A face clicked as wrong is stored as not that person, as in Name and find, and in the sidecar.
+- **Said after an import:** once the search for faces ends, a notice says how many look like someone named.
+
+**Not done.** Faces narrower than 60 pixels in the searched picture are not compared: they stay in Report → Faces.
+
+**Tests.** `face_store_tests.rs`, `matchFaces.test.ts`, `match-faces.spec.ts`.

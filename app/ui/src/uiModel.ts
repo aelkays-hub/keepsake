@@ -63,6 +63,7 @@ export type Screen =
   | "settings"
   | "help"
   | "duplicates"
+  | "match-faces"
   | "about";
 
 export type Dialog = "timeShift" | null;

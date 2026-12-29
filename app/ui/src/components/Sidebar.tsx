@@ -188,6 +188,12 @@ export function Sidebar() {
           screen: "duplicates",
         },
         {
+          key: "match-faces",
+          label: "Match faces",
+          section: { kind: "all" },
+          screen: "match-faces",
+        },
+        {
           key: "bursts",
           label: "Burst videos",
           section: { kind: "all" },

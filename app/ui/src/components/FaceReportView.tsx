@@ -201,6 +201,14 @@ export function FaceReportView() {
           >
             Show these photos
           </button>
+          <button
+            onClick={() => dispatch({ t: "screen", screen: "match-faces" })}
+            disabled={!anyUnnamed}
+            title="Find which of these faces are people you have already named"
+            data-testid="facerep-match"
+          >
+            Match to people I&apos;ve named
+          </button>
           <button onClick={group} disabled={!anyUnnamed || grouping} data-testid="facerep-regroup">
             {grouping ? "Grouping…" : "Group again"}
           </button>

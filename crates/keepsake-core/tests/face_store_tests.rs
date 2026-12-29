@@ -415,7 +415,7 @@ fn without_the_models_the_face_worker_says_why_and_the_rest_goes_on() {
 
 // ── Name and find (step 3) ─────────────────────────────────────────────────
 
-use keepsake_core::ai::faces::people;
+use keepsake_core::ai::faces::{known, people};
 use keepsake_core::catalog::CaptureTime;
 
 const YEAR: i64 = 365 * 24 * 3600 * 1000;
@@ -1359,4 +1359,105 @@ fn a_persons_photos_are_told_apart_by_the_primary_face() {
             .collect::<Vec<_>>()
     };
     assert_eq!(originals(hashes(&w.media)), originals(before));
+}
+
+// ── Match faces (ADR-096) ───────────────────────────────────────────────────
+
+#[test]
+fn unnamed_faces_are_matched_to_everyone_named_at_once() {
+    let mut w = world(7);
+    let t = Some(Y2020);
+    // Sara and Tom (cosine 0) are named, each in one photo.
+    let s0 = photo_with(&mut w, "p0.jpg", t, &[face_with(0.1, emb(128))]);
+    let t0 = photo_with(&mut w, "p1.jpg", t, &[face_with(0.1, stranger(0))]);
+    // New: both of them in one photo; Sara twice in one; a stranger to all;
+    // someone as like Tom as Sara (0.5 each: under the cut-off); her, small;
+    // and her, ten years on.
+    let both = photo_with(
+        &mut w,
+        "p2.jpg",
+        t,
+        &[face_with(0.1, emb(126)), face_with(0.6, stranger(0))],
+    );
+    let twice = photo_with(
+        &mut w,
+        "p3.jpg",
+        t,
+        &[face_with(0.1, emb(112)), face_with(0.6, emb(125))],
+    );
+    let nobody = photo_with(&mut w, "p4.jpg", t, &[face_with(0.1, emb(0))]);
+    photo_with(&mut w, "p5.jpg", t, &[small(face_with(0.1, emb(128)))]);
+    let far = photo_with(
+        &mut w,
+        "p6.jpg",
+        Some(Y2020 + 10 * YEAR),
+        &[face_with(0.1, emb(128))],
+    );
+    let f = face_of(&w, s0, 0);
+    let sara = people::name_face(&w.lib, &mut w.cat, f, "Sara", 1).unwrap();
+    let f = face_of(&w, t0, 0);
+    let tom = people::name_face(&w.lib, &mut w.cat, f, "Tom", 1).unwrap();
+
+    let m = known::matches(&w.cat, people::DEFAULT_MATCH).unwrap();
+    assert_eq!((m.unnamed, m.small), (7, 1));
+    let ids = |m: &known::KnownFaces, person: i64| -> Vec<i64> {
+        m.people
+            .iter()
+            .filter(|p| p.person.id == person)
+            .flat_map(|p| p.faces.iter().map(|f| f.id))
+            .collect()
+    };
+    // Sara first (more faces), most alike first; the better of the two.
+    assert_eq!(m.people.len(), 2);
+    assert_eq!(m.people[0].person.name, "Sara");
+    assert_eq!(m.people[0].confirmed, 1);
+    let (s1, s2) = (face_of(&w, both, 0), face_of(&w, twice, 1));
+    let t1 = face_of(&w, both, 1);
+    assert_eq!(ids(&m, sara), [s1, s2]);
+    assert_eq!(ids(&m, tom), [t1]);
+    assert!(m.people[0].faces[0].likeness.unwrap() > 0.9);
+    // Not who is like nobody, nor her ten years on.
+    for p in [nobody, far] {
+        let f = face_of(&w, p, 0);
+        assert!(!ids(&m, sara).contains(&f) && !ids(&m, tom).contains(&f));
+    }
+    // Looking stored nothing.
+    assert!(suggested(&w, sara).is_empty());
+
+    // The answers: one is Sara, the other is not.
+    let n = known::answer(&w.lib, &mut w.cat, sara, &[s1], &[s2]).unwrap();
+    assert_eq!(n, 1);
+    assert!(keywords_of(&mut w, both).contains(&"People|Sara".to_owned()));
+    assert!(!keywords_of(&mut w, twice).contains(&"People|Sara".to_owned()));
+    let m = known::matches(&w.cat, people::DEFAULT_MATCH).unwrap();
+    assert!(!ids(&m, sara).contains(&s2), "said not to be her");
+    assert_eq!(ids(&m, tom), [t1], "still waiting");
+    // Named since, or in a photo she is named in: left alone.
+    assert_eq!(
+        known::answer(&w.lib, &mut w.cat, tom, &[s1], &[]).unwrap(),
+        0
+    );
+    assert_eq!(
+        known::answer(&w.lib, &mut w.cat, sara, &[t1], &[]).unwrap(),
+        0
+    );
+}
+
+#[test]
+fn a_face_as_like_two_people_is_not_offered_as_either() {
+    let mut w = world(3);
+    let t = Some(Y2020);
+    // Two people who look much alike, and a face in between.
+    let a = photo_with(&mut w, "p0.jpg", t, &[face_with(0.1, emb(128))]);
+    let b = photo_with(&mut w, "p1.jpg", t, &[face_with(0.1, emb(112))]);
+    photo_with(&mut w, "p2.jpg", t, &[face_with(0.1, emb(120))]);
+    let f = face_of(&w, a, 0);
+    people::name_face(&w.lib, &mut w.cat, f, "Sara", 1).unwrap();
+    let m = known::matches(&w.cat, people::DEFAULT_MATCH).unwrap();
+    assert_eq!(m.people.len(), 1, "only Sara is named: hers");
+    let f = face_of(&w, b, 0);
+    people::name_face(&w.lib, &mut w.cat, f, "Mona", 1).unwrap();
+    let m = known::matches(&w.cat, people::DEFAULT_MATCH).unwrap();
+    assert!(m.people.is_empty());
+    assert_eq!(m.unnamed, 1);
 }

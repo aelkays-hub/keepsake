@@ -41,7 +41,7 @@ use crate::library::Library;
 use crate::metadata::MetadataService;
 
 /// The sidecars and keywords of these photos follow their faces.
-fn sync(lib: &Library, cat: &mut Catalog, photos: &[AssetId]) -> Result<(), AiError> {
+pub(super) fn sync(lib: &Library, cat: &mut Catalog, photos: &[AssetId]) -> Result<(), AiError> {
     let mut svc = MetadataService::new(lib, cat);
     for p in photos {
         svc.sync_faces(*p).map_err(|e| match e {
@@ -301,7 +301,7 @@ pub(crate) fn big_enough(f: &FaceRow) -> bool {
 /// A person's confirmed faces as sums of their descriptions per year, to
 /// get the average face of any few years at once; and the faces said not
 /// to be them.
-struct Matcher {
+pub(super) struct Matcher {
     by_year: BTreeMap<i32, (Vec<f32>, usize)>,
     all: (Vec<f32>, usize),
     negatives: Vec<Embedding>,
@@ -320,7 +320,7 @@ fn add(sum: &mut (Vec<f32>, usize), v: &[f32]) {
 }
 
 impl Matcher {
-    fn new(confirmed: &[FaceRow], rejected: &[FaceRow]) -> Option<Self> {
+    pub(super) fn new(confirmed: &[FaceRow], rejected: &[FaceRow]) -> Option<Self> {
         let usable: Vec<&FaceRow> = confirmed.iter().filter(|f| f.model == MODEL_ID).collect();
         let good: Vec<&FaceRow> = usable.iter().copied().filter(|f| big_enough(f)).collect();
         // Small faces only if there is nothing better.
@@ -386,7 +386,7 @@ impl Matcher {
 
     /// How much `f` looks like the person, or `None` when it is out of
     /// reach, too small, or looks more like a face rejected for them.
-    fn score(&self, f: &FaceRow, cut: f32) -> Option<f32> {
+    pub(super) fn score(&self, f: &FaceRow, cut: f32) -> Option<f32> {
         if !big_enough(f) {
             return None;
         }

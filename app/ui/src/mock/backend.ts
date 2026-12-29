@@ -3220,6 +3220,9 @@ export function installMock(): void {
         case "faces_report":
         case "faces_unnamed_groups":
         case "faces_name_many":
+        case "faces_known":
+        case "faces_known_count":
+        case "faces_known_answer":
         case "faces_dont_know":
         case "faces_put_back":
         case "faces_not_faces": {
@@ -3328,6 +3331,52 @@ export function installMock(): void {
               alone: alone.map(dto),
               matchPct: Math.max(60, st.facesMatch),
             };
+          }
+          if (cmd.startsWith("faces_known")) {
+            // Match faces (ADR-096): the pretend person someone's confirmed
+            // faces are of, once a photo.
+            const found = st.people.map((p) => {
+              const whos = new Set(
+                [...st.faceRows.values()]
+                  .filter((f) => f.person === p.id && f.state === "confirmed")
+                  .map((f) => f.who),
+              );
+              const photos = new Set<number>();
+              const faces = unnamedRows().filter((f) => {
+                if (!whos.has(f.who) || f.rejected.has(p.id) || photos.has(f.photo)) return false;
+                photos.add(f.photo);
+                return true;
+              });
+              return { p, faces };
+            });
+            if (cmd === "faces_known_count") return found.reduce((n, x) => n + x.faces.length, 0);
+            if (cmd === "faces_known")
+              return {
+                people: found
+                  .filter((x) => x.faces.length)
+                  .sort((x, y) => y.faces.length - x.faces.length)
+                  .map((x) => ({
+                    person: personDto(x.p),
+                    faces: x.faces.map((f) => ({ ...dto(f), likeness: 80 })),
+                  })),
+                unnamed: unnamedRows().length,
+                small: 1,
+              };
+            const p = st.people.find((x) => x.id === a.person);
+            const photos = new Set<number>();
+            for (const id of a.confirm as number[]) {
+              const f = st.faceRows.get(id);
+              if (!p || !f || f.state !== "unknown") continue;
+              f.person = p.id;
+              f.state = "confirmed";
+              photos.add(f.photo);
+              const kws = st.keywords.get(f.photo) ?? [];
+              if (!kws.includes(`People|${p.name}`))
+                st.keywords.set(f.photo, [...kws, `People|${p.name}`]);
+            }
+            for (const id of a.reject as number[]) if (p) st.faceRows.get(id)?.rejected.add(p.id);
+            settle(photos);
+            return photos.size;
           }
           if (cmd === "faces_name_many") {
             const name = String(a.name).trim();

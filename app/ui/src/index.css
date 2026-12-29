@@ -1868,6 +1868,13 @@ pre.licence-text {
   padding: 8px 0;
   background: var(--panel);
 }
+/* Match faces (ADR-096) */
+.match-bar {
+  align-items: center;
+}
+.known-banner {
+  border-color: var(--accent);
+}
 .face-tile {
   display: flex;
   flex-direction: column;
