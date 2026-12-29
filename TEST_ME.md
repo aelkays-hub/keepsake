@@ -38,6 +38,8 @@ Windows and macOS alike.
    - **Expected:** the days with ◌ are left out and the line is gone. **Put back all days** undoes it.
 4. Make the video twice: with **Even out the light** ticked, and without.
    - **Expected:** with it, the faces change less from dark to bright and from yellowish to bluish. Without it, each photo is as it was taken. The photos themselves do not change.
+5. With an old photo in which the face is small, make the video with **Show soft photos smaller** ticked, and without.
+   - **Expected:** with it, that photo is smaller, over a blurred background, with the eyes where the others have them. Without it, it fills the frame.
 
 ## Browse by subject
 

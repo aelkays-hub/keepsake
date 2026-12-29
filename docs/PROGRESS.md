@@ -3195,3 +3195,9 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Asked for by the owner: a hand was found as a face, and the Name and find window had no way to say so. On `feat/not-a-face`.
 - **Not a face** is now there for the picked face, and for those clicked among the faces found; 2 seconds to undo.
 - No schema change, no new dependency.
+
+## Face video: soft photos shown smaller (2026-12-29)
+
+- The owner found the old photos much worse than the new ones, and chose this from three samples (ADR-093). On `feat/face-choice`.
+- **Show soft photos smaller**, on by default. A photo a year now takes a sharp photo of another month before a blur of the usual one.
+- No schema change, no new dependency.

@@ -2449,6 +2449,8 @@ dto! {
         pub month: Option<u32>,
         /// Even out the light between the pictures.
         pub even_light: bool,
+        /// Photos enlarged too much are shown smaller.
+        pub soft_smaller: bool,
     }
 
     /// The person's days, with their picks applied.

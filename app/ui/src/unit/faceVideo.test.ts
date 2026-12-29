@@ -31,6 +31,7 @@ const picks = (): FaceVideoPicksDto => ({
   year: null,
   month: null,
   evenLight: true,
+  softSmaller: true,
 });
 
 describe("face video picks (ADR-077)", () => {

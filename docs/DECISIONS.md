@@ -3026,11 +3026,13 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 - **A face too small for the video is marked.** Enlarged more than 1.5 times for an HD video, it will look soft: it scores lower, has a mark, and **Leave them out** takes all such days out. The photo's size is worked out from its preview, or else from the size of its file (a RAW counts as big). It is an estimate that rather calls a photo big than small.
 - **Like poses next to each other.** Of a day's photos nearly as good as its best (within 1 of 8 points, at most 8), the one whose head is turned, tilted and smiling most like the pictures beside it is used. The user's own choices and the photos with no date stay as they are.
 - **Even light,** on unless unticked: each face is brought most of the way to the brightness and colour usual in this video's photos, never all the way, and by a limited amount. Black and white photos keep their lack of colour. Only the video is changed.
+- **Soft photos are shown smaller** (`small.rs`), on unless unticked (product owner, 2026-12-29: "Older ones smaller", chosen from samples of their own video). A photo enlarged more than 1.5 times fills only the share of the frame it can, 45% at the least, over a blurred and darker copy of itself; the eyes stay in place. Evening out the sharpness instead was tried: it cost the good photos about a quarter of their detail, and did next to nothing for faces enlarged 8 to 10 times. AI enlarging makes up a face, and is not used.
+- **A photo a year leaves the time of year rather than show a blur.** If all of a year's photos from that time are too small, one from another month is used, if its face is known to be big enough.
 - **Only this computer's thumbnails are read for it.** Asking for the size of a photo on a network drive took a third of a second each: over two minutes for the most photographed person, now about two seconds.
 
 **Not done.** Closed eyes and expressions other than the smile's width: they need another model, whose licence and download are the owner's decision.
 
-**Tests.** `face_video_tests.rs`, unit tests of the three modules, `faceVideo.test.ts`, `face-video.spec.ts`.
+**Tests.** `face_video_tests.rs`, unit tests of the four modules, `faceVideo.test.ts`, `face-video.spec.ts`.
 
 ## ADR-094 — When the graphics card hangs, go on with the processor
 

@@ -29,6 +29,7 @@ pub mod like;
 pub mod look;
 pub mod plan;
 pub mod render;
+pub mod small;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -433,6 +434,9 @@ pub struct Picks {
     pub month: Option<u32>,
     /// Each photo in its own light, not evened out ([`light`]).
     pub own_light: bool,
+    /// Every photo fills the frame, also one enlarged so much that it is a
+    /// blur ([`small`]).
+    pub fill: bool,
 }
 
 impl Picks {

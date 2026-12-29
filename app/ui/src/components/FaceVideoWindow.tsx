@@ -54,13 +54,16 @@ const EDGE_PX = 36;
 const SCROLL_PX = 14;
 const SCROLL_MS = 30;
 
-/** Scroll `el` when the pointer is near its top or bottom edge. */
-function scrollAtEdge(el: HTMLElement | null, x: number, y: number) {
-  if (!el) return;
+/** Scroll `el` when the pointer is near its top or bottom edge; whether it
+ * moved. */
+function scrollAtEdge(el: HTMLElement | null, x: number, y: number): boolean {
+  if (!el) return false;
   const r = el.getBoundingClientRect();
-  if (x < r.left || x > r.right || y < r.top || y > r.bottom) return;
+  if (x < r.left || x > r.right || y < r.top || y > r.bottom) return false;
+  const before = el.scrollTop;
   if (y < r.top + EDGE_PX) el.scrollTop -= SCROLL_PX;
   else if (y > r.bottom - EDGE_PX) el.scrollTop += SCROLL_PX;
+  return el.scrollTop !== before;
 }
 
 /** How often the window asks where choosing or making stands (ms). */
@@ -280,8 +283,10 @@ export function FaceVideoWindow() {
     let last: { x: number; y: number } | null = null;
     const scroll = window.setInterval(() => {
       if (!press.current?.moved || !last) return;
-      scrollAtEdge(daysList.current, last.x, last.y);
-      scrollAtEdge(box.current, last.x, last.y);
+      // The window only when the days do not move: else it takes them away
+      // from under the pointer.
+      if (!scrollAtEdge(daysList.current, last.x, last.y))
+        scrollAtEdge(box.current, last.x, last.y);
       setOver(where(last.x, last.y));
     }, SCROLL_MS);
     const end = () => {
@@ -617,6 +622,16 @@ export function FaceVideoWindow() {
                   onChange={(e) => save({ ...data.picks, evenLight: e.target.checked })}
                 />{" "}
                 Even out the light
+              </label>
+              <label title="A small face, enlarged to fill the video, is a blur: show that photo smaller, over a blurred background">
+                <input
+                  type="checkbox"
+                  checked={data.picks.softSmaller}
+                  disabled={busy}
+                  data-testid="fv-soft-smaller"
+                  onChange={(e) => save({ ...data.picks, softSmaller: e.target.checked })}
+                />{" "}
+                Show soft photos smaller
               </label>
               {daily && reordered(data) && (
                 <button

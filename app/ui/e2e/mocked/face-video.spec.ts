@@ -363,9 +363,14 @@ test("small faces are marked and left out in one go; the light can stay as it wa
   await expect(even).toBeChecked();
   await even.click();
   await expect(even).not.toBeChecked();
+  const smaller = w.getByTestId("fv-soft-smaller");
+  await expect(smaller).toBeChecked();
+  await smaller.click();
+  await expect(smaller).not.toBeChecked();
   await w.getByRole("button", { name: "Close" }).click();
   await person(page, "Sara").first().click({ button: "right" });
   await page.getByTestId("person-menu-video").click();
   await expect(w.getByTestId("fv-summary")).toHaveText("58 days of 60 · 58.0 s");
   await expect(even).not.toBeChecked();
+  await expect(smaller).not.toBeChecked();
 });

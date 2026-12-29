@@ -455,6 +455,7 @@ export interface MockVideoPicks {
   year: number | null;
   month: number | null;
   evenLight: boolean;
+  softSmaller: boolean;
 }
 
 /** A person's saved picks, or the defaults. */
@@ -473,6 +474,7 @@ function mockPicks(st: MockState, person: number): MockVideoPicks {
       year: null,
       month: null,
       evenLight: true,
+      softSmaller: true,
     }
   );
 }

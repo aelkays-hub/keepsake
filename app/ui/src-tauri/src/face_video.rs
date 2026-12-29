@@ -248,6 +248,7 @@ fn picks_dto(p: &Picks) -> FaceVideoPicksDto {
         year: p.year,
         month: p.month,
         even_light: !p.own_light,
+        soft_smaller: !p.fill,
     }
 }
 
@@ -406,6 +407,7 @@ pub fn face_video_save(
     p.year = picks.year;
     p.month = picks.month.filter(|m| (1..=12).contains(m));
     p.own_light = !picks.even_light;
+    p.fill = !picks.soft_smaller;
     face_video::save_picks(&open.lib, &p).map_err(err)?;
     days_dto(&state, person)
 }
@@ -502,7 +504,7 @@ pub fn face_video_make(
         return Err("no days are included, so there is nothing to make".into());
     }
     let seconds = picks.seconds();
-    let even = !picks.own_light;
+    let (even, smaller) = (!picks.own_light, !picks.fill);
     let open = state.open()?;
     begin("making", person)?;
     let spawned = std::thread::Builder::new()
@@ -519,6 +521,7 @@ pub fn face_video_make(
                     seconds,
                     quality,
                     even,
+                    smaller,
                     &out,
                     &mut progress,
                     &CANCEL,

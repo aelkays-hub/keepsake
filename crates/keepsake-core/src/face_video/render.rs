@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use image::{DynamicImage, RgbImage};
 
-use super::{light, FaceVideoError};
+use super::{light, small, FaceVideoError};
 use crate::ai::faces::align::{similarity, Similarity, TEMPLATE};
 use crate::catalog::{AssetId, Catalog};
 use crate::library::Library;
@@ -206,6 +206,20 @@ pub fn frame_of(
     input: &Input,
     size: u32,
 ) -> Result<RgbImage, FaceVideoError> {
+    frame_at(cat, lib, cache, tools, exif, input, size).map(|(f, _)| f)
+}
+
+/// [`frame_of`], and how many times the photo was enlarged for it.
+#[allow(clippy::too_many_arguments)]
+fn frame_at(
+    cat: &mut Catalog,
+    lib: &Library,
+    cache: &Cache,
+    tools: &RenderTools,
+    exif: Option<&ExifTool>,
+    input: &Input,
+    size: u32,
+) -> Result<(RgbImage, f32), FaceVideoError> {
     let px = |img: &RgbImage| {
         let (w, h) = (img.width() as f32, img.height() as f32);
         input.landmarks.map(|[x, y]| [x * w, y * h])
@@ -214,7 +228,9 @@ pub fn frame_of(
     let img = film::find(cat, lib, cache, input.asset)?
         .read(tools, exif, &enough)?
         .img;
-    line_up(&img, &px(&img), size)
+    let lm = px(&img);
+    line_up(&img, &lm, size)
+        .zip(enlargement(&lm, size))
         .ok_or_else(|| FaceVideoError::Ffmpeg("the face could not be lined up".into()))
 }
 
@@ -419,7 +435,8 @@ fn usual_light(cat: &mut Catalog, cache: &Cache, inputs: &[Input]) -> Option<lig
 }
 
 /// Make the video of `inputs` (oldest first) at `out`; `even`: with the
-/// light evened out between the pictures ([`light`]). `progress(done,
+/// light evened out between the pictures ([`light`]); `smaller`: photos
+/// enlarged too much are shown smaller ([`small`]). `progress(done,
 /// total)` after each day; `cancel` stops it and removes the unfinished
 /// file. Photos that cannot be read are left out and counted.
 #[allow(clippy::too_many_arguments)]
@@ -432,6 +449,7 @@ pub fn make(
     seconds: f32,
     quality: Quality,
     even: bool,
+    smaller: bool,
     out: &Path,
     progress: &mut dyn FnMut(u64, u64),
     cancel: &AtomicBool,
@@ -458,10 +476,13 @@ pub fn make(
                 return None;
             }
             progress(i as u64, total);
-            match frame_of(cat, lib, cache, tools, exif.as_ref(), input, size) {
-                Ok(mut f) => {
+            match frame_at(cat, lib, cache, tools, exif.as_ref(), input, size) {
+                Ok((mut f, scale)) => {
                     if let Some(u) = &usual {
                         light::even(&mut f, u);
+                    }
+                    if smaller {
+                        f = small::smaller(f, scale);
                     }
                     Some(Some(f))
                 }

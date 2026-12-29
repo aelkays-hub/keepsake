@@ -200,6 +200,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       "Drag a dated day to move it. Back to date order undoes that.",
       "Set the dates with From and To, and how long each day shows with the slider.",
       "Even out the light keeps the video from flickering between dark and bright days. Untick it to have each photo exactly as it is.",
+      "Show soft photos smaller is for old photos with a small face: enlarged to fill the video they would be a blur. For a sharp picture, scan the print again at 600 dpi or more.",
       "Choose the Size: HD, or 4K for a big or sharp screen. 4K takes longer and the file is bigger; faces that are small in their photo do not get sharper.",
       "Click Make video and choose where to save it.",
     ],

@@ -441,6 +441,7 @@ fn the_video_is_made_and_a_stopped_one_leaves_nothing() {
         0.2,
         Quality::Hd,
         true,
+        true,
         &out,
         &mut |d, t| steps.push((d, t)),
         &AtomicBool::new(false),
@@ -478,6 +479,7 @@ fn the_video_is_made_and_a_stopped_one_leaves_nothing() {
         &inputs,
         0.2,
         Quality::FourK,
+        true,
         true,
         &out2,
         &mut |_, _| {},
@@ -697,6 +699,22 @@ fn a_photo_a_year_is_from_the_same_time_of_year_and_typed_dates_count() {
     assert_eq!(p.no_date, 1);
     assert_eq!(p.years, [2010, 2012, 2020, 2021, 2022]);
     assert!(p.days.iter().all(|d| d.included));
+
+    // Those of June too small to look sharp: another month's is used, when
+    // it is known to be big enough; when not, they are.
+    let small = |other: Option<f32>| {
+        let mut s = s.clone();
+        for x in &mut s {
+            if [june20, crowd].contains(&x.asset()) {
+                x.parts.enlarge = Some(3.0);
+            } else if x.asset() == december20 {
+                x.parts.enlarge = other;
+            }
+        }
+        plan(s, &picks, &typed).days[2].photo().asset()
+    };
+    assert_eq!(small(Some(0.5)), december20);
+    assert_eq!(small(Some(2.0)), june20);
 
     // December asked for: 2020 changes. A year left out, another photo.
     picks.month = Some(12);
@@ -955,6 +973,7 @@ fn the_light_is_evened_out_between_the_pictures() {
             0.2,
             Quality::Hd,
             even,
+            false,
             &out,
             &mut |_, _| {},
             &AtomicBool::new(false),

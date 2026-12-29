@@ -33,4 +33,8 @@ month: number | null,
 /**
  * Even out the light between the pictures.
  */
-evenLight: boolean, };
+evenLight: boolean, 
+/**
+ * Photos enlarged too much are shown smaller.
+ */
+softSmaller: boolean, };
