@@ -3167,6 +3167,23 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Cause: the graphics card hung (recorded by Windows), and Keepsake kept using it, so every later photo failed. Now the models are loaded again on the processor and the photo is read again.
 - No schema change, no new dependency.
 
+## Old failures of Read aircraft (2026-12-29)
+
+- Reported by the owner: after all photos of a folder were read, the window still said 8 could not be. Those had failed earlier, on a graphics card that hung, and had been accepted or dismissed since. On `fix/old-read-failures`.
+- A failed read no longer counts once the photo has been reviewed after the read was asked for (`scan::status`). A read asked for again that fails still does.
+- No schema change, no new dependency.
+
+## Animals named like people (2026-12-29)
+
+- Reported by the owner: photos of monkeys they had tagged were not in By subject. The keywords were `People|monkey` and `People|Animals`, and the tree leaves out photos of people. On `fix/animals-in-tree`.
+- Such names now count as the animal, under Animals (ADR-091). No keyword is changed.
+- No schema change, no new dependency.
+
+## Version 0.18.2 (2026-12-29)
+
+- Version 0.18.2 everywhere, and its release notes: Keepsake goes on with the processor when the graphics card hangs (PR #179, ADR-094), and an old failed read is not told again once the photo is reviewed (PR #180). Animals named like people are under Animals in By subject (PR #181, ADR-091).
+- No schema change (still v26): 0.15.0 to 0.18.2 open the same library. No new dependency.
+
 ## A better choice of face for the face video (2026-12-29)
 
 - The second step of the video plan (ADR-093). On `feat/face-choice`, which starts from `fix/gpu-hang`.

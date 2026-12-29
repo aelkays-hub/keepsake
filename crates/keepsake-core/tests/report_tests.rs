@@ -1360,6 +1360,46 @@ fn the_subject_tree_goes_by_group_then_subject() {
     assert!(sport.photos == 0 && sport.all.contains(&"Golf".to_owned()));
 }
 
+/// Animals the user named like people (`People|monkey`), by naming a face
+/// or by hand, are under Animals; with a person they are not.
+#[test]
+fn an_animal_named_like_a_person_is_an_animal_in_the_subject_tree() {
+    let mut cat = setup(&[]);
+    let mut put = |ai: &[(&str, f64)], own: &[&str], with_face: bool| {
+        let a = asset(MediaKind::Photo, Some("2025-01-02"), None, None);
+        add(&mut cat, &a, &[]);
+        ai_tags(&mut cat, &a, ai);
+        tag(&mut cat, &a, TagSource::User, own);
+        if with_face {
+            faces(&mut cat, &a, 1);
+        }
+    };
+    // Both names, one subject: once. A face the AI saw does not matter.
+    put(
+        &[("Zoo", 0.9)],
+        &["People|monkey", "People|Animals", "Place|City|Ubud"],
+        true,
+    );
+    put(&[], &["People|MONKEY"], false);
+    put(&[], &["People|Dog"], false);
+    // Of people: with a person, and names that only begin like an animal's.
+    put(&[], &["People|monkey", "People|Sara"], false);
+    put(&[], &["People|Doga"], false);
+    put(&[], &["People|Sara|Dog"], false);
+    let t = subject_tree(&cat);
+    let got: Vec<_> = t
+        .iter()
+        .filter(|g| g.photos > 0)
+        .map(|g| {
+            let of = g.subjects.iter();
+            let of = of.map(|n| (n.name.as_deref().unwrap(), n.photos));
+            (g.name.as_str(), g.photos, of.collect::<Vec<_>>())
+        })
+        .collect();
+    assert_eq!(got, [("Animals", 3, vec![("Dog", 1), ("Wildlife", 2)])]);
+    check_subject_tree(&cat);
+}
+
 #[test]
 fn every_line_of_the_subject_tree_opens_exactly_its_photos() {
     check_subject_tree(&album());

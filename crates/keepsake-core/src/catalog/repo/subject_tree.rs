@@ -8,7 +8,8 @@
 //! An item is under
 //! - the subjects the user gave it as keywords, when there are any: the
 //!   user's own win over the AI's, also over a face or an aircraft the AI
-//!   saw;
+//!   saw. An animal named like a person (`People|monkey`, as naming its
+//!   face gives) is such a subject too ([`ANIMAL_NAMES`]);
 //! - else every subject the on-device AI is sure of ([`MIN_PROB`]);
 //! - else, when the AI only guessed, **Not sure**, by the guess;
 //! - else **No subject yet**.
@@ -165,6 +166,56 @@ pub const PEOPLE: &[&str] = &[
     "Selfie",
 ];
 
+/// Names under `People` that say an animal, not a person, and the subject
+/// each is. Only words hardly used as somebody's name: no Fox, Wolf or
+/// Robin. The names of the Animals group count as well.
+const ANIMAL_NAMES: &[(&str, &str)] = &[
+    ("Animal", "Wildlife"),
+    ("Animals", "Wildlife"),
+    ("Ape", "Wildlife"),
+    ("Apes", "Wildlife"),
+    ("Bird", "Bird"),
+    ("Birds", "Bird"),
+    ("Camel", "Wildlife"),
+    ("Camels", "Wildlife"),
+    ("Cat", "Cat"),
+    ("Cats", "Cat"),
+    ("Cow", "Cow"),
+    ("Cows", "Cow"),
+    ("Deer", "Wildlife"),
+    ("Dog", "Dog"),
+    ("Dogs", "Dog"),
+    ("Elephant", "Wildlife"),
+    ("Elephants", "Wildlife"),
+    ("Fish", "Fish"),
+    ("Giraffe", "Wildlife"),
+    ("Giraffes", "Wildlife"),
+    ("Goat", "Wildlife"),
+    ("Goats", "Wildlife"),
+    ("Gorilla", "Wildlife"),
+    ("Gorillas", "Wildlife"),
+    ("Horse", "Horse"),
+    ("Horses", "Horse"),
+    ("Insect", "Insect"),
+    ("Kitten", "Cat"),
+    ("Lion", "Wildlife"),
+    ("Lions", "Wildlife"),
+    ("Monkey", "Wildlife"),
+    ("Monkeys", "Wildlife"),
+    ("Puppy", "Dog"),
+    ("Rabbit", "Wildlife"),
+    ("Rabbits", "Wildlife"),
+    ("Sheep", "Sheep"),
+    ("Squirrel", "Squirrel"),
+    ("Squirrels", "Squirrel"),
+    ("Tiger", "Wildlife"),
+    ("Tigers", "Wildlife"),
+    ("Wildlife", "Wildlife"),
+    ("Zebra", "Wildlife"),
+    ("Zebras", "Wildlife"),
+    ("Zoo", "Zoo"),
+];
+
 /// The user's own top keywords that are none of the subjects.
 pub const OWN_KEYWORDS: &str = "My keywords";
 pub const NOT_SURE: &str = "Not sure";
@@ -207,12 +258,21 @@ const ALL_ITEMS: &str = "SELECT id FROM assets";
 fn cte(cand: &str) -> String {
     let subjects = values(GROUPS.iter().flat_map(|(_, s)| s.iter().copied()));
     let people = values(PEOPLE.iter().copied());
+    let animals = ANIMAL_NAMES
+        .iter()
+        .map(|(n, s)| format!("('{PEOPLE_TAG}|{n}','{s}')"))
+        .collect::<Vec<_>>()
+        .join(",");
     let min = f64::from(MIN_PROB);
     let aircraft = aircraft_tag_ids_sql();
     format!(
         "{PATHS_CTE},
          subjects(name) AS (VALUES {subjects}),
          people(name) AS (VALUES {people}),
+         animals(path, name) AS (VALUES {animals}),
+         animal_tags(id, name) AS MATERIALIZED (
+           SELECT t.id, n.name FROM animals n
+             JOIN tag_paths t ON t.path = n.path COLLATE NOCASE),
          tops(id, name) AS MATERIALIZED (
            SELECT id, substr(path, 1, instr(path || '|', '|') - 1) FROM tag_paths),
          -- What each tag says: 1 aircraft, 2 people, 4 a subject.
@@ -221,6 +281,9 @@ fn cte(cand: &str) -> String {
            UNION ALL
            SELECT t.id, 2, '{PEOPLE_TAG}' FROM people p
              JOIN tops t ON t.name = p.name COLLATE NOCASE
+            WHERE t.id NOT IN (SELECT id FROM animal_tags)
+           UNION ALL
+           SELECT id, 4, name FROM animal_tags
            UNION ALL
            SELECT t.id, 4, s.name FROM subjects s JOIN tops t ON t.name = s.name COLLATE NOCASE),
          -- And 8, any other keyword.
@@ -418,6 +481,14 @@ mod tests {
             if e.implies.is_some() {
                 assert!(PEOPLE.contains(&e.name.as_str()), "{}", e.name);
             }
+        }
+        // Every animal's name says a subject of Animals.
+        let animals = GROUPS.iter().find(|(g, _)| *g == "Animals").unwrap().1;
+        for (name, subject) in ANIMAL_NAMES {
+            assert!(animals.contains(subject), "{name}");
+        }
+        for a in animals {
+            assert!(ANIMAL_NAMES.contains(&(*a, *a)), "{a}");
         }
         // Shown A to Z.
         assert!(GROUPS.windows(2).all(|g| g[0].0 < g[1].0));

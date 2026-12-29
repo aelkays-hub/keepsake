@@ -1,3 +1,23 @@
+# Keepsake 0.18.2
+
+Version 0.18.2 keeps Read aircraft going when the graphics card stops responding. It has everything in 0.18.1. No schema change: 0.15.0 to 0.18.2 open the same library.
+
+## Fixed in 0.18.2
+
+**When the graphics card hangs**
+- **Before,** the photo being read failed with a GPU error, and so did every photo after it until you restarted Keepsake.
+- **Now,** Keepsake goes on with the processor by itself and does the same photo again. It is slower, but no photo fails because of the hang. The same goes for finding faces, tagging photos and finding duplicates.
+- The graphics card is used again after you restart Keepsake. If it keeps hanging, turn off **Use the graphics card when possible** in Settings.
+- **Photos that failed before:** run Read aircraft on the same folder or dates again, and they are read.
+
+**Old failures are no longer reported as new**
+- After reading a folder, the Read aircraft window could say that some photos could not be read, with an error from an earlier day. Photos you have accepted or dismissed since no longer count.
+
+**Animals named like people are in By subject**
+- Photos you gave a name such as **monkey** or **dog**, as if it were a person, were missing from **By subject**. They are now under **Animals**. Your keywords are not changed.
+
+Original photos and videos are never changed.
+
 # Keepsake 0.18.1
 
 Version 0.18.1 lets you browse your other photos by what is in them, and add the country, city and place name to a photo. It has everything in 0.18.0. No schema change: 0.15.0 to 0.18.1 open the same library.

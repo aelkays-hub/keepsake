@@ -326,6 +326,58 @@ fn reading_goes_on_with_the_processor_when_the_graphics_card_hangs() {
     assert_eq!(hashes(&w.media), before, "originals unchanged");
 }
 
+/// A failure is told until the photo is accepted or dismissed, not after;
+/// and told again when a read asked for since then fails.
+#[test]
+fn an_old_failure_is_not_told_once_the_photo_is_reviewed() {
+    let mut w = World::new(&["a.jpg", "b.jpg"]);
+    let ids = [w.asset("a.jpg"), w.asset("b.jpg")];
+    scan::enqueue(&mut w.cat, &ids).unwrap();
+    let fail = |w: &mut World, id: AssetId| {
+        w.cat
+            .write(|tx| {
+                let job = tx.jobs().find(JOB_AI_AIRCRAFT, id)?.unwrap();
+                tx.jobs()
+                    .fail(job.id, "887A0005", None, job.enqueued_ms + 50)
+            })
+            .unwrap();
+    };
+    let asked = |w: &World, id: AssetId| {
+        w.cat
+            .read(|tx| tx.jobs().find(JOB_AI_AIRCRAFT, id))
+            .unwrap()
+            .unwrap()
+            .enqueued_ms
+    };
+    for id in ids {
+        fail(&mut w, id);
+    }
+    let told = |w: &World| {
+        let (st, why) = scan::status(&w.cat, &ids).unwrap();
+        (st.items, st.done, st.failed, why)
+    };
+    let why = Some("887A0005".to_owned());
+    assert_eq!(told(&w), (2, 0, 2, why.clone()));
+    // Accepted while it was still being tried again: before it failed.
+    let review = |w: &mut World, id: AssetId, at: i64| {
+        w.cat
+            .write(|tx| tx.ai().accept_aircraft_unread(id, "{}", at))
+            .unwrap();
+    };
+    let at = asked(&w, ids[0]) + 10;
+    review(&mut w, ids[0], at);
+    assert_eq!(told(&w), (2, 1, 1, why.clone()), "b is still a failure");
+    let at = asked(&w, ids[1]) + 10;
+    review(&mut w, ids[1], at);
+    assert_eq!(told(&w), (2, 2, 0, None));
+    // Reviewed before the read was asked for: its failure is news.
+    let before = asked(&w, ids[1]) - 1000;
+    w.cat
+        .write(|tx| tx.ai().set_aircraft_review(ids[1], "accepted", before))
+        .unwrap();
+    assert_eq!(told(&w), (2, 1, 1, why));
+}
+
 #[test]
 fn the_aircraft_worker_reads_the_full_size_picture_and_keeps_it_for_review() {
     let mut w = World::new(&["a.jpg", "b.jpg"]);
