@@ -25,7 +25,9 @@ Windows and macOS alike. Needs photos tagged by the on-device AI (Tag photos).
    - **Expected:** the grid shows as many items as the line says, each time.
 3. Open **Not sure**, click a guess, select some photos that are wrong and drag them onto the right subject.
    - **Expected:** the label says **Tag 3 photos: Animals › Cat**; the photos leave Not sure, are under that subject, and have it as keyword.
-4. Restart Keepsake.
+4. Give a photo with no people the person's name **monkey**, then look under **Animals**.
+   - **Expected:** it is under **Wildlife**. Named **dog**, it is under **Dog**.
+5. Restart Keepsake.
    - **Expected:** By subject is still shown, open where you left it.
 
 ## Country, city and place name
