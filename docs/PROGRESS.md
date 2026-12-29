@@ -3172,3 +3172,9 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Reported by the owner: after all photos of a folder were read, the window still said 8 could not be. Those had failed earlier, on a graphics card that hung, and had been accepted or dismissed since. On `fix/old-read-failures`.
 - A failed read no longer counts once the photo has been reviewed after the read was asked for (`scan::status`). A read asked for again that fails still does.
 - No schema change, no new dependency.
+
+## Animals named like people (2026-12-29)
+
+- Reported by the owner: photos of monkeys they had tagged were not in By subject. The keywords were `People|monkey` and `People|Animals`, and the tree leaves out photos of people. On `fix/animals-in-tree`.
+- Such names now count as the animal, under Animals (ADR-091). No keyword is changed.
+- No schema change, no new dependency.

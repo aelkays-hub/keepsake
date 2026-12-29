@@ -54,6 +54,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       "A photo of a sunset over the sea is under both Sunset and Sea.",
       "Not sure holds the photos Keepsake could only guess at, by its guess. No subject yet holds the rest; right-click a date → Tag photos to have them looked at.",
       "To correct photos, select them in the grid and drag them onto the right subject. They get it as a keyword, and Keepsake's own guesses no longer place them.",
+      "An animal you named like a person, such as monkey or dog, is under Animals.",
       "Keywords you added that are none of these subjects are under My keywords.",
     ],
   },
