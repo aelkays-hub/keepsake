@@ -448,6 +448,13 @@ pub enum Change {
     /// replaces any other `Aircraft|Airline|…`). Others are kept. Each must
     /// have a parent.
     ReplaceKind(Vec<TagPath>),
+    /// The person `from` is called `to` now (ADR-097): their `People|…`
+    /// keyword, whatever its case. The sidecar is always written again, as
+    /// the names of its face boxes come from the catalog's people.
+    RenamePerson {
+        from: String,
+        to: String,
+    },
     /// Move the capture time by this many seconds (items need one).
     ShiftCapture(i64),
     /// Set the time zone, minutes from UTC (items need a capture time).
@@ -513,6 +520,30 @@ impl Change {
                     return Ok(false);
                 }
                 put_user_tags(tx, id, &after)?;
+                return Ok(true);
+            }
+            Change::RenamePerson { from, to } => {
+                let key = crate::catalog::name_key;
+                let before = user_tags_of(tx, id)?;
+                let mut after: Vec<TagPath> = Vec::new();
+                for t in &before {
+                    let s = t.segments();
+                    let theirs =
+                        s.len() >= 2 && key(&s[0]) == key(PEOPLE_TAG) && key(&s[1]) == key(from);
+                    let t = if theirs {
+                        let mut s = s.to_vec();
+                        s[1].clone_from(to);
+                        TagPath::new(s)?
+                    } else {
+                        t.clone()
+                    };
+                    if !after.contains(&t) {
+                        after.push(t);
+                    }
+                }
+                if after != before {
+                    put_user_tags(tx, id, &after)?;
+                }
                 return Ok(true);
             }
             Change::RejectAiTags(paths) => return reject_ai_tags(tx, id, paths),

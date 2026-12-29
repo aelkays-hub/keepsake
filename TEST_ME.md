@@ -6,6 +6,58 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 
 ---
 
+## Names
+
+Windows and macOS alike. Needs some people named.
+
+1. Open **Tools → Names**, correct a name in its box and click **Save 1 change**, then **Undo**.
+   - **Expected:** nothing is changed; the box keeps what you typed.
+2. Press Enter in the box and wait.
+   - **Expected:** a line says in how many photos the name changed. **By face**, the photos' tags and Search have the new name; the old one is gone.
+3. Give one name the name of someone else.
+   - **Expected:** it is saved only after you tick that they are the same person. If both are in the same photos, it says so.
+4. Change the name of someone with thousands of photos and close Keepsake while it runs. Open it again and wait a minute.
+   - **Expected:** the change is finished: only the new name is left.
+
+## Match faces
+
+Windows and macOS alike, with **Recognise faces** on, some people named, and photos of them with faces not named yet.
+
+1. Open **Tools → Match faces**.
+   - **Expected:** each person with the faces that look like them, all ticked. Above, how many matched, and how many matched nobody.
+2. Click a wrong face, then **Confirm … as …** under that person, then **Undo**.
+   - **Expected:** the face gets a ✕. Nothing is saved.
+3. Click **Confirm …** again and wait 2 seconds.
+   - **Expected:** a line says how many were named. The face with the ✕ is not offered as that person again. The photos named are under the person in **By face**.
+4. Click **Confirm all** at the top.
+   - **Expected:** everyone's remaining faces are named.
+5. Import new photos of someone named, and wait until they are searched for faces.
+   - **Expected:** a notice says how many faces look like people you have named; **Match faces** opens them.
+
+## Location report
+
+Windows and macOS alike. Needs photos with Country, City or Place name (the inspector).
+
+1. Open **Tools → Report → Location**.
+   - **Expected:** your countries with photos, videos, first and last day; above the table, how many items have no location.
+2. Click the arrow beside a country, then beside a city.
+   - **Expected:** its cities, then its places. The lines under a country add up to its own number.
+3. Click a name, then **Report** at the top.
+   - **Expected:** as many items as the line said; back in the report, the same lines are open.
+4. Type part of a place in **Find…**, then click **Export to CSV…**.
+   - **Expected:** the place shows with its city and country. The file has every place, whatever is in Find.
+
+## Not a face in Name and find
+
+Windows and macOS alike, with **Recognise faces** on.
+
+1. Right-click a photo with a face → **Name and find…**, pick a face and click **Not a face**, then **Undo**.
+   - **Expected:** nothing changes.
+2. Click **Not a face** again and wait 2 seconds.
+   - **Expected:** the face is gone from the window, and does not come back when you open it again.
+3. Name a face and click **Name and find**. Among the faces found, click one and then **Not a face**.
+   - **Expected:** after 2 seconds it is gone; **Confirm** names only the others.
+
 ## When the graphics card hangs
 
 Windows and macOS alike. A real hang cannot be made on purpose; the automatic tests stand in for it.
@@ -14,6 +66,21 @@ Windows and macOS alike. A real hang cannot be made on purpose; the automatic te
    - **Expected:** the photos are read. If the graphics card hangs on the way, reading goes on, slower; Settings then says it runs on the **processor (CPU)** until Keepsake is restarted, and no photo fails with a GPU error.
 2. In Settings, turn off **Use the graphics card when possible**, restart Keepsake and read a few photos.
    - **Expected:** they are read on the processor.
+
+## Face video: a better choice of face
+
+Windows and macOS alike.
+
+1. Click **By face**, right-click a person with many photos → **Make a face video…**
+   - **Expected:** the days appear within seconds. Some have the mark ◌, and a line says in how many photos the face is small.
+2. Click a day with several photos.
+   - **Expected:** **Best** is on the first. If another one is used, it says **Fits its neighbours**. Clicking a photo uses that one.
+3. Click **Leave them out**.
+   - **Expected:** the days with ◌ are left out and the line is gone. **Put back all days** undoes it.
+4. Make the video twice: with **Even out the light** ticked, and without.
+   - **Expected:** with it, the faces change less from dark to bright and from yellowish to bluish. Without it, each photo is as it was taken. The photos themselves do not change.
+5. With an old photo in which the face is small, make the video with **Show soft photos smaller** ticked, and without.
+   - **Expected:** with it, that photo is smaller, over a blurred background, with the eyes where the others have them. Without it, it fills the frame.
 
 ## Browse by subject
 

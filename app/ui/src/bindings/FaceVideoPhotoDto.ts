@@ -28,4 +28,8 @@ score: number,
 /**
  * The date the user typed for it, else its capture day.
  */
-date: string | null, };
+date: string | null, 
+/**
+ * The face is so small in it that it will look soft.
+ */
+soft: boolean, };

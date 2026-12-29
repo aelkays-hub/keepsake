@@ -2456,6 +2456,8 @@ Each gets the flight's keywords less those unticked on the photo accepted. The w
 
 **Amended 2026-12-22** (owner: "in the face report want to add show picture where that face is and back to report"): **Show picture** under each face with no name shows its whole photo over the report, the face outlined (`FacePicture.tsx`), with **Back to report**. It is drawn over the report rather than opened in the library, because leaving the report loses the ticks and groups the faces again. A button of its own, because a click on the face ticks it. Then ("befor I commit a face I need a 2 seconds wait to be able to undo"): Name and Not a face save after 2 seconds, with **Undo**. Waiting, rather than saving and reversing, means that an undone name never reaches a sidecar or keyword. Leaving the report within the 2 seconds saves at once, since the user did ask for it.
 
+**Amended 2026-12-29** (owner: "it recognizes a hand as a face...we should have an option to say this is not a face"): **Not a face** in Name and find too, for the picked face, and for those clicked while reviewing or checking what was found. It waits 2 seconds with Undo, as here (`useSaveSoon.ts`, shared).
+
 **Amended 2026-12-22, small faces grouped** (owner: "how can we regroup the 16207 faces that are not grouped?"): 15,552 of the owner's 16,244 unnamed faces were under Name and find's 60 px minimum (`MIN_MATCH_PX`), so they were never compared. Points 3 and "The person's own cut-off" above change:
 - **Every face kept is grouped** (they are at least 40 px wide, `MIN_FACE_PX`), up to 30,000 at once (was 8,000). Name and find keeps its 60 px minimum.
 - **Groups are at least 60% alike** (`GROUP_MIN_MATCH`), or Name and find's setting when stricter. At the owner's 45%, two people run together.
@@ -3015,6 +3017,23 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 
 **Tests.** `places.test.ts`, `places.spec.ts`; `report_tests.rs` for the tree.
 
+## ADR-093 — A better choice of face for the face video
+
+**Status**: Accepted (2026-12-28, product owner: the second step of the video plan, "start on the next video plan step").
+
+**Decision** (`face_video/look.rs`, `like.rs`, `light.rs`).
+- **Sharpness is judged on the face itself,** straightened and as big as the thumbnail has it, after a slight blur so that grain does not pass for detail.
+- **A face too small for the video is marked.** Enlarged more than 1.5 times for an HD video, it will look soft: it scores lower, has a mark, and **Leave them out** takes all such days out. The photo's size is worked out from its preview, or else from the size of its file (a RAW counts as big). It is an estimate that rather calls a photo big than small.
+- **Like poses next to each other.** Of a day's photos nearly as good as its best (within 1 of 8 points, at most 8), the one whose head is turned, tilted and smiling most like the pictures beside it is used. The user's own choices and the photos with no date stay as they are.
+- **Even light,** on unless unticked: each face is brought most of the way to the brightness and colour usual in this video's photos, never all the way, and by a limited amount. Black and white photos keep their lack of colour. Only the video is changed.
+- **Soft photos are shown smaller** (`small.rs`), on unless unticked (product owner, 2026-12-29: "Older ones smaller", chosen from samples of their own video). A photo enlarged more than 1.5 times fills only the share of the frame it can, 45% at the least, over a blurred and darker copy of itself; the eyes stay in place. Evening out the sharpness instead was tried: it cost the good photos about a quarter of their detail, and did next to nothing for faces enlarged 8 to 10 times. AI enlarging makes up a face, and is not used.
+- **A photo a year leaves the time of year rather than show a blur.** If all of a year's photos from that time are too small, one from another month is used, if its face is known to be big enough.
+- **Only this computer's thumbnails are read for it.** Asking for the size of a photo on a network drive took a third of a second each: over two minutes for the most photographed person, now about two seconds.
+
+**Not done.** Closed eyes and expressions other than the smile's width: they need another model, whose licence and download are the owner's decision.
+
+**Tests.** `face_video_tests.rs`, unit tests of the four modules, `faceVideo.test.ts`, `face-video.spec.ts`.
+
 ## ADR-094 — When the graphics card hangs, go on with the processor
 
 **Status**: Accepted (2026-12-29, product owner: "aircraft read failed twice with a GPU error msg").
@@ -3030,3 +3049,50 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 **Not done.** Keepsake cannot stop a card or its driver from hanging. **Use the graphics card when possible** in Settings turns it off for good.
 
 **Tests.** `aircraft_tests.rs` and `face_store_tests.rs` with stand-ins that hang; the codes in `model.rs`. Not tried with a real hang.
+
+## ADR-095 — A location report
+
+**Status**: Accepted (2026-12-29, product owner: "I want to add a location report by country, city, place").
+
+**Decision** (`place_report.rs`, `placeReport.ts`, `PlaceReportView.tsx`). Report → Location.
+- **A tree, not three tables:** countries, under each its cities, under those the places, with photos, videos, and the first and last day. The same city name in two countries is two cities. Find opens the way to what it finds.
+- **From the place keywords of ADR-092,** so nothing new is stored and the sidecars need nothing.
+- **What is not given has its own line** (No country, No city, No place name), last on its level, so that the lines of a level add up. The items with no location at all are counted above the table. Each line and that count open exactly their items.
+- **Export to CSV…** has a line for each country, city and place name together.
+
+**Not done.** Filling in places from GPS (see ADR-092), and a tree by place in the sidebar.
+
+**Tests.** `report_tests.rs`, `placeReport.test.ts`, `place-report.spec.ts`.
+
+## ADR-096 — Match faces: new photos against everyone named
+
+**Status**: Accepted (2026-12-29, product owner: "why can't it just go through all the unnamed pictures and figure out if the face exists").
+
+**Before.** New photos were searched for faces after an import, but a face was only compared with a person when Name and find was run for that person.
+
+**Decision** (`ai/faces/known.rs`, `MatchFacesScreen.tsx`, `KnownFacesBanner.tsx`). Tools → Match faces.
+- **Every face with no name is compared with everyone named,** in the way Name and find does: with the person's average face from around the same years, and not where the user said it is not them.
+- **One person or none.** A face goes to the person it is most like, if it is at least the cut-off alike (Name and find's, but never looser than 0.55) and 0.05 more like them than like anyone else. A person is in a photo once.
+- **Still confirmed by the user** (ADR-040). Measured on the product owner's library with faces already named, each left out of its own person's average: of the faces large enough to compare, with that lead, 86–88% were offered and 98% of the offers were right. Two wrong names in a hundred are hard to find later, so nothing is named by itself. One button confirms everyone.
+- **Nothing is stored by looking.** A face clicked as wrong is stored as not that person, as in Name and find, and in the sidecar.
+- **Said after an import:** once the search for faces ends, a notice says how many look like someone named.
+
+**Not done.** Faces narrower than 60 pixels in the searched picture are not compared: they stay in Report → Faces.
+
+**Tests.** `face_store_tests.rs`, `matchFaces.test.ts`, `match-faces.spec.ts`.
+
+## ADR-097 — Names: correct a name in every photo
+
+**Status**: Accepted (2026-12-29, product owner: "a name adjustment utility, where I get a list of all names and text box to update, this should reflect in all tags").
+
+**Decision** (`ai/faces/names.rs`, the app's `names.rs`, `NamesScreen.tsx`). Tools → Names lists everyone named, each name in a box; several can be changed and saved together.
+- **Changed everywhere:** the person their faces belong to, the `People|<name>` keyword of each photo, its sidecar (the keyword, the names of the face boxes, and "not this person"), and the person's face video choices. The photos themselves are never written.
+- **The same person.** Their faces, and what was said not to be them, stay theirs, so matching works as before.
+- **A name someone else has joins the two,** only once the user ticks that they are the same person, because it cannot be taken apart again. The screen says in how many photos both are: two names on one photo are most likely two people.
+- **In the background,** a few photos at a time. What is under way is in `recipes/name-changes.json` until every photo is done, and a change cut short is finished the next time the library is open.
+
+**Only people.** Other tags are changed in the inspector.
+
+**Measured** on a copy of the product owner's library: 502 photos in 5 seconds (development build).
+
+**Tests.** `face_store_tests.rs`, `names.test.ts`, `names.spec.ts`.

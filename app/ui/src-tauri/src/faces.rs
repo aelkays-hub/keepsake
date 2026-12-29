@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use keepsake_core::ai::faces::strangers::{self, Strangers};
-use keepsake_core::ai::faces::{install, people, primary, report, scan};
+use keepsake_core::ai::faces::{install, known, people, primary, report, scan};
 use keepsake_core::ai::install as ai_install;
 use keepsake_core::catalog::{AssetId, Catalog, FaceRow, FaceState, SearchQuery};
 use keepsake_core::render::{source, Cache, Variant};
@@ -17,8 +17,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::api::{
     AiInstallProgress, FaceDto, FaceGroupsDto, FaceReportDto, FaceReportPersonDto, FacesStatus,
-    NameFacesDto, NameTreeMonth, NameTreeNode, NameTreeYear, PersonDto, PhotoFacesDto, Query,
-    SubjectGroupDto, SuggestDto,
+    KnownFacesDto, KnownPersonDto, NameFacesDto, NameTreeMonth, NameTreeNode, NameTreeYear,
+    PersonDto, PhotoFacesDto, Query, SubjectGroupDto, SuggestDto,
 };
 use crate::convert;
 use crate::state::{err, AppState, CmdResult, Open};
@@ -710,6 +710,64 @@ pub fn faces_unnamed_groups(state: State<'_, AppState>) -> CmdResult<FaceGroupsD
         alone: dtos(&g.alone)?,
         match_pct: (report::group_match(cut) * 100.0).round() as u8,
     })
+}
+
+/// Every face with no name compared with everyone named (Tools → Match
+/// faces, ADR-096). Read-only.
+#[tauri::command(async)]
+pub fn faces_known(state: State<'_, AppState>) -> CmdResult<KnownFacesDto> {
+    let (cut, _) = face_match()?;
+    let open = state.open()?;
+    let cat = open.cat()?;
+    let k = known::matches(&cat, cut).map_err(err)?;
+    let people = k
+        .people
+        .iter()
+        .map(|p| {
+            Ok(KnownPersonDto {
+                person: PersonDto {
+                    id: p.person.id,
+                    name: p.person.name.clone(),
+                    confirmed: p.confirmed,
+                },
+                faces: p
+                    .faces
+                    .iter()
+                    .map(|f| face_dto(&cat, &open.cache, f))
+                    .collect::<CmdResult<_>>()?,
+            })
+        })
+        .collect::<CmdResult<_>>()?;
+    Ok(KnownFacesDto {
+        people,
+        unnamed: k.unnamed,
+        small: k.small,
+    })
+}
+
+/// How many faces with no name look like someone named: said once new
+/// photos have been searched.
+#[tauri::command(async)]
+pub fn faces_known_count(state: State<'_, AppState>) -> CmdResult<u64> {
+    let (cut, _) = face_match()?;
+    let open = state.open()?;
+    let cat = open.cat()?;
+    let k = known::matches(&cat, cut).map_err(err)?;
+    Ok(k.people.iter().map(|p| p.faces.len() as u64).sum())
+}
+
+/// The user's answers for one person in Match faces: `confirm` are theirs,
+/// `reject` are not. Returns how many faces were named.
+#[tauri::command(async)]
+pub fn faces_known_answer(
+    state: State<'_, AppState>,
+    person: i64,
+    confirm: Vec<i64>,
+    reject: Vec<i64>,
+) -> CmdResult<u64> {
+    let open = state.open()?;
+    let mut cat = open.writer()?;
+    known::answer(&open.lib, &mut cat, person, &confirm, &reject).map_err(err)
 }
 
 /// Name several faces at once (`people::name_faces`): their photos'

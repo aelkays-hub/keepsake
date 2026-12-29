@@ -30,6 +30,7 @@ import type { AircraftVideoDto } from "../bindings/AircraftVideoDto";
 import type { AircraftVideoPicksDto } from "../bindings/AircraftVideoPicksDto";
 import type { AircraftVideoStatusDto } from "../bindings/AircraftVideoStatusDto";
 import type { LibraryReport } from "../bindings/LibraryReport";
+import type { PlaceReportRowDto } from "../bindings/PlaceReportRowDto";
 import type { Preset } from "../bindings/Preset";
 import type { Query } from "../bindings/Query";
 import type { ReportGroup } from "../bindings/ReportGroup";
@@ -171,6 +172,8 @@ export interface MockState {
   label: Map<number, string | null>;
   comment: Map<number, string | null>;
   keywords: Map<number, string[]>;
+  /** Names (ADR-097): how many looks a change still takes, and how it went. */
+  names: { left: number; names: number; photos: number; unfinished: number };
   /** Photos with a face that has no name (the face tree; ADR-053). */
   unnamedFaces: Set<number>;
   /** Pictures of pictures: the answers (ADR-080). */
@@ -454,6 +457,8 @@ export interface MockVideoPicks {
   mode: string;
   year: number | null;
   month: number | null;
+  evenLight: boolean;
+  softSmaller: boolean;
 }
 
 /** A person's saved picks, or the defaults. */
@@ -471,6 +476,8 @@ function mockPicks(st: MockState, person: number): MockVideoPicks {
       mode: "days",
       year: null,
       month: null,
+      evenLight: true,
+      softSmaller: true,
     }
   );
 }
@@ -525,6 +532,7 @@ function mockVideoDays(
       alone: true,
       score: c.score,
       date: entered[photo] ?? null,
+      soft: false,
     }));
     const want = picks.chosen.find((c) => c.date === date)?.photo;
     const at = photos.findIndex((x) => x.photo === want);
@@ -544,7 +552,7 @@ function mockVideoDays(
   const inRange = (d: string) => (!picks.from || d >= picks.from) && (!picks.to || d <= picks.to);
   const days = [...byDay.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, list]) => {
+    .map(([date, list], n) => {
       const photos = list.map((i, k) => ({
         photo: `a${i}`,
         faceId: i * 10 + 1,
@@ -558,6 +566,8 @@ function mockVideoDays(
         alone: k === 0,
         score: 90 - k * 25,
         date: date as string | null,
+        // Two days with a small face.
+        soft: k === 0 && (n === 5 || n === 6),
       }));
       const want = picks.chosen.find((c) => c.date === date)?.photo;
       const at = photos.findIndex((p) => p.photo === want);
@@ -569,7 +579,8 @@ function mockVideoDays(
         placed: false,
         between: false,
         photos,
-        chosen: Math.max(at, 0),
+        // On one day the second best fits the pictures beside it.
+        chosen: at >= 0 ? at : n === 8 && photos.length > 1 ? 1 : 0,
         chosenByUser: at >= 0,
         included: !removed && inRange(date),
         removed,
@@ -1250,6 +1261,7 @@ export function installMock(): void {
         ),
     ),
     unnamedFaces: new Set(),
+    names: { left: 0, names: 0, photos: 0, unfinished: 0 },
     prints: new Map(),
     undated: { phase: "idle", done: 0, moved: new Map() },
     primary: new Map(),
@@ -2731,6 +2743,40 @@ export function installMock(): void {
               }),
             ),
           };
+        case "place_report": {
+          const rows = new Map<string, PlaceReportRowDto>();
+          let none = 0;
+          for (const it of all) {
+            if (hidden.has(it.i)) continue;
+            const named = (kind: string) => {
+              const at = tagsOf(it.i).find((t) => t.startsWith(`Place|${kind}|`));
+              return at ? at.slice(kind.length + 7) : null;
+            };
+            const [country, city, name] = [named("Country"), named("City"), named("Name")];
+            if (!country && !city && !name) {
+              none += 1;
+              continue;
+            }
+            const key = JSON.stringify([country, city, name]);
+            const r = rows.get(key) ?? {
+              country,
+              city,
+              name,
+              photos: 0,
+              videos: 0,
+              first: null,
+              last: null,
+            };
+            if (it.kind === "video") r.videos += 1;
+            else r.photos += 1;
+            const d = day(it.t);
+            if (d && (!r.first || d < r.first)) r.first = d;
+            if (d && (!r.last || d > r.last)) r.last = d;
+            rows.set(key, r);
+          }
+          return { rows: [...rows.values()], noPlacePhotos: none, noPlaceVideos: 0 };
+        }
+        case "place_report_csv":
         case "flight_report_csv": {
           const path = String(a.path ?? "").trim();
           if (!path) throw new Error("choose where to save the report");
@@ -3163,6 +3209,62 @@ export function installMock(): void {
           }
           return null;
         }
+        case "names_list":
+        case "names_together":
+        case "names_status":
+        case "names_rename":
+        case "names_finish": {
+          // Tools → Names (ADR-097).
+          const key = (n: string) => n.trim().toLowerCase();
+          const photosOf = (name: string) =>
+            [...st.keywords]
+              .filter(([, k]) => k.some((x) => key(x) === key(`People|${name}`)))
+              .map(([i]) => i);
+          const list = () => {
+            const all = new Map<string, string>();
+            for (const k of [...st.keywords.values()].flat())
+              if (k.startsWith("People|")) all.set(key(k.slice(7)), k.slice(7));
+            for (const p of st.people) if (!all.has(key(p.name))) all.set(key(p.name), p.name);
+            return [...all.values()].sort((x, y) => x.localeCompare(y));
+          };
+          if (cmd === "names_list")
+            return list().map((name) => ({ name, photos: photosOf(name).length, faces: 0 }));
+          if (cmd === "names_together") {
+            const b = new Set(photosOf(String(a.b)));
+            return photosOf(String(a.a)).filter((i) => b.has(i)).length;
+          }
+          if (cmd === "names_status") {
+            const running = st.names.left > 0;
+            if (running) st.names.left -= 1;
+            return {
+              running,
+              done: 1,
+              total: 2,
+              names: st.names.names,
+              photos: st.names.photos,
+              problem: null,
+              unfinished: running ? 0 : st.names.unfinished,
+            };
+          }
+          st.names = { left: 2, names: 0, photos: 0, unfinished: 0 };
+          for (const c of (a.changes ?? []) as { from: string; to: string; join: boolean }[]) {
+            const other = list().find((n) => key(n) === key(c.to) && key(n) !== key(c.from));
+            if (other && !c.join) throw `someone else is called ${other} already`;
+            const to = other ?? c.to;
+            for (const i of photosOf(c.from)) {
+              const k = (st.keywords.get(i) ?? []).map((x) =>
+                key(x) === key(`People|${c.from}`) ? `People|${to}` : x,
+              );
+              st.keywords.set(i, [...new Set(k)]);
+              st.names.photos += 1;
+            }
+            const p = st.people.find((x) => key(x.name) === key(c.from));
+            if (p && other) st.people.splice(st.people.indexOf(p), 1);
+            else if (p) p.name = to;
+            st.names.names += 1;
+          }
+          return null;
+        }
         case "faces_of_photo":
         case "faces_people":
         case "faces_name":
@@ -3177,6 +3279,9 @@ export function installMock(): void {
         case "faces_report":
         case "faces_unnamed_groups":
         case "faces_name_many":
+        case "faces_known":
+        case "faces_known_count":
+        case "faces_known_answer":
         case "faces_dont_know":
         case "faces_put_back":
         case "faces_not_faces": {
@@ -3285,6 +3390,52 @@ export function installMock(): void {
               alone: alone.map(dto),
               matchPct: Math.max(60, st.facesMatch),
             };
+          }
+          if (cmd.startsWith("faces_known")) {
+            // Match faces (ADR-096): the pretend person someone's confirmed
+            // faces are of, once a photo.
+            const found = st.people.map((p) => {
+              const whos = new Set(
+                [...st.faceRows.values()]
+                  .filter((f) => f.person === p.id && f.state === "confirmed")
+                  .map((f) => f.who),
+              );
+              const photos = new Set<number>();
+              const faces = unnamedRows().filter((f) => {
+                if (!whos.has(f.who) || f.rejected.has(p.id) || photos.has(f.photo)) return false;
+                photos.add(f.photo);
+                return true;
+              });
+              return { p, faces };
+            });
+            if (cmd === "faces_known_count") return found.reduce((n, x) => n + x.faces.length, 0);
+            if (cmd === "faces_known")
+              return {
+                people: found
+                  .filter((x) => x.faces.length)
+                  .sort((x, y) => y.faces.length - x.faces.length)
+                  .map((x) => ({
+                    person: personDto(x.p),
+                    faces: x.faces.map((f) => ({ ...dto(f), likeness: 80 })),
+                  })),
+                unnamed: unnamedRows().length,
+                small: 1,
+              };
+            const p = st.people.find((x) => x.id === a.person);
+            const photos = new Set<number>();
+            for (const id of a.confirm as number[]) {
+              const f = st.faceRows.get(id);
+              if (!p || !f || f.state !== "unknown") continue;
+              f.person = p.id;
+              f.state = "confirmed";
+              photos.add(f.photo);
+              const kws = st.keywords.get(f.photo) ?? [];
+              if (!kws.includes(`People|${p.name}`))
+                st.keywords.set(f.photo, [...kws, `People|${p.name}`]);
+            }
+            for (const id of a.reject as number[]) if (p) st.faceRows.get(id)?.rejected.add(p.id);
+            settle(photos);
+            return photos.size;
           }
           if (cmd === "faces_name_many") {
             const name = String(a.name).trim();

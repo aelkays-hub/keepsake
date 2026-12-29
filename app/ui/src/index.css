@@ -1390,6 +1390,14 @@ button.aircraft-fill strong {
   margin-top: 3px;
   margin-left: auto;
 }
+.place-arrow {
+  display: inline-block;
+  width: 24px;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: center;
+}
 .aircraft-tools {
   display: flex;
   flex-wrap: wrap;
@@ -1859,6 +1867,31 @@ pre.licence-text {
   z-index: 1;
   padding: 8px 0;
   background: var(--panel);
+}
+/* Names (ADR-097) */
+.name-box {
+  width: min(340px, 100%);
+}
+.name-changed .name-box {
+  border-color: var(--accent);
+}
+.name-join {
+  max-width: 460px;
+  margin: 4px 0;
+}
+.names-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 0;
+  background: var(--panel);
+}
+/* Match faces (ADR-096) */
+.match-bar {
+  align-items: center;
+}
+.known-banner {
+  border-color: var(--accent);
 }
 .face-tile {
   display: flex;
@@ -3457,6 +3490,13 @@ button.link {
 }
 .face-video .fv-date {
   font-size: 11px;
+}
+.face-video .fv-soft-mark {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  color: #fff;
+  text-shadow: 0 0 3px #000;
 }
 .face-video .fv-mark {
   position: absolute;

@@ -16,6 +16,8 @@ pub mod age;
 pub mod align;
 pub mod detect;
 pub mod install;
+pub mod known;
+pub mod names;
 pub mod people;
 pub mod primary;
 pub mod report;

@@ -2,7 +2,7 @@
 // they take, by year, month, day, camera, lens, file type and drive, from
 // the catalog alone (no media file is read). Export writes every breakdown
 // to one CSV file. A row's name opens its items in the library. The
-// Aircraft, Flights, Faces, Pictures of pictures, No date and Flickr reports are beside it.
+// Aircraft, Flights, Location, Faces, Pictures of pictures, No date and Flickr reports are beside it.
 
 import { useCallback, useEffect, useState } from "react";
 
@@ -19,24 +19,22 @@ import {
   type Breakdown,
   type ReportLine,
 } from "../report";
+import { lastReport, type ReportKind } from "../reportKind";
 import { useUi } from "../state";
 import { sortRows, type SortValue, type TableSort } from "../tableSort";
 import { SortHeader } from "./SortHeader";
 import { AircraftReportView } from "./AircraftReportView";
 import { FlightReportView } from "./FlightReportView";
 import { FaceReportView } from "./FaceReportView";
+import { PlaceReportView } from "./PlaceReportView";
 import { PrintsReportView } from "./PrintsReportView";
 import { UndatedReportView } from "./UndatedReportView";
 import { FlickrReportView } from "./FlickrReportView";
 
-type Kind = "library" | "aircraft" | "flights" | "faces" | "prints" | "undated" | "flickr";
-/** The report shown last. */
-let lastKind: Kind = "library";
-
 export function ReportScreen() {
-  const [kind, setKindState] = useState<Kind>(lastKind);
-  const setKind = (k: Kind) => {
-    lastKind = k;
+  const [kind, setKindState] = useState<ReportKind>(lastReport.kind);
+  const setKind = (k: ReportKind) => {
+    lastReport.kind = k;
     setKindState(k);
   };
   return (
@@ -67,6 +65,13 @@ export function ReportScreen() {
           data-testid="report-kind-flights"
         >
           Flights
+        </button>
+        <button
+          aria-pressed={kind === "places"}
+          onClick={() => setKind("places")}
+          data-testid="report-kind-places"
+        >
+          Location
         </button>
         <button
           aria-pressed={kind === "faces"}
@@ -103,6 +108,8 @@ export function ReportScreen() {
         <AircraftReportView />
       ) : kind === "flights" ? (
         <FlightReportView />
+      ) : kind === "places" ? (
+        <PlaceReportView />
       ) : kind === "faces" ? (
         <FaceReportView />
       ) : kind === "prints" ? (

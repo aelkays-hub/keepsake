@@ -30,11 +30,13 @@ import {
   choosePhoto,
   dateOrder,
   dayLabel,
+  leaveOut,
   lengthText,
   moveDay,
   placeAt,
   putBackAll,
   reordered,
+  softDays,
   stripKeys,
   toggleDay,
   unplace,
@@ -52,13 +54,16 @@ const EDGE_PX = 36;
 const SCROLL_PX = 14;
 const SCROLL_MS = 30;
 
-/** Scroll `el` when the pointer is near its top or bottom edge. */
-function scrollAtEdge(el: HTMLElement | null, x: number, y: number) {
-  if (!el) return;
+/** Scroll `el` when the pointer is near its top or bottom edge; whether it
+ * moved. */
+function scrollAtEdge(el: HTMLElement | null, x: number, y: number): boolean {
+  if (!el) return false;
   const r = el.getBoundingClientRect();
-  if (x < r.left || x > r.right || y < r.top || y > r.bottom) return;
+  if (x < r.left || x > r.right || y < r.top || y > r.bottom) return false;
+  const before = el.scrollTop;
   if (y < r.top + EDGE_PX) el.scrollTop -= SCROLL_PX;
   else if (y > r.bottom - EDGE_PX) el.scrollTop += SCROLL_PX;
+  return el.scrollTop !== before;
 }
 
 /** How often the window asks where choosing or making stands (ms). */
@@ -278,8 +283,10 @@ export function FaceVideoWindow() {
     let last: { x: number; y: number } | null = null;
     const scroll = window.setInterval(() => {
       if (!press.current?.moved || !last) return;
-      scrollAtEdge(daysList.current, last.x, last.y);
-      scrollAtEdge(box.current, last.x, last.y);
+      // The window only when the days do not move: else it takes them away
+      // from under the pointer.
+      if (!scrollAtEdge(daysList.current, last.x, last.y))
+        scrollAtEdge(box.current, last.x, last.y);
       setOver(where(last.x, last.y));
     }, SCROLL_MS);
     const end = () => {
@@ -349,6 +356,7 @@ export function FaceVideoWindow() {
   const unit = mode === "years" ? "year" : "day";
   const who = person?.name ?? job.name;
   const removedAny = data?.days.some((d) => d.removed) ?? false;
+  const soft = data ? softDays(data) : [];
   const pool = data?.days.filter((d) => d.undated && !d.placed && !d.between) ?? [];
   const strip = data?.days.filter((d) => d.undated && d.placed) ?? [];
   // The dated days, and the photos with no date put in between them.
@@ -420,8 +428,9 @@ export function FaceVideoWindow() {
             <>
               One photo for each day {who} was photographed, oldest first, lined up on the eyes.
               Keepsake picks the best of each day: alone in the picture first, then facing the
-              camera, sharp and well lit. Drag a dated day to change the order. Photos with no date
-              are sorted by the date you entered for them, and go in only if you drag them: into the
+              camera, sharp and well lit; of photos nearly as good, the one posed most like the
+              pictures beside it. Drag a dated day to change the order. Photos with no date are
+              sorted by the date you entered for them, and go in only if you drag them: into the
               film strip, in the order you want (oldest first), to play before the first dated day,
               or in between two dated days.
             </>
@@ -604,6 +613,26 @@ export function FaceVideoWindow() {
                   {shownSeconds.toFixed(2)} s per {unit}
                 </span>
               </label>
+              <label title="Bring each face closer to the light usual in this person's photos, so the video flickers less">
+                <input
+                  type="checkbox"
+                  checked={data.picks.evenLight}
+                  disabled={busy}
+                  data-testid="fv-even-light"
+                  onChange={(e) => save({ ...data.picks, evenLight: e.target.checked })}
+                />{" "}
+                Even out the light
+              </label>
+              <label title="A small face, enlarged to fill the video, is a blur: show that photo smaller, over a blurred background">
+                <input
+                  type="checkbox"
+                  checked={data.picks.softSmaller}
+                  disabled={busy}
+                  data-testid="fv-soft-smaller"
+                  onChange={(e) => save({ ...data.picks, softSmaller: e.target.checked })}
+                />{" "}
+                Show soft photos smaller
+              </label>
               {daily && reordered(data) && (
                 <button
                   disabled={busy}
@@ -629,6 +658,20 @@ export function FaceVideoWindow() {
               <p className="muted" data-testid="fv-hidden-days">
                 {fmt.plural(data.hiddenDays, "more day")} with no photo mostly of {data.name}:
                 choose All photos to use {data.hiddenDays === 1 ? "it" : "them"} too.
+              </p>
+            )}
+
+            {soft.length > 0 && (
+              <p className="muted" data-testid="fv-soft">
+                In {fmt.plural(soft.length, "photo")} the face is small, so{" "}
+                {soft.length === 1 ? "it" : "they"} will look soft in the video (marked ◌).{" "}
+                <button
+                  disabled={busy}
+                  data-testid="fv-soft-out"
+                  onClick={() => save(leaveOut(data.picks, soft))}
+                >
+                  Leave {soft.length === 1 ? "it" : "them"} out
+                </button>
               </p>
             )}
 
@@ -811,6 +854,14 @@ export function FaceVideoWindow() {
                           <span className="fv-date">
                             {mode === "years" ? (p?.date ?? dayLabel(d)) : dayLabel(d)}
                           </span>
+                          {p?.soft && (
+                            <span
+                              className="fv-soft-mark"
+                              title="The face is small in this photo: it will look soft in the video"
+                            >
+                              ◌
+                            </span>
+                          )}
                           {d.chosenByUser && (
                             <span className="fv-mark" title="You chose this photo">
                               ★
@@ -877,14 +928,19 @@ export function FaceVideoWindow() {
                         aria-pressed={i === day.chosen}
                         disabled={busy}
                         data-testid="fv-choice"
-                        title={`${p.alone ? "Alone" : "With others"}, score ${p.score}`}
+                        title={`${p.alone ? "Alone" : "With others"}, score ${p.score}${p.soft ? ". The face is small: it will look soft" : ""}`}
                         onClick={() => save(choosePhoto(data.picks, day.date, p.photo))}
                       >
                         <Crop p={p} width={96} label={`Photo ${i + 1} of ${dayLabel(day)}`} />
                         <span className="fv-choice-text">
-                          {i === 0 ? "Best · " : ""}
+                          {i === 0
+                            ? "Best · "
+                            : i === day.chosen && !day.chosenByUser
+                              ? "Fits its neighbours · "
+                              : ""}
                           {(!daily || day.undated) && p.date ? `${p.date} · ` : ""}
                           {p.alone ? "alone" : "with others"} · {p.score}
+                          {p.soft ? " · small" : ""}
                         </span>
                       </button>
                     </li>

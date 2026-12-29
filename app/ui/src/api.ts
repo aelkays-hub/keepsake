@@ -5,6 +5,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type { FlightReportDto } from "./bindings/FlightReportDto";
+import type { PlaceReportDto } from "./bindings/PlaceReportDto";
 import type { RouteFillDto } from "./bindings/RouteFillDto";
 import type { FlickrPrepareDto } from "./bindings/FlickrPrepareDto";
 import type { FlickrProgressDto } from "./bindings/FlickrProgressDto";
@@ -26,7 +27,11 @@ import type { PrintAnswerDto } from "./bindings/PrintAnswerDto";
 import type { UndatedDto } from "./bindings/UndatedDto";
 import type { UndatedLookDto } from "./bindings/UndatedLookDto";
 import type { PrintsDto } from "./bindings/PrintsDto";
+import type { KnownFacesDto } from "./bindings/KnownFacesDto";
+import type { NameChangeDto } from "./bindings/NameChangeDto";
+import type { NameDto } from "./bindings/NameDto";
 import type { NameFacesDto } from "./bindings/NameFacesDto";
+import type { NamesStatusDto } from "./bindings/NamesStatusDto";
 import type { FacesStatus } from "./bindings/FacesStatus";
 import type { PersonDto } from "./bindings/PersonDto";
 import type { PhotoFacesDto } from "./bindings/PhotoFacesDto";
@@ -367,6 +372,8 @@ export const api = {
   facesTree: () => invoke<NameTreeNode[]>("faces_tree"),
   subjectsTree: () => invoke<SubjectGroupDto[]>("subjects_tree"),
   flightReport: () => invoke<FlightReportDto>("flight_report"),
+  placeReport: () => invoke<PlaceReportDto>("place_report"),
+  placeReportCsv: (path: string) => invoke<string>("place_report_csv", { path }),
   flightReportCsv: (path: string) => invoke<string>("flight_report_csv", { path }),
   backupRun: (dest: string, label: string | null) => invoke<void>("backup_run", { dest, label }),
   verifyRun: (volume: string) => invoke<void>("verify_run", { volume }),
@@ -719,6 +726,15 @@ export const api = {
   facesNameMany: (faces: number[], name: string) =>
     invoke<NameFacesDto>("faces_name_many", { faces, name }),
   /** "Not a face" on several faces; returns how many were hidden. */
+  namesList: () => invoke<NameDto[]>("names_list"),
+  namesTogether: (a: string, b: string) => invoke<number>("names_together", { a, b }),
+  namesStatus: () => invoke<NamesStatusDto>("names_status"),
+  namesRename: (changes: NameChangeDto[]) => invoke<void>("names_rename", { changes }),
+  namesFinish: () => invoke<void>("names_finish"),
+  facesKnown: () => invoke<KnownFacesDto>("faces_known"),
+  facesKnownCount: () => invoke<number>("faces_known_count"),
+  facesKnownAnswer: (person: number, confirm: number[], reject: number[]) =>
+    invoke<number>("faces_known_answer", { person, confirm, reject }),
   facesNotFaces: (faces: number[]) => invoke<number>("faces_not_faces", { faces }),
   /** "Don't know them" (ADR-079): off the faces with no name; how many. */
   facesDontKnow: (faces: number[]) => invoke<number>("faces_dont_know", { faces }),

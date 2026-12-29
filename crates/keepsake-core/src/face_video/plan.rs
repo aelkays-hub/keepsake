@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use super::{copies, undated_key, Day, Picks, Scored};
+use super::{copies, like, undated_key, Day, Picks, Scored};
 use crate::ai::prints::Answers;
 
 /// Which video.
@@ -90,6 +90,13 @@ fn with_typed(mut days: Vec<Day>, typed: &Answers) -> Vec<Day> {
 
 /// The plan for `picks.mode` ([`Mode::Days`] is [`super::days`]).
 pub fn plan(scored: Vec<Scored>, picks: &Picks, typed: &Answers) -> Plan {
+    let mut out = best(scored, picks, typed);
+    like::match_poses(&mut out.days);
+    out
+}
+
+/// The plan with the best photo of each.
+fn best(scored: Vec<Scored>, picks: &Picks, typed: &Answers) -> Plan {
     if picks.mode == Mode::Days {
         return Plan {
             days: with_typed(super::days(scored, picks), typed),
@@ -153,7 +160,14 @@ fn best_month(photos: &[Dated]) -> Option<u32> {
 }
 
 /// A "day" of the video from its photos, best first.
-fn entry(key: String, label: Option<String>, mut photos: Vec<Scored>, picks: &Picks) -> Day {
+/// Only the first `eligible` may be used without the user.
+fn entry(
+    key: String,
+    label: Option<String>,
+    mut photos: Vec<Scored>,
+    eligible: usize,
+    picks: &Picks,
+) -> Day {
     let user = picks
         .chosen
         .get(&key)
@@ -175,6 +189,7 @@ fn entry(key: String, label: Option<String>, mut photos: Vec<Scored>, picks: &Pi
         between: false,
         label,
         photos,
+        eligible,
         chosen,
         chosen_by_user: user.is_some(),
         included: !removed,
@@ -189,8 +204,21 @@ fn best_first(a: &Scored, b: &Scored) -> std::cmp::Ordering {
         .then(a.photo.face.id.cmp(&b.photo.face.id))
 }
 
+/// Where a photo goes among its year's, before how good it is: of the time
+/// of year, then of another when the face is known to be big enough, and
+/// only then those that will look soft.
+fn rank(d: &Dated, month: Option<u32>) -> u8 {
+    let parts = &d.photo.parts;
+    match (near(d.month(), month), parts.soft()) {
+        (true, false) => 0,
+        (false, false) if parts.enlarge.is_some() => 1,
+        (true, true) => 2,
+        _ => 3,
+    }
+}
+
 /// Every year's photos: those of the time of year first, then the others,
-/// each best first.
+/// each best first; the soft ones after them ([`rank`]).
 fn one_a_year(dated: Vec<Dated>, month: Option<u32>, picks: &Picks) -> Vec<Day> {
     let mut by_year: BTreeMap<i32, Vec<Dated>> = BTreeMap::new();
     for d in dated {
@@ -202,15 +230,18 @@ fn one_a_year(dated: Vec<Dated>, month: Option<u32>, picks: &Picks) -> Vec<Day> 
         .into_iter()
         .map(|(y, mut v)| {
             v.sort_by(|a, b| {
-                near(b.month(), month)
-                    .cmp(&near(a.month(), month))
+                rank(a, month)
+                    .cmp(&rank(b, month))
                     .then_with(|| best_first(&a.photo, &b.photo))
             });
-            let photos = v.into_iter().map(|d| d.photo).collect();
+            let first = v.first().map(|d| rank(d, month));
+            let eligible = v.iter().filter(|d| Some(rank(d, month)) == first).count();
+            let photos: Vec<Scored> = v.into_iter().map(|d| d.photo).collect();
             entry(
                 format!("{YEAR_PREFIX}{y:04}"),
                 Some(format!("{y:04}")),
                 photos,
+                eligible,
                 picks,
             )
         })
@@ -228,7 +259,8 @@ fn one_year(dated: Vec<Dated>, picks: &Picks) -> Vec<Day> {
     for (date, mut photos) in by_date {
         photos.sort_by(best_first);
         if date.len() == 10 {
-            out.push(entry(date, None, photos, picks));
+            let n = photos.len();
+            out.push(entry(date, None, photos, n, picks));
             continue;
         }
         photos.sort_by(|a, b| a.photo.name.cmp(&b.photo.name));
@@ -242,7 +274,8 @@ fn one_year(dated: Vec<Dated>, picks: &Picks) -> Vec<Day> {
             };
             let key = undated_key(first.asset());
             same.sort_by(best_first);
-            out.push(entry(key, Some(date.clone()), same, picks));
+            let n = same.len();
+            out.push(entry(key, Some(date.clone()), same, n, picks));
         }
     }
     out

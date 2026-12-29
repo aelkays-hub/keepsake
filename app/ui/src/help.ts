@@ -153,6 +153,17 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "faces-match",
+    title: "Faces: match new photos to people you have named",
+    steps: [
+      "After an import, once the new photos are searched for faces, Keepsake says how many look like people you have already named. Click Match faces, or open Tools → Match faces at any time.",
+      "Each person is shown with the faces that look like them. Click any face that is wrong: it gets a ✕. Not sure? Click Show picture under it.",
+      "Click Confirm under one person, or Confirm all at the top for everyone. You have 2 seconds to click Undo (or press Esc).",
+      "A face with a ✕ is not offered as that person again. Look again compares the faces that are left, also with those just confirmed.",
+      "Very small faces are not compared, and new people have to be named first: use Tools → Report → Faces.",
+    ],
+  },
+  {
     id: "faces-name",
     title: "Faces: name many faces at once",
     steps: [
@@ -171,9 +182,21 @@ export const HELP_TOPICS: HelpTopic[] = [
     steps: [
       "Right-click a photo the person is in → Name and find…",
       "Pick their face, type their name and click Name and find. Your photos are searched for that face.",
+      "If what is picked is a hand or something else, click Not a face: it is hidden for good. You have 2 seconds to Undo. When checking the faces found, click the wrong ones first.",
       "Click any face that is not them, then Confirm. Move the slider to Looser to be offered more faces, or to Stricter for fewer mistakes.",
       "To correct mistakes afterwards, click Check …'s faces (with their name) once the faces are confirmed: the least alike come first. Click the wrong ones, then Remove.",
       "Their photos are now under By face, above the sidebar tree.",
+    ],
+  },
+  {
+    id: "names",
+    title: "Names: correct a name in every photo at once",
+    steps: [
+      "Open Tools → Names. Everyone you have named is listed, each name in a box; type in Find to shorten the list.",
+      "Correct one or more names in their boxes, then click Save changes. You have 2 seconds to click Undo (or press Esc).",
+      "The new name is put in the tags and the sidecar of every photo that person is in, and in By face, search and their face video. Your photo files are not changed.",
+      "One person under two spellings? Give one the other's name and tick that they are the same person: they are joined, for good.",
+      "For someone with thousands of photos it takes a while and you can go on working. If Keepsake is closed first, it finishes the next time it is open.",
     ],
   },
   {
@@ -193,10 +216,13 @@ export const HELP_TOPICS: HelpTopic[] = [
     steps: [
       "Name the person in your photos first. Then click By face, right-click their name → Make a face video…",
       "It uses the photos in which they are the primary face. Choose All photos next to Use to include the others, such as group photos.",
-      "Keepsake picks the best photo of each day. Click a day to use another photo, or to leave that day out.",
+      "Keepsake picks the best photo of each day; of photos nearly as good, the one posed most like the pictures beside it. Click a day to use another photo, or to leave that day out.",
+      "A day marked ◌ has a small face in its photo, which will look soft. Choose another photo, or Leave them out for all of them.",
       "Photos with no date are in their own panel, sorted by the date you entered for them (Tools → Report → No date), which is shown under each. Drag the ones you want into the Film strip, oldest first: they come before the first dated day. Or drag one in between two dated days.",
       "Drag a dated day to move it. Back to date order undoes that.",
       "Set the dates with From and To, and how long each day shows with the slider.",
+      "Even out the light keeps the video from flickering between dark and bright days. Untick it to have each photo exactly as it is.",
+      "Show soft photos smaller is for old photos with a small face: enlarged to fill the video they would be a blur. For a sharp picture, scan the print again at 600 dpi or more.",
       "Choose the Size: HD, or 4K for a big or sharp screen. 4K takes longer and the file is bigger; faces that are small in their photo do not get sharper.",
       "Click Make video and choose where to save it.",
     ],
@@ -363,6 +389,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     steps: [
       "Open Tools → Report for photos, videos and disk space by year, month, day, camera, lens, file type or drive.",
       "Click a row's name to open its items. Export to CSV… saves every table to one file.",
+      "Location shows photos by country, city and place name. The arrow beside a country shows its cities; a name opens its photos.",
     ],
   },
 ];

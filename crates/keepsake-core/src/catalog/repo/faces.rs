@@ -99,6 +99,10 @@ pub struct PersonPhoto {
     pub picture_height: Option<u32>,
     /// The photo's file name.
     pub name: Option<String>,
+    /// The size of its original file.
+    pub bytes: Option<u64>,
+    /// Its original is a RAW.
+    pub raw: bool,
 }
 
 /// Another face counts as company in a photo from this share of the
@@ -421,7 +425,7 @@ impl<M> Faces<'_, M> {
                       WHERE o.asset_id = f.asset_id AND o.id <> f.id AND o.state <> 'hidden'
                         AND o.w >= f.w * {OTHER_FACE_SHARE}),
                     (SELECT s.height FROM face_scans s WHERE s.asset_id = f.asset_id),
-                    a.primary_name
+                    a.primary_name, a.size_bytes, a.is_raw
                FROM faces f JOIN assets a ON a.id = f.asset_id
               WHERE f.person_id = ?1 AND f.state = 'confirmed' AND a.media_kind = 'photo'
               ORDER BY a.capture_ts_ms, f.id"
@@ -434,6 +438,8 @@ impl<M> Faces<'_, M> {
                     others: r.get(17)?,
                     picture_height: r.get(18)?,
                     name: r.get(19)?,
+                    bytes: r.get::<_, Option<i64>>(20)?.and_then(|n| n.try_into().ok()),
+                    raw: r.get::<_, Option<bool>>(21)?.unwrap_or(false),
                 })
             })?
             .collect::<Result<_, _>>()?;
@@ -562,6 +568,24 @@ impl<M> Faces<'_, M> {
              UNION SELECT asset_id FROM face_rejections_pending",
         )?;
         let v = st.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+        Ok(v)
+    }
+
+    /// The photos whose faces name this person (any case): a face that is
+    /// theirs, or one said not to be.
+    pub fn photos_naming(&self, name: &str) -> Result<Vec<AssetId>, CatalogError> {
+        let Some(p) = self.person_named(name)? else {
+            return Ok(Vec::new());
+        };
+        let mut st = self.conn.prepare(
+            "SELECT asset_id FROM faces WHERE person_id = ?1 AND state = 'confirmed'
+             UNION SELECT f.asset_id FROM face_rejections r JOIN faces f ON f.id = r.face_id
+                    WHERE r.person_id = ?1
+             UNION SELECT asset_id FROM face_rejections_pending WHERE person_id = ?1",
+        )?;
+        let v = st
+            .query_map([p.id], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
         Ok(v)
     }
 
@@ -840,6 +864,46 @@ impl Faces<'_, Rw> {
             params![name, name_key(name), now_ms],
         )?;
         Ok(self.conn.last_insert_rowid())
+    }
+
+    /// The person `from` is called `to` from now on. If someone else is
+    /// called that, `from`'s faces and "not this person" become theirs and
+    /// `from` is gone. Nobody called `from`: nothing to do.
+    pub fn rename_person(&self, from: &str, to: &str) -> Result<(), CatalogError> {
+        let to = to.trim();
+        if to.is_empty() {
+            return Err(CatalogError::Invalid("a person needs a name".into()));
+        }
+        let Some(p) = self.person_named(from)? else {
+            return Ok(());
+        };
+        let other = self.person_named(to)?.filter(|o| o.id != p.id);
+        let Some(other) = other else {
+            self.conn.execute(
+                "UPDATE people SET name = ?2, name_key = ?3 WHERE id = ?1",
+                params![p.id, to, name_key(to)],
+            )?;
+            return Ok(());
+        };
+        let both = params![p.id, other.id];
+        for sql in [
+            "UPDATE faces SET person_id = ?2 WHERE person_id = ?1",
+            "UPDATE OR IGNORE face_rejections SET person_id = ?2 WHERE person_id = ?1",
+            "UPDATE face_rejections_pending SET person_id = ?2 WHERE person_id = ?1",
+        ] {
+            self.conn.execute(sql, both)?;
+        }
+        self.conn
+            .execute("DELETE FROM face_rejections WHERE person_id = ?1", [p.id])?;
+        // A face that is theirs cannot also be said not to be.
+        self.conn.execute(
+            "DELETE FROM face_rejections WHERE person_id = ?1
+                AND face_id IN (SELECT id FROM faces WHERE person_id = ?1)",
+            [other.id],
+        )?;
+        self.conn
+            .execute("DELETE FROM people WHERE id = ?1", [p.id])?;
+        Ok(())
     }
 
     /// Say whose face it is (`state` suggested or confirmed), or that it is

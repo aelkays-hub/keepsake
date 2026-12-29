@@ -21,6 +21,7 @@ mod folders;
 mod import;
 mod library_backup;
 mod maintenance;
+mod names;
 mod prefs;
 mod prints;
 mod registers;
@@ -162,6 +163,8 @@ pub fn run() {
             report::aircraft_report_csv,
             report::flight_report,
             report::flight_report_csv,
+            report::place_report,
+            report::place_report_csv,
             folders::folder_add,
             folders::edited_folders,
             folders::edited_folder_add,
@@ -331,9 +334,17 @@ pub fn run() {
             faces::faces_report,
             faces::faces_unnamed_groups,
             faces::faces_name_many,
+            faces::faces_known,
+            faces::faces_known_count,
+            faces::faces_known_answer,
             faces::faces_not_faces,
             faces::faces_dont_know,
             faces::faces_put_back,
+            names::names_list,
+            names::names_together,
+            names::names_status,
+            names::names_rename,
+            names::names_finish,
             prints::prints_report,
             prints::prints_of_photo,
             prints::prints_answer,

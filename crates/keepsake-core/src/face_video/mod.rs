@@ -5,7 +5,7 @@
 //! - [`photos`] reads the person's confirmed faces and scores each photo
 //!   ([`score`]): alone in the picture first, then facing the camera,
 //!   sharp and well lit, and big. Sharpness and light are read from the
-//!   thumbnail ([`quality`]), only where a day has a choice.
+//!   thumbnail ([`look`]), only where a day has a choice.
 //! - [`days`] groups the scored photos by capture day and applies the
 //!   user's [`Picks`]: days removed, another photo chosen, a date range.
 //!   Photos with no date are offered apart (copies of one picture once):
@@ -13,16 +13,23 @@
 //!   the strip's order, before the first dated day.
 //! - [`plan`] offers two other videos of the person: one photo a year, or
 //!   the days of one year. There a date the user typed for a photo counts.
+//!   In each, photos nearly as good as the best are used where the pose is
+//!   closer to that of the pictures beside them ([`like`]).
 //! - [`Picks`] are saved per person in the library's recipes folder, so
 //!   they are there next time. They hold only the user's changes: new
 //!   photos of the person appear by themselves.
-//! - [`render`] makes the video.
+//! - [`render`] makes the video, each picture's light evened out
+//!   ([`light`]).
 //!
 //! Originals are never read for scoring (thumbnails only) and never
 //! changed; the video is a new file.
 
+pub mod light;
+pub mod like;
+pub mod look;
 pub mod plan;
 pub mod render;
+pub mod small;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -32,7 +39,6 @@ use image::{GrayImage, RgbImage};
 use serde::{Deserialize, Serialize};
 
 use crate::ai::dhash;
-use crate::ai::faces::align;
 use crate::ai::faces::strangers::Strangers;
 use crate::catalog::{AssetId, Catalog, CatalogError, PersonPhoto, OTHER_FACE_SHARE};
 use crate::library::Library;
@@ -70,7 +76,7 @@ pub const MAX_SECONDS: f32 = 2.0;
 
 /// Days with a choice: only this many of the best photos (before
 /// sharpness and light are known) have their thumbnail read.
-pub const QUALITY_TOP: usize = 3;
+pub const QUALITY_TOP: usize = 6;
 
 /// How sharp and well lit a face is, each 0–1.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -94,6 +100,16 @@ pub struct Parts {
     pub sure: f32,
     /// From the thumbnail, when read.
     pub quality: Option<Quality>,
+    /// How much the face must be enlarged for an HD video, about, when known:
+    /// above [`look::SOFT`] it looks soft there.
+    pub enlarge: Option<f32>,
+}
+
+impl Parts {
+    /// The face is so small in the photo that it looks soft in the video.
+    pub fn soft(&self) -> bool {
+        self.enlarge.is_some_and(|e| e > look::SOFT)
+    }
 }
 
 /// A photo of the person, scored.
@@ -172,6 +188,8 @@ const W_SIZE: f32 = 1.0;
 const W_SURE: f32 = 0.5;
 const W_SHARP: f32 = 1.0;
 const W_LIGHT: f32 = 0.5;
+/// What a face enlarged three times or more loses.
+const W_SOFT: f32 = 1.0;
 
 /// A face this wide in the thumbnail (pixels) is big enough.
 const BIG_FACE_PX: f32 = 160.0;
@@ -202,6 +220,7 @@ pub fn parts(p: &PersonPhoto) -> Parts {
         size,
         sure,
         quality: None,
+        enlarge: None,
     }
 }
 
@@ -234,11 +253,16 @@ pub fn score(p: &Parts) -> f32 {
         + W_SURE * p.sure
         + W_SHARP * sharp
         + W_LIGHT * light
+        - W_SOFT
+            * p.enlarge
+                .map_or(0.0, |e| ((e - look::SOFT) / look::SOFT).clamp(0.0, 1.0))
 }
 
-/// How sharp and well lit a straightened face (from [`align::align`]) is:
-/// sharpness from the spread of its edges (variance of the Laplacian),
-/// light from how far its brightness is from the middle.
+/// How sharp and well lit a straightened face (from [`look::close_up`]) is:
+/// sharpness from the spread of its edges (variance of the Laplacian, of
+/// the picture made a little softer, so that the grain of a dark photo is
+/// not taken for detail), light from how far its brightness is from the
+/// middle.
 pub fn quality(face: &RgbImage) -> Quality {
     let g: GrayImage = image::imageops::grayscale(face);
     let (w, h) = g.dimensions();
@@ -248,6 +272,7 @@ pub fn quality(face: &RgbImage) -> Quality {
             light: 0.0,
         };
     }
+    let g = image::imageops::blur(&g, GRAIN);
     let px = |x: u32, y: u32| f32::from(g.get_pixel(x, y).0[0]);
     let (mut sum, mut sum2, mut n) = (0.0f64, 0.0f64, 0.0f64);
     let mut luma = 0.0f64;
@@ -263,10 +288,15 @@ pub fn quality(face: &RgbImage) -> Quality {
     let var = (sum2 / n - (sum / n).powi(2)).max(0.0);
     let mean = luma / n;
     Quality {
-        sharp: (var / 400.0).min(1.0) as f32,
+        sharp: (var / SHARP).sqrt().min(1.0) as f32,
         light: (1.0 - ((mean - 125.0).abs() / 125.0)).clamp(0.0, 1.0) as f32,
     }
 }
+
+/// How much softer the face is made before its edges are measured.
+const GRAIN: f32 = 1.0;
+/// The spread of the edges of a sharp face.
+const SHARP: f64 = 60.0;
 
 /// The person's photos, scored, oldest first (photos with no capture day
 /// too). Days with a choice have their best few photos' thumbnails
@@ -342,40 +372,26 @@ pub fn photos(
     }
     look.sort_unstable();
     look.dedup();
-    let total = look.len() as u64;
-    for (done, i) in look.into_iter().enumerate() {
-        if cancel.load(Ordering::Relaxed) {
-            return Err(FaceVideoError::Cancelled);
-        }
-        progress(done as u64, total);
-        let face_id = scored[i].photo.face.id;
-        let q = match known.get(&face_id) {
-            Some(q) => Some(*q),
-            None => {
-                let q = read_quality(cat, cache, &scored[i].photo);
-                if let Some(q) = q {
-                    known.insert(face_id, q);
-                }
-                q
-            }
-        };
-        scored[i].parts.quality = q;
-        scored[i].score = score(&scored[i].parts);
+    // A day's only photo: is the face big enough?
+    let alone: Vec<usize> = by_day
+        .values()
+        .filter(|v| v.len() == 1)
+        .flatten()
+        .copied()
+        .chain((0..scored.len()).filter(|&i| scored[i].photo.local_date.is_none()))
+        .filter(|i| look.binary_search(i).is_err())
+        .collect();
+    let seen = look::look(cat, cache, &scored, &look, &alone, known, progress, cancel)?;
+    if cancel.load(Ordering::Relaxed) {
+        return Err(FaceVideoError::Cancelled);
     }
-    progress(total, total);
+    for (i, seen) in seen {
+        let s = &mut scored[i];
+        s.parts.quality = seen.quality;
+        s.parts.enlarge = seen.enlarge;
+        s.score = score(&s.parts);
+    }
     Ok(scored)
-}
-
-/// The face's quality from the photo's thumbnail; `None` if the thumbnail
-/// cannot be read (not made yet, say): the photo keeps a middle score.
-fn read_quality(cat: &mut Catalog, cache: &Cache, p: &PersonPhoto) -> Option<Quality> {
-    let img = crate::ai::analyze::thumbnail(cat, cache, p.face.asset_id).ok()?;
-    let rgb = img.to_rgb8();
-    // The thumbnail read now may differ in size from the one searched.
-    let (w, h) = (rgb.width() as f32, rgb.height() as f32);
-    let lm = p.face.face.landmarks.map(|[x, y]| [x * w, y * h]);
-    let face = align::align(&rgb, &lm)?;
-    Some(quality(&face))
 }
 
 /// What the user changed for one person's video, saved between visits.
@@ -416,6 +432,11 @@ pub struct Picks {
     /// The time of year (month 1–12) [`plan::Mode::Years`] looks in first
     /// (none: the one most years have).
     pub month: Option<u32>,
+    /// Each photo in its own light, not evened out ([`light`]).
+    pub own_light: bool,
+    /// Every photo fills the frame, also one enlarged so much that it is a
+    /// blur ([`small`]).
+    pub fill: bool,
 }
 
 impl Picks {
@@ -483,6 +504,20 @@ pub fn save_picks(lib: &Library, picks: &Picks) -> Result<(), FaceVideoError> {
     Ok(())
 }
 
+/// The person is called `to` now (ADR-097): their saved picks go with them,
+/// unless `to` has some already.
+pub fn move_picks(lib: &Library, from: &str, to: &str) -> Result<(), FaceVideoError> {
+    let old = picks_path(lib, from);
+    if !old.exists() || picks_path(lib, to).exists() {
+        return Ok(());
+    }
+    let mut picks = read_picks(&old, from)?;
+    picks.person = to.to_owned();
+    save_picks(lib, &picks)?;
+    std::fs::remove_file(&old)?;
+    Ok(())
+}
+
 /// A photo with no date is a "day" of its own, keyed `undated-<asset>`.
 pub const UNDATED_PREFIX: &str = "undated-";
 
@@ -547,8 +582,12 @@ pub struct Day {
     pub label: Option<String>,
     /// Its photos, best first.
     pub photos: Vec<Scored>,
-    /// The photo used: the user's choice, else the best.
+    /// The photo used: the user's choice, else the best, or one nearly as
+    /// good whose pose is more like the pictures beside it ([`like`]).
     pub chosen: usize,
+    /// Only the first this many may be used without the user: for a photo a
+    /// year, those of the same time of year.
+    pub eligible: usize,
     /// The user chose the photo.
     pub chosen_by_user: bool,
     /// In the video: not removed, and inside the date range.
@@ -691,6 +730,7 @@ pub fn days(scored: Vec<Scored>, picks: &Picks) -> Vec<Day> {
                 placed: in_strip,
                 between: false,
                 label: None,
+                eligible: photos.len(),
                 date,
                 photos,
             }
@@ -718,6 +758,7 @@ pub fn days(scored: Vec<Scored>, picks: &Picks) -> Vec<Day> {
             placed: false,
             between: false,
             label: None,
+            eligible: photos.len(),
             date,
             photos,
         }
@@ -818,6 +859,7 @@ mod tests {
             upright: 1.0,
             size: 1.0,
             sure: 1.0,
+            enlarge: None,
             quality: Some(Quality {
                 sharp: 1.0,
                 light: 1.0,
@@ -829,6 +871,7 @@ mod tests {
             upright: 0.9,
             size: 0.6,
             sure: 0.8,
+            enlarge: None,
             quality: Some(Quality {
                 sharp: 0.6,
                 light: 0.7,
@@ -841,6 +884,7 @@ mod tests {
             upright: 0.0,
             size: 0.1,
             sure: 0.0,
+            enlarge: None,
             quality: Some(Quality {
                 sharp: 0.0,
                 light: 0.0,
@@ -915,6 +959,7 @@ mod tests {
             placed: false,
             between: false,
             label: None,
+            eligible: 1,
         };
         let dates = |v: Vec<Day>| v.into_iter().map(|d| d.date).collect::<Vec<_>>();
         let all = || {

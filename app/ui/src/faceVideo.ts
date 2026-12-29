@@ -49,6 +49,19 @@ export function putBackAll(data: Pick<FaceVideoDaysDto, "days" | "picks">): Face
   return { ...data.picks, removed: data.picks.removed.filter((k) => !shown.has(k)) };
 }
 
+/** The days in the video whose face is so small in its photo that it will
+ * look soft; only those with a date can be left out in one go. */
+export function softDays(data: Pick<FaceVideoDaysDto, "days">): string[] {
+  return data.days
+    .filter((d) => d.included && !d.undated && d.photos[d.chosen]?.soft)
+    .map((d) => d.date);
+}
+
+/** The picks with those days left out too. */
+export function leaveOut(p: FaceVideoPicksDto, dates: string[]): FaceVideoPicksDto {
+  return { ...p, removed: [...new Set([...p.removed, ...dates])].sort() };
+}
+
 /** The film strip's keys (`undated-<photo>`), in order. */
 export function stripKeys(data: Pick<FaceVideoDaysDto, "days">): string[] {
   return data.days.filter((d) => d.undated && d.placed).map((d) => d.date);

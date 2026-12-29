@@ -1426,3 +1426,109 @@ fn check_subject_tree(cat: &Catalog) {
         assert_opens(cat, &rest, &of(g.name));
     }
 }
+
+// ---- The location report (ADR-095) ----
+
+#[test]
+fn the_location_report_counts_by_country_city_and_place_and_its_rows_open_them() {
+    use keepsake_core::catalog::PlaceRow;
+
+    let vol = volume("A", true);
+    let mut cat = setup(&[&vol]);
+    let toronto = ["Place|Country|Canada", "Place|City|Toronto"];
+    let tower = [toronto[0], toronto[1], "Place|Name|CN Tower"];
+    let paris = ["Place|Country|France", "Place|City|Paris"];
+    let items: [(MediaKind, Option<&str>, &[&str]); 8] = [
+        (MediaKind::Photo, Some("2024-06-01"), &tower),
+        (MediaKind::Video, Some("2020-01-02"), &tower),
+        (MediaKind::Photo, None, &toronto),
+        (MediaKind::Photo, Some("2023-03-03"), &toronto[..1]),
+        (MediaKind::Photo, Some("2022-02-02"), &paris),
+        // No country, and other keywords: not a location.
+        (
+            MediaKind::Photo,
+            Some("2021-01-01"),
+            &["Place|City|Atlantis"],
+        ),
+        (MediaKind::Photo, Some("2021-01-01"), &["Animals|Cat"]),
+        (MediaKind::Video, None, &[]),
+    ];
+    for (i, (kind, day, tags)) in items.iter().enumerate() {
+        let a = asset(*kind, *day, None, None);
+        let name = format!("{i}.jpg");
+        add(
+            &mut cat,
+            &a,
+            &[file(&vol, &name, FileRole::Original, 1, &name)],
+        );
+        tag(&mut cat, &a, TagSource::User, tags);
+    }
+
+    let r = cat.read(|tx| tx.place_report().places()).unwrap();
+    let row = |at: [Option<&str>; 3], photos, videos, first: Option<&str>, last: Option<&str>| {
+        let s = |v: Option<&str>| v.map(str::to_owned);
+        PlaceRow {
+            country: s(at[0]),
+            city: s(at[1]),
+            name: s(at[2]),
+            photos,
+            videos,
+            first: s(first),
+            last: s(last),
+        }
+    };
+    let (canada, d) = (Some("Canada"), Some);
+    assert_eq!(
+        r.rows,
+        [
+            row(
+                [canada, d("Toronto"), d("CN Tower")],
+                1,
+                1,
+                d("2020-01-02"),
+                d("2024-06-01")
+            ),
+            row([canada, d("Toronto"), None], 1, 0, None, None),
+            row([canada, None, None], 1, 0, d("2023-03-03"), d("2023-03-03")),
+            row(
+                [d("France"), d("Paris"), None],
+                1,
+                0,
+                d("2022-02-02"),
+                d("2022-02-02")
+            ),
+            row(
+                [None, d("Atlantis"), None],
+                1,
+                0,
+                d("2021-01-01"),
+                d("2021-01-01")
+            ),
+        ]
+    );
+    assert_eq!((r.no_place_photos, r.no_place_videos), (1, 1));
+
+    // Every line opens exactly its items, as `placeReport.ts` asks for them.
+    let kinds = ["Place|Country", "Place|City", "Place|Name"];
+    let q = |tags: &[&str], without: &[&str]| SearchQuery {
+        tags: tags.iter().map(|t| (*t).to_owned()).collect(),
+        without_tags: without.iter().map(|t| (*t).to_owned()).collect(),
+        ..SearchQuery::default()
+    };
+    assert_eq!(found(&cat, &q(&toronto[..1], &[])), 4);
+    assert_eq!(found(&cat, &q(&toronto, &[])), 3);
+    assert_eq!(found(&cat, &q(&tower, &[])), 2);
+    assert_eq!(found(&cat, &q(&toronto, &kinds[2..])), 1);
+    assert_eq!(found(&cat, &q(&toronto[..1], &kinds[1..2])), 1);
+    assert_eq!(found(&cat, &q(&["Place"], &kinds[..1])), 1);
+    assert_eq!(found(&cat, &q(&[], &kinds)), 2);
+
+    let csv = report::places_to_csv(&r);
+    assert!(csv.starts_with("Country,City,Place name,Photos,Videos,First,Last\r\n"));
+    assert!(csv.contains("Canada,Toronto,CN Tower,1,1,2020-01-02,2024-06-01\r\n"));
+    assert!(csv.ends_with("No location,,,1,1,,\r\n"));
+
+    let empty = setup(&[&vol]);
+    let r = empty.read(|tx| tx.place_report().places()).unwrap();
+    assert!(r.rows.is_empty() && r.no_place_photos == 0);
+}

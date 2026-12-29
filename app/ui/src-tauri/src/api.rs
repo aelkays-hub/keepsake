@@ -619,6 +619,42 @@ dto! {
         pub unnamed_faces: u64,
     }
 
+    /// Someone named (Tools → Names, ADR-097).
+    pub struct NameDto {
+        pub name: String,
+        #[ts(type = "number")]
+        pub photos: u64,
+        /// Their confirmed faces.
+        #[ts(type = "number")]
+        pub faces: u64,
+    }
+
+    /// `from` is to be called `to`; `join`: also when someone else is
+    /// called that, and then both are one person.
+    pub struct NameChangeDto {
+        pub from: String,
+        pub to: String,
+        pub join: bool,
+    }
+
+    /// How changing names stands, or how the last change went.
+    pub struct NamesStatusDto {
+        pub running: bool,
+        /// Photos of the name being changed.
+        #[ts(type = "number")]
+        pub done: u64,
+        #[ts(type = "number")]
+        pub total: u64,
+        /// Names and photos changed so far.
+        #[ts(type = "number")]
+        pub names: u64,
+        #[ts(type = "number")]
+        pub photos: u64,
+        pub problem: Option<String>,
+        /// Changes not finished in every photo (while none runs).
+        pub unfinished: u32,
+    }
+
     /// The unnamed faces in groups that look alike (ADR-068).
     pub struct FaceGroupsDto {
         /// Biggest first; each group's faces most alike first.
@@ -627,6 +663,26 @@ dto! {
         pub alone: Vec<FaceDto>,
         /// How alike faces in a group are at least, in percent.
         pub match_pct: u8,
+    }
+
+    /// The faces with no name that look like one person already named
+    /// (Tools → Match faces, ADR-096).
+    pub struct KnownPersonDto {
+        pub person: PersonDto,
+        /// Most alike first, each with its likeness.
+        pub faces: Vec<FaceDto>,
+    }
+
+    /// Every face with no name compared with everyone named (ADR-096).
+    pub struct KnownFacesDto {
+        /// The most faces first.
+        pub people: Vec<KnownPersonDto>,
+        /// Faces with no name, in all.
+        #[ts(type = "number")]
+        pub unnamed: u64,
+        /// Of those, too small to compare.
+        #[ts(type = "number")]
+        pub small: u64,
     }
 
     /// What naming several faces at once did (ADR-068).
@@ -1485,6 +1541,27 @@ dto! {
         pub flights: Vec<FlightReportRowDto>,
         /// Photos with a registration but no route keyword.
         pub without_route: u32,
+    }
+
+    /// The items of one country, city and place name together.
+    pub struct PlaceReportRowDto {
+        pub country: Option<String>,
+        pub city: Option<String>,
+        pub name: Option<String>,
+        pub photos: u32,
+        pub videos: u32,
+        /// `YYYY-MM-DD`.
+        pub first: Option<String>,
+        pub last: Option<String>,
+    }
+
+    /// Tools → Report → Location.
+    pub struct PlaceReportDto {
+        /// By country, city and place name; where one is missing, last.
+        pub rows: Vec<PlaceReportRowDto>,
+        /// Items with no location at all.
+        pub no_place_photos: u32,
+        pub no_place_videos: u32,
     }
 
     /// Tools → Report → Aircraft.
@@ -2386,6 +2463,8 @@ dto! {
         pub score: u8,
         /// The date the user typed for it, else its capture day.
         pub date: Option<String>,
+        /// The face is so small in it that it will look soft.
+        pub soft: bool,
     }
 
     /// One day of the face video.
@@ -2445,6 +2524,10 @@ dto! {
         /// The time of year looked in first for a photo a year (1–12);
         /// null: the one most years have.
         pub month: Option<u32>,
+        /// Even out the light between the pictures.
+        pub even_light: bool,
+        /// Photos enlarged too much are shown smaller.
+        pub soft_smaller: bool,
     }
 
     /// The person's days, with their picks applied.

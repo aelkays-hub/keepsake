@@ -47,6 +47,7 @@ pub use repo::{
 pub use repo::{FlickrQueued, FlickrRepo, FlickrUpload};
 pub use repo::{FlightReport, FlightReportRepo, FlightRow};
 pub use repo::{NameTreeMonth, NameTreeNode, NameTreeYear};
+pub use repo::{PlaceReport, PlaceRow, Places};
 pub use repo::{SubjectGroup, NOT_SURE, NO_SUBJECT, OWN_KEYWORDS};
 pub use repo::{FLIGHT_KINDS, NO_FLIGHT_FROM};
 pub use snapshot::{AssetSnapshot, CatalogSnapshot, FtsRow};
@@ -94,6 +95,7 @@ impl<M> Tx<'_, M> {
     repo_accessor!(report, Report);
     repo_accessor!(aircraft_report, AircraftReportRepo);
     repo_accessor!(flight_report, FlightReportRepo);
+    repo_accessor!(place_report, PlaceReport);
     repo_accessor!(flight_match, FlightMatchRepo);
     repo_accessor!(ai, Ai);
     repo_accessor!(faces, Faces);

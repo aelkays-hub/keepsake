@@ -210,6 +210,40 @@ pub fn write_flights_csv(r: &crate::catalog::FlightReport, path: &Path) -> std::
     std::fs::write(path, bytes)
 }
 
+/// The location report's CSV columns.
+pub const PLACES_CSV_HEADER: &str = "Country,City,Place name,Photos,Videos,First,Last";
+
+/// The location report as CSV, one line per country, city and place name
+/// together, and last the items with no location (CRLF line ends).
+pub fn places_to_csv(r: &crate::catalog::Places) -> String {
+    let mut out = format!("{PLACES_CSV_HEADER}\r\n");
+    let f = |v: &Option<String>| field(v.as_deref().unwrap_or_default());
+    for x in &r.rows {
+        out.push_str(&format!(
+            "{},{},{},{},{},{},{}\r\n",
+            f(&x.country),
+            f(&x.city),
+            f(&x.name),
+            x.photos,
+            x.videos,
+            f(&x.first),
+            f(&x.last),
+        ));
+    }
+    out.push_str(&format!(
+        "No location,,,{},{},,\r\n",
+        r.no_place_photos, r.no_place_videos
+    ));
+    out
+}
+
+/// Write [`places_to_csv`] to `path` (UTF-8 with a byte-order mark).
+pub fn write_places_csv(r: &crate::catalog::Places, path: &Path) -> std::io::Result<()> {
+    let mut bytes = vec![0xEF, 0xBB, 0xBF];
+    bytes.extend_from_slice(places_to_csv(r).as_bytes());
+    std::fs::write(path, bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

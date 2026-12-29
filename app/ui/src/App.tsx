@@ -15,6 +15,9 @@ import { EditAdviceWindow } from "./components/EditAdviceWindow";
 import { FaceVideoWindow } from "./components/FaceVideoWindow";
 import { NameFindWindow } from "./components/NameFindWindow";
 import { BackupScreen } from "./components/BackupScreen";
+import { KnownFacesBanner } from "./components/KnownFacesBanner";
+import { MatchFacesScreen } from "./components/MatchFacesScreen";
+import { NamesScreen } from "./components/NamesScreen";
 import { LibraryBackupBanner } from "./components/LibraryBackupBanner";
 import { CalendarView } from "./components/CalendarView";
 import { CrashBanner } from "./components/CrashBanner";
@@ -98,6 +101,13 @@ function Heading() {
         </button>
       </div>
     );
+  } else if (s.section.kind === "report" && s.section.names) {
+    title = (
+      <>
+        <button onClick={() => dispatch({ t: "screen", screen: "names" })}>Names</button>
+        {` › ${s.section.title}`}
+      </>
+    );
   } else if (s.section.kind === "report") {
     title = (
       <>
@@ -148,6 +158,18 @@ function Main() {
     return (
       <main className="main screen-main" aria-label="Duplicates">
         <DuplicatesScreen />
+      </main>
+    );
+  if (s.screen === "match-faces")
+    return (
+      <main className="main screen-main" aria-label="Match faces">
+        <MatchFacesScreen />
+      </main>
+    );
+  if (s.screen === "names")
+    return (
+      <main className="main screen-main" aria-label="Names">
+        <NamesScreen />
       </main>
     );
   if (s.screen === "aircraft-videos")
@@ -268,6 +290,7 @@ function Shell() {
       <Main />
       {s.inspector && s.screen === "library" && <Inspector />}
       <StatusBar />
+      <KnownFacesBanner />
       <LibraryBackupBanner />
       <CrashBanner />
       {s.viewer && <Viewer />}

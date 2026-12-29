@@ -3183,3 +3183,40 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - Version 0.18.2 everywhere, and its release notes: Keepsake goes on with the processor when the graphics card hangs (PR #179, ADR-094), and an old failed read is not told again once the photo is reviewed (PR #180). Animals named like people are under Animals in By subject (PR #181, ADR-091).
 - No schema change (still v26): 0.15.0 to 0.18.2 open the same library. No new dependency.
+
+## A better choice of face for the face video (2026-12-29)
+
+- The second step of the video plan (ADR-093). On `feat/face-choice`, which starts from `fix/gpu-hang`.
+- **Core:** `face_video::look`, `like`, `light`. **UI:** a mark and **Leave them out** for small faces, **Even out the light**, Fits its neighbours. Help.
+- Tried on a copy of the owner's database, numbers only, for the two most photographed people: a third to a quarter of the days use another photo, the pose changes 13% less from picture to picture, and the steps in brightness (measured for one of them) are less than half as big. Finding the photos takes 2 to 6 seconds.
+
+## Not a face in Name and find (2026-12-29)
+
+- Asked for by the owner: a hand was found as a face, and the Name and find window had no way to say so. On `feat/not-a-face`.
+- **Not a face** is now there for the picked face, and for those clicked among the faces found; 2 seconds to undo.
+- No schema change, no new dependency.
+
+## Face video: soft photos shown smaller (2026-12-29)
+
+- The owner found the old photos much worse than the new ones, and chose this from three samples (ADR-093). On `feat/face-choice`.
+- **Show soft photos smaller**, on by default. A photo a year now takes a sharp photo of another month before a blur of the usual one.
+- No schema change, no new dependency.
+
+## Location report (2026-12-29)
+
+- Asked for by the owner: a report by country, city and place (ADR-095). On `feat/location-report`, which starts from `feat/face-choice`.
+- Report → Location: a tree with counts and dates, from the places typed in the inspector; every line opens its photos; Find; Export to CSV….
+- No schema change, no new dependency.
+
+## Match faces (2026-12-29)
+
+- Asked for by the owner: new photos of people already named had to be named one at a time (ADR-096). On `feat/match-faces`, which starts from `feat/location-report`.
+- Tools → Match faces: every face with no name compared with everyone named, by person; click the wrong ones, confirm one person or everyone, 2 seconds to undo.
+- A notice after an import's face search, and a way there from Report → Faces.
+- No schema change, no new dependency.
+
+## Names (2026-12-29)
+
+- Asked for by the owner: a list of all names, each in a box to correct, changed in every photo's tags (ADR-097). On `feat/names`, which starts from `feat/match-faces`.
+- Tools → Names: correct one or several names, or join two spellings of one person; 2 seconds to undo; finished by itself if Keepsake is closed half way.
+- No schema change, no new dependency.

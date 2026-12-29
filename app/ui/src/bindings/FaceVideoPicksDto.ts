@@ -29,4 +29,12 @@ mode: string, year: number | null,
  * The time of year looked in first for a photo a year (1–12);
  * null: the one most years have.
  */
-month: number | null, };
+month: number | null, 
+/**
+ * Even out the light between the pictures.
+ */
+evenLight: boolean, 
+/**
+ * Photos enlarged too much are shown smaller.
+ */
+softSmaller: boolean, };
