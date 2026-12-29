@@ -162,6 +162,8 @@ pub fn run() {
             report::aircraft_report_csv,
             report::flight_report,
             report::flight_report_csv,
+            report::place_report,
+            report::place_report_csv,
             folders::folder_add,
             folders::edited_folders,
             folders::edited_folder_add,

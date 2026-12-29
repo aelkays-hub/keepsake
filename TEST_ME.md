@@ -6,6 +6,19 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 
 ---
 
+## Location report
+
+Windows and macOS alike. Needs photos with Country, City or Place name (the inspector).
+
+1. Open **Tools → Report → Location**.
+   - **Expected:** your countries with photos, videos, first and last day; above the table, how many items have no location.
+2. Click the arrow beside a country, then beside a city.
+   - **Expected:** its cities, then its places. The lines under a country add up to its own number.
+3. Click a name, then **Report** at the top.
+   - **Expected:** as many items as the line said; back in the report, the same lines are open.
+4. Type part of a place in **Find…**, then click **Export to CSV…**.
+   - **Expected:** the place shows with its city and country. The file has every place, whatever is in Find.
+
 ## Not a face in Name and find
 
 Windows and macOS alike, with **Recognise faces** on.

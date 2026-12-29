@@ -1487,6 +1487,27 @@ dto! {
         pub without_route: u32,
     }
 
+    /// The items of one country, city and place name together.
+    pub struct PlaceReportRowDto {
+        pub country: Option<String>,
+        pub city: Option<String>,
+        pub name: Option<String>,
+        pub photos: u32,
+        pub videos: u32,
+        /// `YYYY-MM-DD`.
+        pub first: Option<String>,
+        pub last: Option<String>,
+    }
+
+    /// Tools → Report → Location.
+    pub struct PlaceReportDto {
+        /// By country, city and place name; where one is missing, last.
+        pub rows: Vec<PlaceReportRowDto>,
+        /// Items with no location at all.
+        pub no_place_photos: u32,
+        pub no_place_videos: u32,
+    }
+
     /// Tools → Report → Aircraft.
     pub struct AircraftReport {
         pub totals: AircraftReportTotals,

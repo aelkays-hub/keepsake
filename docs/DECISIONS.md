@@ -3049,3 +3049,17 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 **Not done.** Keepsake cannot stop a card or its driver from hanging. **Use the graphics card when possible** in Settings turns it off for good.
 
 **Tests.** `aircraft_tests.rs` and `face_store_tests.rs` with stand-ins that hang; the codes in `model.rs`. Not tried with a real hang.
+
+## ADR-095 — A location report
+
+**Status**: Accepted (2026-12-29, product owner: "I want to add a location report by country, city, place").
+
+**Decision** (`place_report.rs`, `placeReport.ts`, `PlaceReportView.tsx`). Report → Location.
+- **A tree, not three tables:** countries, under each its cities, under those the places, with photos, videos, and the first and last day. The same city name in two countries is two cities. Find opens the way to what it finds.
+- **From the place keywords of ADR-092,** so nothing new is stored and the sidecars need nothing.
+- **What is not given has its own line** (No country, No city, No place name), last on its level, so that the lines of a level add up. The items with no location at all are counted above the table. Each line and that count open exactly their items.
+- **Export to CSV…** has a line for each country, city and place name together.
+
+**Not done.** Filling in places from GPS (see ADR-092), and a tree by place in the sidebar.
+
+**Tests.** `report_tests.rs`, `placeReport.test.ts`, `place-report.spec.ts`.

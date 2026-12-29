@@ -3201,3 +3201,9 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - The owner found the old photos much worse than the new ones, and chose this from three samples (ADR-093). On `feat/face-choice`.
 - **Show soft photos smaller**, on by default. A photo a year now takes a sharp photo of another month before a blur of the usual one.
 - No schema change, no new dependency.
+
+## Location report (2026-12-29)
+
+- Asked for by the owner: a report by country, city and place (ADR-095). On `feat/location-report`, which starts from `feat/face-choice`.
+- Report → Location: a tree with counts and dates, from the places typed in the inspector; every line opens its photos; Find; Export to CSV….
+- No schema change, no new dependency.

@@ -228,3 +228,49 @@ pub fn flight_report_csv(state: State<'_, AppState>, path: String) -> CmdResult<
     report::write_flights_csv(&build_flights(&state)?, &out).map_err(err)?;
     Ok(crate::convert::path_text(&out))
 }
+
+fn build_places(state: &AppState) -> CmdResult<keepsake_core::catalog::Places> {
+    let open = state.open()?;
+    let cat = open.cat()?;
+    cat.read(|tx| tx.place_report().places()).map_err(err)
+}
+
+/// Tools → Report → Location: photos and videos by country, city and place
+/// name (ADR-095).
+#[tauri::command(async)]
+pub fn place_report(state: State<'_, AppState>) -> CmdResult<crate::api::PlaceReportDto> {
+    let r = build_places(&state)?;
+    let n = |v: u64| u32::try_from(v).unwrap_or(u32::MAX);
+    Ok(crate::api::PlaceReportDto {
+        no_place_photos: n(r.no_place_photos),
+        no_place_videos: n(r.no_place_videos),
+        rows: r
+            .rows
+            .into_iter()
+            .map(|x| crate::api::PlaceReportRowDto {
+                country: x.country,
+                city: x.city,
+                name: x.name,
+                photos: n(x.photos),
+                videos: n(x.videos),
+                first: x.first,
+                last: x.last,
+            })
+            .collect(),
+    })
+}
+
+/// Write the location report as CSV to `path` (from the save dialog).
+#[tauri::command(async)]
+pub fn place_report_csv(state: State<'_, AppState>, path: String) -> CmdResult<String> {
+    let path = path.trim();
+    if path.is_empty() {
+        return Err("choose where to save the report".into());
+    }
+    let mut out = PathBuf::from(path);
+    if out.extension().is_none() {
+        out.set_extension("csv");
+    }
+    report::write_places_csv(&build_places(&state)?, &out).map_err(err)?;
+    Ok(crate::convert::path_text(&out))
+}

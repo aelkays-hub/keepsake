@@ -5,6 +5,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type { FlightReportDto } from "./bindings/FlightReportDto";
+import type { PlaceReportDto } from "./bindings/PlaceReportDto";
 import type { RouteFillDto } from "./bindings/RouteFillDto";
 import type { FlickrPrepareDto } from "./bindings/FlickrPrepareDto";
 import type { FlickrProgressDto } from "./bindings/FlickrProgressDto";
@@ -367,6 +368,8 @@ export const api = {
   facesTree: () => invoke<NameTreeNode[]>("faces_tree"),
   subjectsTree: () => invoke<SubjectGroupDto[]>("subjects_tree"),
   flightReport: () => invoke<FlightReportDto>("flight_report"),
+  placeReport: () => invoke<PlaceReportDto>("place_report"),
+  placeReportCsv: (path: string) => invoke<string>("place_report_csv", { path }),
   flightReportCsv: (path: string) => invoke<string>("flight_report_csv", { path }),
   backupRun: (dest: string, label: string | null) => invoke<void>("backup_run", { dest, label }),
   verifyRun: (volume: string) => invoke<void>("verify_run", { volume }),

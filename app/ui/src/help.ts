@@ -367,6 +367,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     steps: [
       "Open Tools → Report for photos, videos and disk space by year, month, day, camera, lens, file type or drive.",
       "Click a row's name to open its items. Export to CSV… saves every table to one file.",
+      "Location shows photos by country, city and place name. The arrow beside a country shows its cities; a name opens its photos.",
     ],
   },
 ];

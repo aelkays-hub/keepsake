@@ -30,6 +30,7 @@ import type { AircraftVideoDto } from "../bindings/AircraftVideoDto";
 import type { AircraftVideoPicksDto } from "../bindings/AircraftVideoPicksDto";
 import type { AircraftVideoStatusDto } from "../bindings/AircraftVideoStatusDto";
 import type { LibraryReport } from "../bindings/LibraryReport";
+import type { PlaceReportRowDto } from "../bindings/PlaceReportRowDto";
 import type { Preset } from "../bindings/Preset";
 import type { Query } from "../bindings/Query";
 import type { ReportGroup } from "../bindings/ReportGroup";
@@ -2739,6 +2740,40 @@ export function installMock(): void {
               }),
             ),
           };
+        case "place_report": {
+          const rows = new Map<string, PlaceReportRowDto>();
+          let none = 0;
+          for (const it of all) {
+            if (hidden.has(it.i)) continue;
+            const named = (kind: string) => {
+              const at = tagsOf(it.i).find((t) => t.startsWith(`Place|${kind}|`));
+              return at ? at.slice(kind.length + 7) : null;
+            };
+            const [country, city, name] = [named("Country"), named("City"), named("Name")];
+            if (!country && !city && !name) {
+              none += 1;
+              continue;
+            }
+            const key = JSON.stringify([country, city, name]);
+            const r = rows.get(key) ?? {
+              country,
+              city,
+              name,
+              photos: 0,
+              videos: 0,
+              first: null,
+              last: null,
+            };
+            if (it.kind === "video") r.videos += 1;
+            else r.photos += 1;
+            const d = day(it.t);
+            if (d && (!r.first || d < r.first)) r.first = d;
+            if (d && (!r.last || d > r.last)) r.last = d;
+            rows.set(key, r);
+          }
+          return { rows: [...rows.values()], noPlacePhotos: none, noPlaceVideos: 0 };
+        }
+        case "place_report_csv":
         case "flight_report_csv": {
           const path = String(a.path ?? "").trim();
           if (!path) throw new Error("choose where to save the report");
