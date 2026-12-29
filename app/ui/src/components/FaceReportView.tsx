@@ -32,6 +32,7 @@ import {
 import * as fmt from "../format";
 import { faceQuery } from "../nameTree";
 import { useUi } from "../state";
+import { useSaveSoon } from "../useSaveSoon";
 import { sortRows, type TableSort } from "../tableSort";
 import { FacePicture } from "./FacePicture";
 import { FaceCrop } from "./NameFindWindow";
@@ -268,9 +269,6 @@ export function FaceReportView() {
 /** How wide each face with no name is shown (px). */
 const FACE_PX = 128;
 
-/** How long Name, Don't know them and Not a face wait before saving, to be undone (ms). */
-const UNDO_MS = 2000;
-
 /** The names offered while typing (one list for every batch). */
 const NAMES_LIST = "facerep-names";
 
@@ -318,40 +316,16 @@ function FaceBatch(p: {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [limit, setLimit] = useState(p.limit ?? Infinity);
-  /** Name, Don't know them or Not a face was clicked: what is about to be saved. */
-  const [pending, setPending] = useState<string | null>(null);
-  const waiting = useRef<{ timer: number; save: () => void } | null>(null);
+  /** Name, Don't know them and Not a face are saved after 2 seconds. */
+  const { pending, saveSoon: soon, undo: stop } = useSaveSoon();
   const nameBox = useRef<HTMLInputElement>(null);
-  /** Save in 2 seconds, unless undone. */
   const saveSoon = (line: string, save: () => void) => {
-    if (waiting.current) return;
     p.onProblem(null);
-    const go = () => {
-      waiting.current = null;
-      setPending(null);
-      save();
-    };
-    waiting.current = { timer: window.setTimeout(go, UNDO_MS), save };
-    setPending(line);
+    soon(line, save);
   };
   const undo = () => {
-    if (!waiting.current) return;
-    window.clearTimeout(waiting.current.timer);
-    waiting.current = null;
-    setPending(null);
-    nameBox.current?.focus();
+    if (stop()) nameBox.current?.focus();
   };
-  // Left before the 2 seconds were up, and not undone: saved now.
-  useEffect(
-    () => () => {
-      const w = waiting.current;
-      if (!w) return;
-      window.clearTimeout(w.timer);
-      waiting.current = null;
-      w.save();
-    },
-    [],
-  );
   // By date: a group oldest first, after its faces with no date; Not
   // grouped the other way round.
   const sorted = useMemo(

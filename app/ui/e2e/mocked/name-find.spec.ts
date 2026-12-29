@@ -153,3 +153,60 @@ test("Looser or Stricter, and Check her faces to take mistakes off", async ({ pa
   expect(decided.confirm).toEqual([]);
   expect(decided.reject).toHaveLength(1);
 });
+
+test("a hand taken for a face: Not a face, with 2 seconds to undo", async ({ page }) => {
+  await page.goto("/?items=60&faces=on");
+  await expect(page.getByTestId("count")).toHaveText("60 items");
+  const win = await openOnAFace(page);
+  const faces = win.getByTestId("nf-face");
+  const n = await faces.count();
+  const undo = win.getByTestId("nf-undo");
+  // Undone, with Esc: nothing is saved and the window stays.
+  await win.getByTestId("nf-name").fill("Sara");
+  await win.getByTestId("nf-not-face").click();
+  await expect(win.getByTestId("nf-pending")).toHaveText("Marking 1 face Not a face…");
+  await expect(win.getByTestId("nf-start")).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(undo).toHaveCount(0);
+  await expect(win.getByTestId("nf-name")).toHaveValue("Sara");
+  await page.waitForTimeout(2300);
+  expect(await calls(page, "faces_not_faces")).toEqual([]);
+  await expect(faces).toHaveCount(n);
+
+  // Not undone: hidden, one after the other.
+  for (let left = n - 1; left >= 0; left -= 1) {
+    await win.getByTestId("nf-not-face").click();
+    await expect(undo).toBeVisible();
+    await expect(faces).toHaveCount(left, { timeout: 4000 });
+  }
+  expect(await calls(page, "faces_not_faces")).toHaveLength(n);
+  await expect(win.getByTestId("nf-none-left")).toBeVisible();
+  await expect(win.getByTestId("nf-not-face")).toHaveCount(0);
+  await win.getByTestId("nf-close").click();
+
+  // Closed within the 2 seconds: saved at once.
+  await openOnAFace(page);
+  await win.getByTestId("nf-not-face").click();
+  await win.getByTestId("nf-close").click();
+  await expect(win).toHaveCount(0);
+  expect(await calls(page, "faces_not_faces")).toHaveLength(n + 1);
+});
+
+test("a suggested face that is not a face is hidden, and not confirmed", async ({ page }) => {
+  await page.goto("/?items=60&faces=on");
+  await expect(page.getByTestId("count")).toHaveText("60 items");
+  const win = await openOnAFace(page);
+  await win.getByTestId("nf-name").fill("Sara");
+  await win.getByTestId("nf-start").click();
+  await expect(win.getByTestId("nf-found")).toContainText("that may be Sara", { timeout: 15_000 });
+  const faces = win.getByTestId("nf-suggestion");
+  const n = await faces.count();
+  await expect(win.getByTestId("nf-not-face")).toBeDisabled();
+  await faces.first().click();
+  await win.getByTestId("nf-not-face").click();
+  await expect(win.getByTestId("nf-confirm")).toBeDisabled();
+  await expect(faces).toHaveCount(n - 1, { timeout: 4000 });
+  expect((await calls(page, "faces_not_faces"))[0]).toEqual({ faces: [expect.any(Number)] });
+  await win.getByTestId("nf-confirm").click();
+  await expect(win.getByTestId("nf-note")).toHaveText(`${n - 1} faces confirmed as Sara.`);
+});

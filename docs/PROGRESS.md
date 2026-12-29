@@ -3183,3 +3183,9 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - Version 0.18.2 everywhere, and its release notes: Keepsake goes on with the processor when the graphics card hangs (PR #179, ADR-094), and an old failed read is not told again once the photo is reviewed (PR #180). Animals named like people are under Animals in By subject (PR #181, ADR-091).
 - No schema change (still v26): 0.15.0 to 0.18.2 open the same library. No new dependency.
+
+## Not a face in Name and find (2026-12-29)
+
+- Asked for by the owner: a hand was found as a face, and the Name and find window had no way to say so. On `feat/not-a-face`.
+- **Not a face** is now there for the picked face, and for those clicked among the faces found; 2 seconds to undo.
+- No schema change, no new dependency.

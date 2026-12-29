@@ -12,6 +12,8 @@
 //    Stricter changes how alike a face must be (kept for next time).
 // 5. Check <name>'s faces: their confirmed faces, least alike first, to
 //    take mistakes off.
+// Not a face hides the picked face (1), or those clicked (4 and 5), for
+// good, after 2 seconds to undo it.
 // Nothing is named without the user. Everything stays on this computer.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -27,6 +29,7 @@ import {
 import { byYear, cropStyle, searchLine } from "../faces";
 import * as fmt from "../format";
 import { useUi } from "../state";
+import { useSaveSoon } from "../useSaveSoon";
 
 type Phase = "faces" | "searching" | "review" | "done" | "check";
 
@@ -69,7 +72,18 @@ export function NameFindWindow() {
   /** The cut-off, in percent (Looser / Stricter). */
   const [matchPct, setMatchPct] = useState<number | null>(null);
   const matchTimer = useRef(0);
-  const close = useCallback(() => dispatch({ t: "nameFind", photo: null }), [dispatch]);
+  /** Not a face is saved after 2 seconds. */
+  const { pending, saveSoon, undo: stop, flush } = useSaveSoon();
+  const [hidSome, setHidSome] = useState(false);
+  const dialog = useRef<HTMLDivElement>(null);
+  const nameBox = useRef<HTMLInputElement>(null);
+  /** The photo the window is open for now. */
+  const open = useRef(job);
+  const focusBack = () => (nameBox.current ?? dialog.current)?.focus();
+  const close = useCallback(() => {
+    flush();
+    dispatch({ t: "nameFind", photo: null });
+  }, [dispatch, flush]);
 
   /** Check <name>'s faces: their confirmed faces, least alike first. */
   const loadCheck = useCallback(async (who: PersonDto) => {
@@ -89,6 +103,9 @@ export function NameFindWindow() {
 
   // A new photo: start again.
   useEffect(() => {
+    flush();
+    open.current = job;
+    setHidSome(false);
     setPhase(job?.check ? "check" : "faces");
     setFaces(null);
     setSearched(false);
@@ -112,7 +129,7 @@ export function NameFindWindow() {
       setPerson(who);
       void loadCheck(who);
     }
-  }, [job, loadCheck]);
+  }, [job, loadCheck, flush]);
 
   // The photo's faces, asked again until it has been searched.
   useEffect(() => {
@@ -205,7 +222,7 @@ export function NameFindWindow() {
   if (!job) return null;
 
   const start = async () => {
-    if (picked === null || !name.trim()) return;
+    if (picked === null || !name.trim() || busy || pending) return;
     setBusy(true);
     setProblem(null);
     try {
@@ -258,6 +275,50 @@ export function NameFindWindow() {
     }
   };
 
+  /** Not a face: the picked one, or in Review and Check those clicked. */
+  const notFaces = (ids: number[]) => {
+    if (ids.length === 0 || busy) return;
+    const at = job;
+    const gone = new Set(ids);
+    const save = async () => {
+      try {
+        await api.facesNotFaces(ids);
+        dispatch({ t: "edited" });
+        if (open.current !== at) return;
+        const left = (faces ?? []).filter((f) => !gone.has(f.id));
+        setFaces(faces && left);
+        if (picked !== null && gone.has(picked)) {
+          const next = left.find((f) => !f.person && f.state !== "stranger") ?? left[0];
+          setPicked(next?.id ?? null);
+          setName(next?.person ?? "");
+        }
+        setHidSome(true);
+        const still = review.filter((f) => !gone.has(f.id));
+        setReview(still);
+        setRejected(new Set());
+        if (phase === "review" || phase === "check")
+          setNote(`${fmt.plural(ids.length, "face")} marked Not a face.`);
+        if (phase === "review" && still.length === 0) setPhase("done");
+      } catch (e) {
+        if (open.current === at) setProblem(String(e));
+        else console.error(e);
+      } finally {
+        if (open.current === at) {
+          setBusy(false);
+          focusBack();
+        }
+      }
+    };
+    setProblem(null);
+    saveSoon(`Marking ${fmt.plural(ids.length, "face")} Not a face…`, () => {
+      setBusy(true);
+      void save();
+    });
+  };
+  const undo = () => {
+    if (stop()) focusBack();
+  };
+
   /** Looser / Stricter: suggest again after a short pause. */
   const changeMatch = (pct: number) => {
     setMatchPct(pct);
@@ -265,13 +326,16 @@ export function NameFindWindow() {
     if (person) matchTimer.current = window.setTimeout(() => void suggest(person, pct), 300);
   };
 
-  const toggle = (id: number) =>
+  const toggle = (id: number) => {
+    // What is about to be saved stays as it was when clicked.
+    if (pending || busy) return;
     setRejected((r) => {
       const n = new Set(r);
       if (n.has(id)) n.delete(id);
       else n.add(id);
       return n;
     });
+  };
 
   const who = person?.name ?? name.trim();
   return (
@@ -285,8 +349,11 @@ export function NameFindWindow() {
         aria-modal="true"
         aria-labelledby="nf-title"
         data-testid="name-find"
+        ref={dialog}
+        tabIndex={-1}
         onKeyDown={(e) => {
-          if (e.key === "Escape" && !busy) close();
+          if (e.key === "Escape" && pending) undo();
+          else if (e.key === "Escape" && !busy) close();
           e.stopPropagation();
         }}
       >
@@ -305,7 +372,12 @@ export function NameFindWindow() {
                 <span className="spinner" aria-hidden={true} /> Looking for faces in this photo…
               </p>
             )}
-            {searched && faces?.length === 0 && (
+            {searched && faces?.length === 0 && hidSome && (
+              <p className="muted" role="status" data-testid="nf-none-left">
+                No faces are left in this photo.
+              </p>
+            )}
+            {searched && faces?.length === 0 && !hidSome && (
               <p className="warn" data-testid="nf-none">
                 No faces were found in this photo. (Very small or turned-away faces are not found.)
               </p>
@@ -322,7 +394,7 @@ export function NameFindWindow() {
                       role="radio"
                       aria-checked={picked === f.id}
                       className="face-pick"
-                      onClick={() => setPicked(f.id)}
+                      onClick={() => !pending && setPicked(f.id)}
                       data-testid="nf-face"
                     >
                       <FaceCrop face={f} width={88} label={f.person ?? `Face ${i + 1}`} />
@@ -333,7 +405,9 @@ export function NameFindWindow() {
                 <label className="row">
                   Name{" "}
                   <input
+                    ref={nameBox}
                     value={name}
+                    readOnly={!!pending}
                     onChange={(e) => setName(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") void start();
@@ -376,7 +450,7 @@ export function NameFindWindow() {
             <p role="status" data-testid="nf-found">
               {fmt.plural(review.length, "face")} that may be {who}, best first
               {found?.fromYear != null && ` (photos from ${found.fromYear} to ${found.toYear})`}.
-              Click any that is not {who}, then Confirm.
+              Click any that is not {who}, then Confirm; or Not a face, if they are not faces.
             </p>
             <div className="face-review" data-testid="nf-review">
               {groups.map(([year, list]) => (
@@ -423,6 +497,7 @@ export function NameFindWindow() {
               max={75}
               step={5}
               value={matchPct ?? 55}
+              disabled={!!pending}
               onChange={(e) => changeMatch(Number(e.target.value))}
               aria-label="How alike a face must be to be suggested"
               data-testid="nf-match"
@@ -497,7 +572,7 @@ export function NameFindWindow() {
           {phase === "faces" && faces && faces.length > 0 && (
             <button
               className="primary"
-              disabled={busy || picked === null || !name.trim()}
+              disabled={busy || !!pending || picked === null || !name.trim()}
               onClick={() => void start()}
               data-testid="nf-start"
             >
@@ -512,7 +587,7 @@ export function NameFindWindow() {
           {phase === "review" && (
             <button
               className="primary"
-              disabled={busy}
+              disabled={busy || !!pending}
               onClick={() => void confirm()}
               data-testid="nf-confirm"
             >
@@ -541,7 +616,7 @@ export function NameFindWindow() {
           {phase === "check" && person && (
             <button
               className="primary"
-              disabled={busy || rejected.size === 0}
+              disabled={busy || !!pending || rejected.size === 0}
               onClick={() => void removeChecked()}
               data-testid="nf-remove"
             >
@@ -549,6 +624,37 @@ export function NameFindWindow() {
                 ? "Remove"
                 : `Remove ${fmt.plural(rejected.size, "face")} from ${person.name}`}
             </button>
+          )}
+          {((phase === "faces" && !!faces?.length) || phase === "review" || phase === "check") && (
+            <button
+              disabled={busy || !!pending || (phase === "faces" ? picked === null : !rejected.size)}
+              onClick={() =>
+                notFaces(phase === "faces" ? (picked === null ? [] : [picked]) : [...rejected])
+              }
+              title={
+                phase === "faces"
+                  ? "Hide the picked one for good: it is not a face"
+                  : "Hide the ones you clicked for good: they are not faces"
+              }
+              data-testid="nf-not-face"
+            >
+              Not a face
+            </button>
+          )}
+          {pending && (
+            <>
+              <span role="status" data-testid="nf-pending">
+                {pending}
+              </span>
+              <button
+                autoFocus
+                onClick={undo}
+                title="Nothing is saved yet (Esc)"
+                data-testid="nf-undo"
+              >
+                Undo
+              </button>
+            </>
           )}
           <button onClick={close} disabled={busy} data-testid="nf-close">
             {phase === "faces" ? "Cancel" : "Close"}
