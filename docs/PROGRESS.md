@@ -3178,3 +3178,8 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Reported by the owner: photos of monkeys they had tagged were not in By subject. The keywords were `People|monkey` and `People|Animals`, and the tree leaves out photos of people. On `fix/animals-in-tree`.
 - Such names now count as the animal, under Animals (ADR-091). No keyword is changed.
 - No schema change, no new dependency.
+
+## Version 0.18.2 (2026-12-29)
+
+- Version 0.18.2 everywhere, and its release notes: Keepsake goes on with the processor when the graphics card hangs (PR #179, ADR-094), and an old failed read is not told again once the photo is reviewed (PR #180). Animals named like people are under Animals in By subject (PR #181, ADR-091).
+- No schema change (still v26): 0.15.0 to 0.18.2 open the same library. No new dependency.
