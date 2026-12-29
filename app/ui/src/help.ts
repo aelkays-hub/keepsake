@@ -39,11 +39,22 @@ export const HELP_TOPICS: HelpTopic[] = [
   },
   {
     id: "browse",
-    title: "Browse by date, folder, aircraft or face",
+    title: "Browse by date, folder, aircraft, face or subject",
     steps: [
-      "Use the four buttons above the sidebar tree: By date, By folder, By aircraft, By face.",
+      "Use the five buttons above the sidebar tree: By date, By folder, By aircraft, By face, By subject.",
       "Click a line to open its photos; click the arrow only to open or close it. With the keyboard, → opens or goes in and ← closes or goes up.",
       "Switch the main view with Ctrl+1 (calendar), Ctrl+2 (grid) and Ctrl+3 (details).",
+    ],
+  },
+  {
+    id: "subjects",
+    title: "Explore photos of anything else: animals, places, sunsets",
+    steps: [
+      "Click By subject above the sidebar tree. It holds the photos and videos with no aircraft and no people, in groups such as Animals and Nature. Open a group for its subjects, then years and months.",
+      "A photo of a sunset over the sea is under both Sunset and Sea.",
+      "Not sure holds the photos Keepsake could only guess at, by its guess. No subject yet holds the rest; right-click a date → Tag photos to have them looked at.",
+      "To correct photos, select them in the grid and drag them onto the right subject. They get it as a keyword, and Keepsake's own guesses no longer place them.",
+      "Keywords you added that are none of these subjects are under My keywords.",
     ],
   },
   {
@@ -56,10 +67,11 @@ export const HELP_TOPICS: HelpTopic[] = [
   },
   {
     id: "rate",
-    title: "Rate, label, comment and add keywords",
+    title: "Rate, label, comment, add places and keywords",
     steps: [
       "Select one or more items. Press 1 to 5 for stars (0 clears), and 6 to 9 for the Red, Yellow, Green and Blue labels.",
       "Use the inspector (Ctrl+I shows or hides it) for comments and keywords. Every edit applies to the whole selection.",
+      "Country, City and Place name in the inspector say where photos were taken. Select many photos to fill them in at once. Press Enter to save; empty a field to clear it. To find the photos again, pick the place under Tag in the search bar.",
       "Edits are written to XMP sidecar files; the original file is never changed.",
     ],
   },

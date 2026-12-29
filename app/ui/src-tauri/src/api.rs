@@ -94,6 +94,11 @@ dto! {
         #[serde(default)]
         #[ts(optional)]
         pub two_registrations: Option<bool>,
+        /// Only the items of this node of the tree by subject (ADR-091):
+        /// `Animals`, `Animals|Cat`, `Not sure|Car`, `No subject yet`.
+        #[serde(default)]
+        #[ts(optional)]
+        pub subject: Option<String>,
         /// Only the photos this person is the primary face of (ADR-078).
         #[serde(default)]
         #[ts(optional)]
@@ -1521,6 +1526,20 @@ dto! {
         pub photos: u64,
         /// Oldest first, undated last.
         pub years: Vec<NameTreeYear>,
+    }
+
+    /// One group of the sidebar's tree by subject (ADR-091).
+    pub struct SubjectGroupDto {
+        pub name: String,
+        /// Each once, also when under several of its subjects.
+        #[ts(type = "number")]
+        pub photos: u64,
+        /// Its subjects that hold any photo, A to Z.
+        pub subjects: Vec<NameTreeNode>,
+        /// Of a group without subjects (No subject yet): its years.
+        pub years: Vec<NameTreeYear>,
+        /// Every subject it can hold (none for the last groups).
+        pub all: Vec<String>,
     }
 
     /// `maint://progress`: a backup, verify or folder scan is running.

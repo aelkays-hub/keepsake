@@ -9,23 +9,28 @@
 //   `People|<name>` in `tags`; the unnamed node is the photos with a face
 //   that has no name (`unnamedFaces`); `from`/`to` for a year or month, or
 //   `undated` for the photos with no date.
+// - By subject: group › subject › year › month (`subjects_tree`, ADR-091):
+//   `subject` finds a group's or a subject's photos (`Animals|Cat`).
 //
-// Both: names A to Z (any case), the unnamed last.
+// All: names A to Z (any case), the unnamed last (By subject: the groups in the
+// order given, which ends with Not sure and No subject yet).
 
 import type { AircraftReportGroup } from "./bindings/AircraftReportGroup";
 import type { Bucket } from "./bindings/Bucket";
 import type { CalendarLevelDto } from "./bindings/CalendarLevelDto";
 import type { NameTreeNode } from "./bindings/NameTreeNode";
+import type { NameTreeYear } from "./bindings/NameTreeYear";
+import type { SubjectGroupDto } from "./bindings/SubjectGroupDto";
 import type { Query } from "./api";
 import { calRange } from "./ai";
 import { drillRows } from "./aircraftReport";
 import * as fmt from "./format";
 
 /** The trees by name. */
-export type NameTreeKind = "aircraft" | "face";
+export type NameTreeKind = "aircraft" | "face" | "subject";
 
 export function isNameTree(m: string): m is NameTreeKind {
-  return m === "aircraft" || m === "face";
+  return m === "aircraft" || m === "face" || m === "subject";
 }
 
 /** A visible node of the tree. */
@@ -34,7 +39,8 @@ export interface NameNode {
   key: string;
   label: string;
   /** By aircraft 0 to 4: an airline, a type, a registration, a year, a
-   * month; by face 0 to 2: a person, a year, a month. */
+   * month; by face 0 to 2: a person, a year, a month; by subject 0 to 3:
+   * a group, a subject, a year, a month. */
   depth: number;
   count: number;
   /** `undefined`: a leaf. */
@@ -46,13 +52,17 @@ export interface NameNode {
   /** Its children are not loaded yet: what to load. */
   load?: DateLoad;
   /** Photos dropped on it get its name (only named airlines, types,
-   * registrations and people take a drop). */
+   * registrations, people and subjects take a drop). */
   drop?: TreeDrop;
 }
 
 /** What dropping photos on a line does: aircraft keywords that replace
- * the photos' others of their kind, or a person they become. */
-export type TreeDrop = { kind: "aircraft"; tags: string[] } | { kind: "face"; name: string };
+ * the photos' others of their kind, a person they become, or a subject
+ * that replaces the photos' own others of its group. */
+export type TreeDrop =
+  | { kind: "aircraft"; tags: string[] }
+  | { kind: "face"; name: string }
+  | { kind: "subject"; name: string; others: string[] };
 
 /** A to Z ignoring case; `null` (the unnamed) last. */
 function byName(a: string | null, b: string | null): number {
@@ -184,16 +194,6 @@ export function primaryQuery(name: string): Partial<Query> {
   return { ...faceQuery(name), primaryPerson: name };
 }
 
-/** A person's photos of a year (or of a month of it); `year` null: those
- * with no date. */
-export function faceDateQuery(
-  name: string | null,
-  year: number | null,
-  month: number | null = null,
-): Partial<Query> {
-  return withDates(faceQuery(name), year, month);
-}
-
 /** By face: the visible nodes, the people A to Z (then the unnamed), under
  * each open one its years, under each open year its months. */
 export function faceTreeNodes(tree: NameTreeNode[], open: ReadonlySet<string>): NameNode[] {
@@ -212,32 +212,101 @@ export function faceTreeNodes(tree: NameTreeNode[], open: ReadonlySet<string>): 
       query: faceQuery(n.name),
       drop: n.name === null ? undefined : { kind: "face", name: n.name },
     });
-    if (!isOpen) continue;
-    for (const y of newestFirst(n.years, (y) => y.year)) {
-      const yearKey = `${nameKey}${SEP}${y.year ?? "undated"}`;
-      const yearLabel = y.year === null ? "No date" : String(y.year);
-      const yearOpen = open.has(yearKey);
+    if (isOpen)
+      out.push(
+        ...yearNodes(n.years, open, {
+          key: nameKey,
+          title: label,
+          depth: 1,
+          query: faceQuery(n.name),
+        }),
+      );
+  }
+  return out;
+}
+
+/** The years of an open line, newest first, and under each open one its
+ * months. */
+function yearNodes(
+  years: NameTreeYear[],
+  open: ReadonlySet<string>,
+  of: { key: string; title: string; depth: number; query: Partial<Query> },
+): NameNode[] {
+  const out: NameNode[] = [];
+  for (const y of newestFirst(years, (y) => y.year)) {
+    const yearKey = `${of.key}${SEP}${y.year ?? "undated"}`;
+    const yearLabel = y.year === null ? "No date" : String(y.year);
+    const yearOpen = open.has(yearKey);
+    out.push({
+      key: yearKey,
+      label: yearLabel,
+      depth: of.depth,
+      count: y.photos,
+      expanded: y.months.length > 0 ? yearOpen : undefined,
+      title: `${of.title} › ${yearLabel}`,
+      query: withDates(of.query, y.year),
+    });
+    if (!yearOpen || y.year === null) continue;
+    for (const m of y.months) {
+      const monthLabel = fmt.monthName(m.month);
       out.push({
-        key: yearKey,
-        label: yearLabel,
-        depth: 1,
-        count: y.photos,
-        expanded: y.months.length > 0 ? yearOpen : undefined,
-        title: `${label} › ${yearLabel}`,
-        query: faceDateQuery(n.name, y.year),
+        key: `${yearKey}${SEP}${m.month}`,
+        label: monthLabel,
+        depth: of.depth + 1,
+        count: m.photos,
+        title: `${of.title} › ${yearLabel} › ${monthLabel}`,
+        query: withDates(of.query, y.year, m.month),
       });
-      if (!yearOpen || y.year === null) continue;
-      for (const m of y.months) {
-        const monthLabel = fmt.monthName(m.month);
-        out.push({
-          key: `${yearKey}${SEP}${m.month}`,
-          label: monthLabel,
-          depth: 2,
-          count: m.photos,
-          title: `${label} › ${yearLabel} › ${monthLabel}`,
-          query: faceDateQuery(n.name, y.year, m.month),
-        });
-      }
+    }
+  }
+  return out;
+}
+
+/** By subject: the groups that hold any photo, under each open one its
+ * subjects A to Z, then years and months. A subject, also one only
+ * guessed, takes a drop; a group and the user's other keywords do not. */
+export function subjectTreeNodes(tree: SubjectGroupDto[], open: ReadonlySet<string>): NameNode[] {
+  const out: NameNode[] = [];
+  const groupOf = new Map(tree.flatMap((g) => g.all.map((s) => [s, g.all] as const)));
+  for (const g of tree) {
+    if (g.photos === 0) continue;
+    const isOpen = open.has(g.name);
+    out.push({
+      key: g.name,
+      label: g.name,
+      depth: 0,
+      count: g.photos,
+      expanded: isOpen,
+      title: g.name,
+      query: { subject: g.name },
+    });
+    if (!isOpen) continue;
+    out.push(
+      ...yearNodes(g.years, open, {
+        key: g.name,
+        title: g.name,
+        depth: 1,
+        query: { subject: g.name },
+      }),
+    );
+    for (const n of [...g.subjects].sort((a, b) => byName(a.name, b.name))) {
+      const name = n.name ?? "";
+      const key = `${g.name}${SEP}${name}`;
+      const title = `${g.name} › ${name}`;
+      const query = { subject: `${g.name}|${name}` };
+      const all = groupOf.get(name);
+      const subOpen = open.has(key);
+      out.push({
+        key,
+        label: name,
+        depth: 1,
+        count: n.photos,
+        expanded: n.years.length > 0 ? subOpen : undefined,
+        title,
+        query,
+        drop: all && { kind: "subject", name, others: all.filter((s) => s !== name) },
+      });
+      if (subOpen) out.push(...yearNodes(n.years, open, { key, title, depth: 2, query }));
     }
   }
   return out;

@@ -3147,3 +3147,11 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - Version 0.18.0 everywhere, and its release notes: aircraft videos (PR #175, ADR-090), sharper face and burst videos (PR #174, ADR-089).
 - No schema change (still v26): 0.15.0 to 0.18.0 open the same library. No new dependency.
+
+## The sidebar tree by subject (2026-12-28)
+
+- Asked for by the owner: a tree to explore the photos with no aircraft and no people (ADR-091). On `feat/subject-tree`.
+- **Core:** `Tags::subject_tree`, search filter `subject`. **App:** `subjects_tree`. **UI:** By subject, drop to correct, Help.
+- **Country, city and place name** (asked for by the owner the same day, ADR-092): three fields in the inspector, for the whole selection, kept as `Place|…` keywords. Not done: filling them in from GPS.
+- Tried on a copy of the owner's database, numbers only.
+- No schema change, no new dependency. Not done: macOS, CI, a try by the owner.

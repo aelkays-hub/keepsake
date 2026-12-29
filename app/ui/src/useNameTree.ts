@@ -1,5 +1,6 @@
 // The sidebar's trees by name (by aircraft: airline › type › registration
-// › year › month; by face: person › year › month): the whole tree loads at
+// › year › month; by face: person › year › month; by subject: group ›
+// subject › year › month): the whole tree loads at
 // once, again when the library changes; the old one stays on screen until
 // then. A registration's years, and a year's months, load when it is
 // opened (the calendar's counts for its search). The
@@ -11,9 +12,11 @@ import { api, emptyQuery } from "./api";
 import type { Bucket } from "./bindings/Bucket";
 import type { AircraftReportGroup } from "./bindings/AircraftReportGroup";
 import type { NameTreeNode } from "./bindings/NameTreeNode";
+import type { SubjectGroupDto } from "./bindings/SubjectGroupDto";
 import {
   aircraftTreeNodes,
   faceTreeNodes,
+  subjectTreeNodes,
   type DateLoad,
   type NameNode,
   type NameTreeKind,
@@ -21,7 +24,9 @@ import {
 import { keepOpenLevels, openLevels } from "./treeMemory";
 
 type Loaded =
-  { kind: "aircraft"; groups: AircraftReportGroup[] } | { kind: "face"; nodes: NameTreeNode[] };
+  | { kind: "aircraft"; groups: AircraftReportGroup[] }
+  | { kind: "face"; nodes: NameTreeNode[] }
+  | { kind: "subject"; subjects: SubjectGroupDto[] };
 
 export function useNameTree(kind: NameTreeKind | null, refresh: unknown) {
   const [st, setSt] = useState(() => ({
@@ -49,7 +54,9 @@ export function useNameTree(kind: NameTreeKind | null, refresh: unknown) {
     const load: Promise<Loaded> =
       kind === "aircraft"
         ? api.aircraftReport().then((r) => ({ kind: "aircraft", groups: r.byAirline }))
-        : api.facesTree().then((nodes) => ({ kind: "face", nodes }));
+        : kind === "face"
+          ? api.facesTree().then((nodes) => ({ kind: "face", nodes }))
+          : api.subjectsTree().then((subjects) => ({ kind: "subject", subjects }));
     load
       .then((t) => {
         if (live) setTree(t);
@@ -75,7 +82,9 @@ export function useNameTree(kind: NameTreeKind | null, refresh: unknown) {
     nodes =
       tree.kind === "aircraft"
         ? aircraftTreeNodes(tree.groups, st.open, dates)
-        : faceTreeNodes(tree.nodes, st.open);
+        : tree.kind === "face"
+          ? faceTreeNodes(tree.nodes, st.open)
+          : subjectTreeNodes(tree.subjects, st.open);
 
   // Load what an open line shows and has not loaded (for this library).
   const shown = new Set(dates.keys());

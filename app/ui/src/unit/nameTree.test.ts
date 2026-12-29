@@ -2,16 +2,17 @@ import { describe, expect, it } from "vitest";
 
 import {
   aircraftTreeNodes,
-  faceDateQuery,
   faceQuery,
   primaryQuery,
   faceTreeNodes,
   isNameTree,
   sameQuery,
   sortGroups,
+  subjectTreeNodes,
 } from "../nameTree";
 import type { AircraftReportGroup } from "../bindings/AircraftReportGroup";
 import type { NameTreeNode } from "../bindings/NameTreeNode";
+import type { SubjectGroupDto } from "../bindings/SubjectGroupDto";
 import { dragText } from "../treeDrop";
 
 const g = (
@@ -45,6 +46,7 @@ describe("trees by name", () => {
   it("knows its trees", () => {
     expect(isNameTree("aircraft")).toBe(true);
     expect(isNameTree("face")).toBe(true);
+    expect(isNameTree("subject")).toBe(true);
     expect(isNameTree("date")).toBe(false);
   });
 
@@ -153,13 +155,68 @@ describe("trees by name", () => {
     expect(faceQuery("Sara")).toEqual({ tags: ["People|Sara"] });
     expect(faceQuery(null)).toEqual({ unnamedFaces: true });
     expect(primaryQuery("Sara")).toEqual({ tags: ["People|Sara"], primaryPerson: "Sara" });
+  });
+
+  it("by subject: groups, subjects, then years and months; a subject takes a drop", () => {
+    const n = (name: string, photos: number): NameTreeNode => ({
+      name,
+      photos,
+      years: [
+        { year: 2024, photos: photos - 1, months: [{ month: 2, photos: photos - 1 }] },
+        { year: null, photos: 1, months: [] },
+      ],
+    });
+    const group = (
+      name: string,
+      photos: number,
+      subjects: NameTreeNode[],
+      all: string[] = [],
+    ): SubjectGroupDto => ({ name, photos, subjects, all, years: [] });
+    const tree = [
+      group("Animals", 5, [n("Dog", 2), n("Cat", 4)], ["Bird", "Cat", "Dog"]),
+      group("Water", 0, [], ["Lake", "Sea"]),
+      group("My keywords", 2, [n("Trip", 2)]),
+      group("Not sure", 2, [n("Sea", 2), n("People", 2)]),
+      { ...group("No subject yet", 3, []), years: n("", 3).years },
+    ];
+    const S = "\u001f";
+    const open = [
+      "Animals",
+      `Animals${S}Cat`,
+      `Animals${S}Cat${S}2024`,
+      "My keywords",
+      "Not sure",
+      "No subject yet",
+    ];
+    const nodes = subjectTreeNodes(tree, new Set(open));
+    expect(nodes.map((x) => [x.label, x.depth, x.count, x.drop?.kind])).toEqual([
+      ["Animals", 0, 5, undefined],
+      ["Cat", 1, 4, "subject"],
+      ["2024", 2, 3, undefined],
+      ["February", 3, 3, undefined],
+      ["No date", 2, 1, undefined],
+      ["Dog", 1, 2, "subject"],
+      // Water holds nothing: not shown.
+      ["My keywords", 0, 2, undefined],
+      ["Trip", 1, 2, undefined],
+      ["Not sure", 0, 2, undefined],
+      ["People", 1, 2, undefined],
+      ["Sea", 1, 2, "subject"],
+      ["No subject yet", 0, 3, undefined],
+      ["2024", 1, 2, undefined],
+      ["No date", 1, 1, undefined],
+    ]);
+    expect(nodes[3].title).toBe("Animals › Cat › 2024 › February");
     // A month ends on its own last day (a leap year here).
-    expect(faceDateQuery(null, 2024, 2)).toEqual({
-      unnamedFaces: true,
+    expect(nodes[3].query).toEqual({
+      subject: "Animals|Cat",
       from: "2024-02-01",
       to: "2024-02-29",
     });
-    expect(faceDateQuery("Sara", null)).toEqual({ tags: ["People|Sara"], undated: true });
+    expect(nodes[1].drop).toEqual({ kind: "subject", name: "Cat", others: ["Bird", "Dog"] });
+    // A guess confirmed: the others of its own group.
+    expect(nodes[10].drop).toEqual({ kind: "subject", name: "Sea", others: ["Lake"] });
+    expect(nodes[13].query).toEqual({ subject: "No subject yet", undated: true });
   });
 
   it("named airlines, types, registrations and people take a drop; the unnamed and dates do not", () => {

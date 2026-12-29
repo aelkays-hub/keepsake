@@ -2982,3 +2982,34 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 **Not done.** Aircraft are not turned or lined up by nose and tail, only by the box. A photo with a wrong registration is used as it is named. No sound. No new dependency, no schema change.
 
 **Tests.** `aircraft_video` (unit), `aircraft_video_tests.rs`, `aircraftVideo.test.ts`, `aircraft-videos.spec.ts`.
+
+## ADR-091 — The sidebar tree by subject
+
+**Status**: Accepted (2026-12-28, product owner: "for non aircraft, non people/faces pictures, I want to be able to have a tree to explore them"; then "Build it").
+
+**Decision** (`Tags::subject_tree`, `catalog/repo/subject_tree.rs`; a fifth button, **By subject**).
+- **Which items:** photos and videos with no aircraft (as the aircraft report counts them) and no people: no face, no `People` keyword, and no on-device AI tag for people that is sure. Those have trees of their own.
+- **Group › subject › year › month.** Eleven groups hold every tag of the built-in list; a test fails when a new tag has no group. An item is under each of its subjects, and counts once in a group.
+- **The user's own keywords win:** an item with a subject as keyword is only under that, also when the AI saw a face or an aircraft. Else the subjects the AI is sure of (`MIN_PROB`).
+- **Not sure:** items the AI only guessed at, by the guess, also a guess at people where no face was found. **No subject yet:** nothing known. **My keywords:** the user's other top keywords.
+- **Drop to correct:** photos dropped on a subject get it as keyword, in place of their own others of that group. The AI's tags stay on the photo but no longer place it. A group, My keywords and People take no drop.
+- **One definition:** the search filter `subject` (`Animals|Cat`) and the tree use the same SQL, so a line's count is what it opens. The search looks at the subject's own items first, not at the whole library.
+
+**Measured** on a copy of the owner's library, numbers only: 46,897 of 130,215 items; 13,774 under Not sure, 3,663 under No subject yet. In a debug build the tree takes 3.4 s, a line 0.05 to 0.4 s, Not sure 0.9 s; checking every item for each line took 2.3 s.
+
+**Not done.** Photos the AI is sure show people, but where no face was found, are in neither this tree nor By face. No bird species. No new dependency, no schema change.
+
+**Tests.** `subject_tree` (unit), `report_tests.rs`, `nameTree.test.ts`, `subject-tree.spec.ts`.
+
+## ADR-092 — Country, city and place name
+
+**Status**: Accepted (2026-12-28, product owner: "we need to have a country, city, place name as part of the attributes to tag the pictures").
+
+**Decision** (`places.ts`, `PlaceBlock.tsx`).
+- **Three fields in the inspector:** Country, City, Place name, for one photo or the whole selection. Enter or leaving a field saves it; emptying it clears it. Where the photos differ it says Mixed, and what is typed then replaces all. Places already used are suggested.
+- **Kept as keywords:** `Place|Country|Canada`, `Place|City|Toronto`, `Place|Name|CN Tower`, one of each per photo (`edit_replace_keywords`, as for aircraft). So they are in the sidecar, in the search's Tag filter, and need no schema change.
+- **Not a subject:** `Place` is no line of the tree by subject, and a photo with only a place is still under No subject yet.
+
+**Not done.** Filling places in from GPS: that needs a map service, which would be sent the photos' positions, or place data added to Keepsake. Either is the owner's decision. The standard XMP place fields (`photoshop:City` and others) are neither read nor written. No tree by place.
+
+**Tests.** `places.test.ts`, `places.spec.ts`; `report_tests.rs` for the tree.

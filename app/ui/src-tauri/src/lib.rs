@@ -317,6 +317,7 @@ pub fn run() {
             faces::faces_of_photo,
             faces::faces_people,
             faces::faces_tree,
+            faces::subjects_tree,
             faces::faces_name,
             faces::faces_tag_person,
             faces::faces_find,

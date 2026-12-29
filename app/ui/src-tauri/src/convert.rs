@@ -64,6 +64,7 @@ pub fn query(q: &Query) -> Result<SearchQuery, String> {
         unnamed_faces: q.unnamed_faces.unwrap_or(false),
         aircraft: q.aircraft.unwrap_or(false),
         two_registrations: q.two_registrations.unwrap_or(false),
+        subject: q.subject.clone(),
         // Filled in by `faces::query` (it needs the library).
         only: None,
         limit: None,

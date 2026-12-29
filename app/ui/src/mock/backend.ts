@@ -11,6 +11,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import type { AiAdviceDto } from "../bindings/AiAdviceDto";
 import type { Bucket } from "../bindings/Bucket";
 import type { NameTreeNode } from "../bindings/NameTreeNode";
+import type { SubjectGroupDto } from "../bindings/SubjectGroupDto";
 import type { RouteSuggestionDto } from "../bindings/RouteSuggestionDto";
 import type { CalendarLevelDto } from "../bindings/CalendarLevelDto";
 import type { CardItem } from "../bindings/CardItem";
@@ -687,6 +688,31 @@ function mockFaceTree(
       names.set(n, [...(names.get(n) ?? []), it.day]);
   }
   return mockTreeOf(names);
+}
+
+/** The mock's subjects, a few of each group, as `subjects_tree` has them. */
+const MOCK_SUBJECTS: [string, string[]][] = [
+  ["Animals", ["Bird", "Cat", "Dog"]],
+  ["Food & drink", ["Drink", "Food"]],
+  ["Nature", ["Flower", "Mountain"]],
+  ["Sky & weather", ["Sky", "Sunset"]],
+  ["Water", ["Beach", "Sea"]],
+];
+
+/** The nodes of the tree by subject an item is under (`Animals|Dog`): its
+ * own keywords' first, else its AI tags'; none for aircraft and people. */
+function mockSubjects(own: string[], ai: string[], face: boolean): string[] {
+  const top = (t: string) => t.split("|")[0];
+  if (own.some((t) => ["Aircraft", "Airplane", "People"].includes(top(t)))) return [];
+  const of = (tags: string[]) =>
+    MOCK_SUBJECTS.flatMap(([g, all]) =>
+      all.filter((s) => tags.some((t) => top(t) === s)).map((s) => `${g}|${s}`),
+    );
+  const mine = of(own);
+  if (mine.length > 0) return mine;
+  if (face || ai.includes("People")) return [];
+  const seen = of(ai);
+  return seen.length > 0 ? seen : ["No subject yet"];
 }
 
 /** Each name's photos' days, as tree nodes (the UI sorts them). */
@@ -1465,6 +1491,8 @@ export function installMock(): void {
       : [];
   /** Its keywords and AI tags. */
   const tagsOf = (i: number) => [...new Set([...(st.keywords.get(i) ?? []), ...aiTagsOf(i)])];
+  const subjectsOf = (i: number) =>
+    mockSubjects(st.keywords.get(i) ?? [], aiTagsOf(i), st.unnamedFaces.has(i));
   const matches = (q: Query) => (it: Item) => {
     if (hidden.has(it.i)) return false;
     const d = day(it.t);
@@ -1487,6 +1515,11 @@ export function installMock(): void {
     if (
       q.twoRegistrations &&
       tagsOf(it.i).filter((t) => t.startsWith("Aircraft|Registration|")).length < 2
+    )
+      return false;
+    if (
+      q.subject &&
+      !subjectsOf(it.i).some((s) => s === q.subject || s.startsWith(`${q.subject}|`))
     )
       return false;
     if (q.unnamedFaces && !st.unnamedFaces.has(it.i)) return false;
@@ -2577,6 +2610,42 @@ export function installMock(): void {
         }
         case "aircraft_report":
           return st.noAircraft ? { ...mockAircraftReport(), byAirline: [] } : mockAircraftReport();
+        case "subjects_tree": {
+          const days = new Map<string, (string | null)[]>();
+          const groups = new Map<string, number>();
+          for (const it of all) {
+            if (hidden.has(it.i)) continue;
+            const on = subjectsOf(it.i);
+            for (const s of on) days.set(s, [...(days.get(s) ?? []), day(it.t)]);
+            for (const g of new Set(on.map((s) => s.split("|")[0])))
+              groups.set(g, (groups.get(g) ?? 0) + 1);
+          }
+          const rest = mockTreeOf(new Map([[null, days.get("No subject yet") ?? []]]))[0];
+          const tree: SubjectGroupDto[] = MOCK_SUBJECTS.map(([name, names]) => ({
+            name,
+            photos: groups.get(name) ?? 0,
+            subjects: mockTreeOf(
+              new Map(
+                names.flatMap((s) => {
+                  const d = days.get(`${name}|${s}`);
+                  return d ? [[s, d] as const] : [];
+                }),
+              ),
+            ),
+            years: [],
+            all: names,
+          }));
+          return [
+            ...tree,
+            {
+              name: "No subject yet",
+              photos: rest.photos,
+              subjects: [],
+              years: rest.years,
+              all: [],
+            },
+          ];
+        }
         case "faces_tree": {
           const ids = new Set([...st.keywords.keys(), ...st.unnamedFaces]);
           return mockFaceTree(

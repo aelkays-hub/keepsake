@@ -658,6 +658,10 @@ textarea {
   margin: 8px 0;
   overflow-wrap: anywhere;
 }
+.inspector .places {
+  display: grid;
+  gap: 6px;
+}
 .inspector .edit {
   display: flex;
   justify-content: space-between;
@@ -1705,27 +1709,26 @@ pre.licence-text {
   font-size: 12px;
   padding: 2px 6px;
 }
-/* The four views (date, folder, aircraft, face): two by two, so each label
-   stays on one line in the sidebar's width. */
-.sidebar .tree-mode.four {
+/* The five views (date, folder, aircraft, face, subject): two by two and
+   the last across, so each label stays on one line in the sidebar's width. */
+.sidebar .tree-mode.five {
   display: grid;
   grid-template-columns: 1fr 1fr;
 }
-.sidebar .tree-mode.four button {
+.sidebar .tree-mode.five button {
   white-space: nowrap;
   justify-content: center;
+  border-radius: 0;
 }
-.sidebar .tree-mode.four button:nth-child(1) {
+.sidebar .tree-mode.five button:nth-child(1) {
   border-radius: 6px 0 0 0;
 }
-.sidebar .tree-mode.four button:nth-child(2) {
+.sidebar .tree-mode.five button:nth-child(2) {
   border-radius: 0 6px 0 0;
 }
-.sidebar .tree-mode.four button:nth-child(3) {
-  border-radius: 0 0 0 6px;
-}
-.sidebar .tree-mode.four button:nth-child(4) {
-  border-radius: 0 0 6px 0;
+.sidebar .tree-mode.five button:nth-child(5) {
+  grid-column: 1 / -1;
+  border-radius: 0 0 6px 6px;
 }
 .sidebar .tree-empty {
   margin: 4px 12px 8px;
