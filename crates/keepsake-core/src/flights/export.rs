@@ -446,8 +446,12 @@ pub fn to_csv(rows: &[ExportRow]) -> String {
 /// Write `rows` to `path` (a file beside it first, then renamed, so a
 /// half-written export is never left under the chosen name).
 pub fn write_csv(rows: &[ExportRow], path: &Path) -> Result<(), FlightsError> {
+    write_text(&to_csv(rows), path)
+}
+
+pub(crate) fn write_text(text: &str, path: &Path) -> Result<(), FlightsError> {
     let tmp = path.with_extension("csv.part");
-    std::fs::write(&tmp, to_csv(rows))?;
+    std::fs::write(&tmp, text)?;
     if let Err(e) = std::fs::rename(&tmp, path) {
         let _ = std::fs::remove_file(&tmp);
         return Err(e.into());

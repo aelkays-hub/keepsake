@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { api, fileUrl, pickFile, pickSaveCsv } from "../api";
 import { ContextMenu } from "./ContextMenu";
+import { MissingDetailsTab } from "./MissingDetailsTab";
 import type { Details } from "../bindings/Details";
 import type { FlightExportStatusDto } from "../bindings/FlightExportStatusDto";
 import type { FlightImportPreviewDto } from "../bindings/FlightImportPreviewDto";
@@ -76,6 +77,7 @@ export function FlightMatchingScreen() {
     { key: "export", label: "Export" },
     { key: "import", label: "Import" },
     { key: "review", label: "Review" },
+    { key: "missing", label: "Missing details" },
   ];
   return (
     <section
@@ -99,6 +101,7 @@ export function FlightMatchingScreen() {
       {tab === "export" && <ExportTab />}
       {tab === "import" && <ImportTab onReview={() => setTab("review")} />}
       {tab === "review" && <ReviewTab />}
+      {tab === "missing" && <MissingDetailsTab />}
     </section>
   );
 }

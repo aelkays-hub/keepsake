@@ -350,6 +350,17 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "flight-blanks",
+    title: "Aircraft: fill in missing flight numbers, airports and airlines from a file",
+    steps: [
+      "Open Tools → Flight matching → Missing details. It counts the aircraft photos with no flight number, From, To or airline.",
+      "Click Save as CSV…. Each photo is one line with its id and what is known; what is missing is blank.",
+      "Complete the blanks in a spreadsheet or another program. Keep the photo_id column as it is. Airports can be YYZ or CYYZ.",
+      "Click Choose file… and pick the completed file. You see how many blanks it would fill, and any line it cannot use.",
+      "Click Fill in. Only blanks are filled: what a photo has already is never changed. You can choose the same file again later to add more.",
+    ],
+  },
+  {
     id: "no-date",
     title: "Photos with no date: sort them by who and how old",
     steps: [

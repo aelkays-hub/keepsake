@@ -475,6 +475,14 @@ pub fn backup_path(library_root: &Path, now: chrono::DateTime<chrono::Utc>) -> P
     ))
 }
 
+/// Copy the catalog to `backup` before an import writes to it.
+pub(crate) fn copy_catalog(cat: &Catalog, backup: &Path) -> Result<(), FlightsError> {
+    if let Some(dir) = backup.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    Ok(cat.snapshot_to(backup)?)
+}
+
 /// Import `bytes` (the file's content, named `file_name`), which must be
 /// the file previewed (`expected_blake3`): copy the catalog to `backup`,
 /// then write each known photo's match.
@@ -494,10 +502,7 @@ pub fn apply(
     let parsed = parse(text)?;
     let (planned, _) = plan(cat, &parsed)?;
 
-    if let Some(dir) = backup.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    cat.snapshot_to(backup)?;
+    copy_catalog(cat, backup)?;
 
     let now = crate::jobs::now_ms();
     let backup_text = backup.display().to_string();

@@ -3112,3 +3112,21 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 **Not done.** Photos that failed before are not tried again by themselves: run Add route on them again.
 
 **Tests.** `route.rs` (the pace, the pause, the day not begun), `aircraft_tests.rs::a_photo_too_new_for_its_flights_waits_while_the_others_go_on`.
+
+## ADR-099 — Missing flight details: export the blanks, fill them from the file
+
+**Status**: Accepted (2026-12-29, product owner: "find all flights that have flight numbers, to, from airline and some of these values are missing, I want an export with the picture id and the information that is there, if it is missing then I want a blank, then we will need an import of this file to fill in the blanks").
+
+**Decision** (`flights/blanks.rs`, the app's `flight_blanks.rs`, `MissingDetailsTab.tsx`). Flight matching has a fourth tab, Missing details.
+- **Which photos.** Those with an airline, registration, flight number, From or To of the user's, but not all of airline, flight number, From and To. A tick box keeps only those with a flight number, From or To. AI suggestions do not count as known.
+- **The file.** `photo_id`, `file_name`, `taken` (local time), `registration`, `aircraft_type`, `airline`, `flight_number`, `from`, `to`. It starts with a byte order mark so Excel shows accents. Several values of one kind are joined with `|`.
+- **Only blanks are filled**, unlike accepting a match (ADR-075), which can replace. A value the photo has stays, and a file that says otherwise is listed in the preview. A blank registration is filled too; the type is only there to look flights up with.
+- **Values are checked and written as Add route writes them:** `ACA856` is `AC856`, `CYYZ` is `YYZ` with its country, an airline as the library already spells it. What cannot be a flight number, airport or registration is listed and left out. An airport code not in Keepsake's list is kept as typed, without a country.
+- **Columns by name, in any order.** A CSV saved by Excel as plain Windows text is read too.
+- **A copy of the catalog first,** then a few photos at a time in the background, with Stop. No journal: the same file again fills what is left.
+
+**Not the matching export** (ADR-075): that one is for finding flights from exact camera times, and its import never writes keywords by itself.
+
+**Measured** on a copy of the product owner's catalog (development build): 35,459 photos found in 1.2 seconds, and a file of all of them checked in 4.6.
+
+**Tests.** `flight_match_tests.rs` (`missing_details`), `flightMatching.test.ts`, `flight-matching.spec.ts`.

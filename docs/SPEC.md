@@ -128,6 +128,7 @@ The MVP ships a working camera-card ingest and a browsable, searchable library. 
 
 ### Flight matching
 
+- **Missing details** (Tools → Flight matching): the aircraft photos with no flight number, From, To or airline as a CSV file, one line per photo with its id, what is known, and a blank for what is missing; the completed file fills those blanks as keywords after a preview, and never changes a value a photo has (ADR-099).
 - **Export for flight matching** (Tools → Flight matching): one CSV row per photo from 2010 on (aviation photos only by default) with its capture time exactly as the camera wrote it, sub-seconds, offset, camera serial, lens, focal length, GPS, registration, fin, airline, type, keywords and caption, for a process outside Keepsake to match against historical flight data. Originals are only read; a summary at the end.
 - **Import flight matches**: a CSV keyed by photo id; a dry run first, a catalog copy before writing; results kept in fields of their own, never over the user's registration, keywords or caption (a disagreement is a conflict for review); importing again replaces only the photos in the file.
 - **Review**: filter by status and decision; accept one candidate or reject all; on request, add the route keywords of accepted matches (they flow to Flickr).

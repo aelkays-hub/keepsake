@@ -138,6 +138,8 @@ export interface MockState {
   /** Flight matching (ADR-075): an export in progress (polls left), and
    * the matches imported. */
   flights: { exportPolls: number | null; matches: FlightMatchDto[] };
+  /** Missing details (ADR-099): polls left while filling, and whether filled. */
+  blanks: { polls: number; filled: boolean };
   /** Edited photos folders (ADR-071). */
   editedFolders: string[];
   /** Upload to Flickr (ADR-046): `?flickr=app` (key saved) or
@@ -1370,6 +1372,7 @@ export function installMock(): void {
     },
     editedFolders: [],
     flights: { exportPolls: null, matches: [] },
+    blanks: { polls: 0, filled: false },
     suggest: new Map(),
     suggestWait: params.get("suggestWait") === "1" ? 1 : 0,
     history: [],
@@ -2169,6 +2172,8 @@ export function installMock(): void {
           if (title.startsWith("Folder for the database backups")) return "D:\\Backups";
           if (title.startsWith("Import flight matches"))
             return "C:\\Users\\me\\Documents\\matches.csv";
+          if (title.startsWith("Fill in the blanks"))
+            return "C:\\Users\\me\\Documents\\completed.csv";
           if (title.startsWith("Choose a sound")) return "C:\\Users\\me\\Videos\\flypast.mp4";
           if (!title.startsWith("Import fin numbers")) throw new Error(`mock: ${cmd}`);
           return "C:\\Users\\me\\Documents\\fins.csv";
@@ -2368,6 +2373,54 @@ export function installMock(): void {
         }
         case "flight_export_cancel":
           st.flights.exportPolls = null;
+          return null;
+        case "flight_blanks_scan":
+        case "flight_blanks_export":
+          if (st.blanks.filled) return { photos: 1, airline: 0, flightNumber: 0, from: 1, to: 0 };
+          return a.started
+            ? { photos: 40, airline: 2, flightNumber: 30, from: 5, to: 6 }
+            : { photos: 1300, airline: 2, flightNumber: 1290, from: 1265, to: 1266 };
+        case "flight_blanks_preview":
+          return {
+            fileBlake3: "cd".repeat(32),
+            rowsInFile: 1300,
+            photos: 1299,
+            registration: 0,
+            airline: 2,
+            flightNumber: 1290,
+            from: 1264,
+            to: 1266,
+            kept: ["line 7, DSC00007.JPG: Airline stays KLM, not Lufthansa"],
+            unknown: 1,
+            problems: ["line 9, DSC00009.JPG: Tronto is not an airport code (such as YYZ or CYYZ)"],
+          };
+        case "flight_blanks_fill":
+          st.blanks = { polls: 2, filled: false };
+          return {
+            running: true,
+            done: 0,
+            total: 0,
+            filled: null,
+            stopped: false,
+            problem: null,
+          };
+        case "flight_blanks_status": {
+          const left = st.blanks.polls;
+          if (left > 0) {
+            st.blanks.polls = left - 1;
+            if (left === 1) st.blanks.filled = true;
+          }
+          return {
+            running: left > 0,
+            done: left > 0 ? 640 : 1299,
+            total: 1299,
+            filled: left === 0 && st.blanks.filled ? 1299 : null,
+            stopped: false,
+            problem: null,
+          };
+        }
+        case "flight_blanks_stop":
+          st.blanks.polls = 0;
           return null;
         case "flight_import_preview":
           return mockFlightPreview();

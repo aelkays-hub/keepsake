@@ -28,6 +28,10 @@ import {
   previewHeadline,
   reviewsOf,
   statusesOf,
+  blanksFileName,
+  blanksLeftOut,
+  filledLines,
+  missingLines,
 } from "../flightMatching";
 
 const none: FlightFieldsDto = {
@@ -320,5 +324,35 @@ describe("flight matching words", () => {
     expect(keywordsLine({ added: 2, already: 1, otherRoute: 1, nothingToAdd: 0 })).toBe(
       "Keywords added to 2 photos; 1 had them already; 1 left alone: they have a route of their own.",
     );
+  });
+});
+
+describe("missing details", () => {
+  it("names the file by the day and says only what is missing", () => {
+    expect(blanksFileName(new Date(2026, 0, 5))).toBe(
+      "keepsake_missing_flight_details_20260105.csv",
+    );
+    expect(missingLines({ photos: 1200, airline: 0, flightNumber: 1200, from: 3, to: 0 })).toEqual([
+      "1,200 with no flight number",
+      "3 with no From",
+    ]);
+  });
+
+  it("says what a completed file fills and what it leaves", () => {
+    const p = {
+      fileBlake3: "",
+      rowsInFile: 4,
+      photos: 2,
+      registration: 0,
+      airline: 1,
+      flightNumber: 2,
+      from: 0,
+      to: 0,
+      kept: ["kept"],
+      unknown: 2,
+      problems: ["bad"],
+    };
+    expect(filledLines(p)).toEqual(["2 flight numbers", "1 airline"]);
+    expect(blanksLeftOut(p)).toEqual(["2 photo_ids not in this library", "bad", "kept"]);
   });
 });

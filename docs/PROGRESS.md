@@ -3234,3 +3234,7 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 ## Flight matching: a scroll bar each for the flights and the pictures (2026-12-29)
 
 - Reported by the owner: the picture grid could not be scrolled. The picture panel was pinned beside the list, so a grid taller than the window was cut off until the list's end. Review now fills the window, and its dates, flights and pictures each scroll by themselves, at any window width. On `fix/flight-matching-scroll`.
+
+## Flight matching: missing details (2026-12-29)
+
+- New tab, Missing details (ADR-099): save the aircraft photos with no flight number, From, To or airline as a CSV file with blanks, and fill only those blanks from the completed file. On `feat/flight-blanks`, on top of `fix/flight-matching-scroll`.

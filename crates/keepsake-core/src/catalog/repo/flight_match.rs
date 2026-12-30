@@ -18,6 +18,15 @@ define_repo!(
     FlightMatchRepo
 );
 
+/// A photo, its file name and when it was taken.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NamedPhoto {
+    pub id: AssetId,
+    pub primary_name: Option<String>,
+    pub capture_ts_ms: Option<i64>,
+    pub capture_utc_offset_min: Option<i64>,
+}
+
 /// A photo the export lists: what the catalog knows of it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExportAsset {
@@ -226,6 +235,49 @@ impl<M> FlightMatchRepo<'_, M> {
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Each photo's name and time, oldest first; undated last.
+    pub fn photos_named(&self) -> Result<Vec<NamedPhoto>, CatalogError> {
+        let mut st = self.conn.prepare(
+            "SELECT id, primary_name, capture_ts_ms, capture_utc_offset_min
+               FROM assets WHERE media_kind = 'photo'
+              ORDER BY capture_ts_ms IS NULL, capture_ts_ms, primary_name",
+        )?;
+        let rows = st.query_map([], |r| {
+            Ok(NamedPhoto {
+                id: r.get(0)?,
+                primary_name: r.get(1)?,
+                capture_ts_ms: r.get(2)?,
+                capture_utc_offset_min: r.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// The user's `Aircraft|<kind>|<value>` keywords of every item, by kind.
+    pub fn aircraft_values(
+        &self,
+    ) -> Result<HashMap<AssetId, HashMap<String, Vec<String>>>, CatalogError> {
+        let mut st = self.conn.prepare(
+            "SELECT x.asset_id, k.name, t.name
+               FROM tags r
+               JOIN tags k ON k.parent_id = r.id
+               JOIN tags t ON t.parent_id = k.id
+               JOIN asset_tags x ON x.tag_id = t.id
+              WHERE r.parent_id IS NULL AND r.name = ?1 AND x.source = 'user'
+              ORDER BY t.name",
+        )?;
+        let mut rows = st.query([crate::ai::aircraft::scan::TAG_PARENT])?;
+        let mut out: HashMap<AssetId, HashMap<String, Vec<String>>> = HashMap::new();
+        while let Some(r) = rows.next()? {
+            out.entry(r.get(0)?)
+                .or_default()
+                .entry(r.get(1)?)
+                .or_default()
+                .push(r.get(2)?);
+        }
+        Ok(out)
     }
 
     /// A photo's original and RAW companion files, on every volume that

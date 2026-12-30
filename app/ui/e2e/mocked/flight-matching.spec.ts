@@ -479,3 +479,36 @@ for (const width of [1700, 1200, 950]) {
     expect(await page.locator(".screen-main").evaluate((e) => e.scrollTop)).toBe(0);
   });
 }
+
+test("photos with missing details are saved, and the blanks filled from the file", async ({
+  page,
+}) => {
+  const screen = await open(page);
+  await screen.getByTestId("fm-tab-missing").click();
+  const found = screen.getByTestId("fm-blanks-found");
+  await expect(found).toContainText("1,300 photos with something missing");
+  await expect(found).toContainText("1,290 with no flight number");
+  await screen.getByTestId("fm-blanks-started").check();
+  await expect(found).toContainText("40 photos");
+  await screen.getByTestId("fm-blanks-started").uncheck();
+  await expect(found).toContainText("1,300 photos");
+  await screen.getByTestId("fm-blanks-save").click();
+  await expect(screen.getByTestId("fm-blanks-saved")).toContainText("Saved 1,300 photos to");
+
+  // What the file would do, then doing it.
+  await screen.getByTestId("fm-blanks-choose").click();
+  const preview = screen.getByTestId("fm-blanks-preview");
+  await expect(preview).toContainText("1,299 photos of 1,300 in the file would be filled in");
+  await expect(preview).toContainText("1,266 To");
+  await expect(screen.getByTestId("fm-blanks-left-out").getByRole("listitem")).toHaveText([
+    "1 photo_id not in this library",
+    /Tronto is not an airport code/,
+    /Airline stays KLM, not Lufthansa/,
+  ]);
+  await screen.getByTestId("fm-blanks-fill").click();
+  await expect(preview).toBeHidden();
+  await expect(screen.getByTestId("fm-blanks-progress")).toBeVisible();
+  await expect(screen.getByTestId("fm-blanks-done")).toHaveText("Filled in 1,299 photos.");
+  // Counted again.
+  await expect(found).toContainText("1 photo with something missing");
+});

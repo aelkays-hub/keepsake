@@ -6,6 +6,21 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 
 ---
 
+## Flight matching: missing details
+
+Windows and macOS alike.
+
+1. Open **Tools → Flight matching → Missing details**.
+   - **Expected:** how many aircraft photos have something missing, and how many lack each of flight number, From, To and airline.
+2. Tick **Only photos that have part of a flight already**, then **Save as CSV…** and open the file.
+   - **Expected:** one line per photo with its photo_id; what is missing is blank.
+3. On two lines, fill in a blank flight number, From or To. On another, change an airline that is there. Save it as CSV and click **Choose file…**.
+   - **Expected:** the two photos would be filled in; the changed airline is listed under Left as it is.
+4. Click **Fill in 2 photos**, then look at those photos' keywords.
+   - **Expected:** the new keywords are there (an airport with its country), and the others are as before.
+5. Choose the same file again.
+   - **Expected:** There is nothing in this file to fill in.
+
 ## Flight matching: two scroll bars
 
 Windows and macOS alike. Needs imported flight matches.

@@ -2364,6 +2364,45 @@ dto! {
         pub warnings: Vec<String>,
     }
 
+    /// Aircraft photos with a flight detail missing, and how many lack each.
+    pub struct FlightBlanksDto {
+        pub photos: u32,
+        pub airline: u32,
+        pub flight_number: u32,
+        pub from: u32,
+        pub to: u32,
+    }
+
+    /// What filling the blanks from a file would do.
+    pub struct FlightBlanksPreviewDto {
+        pub file_blake3: String,
+        pub rows_in_file: u32,
+        /// Photos that get something.
+        pub photos: u32,
+        /// Values added.
+        pub registration: u32,
+        pub airline: u32,
+        pub flight_number: u32,
+        pub from: u32,
+        pub to: u32,
+        /// Where the file differs from the photo, which keeps its own.
+        pub kept: Vec<String>,
+        /// Ids of no photo in this library.
+        pub unknown: u32,
+        pub problems: Vec<String>,
+    }
+
+    /// How filling the blanks stands, or how the last time went.
+    pub struct FlightBlanksStatusDto {
+        pub running: bool,
+        pub done: u32,
+        pub total: u32,
+        /// Photos filled, once it is over.
+        pub filled: Option<u32>,
+        pub stopped: bool,
+        pub problem: Option<String>,
+    }
+
     /// What an import wrote.
     pub struct FlightImportResultDto {
         pub preview: FlightImportPreviewDto,
