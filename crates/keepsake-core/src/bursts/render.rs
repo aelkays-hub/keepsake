@@ -60,6 +60,27 @@ pub fn frames(at_ms: &[i64], speed: f32) -> Vec<u32> {
     out
 }
 
+/// Where each photo is among the frames, for a video held steady: at its own
+/// time, mostly between two frames. Moved to the nearest frame, the steps of 9
+/// photos a second last 7, 7 and 6 frames, and the picture runs in jerks. Only
+/// photos closer together than the frames are put on one each ([`frames`]).
+fn places(at_ms: &[i64], speed: f32) -> Vec<f64> {
+    let speed = if speed > 0.0 { f64::from(speed) } else { 1.0 };
+    let first = at_ms.first().copied().unwrap_or(0);
+    let own: Vec<f64> = (at_ms.iter())
+        .map(|t| (t - first) as f64 * f64::from(FPS) / 1000.0 / speed)
+        .collect();
+    if own.windows(2).all(|w| w[1] - w[0] >= 1.0) {
+        return own;
+    }
+    on_frames(at_ms, speed as f32)
+}
+
+/// Each photo on a frame of its own.
+fn on_frames(at_ms: &[i64], speed: f32) -> Vec<f64> {
+    frames(at_ms, speed).into_iter().map(f64::from).collect()
+}
+
 /// The photos the video has a frame for: played faster, a quick burst has more
 /// photos than there are frames, and with all of them in it the video would
 /// run slower than asked. Never fewer than two.
@@ -194,7 +215,14 @@ pub fn write_frames(
     cancel: &AtomicBool,
     sink: &mut dyn FrameSink,
 ) -> Result<u32, Error> {
-    let frames = frames(&plan.at_ms, speed);
+    // Not held steady, every photo is in the video as it is.
+    let places = if steady {
+        places(&plan.at_ms, speed)
+    } else {
+        on_frames(&plan.at_ms, speed)
+    };
+    let n = places.len();
+    let last = places.last().map_or(0, |p| p.round() as u32);
     let mut written = 0;
     let mut push = |f: &RgbImage| -> Result<(), Error> {
         if cancel.load(Ordering::Relaxed) {
@@ -205,25 +233,26 @@ pub fn write_frames(
     };
     if let Some(l) = steady.then(|| plan.layers()).flatten() {
         // Only the photos around are kept unpacked.
-        let mut open: Vec<Option<Photo>> = frames.iter().map(|_| None).collect();
-        let mut next = 0;
-        for k in 0..frames.len() {
+        let mut open: Vec<Option<Photo>> = places.iter().map(|_| None).collect();
+        let (mut next, mut k) = (0, 0);
+        for i in 0..=last {
+            let i = f64::from(i);
+            while k + 1 < n && places[k + 1] <= i {
+                k += 1;
+            }
             let needs = l.needs(k);
             open[..needs.start].iter_mut().for_each(|p| *p = None);
             while next < needs.end {
                 open[next] = Some(l.photo(next, photo(next)?));
                 next += 1;
             }
-            let steps = frames.get(k + 1).map_or(1, |to| to - frames[k]);
-            for i in 0..steps {
-                let t = i as f32 / steps as f32;
-                push(&l.frame(k, t, size, &|q| open.get(q).and_then(Option::as_ref)))?;
-            }
+            let t = (places.get(k + 1)).map_or(0.0, |to| (i - places[k]) / (to - places[k]));
+            push(&l.frame(k, t as f32, size, &|q| open.get(q).and_then(Option::as_ref)))?;
         }
         return Ok(written);
     }
     let way = |k: usize| -> Field { field(&plan.photos[k], &plan.photos[k + 1]) };
-    let mut ways: Vec<Option<Field>> = vec![None; frames.len().saturating_sub(1)];
+    let mut ways: Vec<Option<Field>> = vec![None; n.saturating_sub(1)];
     let views = if steady {
         let moves: Vec<(f32, f32)> = (ways.iter_mut().enumerate())
             .map(|(k, w)| {
@@ -233,17 +262,19 @@ pub fn write_frames(
             .collect();
         views(&moves, &plan.times())
     } else {
-        vec![View::WHOLE; frames.len()]
+        vec![View::WHOLE; n]
     };
     let mut before: Option<Picture> = None;
-    for k in 0..frames.len() {
+    let mut i = 1;
+    for k in 0..n {
         let pic = Picture::new(photo(k)?);
         if let Some(a) = &before {
-            let (from, to) = (frames[k - 1], frames[k]);
+            let (from, to) = (places[k - 1], places[k]);
             let f = ways[k - 1].take().unwrap_or_else(|| way(k - 1));
-            // The photo itself is the last of them.
-            for i in 1..=to - from {
-                let t = i as f32 / (to - from) as f32;
+            // Up to the photo itself; the last one may be just before a frame.
+            while f64::from(i) <= to || (k + 1 == n && i <= last) {
+                let t = ((f64::from(i) - from) / (to - from)).min(1.0) as f32;
+                i += 1;
                 let view = views[k - 1].towards(views[k], t);
                 push(&between(a, &pic, &f, t, view, size))?;
             }
@@ -572,6 +603,27 @@ mod tests {
         assert_eq!(frames(&at, 0.5), [0, 40, 80, 160]);
         assert_eq!(frames(&[5, 6, 7], 1.0), [0, 1, 2]);
         assert!(frames(&[], 1.0).is_empty());
+    }
+
+    /// Seen as jitter: at 9 photos a second every third step was a frame
+    /// shorter than the others.
+    #[test]
+    fn a_steady_pace_stays_steady_whatever_the_rate() {
+        let at: Vec<i64> = (0..18).map(|k| k * 1000 / 9).collect();
+        let steps = |p: Vec<f64>| -> Vec<f64> { p.windows(2).map(|w| w[1] - w[0]).collect() };
+        let uneven = |s: Vec<f64>| {
+            let (l, h) = s
+                .iter()
+                .fold((f64::MAX, 0.0f64), |(l, h), &v| (l.min(v), h.max(v)));
+            h / l
+        };
+        assert!(uneven(steps(on_frames(&at, 1.0))) > 1.16);
+        assert!(uneven(steps(places(&at, 1.0))) < 1.02);
+        // It lasts as long as before.
+        assert_eq!(places(&at, 1.0)[17].round() as u32, frames(&at, 1.0)[17]);
+        // Closer together than the frames: one each.
+        assert_eq!(places(&[5, 6, 7], 1.0), [0.0, 1.0, 2.0]);
+        assert!(places(&[], 1.0).is_empty());
     }
 
     #[test]
