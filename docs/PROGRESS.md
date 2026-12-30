@@ -3242,3 +3242,8 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 ## Split one name into several people (2026-12-30)
 
 - Tools → Names → Split… (ADR-100): the faces under one name, sorted by who they look like, each group given its own name. The batch of faces with ticks moved from the Face report to `FaceBatch.tsx`, used by both. No schema change, no new dependency. On `feat/split-person`, on top of `feat/flight-blanks`.
+
+## Version 0.20.0 (2026-12-30)
+
+- Version 0.20.0 everywhere, and its release notes: splitting one name into several people (ADR-100), missing flight details (ADR-099) and the scroll bars in Flight matching, all in PR #186.
+- No schema change (still v26): 0.15.0 to 0.20.0 open the same library. No new dependency.

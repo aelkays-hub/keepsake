@@ -1,3 +1,25 @@
+# Keepsake 0.20.0
+
+Version 0.20.0 lets you split one name into several people, and fill in missing flight details from a spreadsheet. It has everything in 0.19.0. No schema change: 0.15.0 to 0.20.0 open the same library.
+
+## New in 0.20.0
+
+**Split one name into several people**
+- For faces that were named together, such as several children: **Tools → Names → Split…**, or right-click the name under By face and choose **Split into people…**
+- Faces that look like people you have already named come first, with that name filled in. The rest are in groups that look alike. Untick the wrong ones, type the right name and click **Name**. You have 2 seconds to undo.
+- **Sort again** uses the names you have just given to find more of each person. Move the slider to **Stricter** if a group mixes two people.
+- Only the faces you name change. Other people in the photos keep their names.
+
+**Missing flight details**
+- **Tools → Flight matching → Missing details** finds the aircraft photos with no flight number, From, To or airline, and saves them as a CSV file with those left blank.
+- Complete the file in a spreadsheet and choose it again: Keepsake shows what it would fill in, then fills only the blanks. What a photo already has is never replaced. Your catalog is copied first.
+
+## Fixed in 0.20.0
+
+- **Flight matching:** the dates, flights and pictures each have their own scroll bar. Before, a long list of pictures could not be scrolled to its end.
+
+Original photos and videos are never changed.
+
 # Keepsake 0.19.0
 
 Version 0.19.0 is about people: correct a name in every photo at once, and let Keepsake match new photos to the people you have already named. It also adds a location report and better face videos. It has everything in 0.18.2. No schema change: 0.15.0 to 0.19.0 open the same library.
