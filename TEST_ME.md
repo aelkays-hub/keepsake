@@ -6,6 +6,19 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 
 ---
 
+## Split one name into several people
+
+Windows and macOS alike. Needs several people named together, such as "The kids".
+
+1. Open **Tools → Names** and click **Split…** beside that name.
+   - **Expected:** first the faces that look like people already named, with their name in the box; then groups that look alike.
+2. Untick any wrong face in a group, type the right name and click **Name**. Click **Undo** within 2 seconds, then **Name** again.
+   - **Expected:** Undo saves nothing. The second time, the faces leave the page and the count goes down.
+3. Click **Sort again**.
+   - **Expected:** more faces of the person just named are offered under their name.
+4. Open a photo that also has someone else in it.
+   - **Expected:** the child has the new name and the other person kept theirs.
+
 ## Flight matching: missing details
 
 Windows and macOS alike.

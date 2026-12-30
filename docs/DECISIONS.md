@@ -3130,3 +3130,18 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 **Measured** on a copy of the product owner's catalog (development build): 35,459 photos found in 1.2 seconds, and a file of all of them checked in 4.6.
 
 **Tests.** `flight_match_tests.rs` (`missing_details`), `flightMatching.test.ts`, `flight-matching.spec.ts`.
+
+## ADR-100 — Split one name into several people
+
+**Status**: Accepted (2026-12-30, product owner: faces of several children were named together, "now I want to go back and give the right names").
+
+**Before.** A named face could be renamed one at a time in the viewer. Names changes everyone under a name together, and Name and find and Match faces only look at faces with no name, so the others under the shared name were never offered.
+
+**Decision** (`ai/faces/split.rs`, `SplitFacesScreen.tsx`, `FaceBatch.tsx`). Tools → Names → Split…, or Split into people… on a person in the sidebar.
+- **First, the faces that look like someone else already named,** by Match faces' rules (ADR-096), with that name filled in. So naming a few of a person and sorting again finds more of them.
+- **Then look-alike groups,** as in Report → Faces, at least 65% alike (0.60 there), as people named together are often brothers and sisters. A slider goes from 55 to 90%. Measured on the product owner's library: 1,415 faces of 12 people pooled together were 99% grouped with their own person's. Brothers and sisters may do worse, so nothing is named by itself.
+- **Only the faces named move** (`people::name_faces`): other people in the photos keep their names, unlike dropping photos on a name (ADR-053). The keyword and sidecar of each photo follow; the photos are never written.
+- **Take the name off** puts faces back with the faces with no name.
+- **Named by the keyword only:** photos that have the name with no face behind it are left, and the screen links to them once no face is left.
+
+**Tests.** `face_store_tests.rs`, `split-faces.spec.ts`.

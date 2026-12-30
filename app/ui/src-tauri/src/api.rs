@@ -685,6 +685,22 @@ dto! {
         pub small: u64,
     }
 
+    /// One name's faces sorted into the people they look like (ADR-100).
+    pub struct FaceSplitDto {
+        pub person: PersonDto,
+        /// The photos with their name: with no face left, those named by
+        /// the keyword only.
+        #[ts(type = "number")]
+        pub photos: u64,
+        /// The faces that look like someone else already named.
+        pub like: Vec<KnownPersonDto>,
+        /// The others: groups that look alike, and the rest.
+        pub rest: FaceGroupsDto,
+        /// What `rest.match_pct` can be set to.
+        pub min_pct: u8,
+        pub max_pct: u8,
+    }
+
     /// What naming several faces at once did (ADR-068).
     pub struct NameFacesDto {
         pub person: PersonDto,

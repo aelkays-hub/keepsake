@@ -124,7 +124,11 @@ impl Group {
 /// 1,496 named faces under Name and find's minimum, 99% were grouped
 /// with their own person's.
 pub fn group_unnamed(faces: Vec<FaceRow>, cut: f32) -> FaceGroups {
-    let cut = group_match(cut);
+    group_alike(faces, group_match(cut))
+}
+
+/// [`group_unnamed`] for any faces, at least exactly `cut` alike.
+pub(super) fn group_alike(faces: Vec<FaceRow>, cut: f32) -> FaceGroups {
     let (mut usable, mut alone): (Vec<(FaceRow, Embedding)>, Vec<FaceRow>) =
         (Vec::new(), Vec::new());
     for f in faces {

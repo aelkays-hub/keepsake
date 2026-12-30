@@ -66,6 +66,7 @@ export type Screen =
   | "help"
   | "duplicates"
   | "match-faces"
+  | "split-faces"
   | "names"
   | "about";
 
@@ -114,6 +115,8 @@ export interface UiState {
   editAdvice: EditAdviceJob | null;
   /** The face video (ADR-077): whose. */
   faceVideo: { name: string } | null;
+  /** Whose faces the Split into people screen shows. */
+  splitName: string | null;
   /** Read aircraft's review window (ADR-041): what is read. */
   aircraftReview: AircraftJob | null;
   /** Read aircraft with AI (ADR-060): the photo and AI the
@@ -239,6 +242,8 @@ export type Msg =
     }
   | { t: "editAdvice"; job: EditAdviceJob | null }
   | { t: "faceVideo"; job: { name: string } | null }
+  /** Split into people, for this name. */
+  | { t: "splitFaces"; name: string }
   | { t: "aircraftReview"; job: AircraftJob | null }
   | { t: "cloudHint"; ask: CloudHintAsk | null }
   | { t: "route"; job: RouteJob | null }
@@ -271,6 +276,7 @@ export const initial: UiState = {
   nameFind: null,
   editAdvice: null,
   faceVideo: null,
+  splitName: null,
   aircraftReview: null,
   cloudHint: null,
   route: null,
@@ -424,6 +430,8 @@ export function reduce(s: UiState, m: Msg): UiState {
       return { ...s, nameFind: m.photo };
     case "editAdvice":
       return { ...s, editAdvice: m.job };
+    case "splitFaces":
+      return { ...s, screen: "split-faces", splitName: m.name, viewer: false };
     case "faceVideo":
       return { ...s, faceVideo: m.job };
     case "aircraftReview":

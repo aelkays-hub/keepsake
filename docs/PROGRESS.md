@@ -3238,3 +3238,7 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 ## Flight matching: missing details (2026-12-29)
 
 - New tab, Missing details (ADR-099): save the aircraft photos with no flight number, From, To or airline as a CSV file with blanks, and fill only those blanks from the completed file. On `feat/flight-blanks`, on top of `fix/flight-matching-scroll`.
+
+## Split one name into several people (2026-12-30)
+
+- Tools → Names → Split… (ADR-100): the faces under one name, sorted by who they look like, each group given its own name. The batch of faces with ticks moved from the Face report to `FaceBatch.tsx`, used by both. No schema change, no new dependency. On `feat/split-person`, on top of `feat/flight-blanks`.

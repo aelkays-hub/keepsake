@@ -52,12 +52,23 @@ pub fn known_match(cut: f32) -> f32 {
 pub fn matches(cat: &Catalog, cut: f32) -> Result<KnownFaces, AiError> {
     let cut = known_match(cut);
     let unnamed = cat.read(|tx| tx.faces().unnamed())?;
-    let mut out = KnownFaces {
+    Ok(KnownFaces {
         unnamed: unnamed.len() as u64,
         small: unnamed.iter().filter(|f| !big_enough(f)).count() as u64,
-        people: Vec::new(),
-    };
-    let faces: Vec<FaceRow> = unnamed
+        people: match_to_people(cat, unnamed, None, cut)?,
+    })
+}
+
+/// Each of `faces` with the person named it is most like, by the rules of
+/// [`matches`]; `except` is not compared with. The most faces first.
+pub(super) fn match_to_people(
+    cat: &Catalog,
+    faces: Vec<FaceRow>,
+    except: Option<i64>,
+    cut: f32,
+) -> Result<Vec<KnownPerson>, AiError> {
+    let mut out: Vec<KnownPerson> = Vec::new();
+    let faces: Vec<FaceRow> = faces
         .into_iter()
         .filter(|f| f.model == MODEL_ID && big_enough(f))
         .collect();
@@ -68,7 +79,8 @@ pub fn matches(cat: &Catalog, cut: f32) -> Result<KnownFaces, AiError> {
     // Each face's best person and how alike, and the next best's likeness.
     let mut best: Vec<Option<(usize, f32)>> = vec![None; faces.len()];
     let mut next: Vec<f32> = vec![f32::MIN; faces.len()];
-    let people = cat.read(|tx| tx.faces().people())?;
+    let mut people = cat.read(|tx| tx.faces().people())?;
+    people.retain(|p| Some(p.id) != except);
     let mut confirmed_n = vec![0u64; people.len()];
     let mut named_in: HashSet<(usize, AssetId)> = HashSet::new();
     for (i, p) in people.iter().enumerate() {
@@ -132,13 +144,13 @@ pub fn matches(cat: &Catalog, cut: f32) -> Result<KnownFaces, AiError> {
                 .total_cmp(&a.likeness.unwrap_or(0.0))
                 .then(a.id.cmp(&b.id))
         });
-        out.people.push(KnownPerson {
+        out.push(KnownPerson {
             person: people[i].clone(),
             confirmed: confirmed_n[i],
             faces,
         });
     }
-    out.people.sort_by(|a, b| {
+    out.sort_by(|a, b| {
         b.faces
             .len()
             .cmp(&a.faces.len())

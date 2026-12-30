@@ -341,6 +341,7 @@ pub fn run() {
             faces::faces_report,
             faces::faces_unnamed_groups,
             faces::faces_name_many,
+            faces::faces_split,
             faces::faces_known,
             faces::faces_known_count,
             faces::faces_known_answer,

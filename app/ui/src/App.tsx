@@ -33,6 +33,7 @@ import { FlightMatchingScreen } from "./components/FlightMatchingScreen";
 import { ReportScreen } from "./components/ReportScreen";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { Sidebar } from "./components/Sidebar";
+import { SplitFacesScreen } from "./components/SplitFacesScreen";
 import { StatusBar } from "./components/StatusBar";
 import { TimeShiftDialog } from "./components/TimeShiftDialog";
 import { Toolbar } from "./components/Toolbar";
@@ -164,6 +165,12 @@ function Main() {
     return (
       <main className="main screen-main" aria-label="Match faces">
         <MatchFacesScreen />
+      </main>
+    );
+  if (s.screen === "split-faces" && s.splitName)
+    return (
+      <main className="main screen-main" aria-label="Split into people">
+        <SplitFacesScreen key={s.splitName} name={s.splitName} />
       </main>
     );
   if (s.screen === "names")

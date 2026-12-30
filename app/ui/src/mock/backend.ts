@@ -3281,7 +3281,15 @@ export function installMock(): void {
             return [...all.values()].sort((x, y) => x.localeCompare(y));
           };
           if (cmd === "names_list")
-            return list().map((name) => ({ name, photos: photosOf(name).length, faces: 0 }));
+            return list().map((name) => ({
+              name,
+              photos: photosOf(name).length,
+              faces: [...st.faceRows.values()].filter(
+                (f) =>
+                  f.state === "confirmed" &&
+                  st.people.some((p) => p.id === f.person && key(p.name) === key(name)),
+              ).length,
+            }));
           if (cmd === "names_together") {
             const b = new Set(photosOf(String(a.b)));
             return photosOf(String(a.a)).filter((i) => b.has(i)).length;
@@ -3331,6 +3339,7 @@ export function installMock(): void {
         case "faces_not_face":
         case "faces_report":
         case "faces_unnamed_groups":
+        case "faces_split":
         case "faces_name_many":
         case "faces_known":
         case "faces_known_count":
@@ -3444,6 +3453,43 @@ export function installMock(): void {
               matchPct: Math.max(60, st.facesMatch),
             };
           }
+          if (cmd === "faces_split") {
+            // Split into people (ADR-100): the pretend people behind a name.
+            const p = st.people.find(
+              (x) => x.name.toLowerCase() === String(a.name).trim().toLowerCase(),
+            );
+            if (!p) throw `no face is named ${String(a.name)}`;
+            const mine = [...st.faceRows.values()].filter(
+              (f) => f.person === p.id && f.state === "confirmed",
+            );
+            const like = new Map<number, MockFace[]>();
+            const rest = new Map<number, MockFace[]>();
+            for (const f of mine) {
+              const other = [...st.faceRows.values()].find(
+                (x) => x.state === "confirmed" && x.person !== p.id && x.who === f.who,
+              );
+              const to = other?.person ? like : rest;
+              const k = other?.person ?? f.who;
+              to.set(k, [...(to.get(k) ?? []), f]);
+            }
+            const groups = [...rest.values()].sort((x, y) => y.length - x.length);
+            return {
+              person: personDto(p),
+              photos: [...st.keywords.values()].filter((k) => k.includes(`People|${p.name}`))
+                .length,
+              like: [...like].map(([id, fs]) => ({
+                person: personDto(st.people.find((x) => x.id === id)!),
+                faces: fs.map((f) => ({ ...dto(f), likeness: 80 })),
+              })),
+              rest: {
+                groups: groups.filter((g) => g.length > 1).map((g) => g.map(dto)),
+                alone: groups.filter((g) => g.length < 2).flatMap((g) => g.map(dto)),
+                matchPct: Number(a.alikePct ?? 65),
+              },
+              minPct: 55,
+              maxPct: 90,
+            };
+          }
           if (cmd.startsWith("faces_known")) {
             // Match faces (ADR-096): the pretend person someone's confirmed
             // faces are of, once a photo.
@@ -3504,7 +3550,14 @@ export function installMock(): void {
               const f = st.faceRows.get(id);
               if (!f || f.state === "hidden" || f.state === "stranger" || photos.has(f.photo))
                 continue;
+              // The name it had comes off the photo with its last face there.
+              const was = st.people.find((x) => x.id === f.person);
               f.person = p.id;
+              if (was && !facesOf(f.photo).some((x) => x.person === was.id))
+                st.keywords.set(
+                  f.photo,
+                  (st.keywords.get(f.photo) ?? []).filter((k) => k !== `People|${was.name}`),
+                );
               f.state = "confirmed";
               f.likeness = null;
               f.rejected.delete(p.id);

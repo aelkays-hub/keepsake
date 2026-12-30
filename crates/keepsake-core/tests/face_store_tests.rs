@@ -1155,7 +1155,7 @@ fn people_the_user_does_not_know_leave_the_list_and_can_come_back() {
         &mut w,
         "p1.jpg",
         t,
-        &[face_with(0.1, stranger(0)), face_with(0.6, stranger(1))],
+        &[face_with(0.1, stranger(0)), face_with(0.6, stranger(0))],
     );
     let sara = face_of(&w, p0, 0);
     people::name_face(&w.lib, &mut w.cat, sara, "Sara", 1).unwrap();
@@ -1189,7 +1189,7 @@ fn people_the_user_does_not_know_leave_the_list_and_can_come_back() {
     // Searched again: not back in the list, and still known as a stranger.
     w.cat
         .write(|tx| {
-            let again = [face_with(0.101, stranger(0)), face_with(0.6, stranger(1))];
+            let again = [face_with(0.101, stranger(0)), face_with(0.6, stranger(0))];
             tx.faces().save_scan(p1, "m2", 1024, 768, &again, 4)
         })
         .unwrap();
@@ -1635,4 +1635,104 @@ fn a_change_of_name_cut_short_is_finished() {
     assert_eq!(people_named(&w), ["Tom 2 2"]);
     assert!(names::unfinished(&w.lib).unwrap().is_empty());
     assert!(!sidecars_text(&w.lib.sidecars_dir()).contains("Tm"));
+}
+
+#[test]
+fn a_name_that_is_several_people_is_split() {
+    use keepsake_core::ai::faces::split;
+    let mut w = world(6);
+    let t = Some(Y2020);
+    // "The kids" are a girl (p0, p1, p3, p4) and a boy (p2, p3), and Mum is
+    // in p0 too.
+    let mum = |x| face_with(x, emb(0));
+    let p0 = photo_with(&mut w, "p0.jpg", t, &[face_with(0.1, emb(128)), mum(0.6)]);
+    let p1 = photo_with(&mut w, "p1.jpg", t, &[face_with(0.1, emb(126))]);
+    let p2 = photo_with(&mut w, "p2.jpg", t, &[face_with(0.1, stranger(0))]);
+    let p3 = photo_with(
+        &mut w,
+        "p3.jpg",
+        t,
+        &[face_with(0.1, emb(127)), face_with(0.6, stranger(0))],
+    );
+    let p4 = photo_with(&mut w, "p4.jpg", t, &[face_with(0.1, emb(125))]);
+    let before = hashes(&w.media);
+    let f = |w: &World, p, n| face_of(w, p, n);
+    let (g0, g1, b2, g3, b3, g4) = (
+        f(&w, p0, 0),
+        f(&w, p1, 0),
+        f(&w, p2, 0),
+        f(&w, p3, 0),
+        f(&w, p3, 1),
+        f(&w, p4, 0),
+    );
+    for id in [g0, g1, b2, g3, b3, g4] {
+        people::name_face(&w.lib, &mut w.cat, id, "The kids", 1).unwrap();
+    }
+    let m = f(&w, p0, 1);
+    people::name_face(&w.lib, &mut w.cat, m, "Mum", 1).unwrap();
+    let ids = |v: &[keepsake_core::catalog::FaceRow]| -> Vec<i64> {
+        let mut v: Vec<i64> = v.iter().map(|f| f.id).collect();
+        v.sort();
+        v
+    };
+    let look = |w: &World| {
+        split::split(
+            &w.cat,
+            "the KIDS",
+            people::DEFAULT_MATCH,
+            split::DEFAULT_ALIKE,
+        )
+        .unwrap()
+        .unwrap()
+    };
+
+    // Two groups; nobody named looks like them.
+    let s = look(&w);
+    assert_eq!((s.faces, s.photos, s.like.len()), (6, 5, 0));
+    assert_eq!(s.rest.groups.len(), 2);
+    assert_eq!(ids(&s.rest.groups[0]), {
+        let mut v = vec![g0, g1, g3, g4];
+        v.sort();
+        v
+    });
+    assert_eq!(ids(&s.rest.groups[1]), {
+        let mut v = vec![b2, b3];
+        v.sort();
+        v
+    });
+
+    // Two of the girl's are named: her others are offered as her, and Mum
+    // keeps her name in the photo.
+    people::name_faces(&w.lib, &mut w.cat, &[g0, g1], "Sara", 2).unwrap();
+    assert_eq!(keywords_of(&mut w, p0), ["People|Mum", "People|Sara"]);
+    assert_eq!(keywords_of(&mut w, p1), ["People|Sara"]);
+    let s = look(&w);
+    assert_eq!((s.faces, s.photos), (4, 3));
+    assert_eq!(s.like.len(), 1);
+    assert_eq!(s.like[0].person.name, "Sara");
+    assert_eq!(ids(&s.like[0].faces), {
+        let mut v = vec![g3, g4];
+        v.sort();
+        v
+    });
+
+    // The photo of both has one of them corrected, then the other.
+    people::name_faces(&w.lib, &mut w.cat, &[g3, g4], "Sara", 2).unwrap();
+    assert_eq!(keywords_of(&mut w, p3), ["People|Sara", "People|The kids"]);
+    people::name_faces(&w.lib, &mut w.cat, &[b2, b3], "Tom", 2).unwrap();
+    assert_eq!(keywords_of(&mut w, p3), ["People|Sara", "People|Tom"]);
+    let s = look(&w);
+    assert_eq!((s.faces, s.photos), (0, 0));
+    assert!(split::split(&w.cat, "Nobody", 0.55, 0.65)
+        .unwrap()
+        .is_none());
+
+    // A rebuild from the sidecars has the new names; the photos are as they
+    // were.
+    rebuild(&mut w);
+    assert_eq!(keywords_of(&mut w, p0), ["People|Mum", "People|Sara"]);
+    let after = hashes(&w.media);
+    for h in &before {
+        assert!(after.contains(h), "{} was changed", h.0);
+    }
 }

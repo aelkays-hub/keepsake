@@ -27,6 +27,7 @@ import type { PrintAnswerDto } from "./bindings/PrintAnswerDto";
 import type { UndatedDto } from "./bindings/UndatedDto";
 import type { UndatedLookDto } from "./bindings/UndatedLookDto";
 import type { PrintsDto } from "./bindings/PrintsDto";
+import type { FaceSplitDto } from "./bindings/FaceSplitDto";
 import type { KnownFacesDto } from "./bindings/KnownFacesDto";
 import type { NameChangeDto } from "./bindings/NameChangeDto";
 import type { NameDto } from "./bindings/NameDto";
@@ -741,6 +742,9 @@ export const api = {
   /** Name several faces at once (one a photo); their sidecars follow. */
   facesNameMany: (faces: number[], name: string) =>
     invoke<NameFacesDto>("faces_name_many", { faces, name }),
+  /** One name's faces sorted into the people they look like (ADR-100). */
+  facesSplit: (name: string, alikePct: number | null = null) =>
+    invoke<FaceSplitDto>("faces_split", { name, alikePct }),
   /** "Not a face" on several faces; returns how many were hidden. */
   namesList: () => invoke<NameDto[]>("names_list"),
   namesTogether: (a: string, b: string) => invoke<number>("names_together", { a, b }),
