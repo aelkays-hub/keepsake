@@ -3247,3 +3247,8 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - Version 0.20.0 everywhere, and its release notes: splitting one name into several people (ADR-100), missing flight details (ADR-099) and the scroll bars in Flight matching, all in PR #186.
 - No schema change (still v26): 0.15.0 to 0.20.0 open the same library. No new dependency.
+
+## Burst videos: even steps (2026-12-30)
+
+- Reported by the owner: one burst video jittered. Photos were moved to the nearest video frame, so at 7, 8 or 9 photos a second some steps were shorter than others. Held steady, each photo is now at its exact time (ADR-101). On `feat/burst-timing`. No schema change, no new dependency.
+- Tried and dropped the same day: AI pictures in between (RIFE), and holding the plane as one stiff thing.

@@ -3145,3 +3145,17 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 - **Named by the keyword only:** photos that have the name with no face behind it are left, and the screen links to them once no face is left.
 
 **Tests.** `face_store_tests.rs`, `split-faces.spec.ts`.
+
+## ADR-101 — Burst videos: every photo at its own time, not on the nearest frame
+
+**Status**: Accepted (2026-12-30, product owner: of four bursts, "the westjet one is a bit jittery the others are good"; the new sample approved).
+
+**Before.** Each photo was put on the nearest of the 60 frames a second. At 9 photos a second the steps lasted 7, 7 and 6 frames, so every third one ran 17% faster. The smoothest of the four had steps of exactly 8.
+
+**Decision** (`places` in `bursts/render.rs`). Held steady, a photo is at its exact time, mostly between two frames, and each frame is worked out for its own. The video lasts as long as before. As before, photos closer together than the frames get one each, and with Hold it steady off every photo is on a frame of its own, shown as it is.
+
+**Measured** in the finished video: what is behind the aircraft now speeds up evenly (12, 13, 14, 15, 16, 18 thousandths of the width each 1/30 s; before 12, 15, 13, 15, 18, 17).
+
+**Not solved:** a camera set to DRO or white balance bracketing saves each press several times. With whole seconds in the photos they look like a burst, and the video stands still, then jumps.
+
+**Tests.** `a_steady_pace_stays_steady_whatever_the_rate`, `burst_tests.rs`.

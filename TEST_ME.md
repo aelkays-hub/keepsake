@@ -6,6 +6,17 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 
 ---
 
+## Burst videos: even steps
+
+Windows and macOS alike. Needs a burst of about 7, 8 or 9 photos a second, such as a plane passing trees or buildings.
+
+1. Open **Tools → Burst videos**, open that burst, keep **Hold it steady** ticked and the speed at real, and make the video.
+   - **Expected:** what is behind the plane goes by evenly, with no small jerk every few photos. The video lasts as long as the burst did.
+2. Make it again at half speed, and with **Play in reverse**.
+   - **Expected:** just as even.
+3. Untick **Hold it steady** and make it again.
+   - **Expected:** as before: every photo whole, and the plane moves about in the frame.
+
 ## Split one name into several people
 
 Windows and macOS alike. Needs several people named together, such as "The kids".
