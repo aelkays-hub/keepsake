@@ -1626,6 +1626,8 @@ pub fn photo(cat: &Catalog, asset: AssetId, clock: Clock) -> Result<Photo, AiErr
     let user_set = a
         .as_ref()
         .is_some_and(|a| a.capture_source == Some(crate::catalog::CaptureSource::Sidecar));
+    // A location given by place name is no better than that name.
+    let gps = cat.read(|tx| crate::geotag::camera_only(tx, a.as_ref().and_then(|a| a.gps)))?;
     let read = a
         .as_ref()
         .and_then(|a| a.capture)
@@ -1634,7 +1636,7 @@ pub fn photo(cat: &Catalog, asset: AssetId, clock: Clock) -> Result<Photo, AiErr
         registration,
         taken_s: read.map(|r| r.0),
         offset_min: read.and_then(|r| r.1),
-        gps: a.and_then(|a| a.gps).map(|g| (g.lat, g.lon)),
+        gps: gps.map(|g| (g.lat, g.lon)),
     })
 }
 

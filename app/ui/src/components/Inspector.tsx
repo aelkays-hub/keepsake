@@ -170,7 +170,10 @@ export function Inspector() {
         {d.kind === "video" && <Field name="Duration" value={fmt.duration(d.durationMs)} />}
         <Field name="Event" value={d.event} />
         {d.gps && (
-          <Field name="Location" value={`${d.gps.lat.toFixed(5)}, ${d.gps.lon.toFixed(5)}`} />
+          <Field
+            name="Location"
+            value={`${d.gps.lat.toFixed(5)}, ${d.gps.lon.toFixed(5)}${d.gps.fromPlace ? " (from the place)" : ""}`}
+          />
         )}
       </dl>
       <label className="block">

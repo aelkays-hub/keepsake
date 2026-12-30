@@ -32,6 +32,9 @@ import type { KnownFacesDto } from "./bindings/KnownFacesDto";
 import type { NameChangeDto } from "./bindings/NameChangeDto";
 import type { NameDto } from "./bindings/NameDto";
 import type { NameFacesDto } from "./bindings/NameFacesDto";
+import type { GeotagDecisionDto } from "./bindings/GeotagDecisionDto";
+import type { GeotagDto } from "./bindings/GeotagDto";
+import type { GeotagStatusDto } from "./bindings/GeotagStatusDto";
 import type { NamesStatusDto } from "./bindings/NamesStatusDto";
 import type { FacesStatus } from "./bindings/FacesStatus";
 import type { PersonDto } from "./bindings/PersonDto";
@@ -746,6 +749,18 @@ export const api = {
   facesSplit: (name: string, alikePct: number | null = null) =>
     invoke<FaceSplitDto>("faces_split", { name, alikePct }),
   /** "Not a face" on several faces; returns how many were hidden. */
+  /** Tools → Place locations (ADR-103). Only geotagAsk goes online. */
+  geotagList: () => invoke<GeotagDto>("geotag_list"),
+  geotagService: (enabled: boolean, service: string) =>
+    invoke<void>("geotag_service", { enabled, service }),
+  geotagDecide: (decisions: GeotagDecisionDto[]) => invoke<void>("geotag_decide", { decisions }),
+  geotagAsk: (keys: string[]) => invoke<void>("geotag_ask", { keys }),
+  geotagSave: () => invoke<void>("geotag_save"),
+  geotagStatus: () => invoke<GeotagStatusDto>("geotag_status"),
+  geotagStop: () => invoke<void>("geotag_stop"),
+  /** Show a spot on OpenStreetMap; with none, its copyright page. */
+  geotagOpen: (lat: number | null = null, lon: number | null = null) =>
+    invoke<void>("geotag_open", { lat, lon }),
   namesList: () => invoke<NameDto[]>("names_list"),
   namesTogether: (a: string, b: string) => invoke<number>("names_together", { a, b }),
   namesStatus: () => invoke<NamesStatusDto>("names_status"),

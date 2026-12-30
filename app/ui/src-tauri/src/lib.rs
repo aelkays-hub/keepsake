@@ -19,6 +19,7 @@ mod flight_blanks;
 mod flight_match;
 mod folder_watch;
 mod folders;
+mod geotag;
 mod import;
 mod library_backup;
 mod maintenance;
@@ -348,6 +349,14 @@ pub fn run() {
             faces::faces_not_faces,
             faces::faces_dont_know,
             faces::faces_put_back,
+            geotag::geotag_list,
+            geotag::geotag_service,
+            geotag::geotag_decide,
+            geotag::geotag_ask,
+            geotag::geotag_save,
+            geotag::geotag_status,
+            geotag::geotag_stop,
+            geotag::geotag_open,
             names::names_list,
             names::names_together,
             names::names_status,

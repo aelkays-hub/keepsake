@@ -18,6 +18,7 @@ import { BackupScreen } from "./components/BackupScreen";
 import { KnownFacesBanner } from "./components/KnownFacesBanner";
 import { MatchFacesScreen } from "./components/MatchFacesScreen";
 import { NamesScreen } from "./components/NamesScreen";
+import { PlaceLocationsScreen } from "./components/PlaceLocationsScreen";
 import { LibraryBackupBanner } from "./components/LibraryBackupBanner";
 import { CalendarView } from "./components/CalendarView";
 import { CrashBanner } from "./components/CrashBanner";
@@ -171,6 +172,12 @@ function Main() {
     return (
       <main className="main screen-main" aria-label="Split into people">
         <SplitFacesScreen key={s.splitName} name={s.splitName} />
+      </main>
+    );
+  if (s.screen === "place-locations")
+    return (
+      <main className="main screen-main" aria-label="Place locations">
+        <PlaceLocationsScreen />
       </main>
     );
   if (s.screen === "names")

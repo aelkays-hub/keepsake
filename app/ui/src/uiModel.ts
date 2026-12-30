@@ -68,6 +68,7 @@ export type Screen =
   | "match-faces"
   | "split-faces"
   | "names"
+  | "place-locations"
   | "about";
 
 export type Dialog = "timeShift" | null;

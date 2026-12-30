@@ -200,12 +200,18 @@ pub struct AssetXmp {
     pub capture_source: Option<CaptureSource>,
     pub capture_confidence: Option<Confidence>,
     pub gps: Option<GpsPoint>,
+    /// The location was given by place name (ADR-103), not by the camera
+    /// (`keepsake:LocationFrom`).
+    pub gps_from_place: bool,
     pub sequence: Option<SequenceRef>,
     /// An edited copy of a RAW (ADR-069): the RAW's file name
     /// (`A7405195.ARW`) its keywords, rating, label and comment were copied
     /// from (`keepsake:DerivedFrom`).
     pub derived_from: Option<String>,
 }
+
+/// `keepsake:LocationFrom` of a location given by place name.
+const FROM_PLACE: &str = "place name";
 
 const DIGIKAM_COLORS: &[(i64, &str)] = &[
     (1, "Red"),
@@ -615,6 +621,9 @@ impl AssetXmp {
             .simple(ns::KEEPSAKE, "CaptureConfidence")
             .and_then(|v| Confidence::parse(v.trim()));
         x.gps = read_gps(p);
+        x.gps_from_place = x.gps.is_some()
+            && p.simple(ns::KEEPSAKE, "LocationFrom")
+                .is_some_and(|v| v.trim() == FROM_PLACE);
         x.sequence = p.structure(ns::KEEPSAKE, "Sequence").and_then(|f| {
             Some(SequenceRef {
                 id: SequenceId(parse_uuid(field(&f, ns::KEEPSAKE, "ID"))?),
@@ -819,6 +828,12 @@ impl AssetXmp {
             self.capture_confidence.map(|c| c.as_str().to_owned()),
         );
         write_gps(p, self.gps);
+        set_opt(
+            p,
+            ns::KEEPSAKE,
+            "LocationFrom",
+            (self.gps.is_some() && self.gps_from_place).then(|| FROM_PLACE.to_owned()),
+        );
         let seq: Option<Vec<Field>> = self.sequence.map(|s| {
             vec![
                 (ns::KEEPSAKE, "ID", s.id.to_string()),

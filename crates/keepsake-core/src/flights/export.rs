@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::ai::aircraft::fins::sure_fin;
 use crate::ai::aircraft::marks::Candidates;
-use crate::catalog::{AssetTag, Catalog, ExportAsset, ExportFile, TagSource, VolumeId};
+use crate::catalog::{AssetTag, Catalog, ExportAsset, ExportFile, GpsPoint, TagSource, VolumeId};
 use crate::library::Library;
 use crate::relpath::RelPath;
 
@@ -343,8 +343,22 @@ pub fn build(
     cancel: &AtomicBool,
 ) -> Result<(Vec<ExportRow>, ExportSummary), FlightsError> {
     let assets = cat.read(|tx| {
-        tx.flight_match()
-            .export_assets(&opts.since, opts.aviation_only)
+        let mut all = tx
+            .flight_match()
+            .export_assets(&opts.since, opts.aviation_only)?;
+        // A location given by place name (ADR-103) is not where the camera
+        // was: only the camera's own is exported.
+        for a in &mut all {
+            let gps = a.gps_lat.zip(a.gps_lon).map(|(lat, lon)| GpsPoint {
+                lat,
+                lon,
+                alt_m: None,
+            });
+            if crate::geotag::camera_only(tx, gps)?.is_none() {
+                (a.gps_lat, a.gps_lon) = (None, None);
+            }
+        }
+        Ok::<_, crate::catalog::CatalogError>(all)
     })?;
     let reads = cat.read(|tx| tx.flight_match().accepted_reads())?;
     let total = assets.len() as u64;

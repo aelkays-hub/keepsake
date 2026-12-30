@@ -152,7 +152,10 @@ pub fn openable_url(url: &str) -> bool {
     let ok_chars = url
         .bytes()
         .all(|b| b.is_ascii_graphic() && !matches!(b, b'"' | b'\'' | b'<' | b'>' | b'\\'));
-    ok_chars && url.starts_with("https://www.flickr.com/")
+    ok_chars
+        && ["https://www.flickr.com/", "https://www.openstreetmap.org/"]
+            .iter()
+            .any(|h| url.starts_with(h))
 }
 
 /// Open a web page in the default browser (only [`openable_url`] ones).

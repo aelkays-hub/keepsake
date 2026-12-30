@@ -10,6 +10,10 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 
 import type { AiAdviceDto } from "../bindings/AiAdviceDto";
 import type { Bucket } from "../bindings/Bucket";
+import type { GeotagDecisionDto } from "../bindings/GeotagDecisionDto";
+import type { GeotagDto } from "../bindings/GeotagDto";
+import type { GeotagPlaceDto } from "../bindings/GeotagPlaceDto";
+import type { GeotagStatusDto } from "../bindings/GeotagStatusDto";
 import type { NameTreeNode } from "../bindings/NameTreeNode";
 import type { SubjectGroupDto } from "../bindings/SubjectGroupDto";
 import type { RouteSuggestionDto } from "../bindings/RouteSuggestionDto";
@@ -176,6 +180,14 @@ export interface MockState {
   keywords: Map<number, string[]>;
   /** Names (ADR-097): how many looks a change still takes, and how it went. */
   names: { left: number; names: number; photos: number; unfinished: number };
+  /** Place locations (ADR-103). */
+  geotag: {
+    dto: GeotagDto;
+    status: GeotagStatusDto;
+    /** Looks the running work still takes, and what it does at its end. */
+    left: number;
+    then: () => void;
+  };
   /** Photos with a face that has no name (the face tree; ADR-053). */
   unnamedFaces: Set<number>;
   /** Pictures of pictures: the answers (ADR-080). */
@@ -729,6 +741,31 @@ function mockSubjects(own: string[], ai: string[], face: boolean): string[] {
 }
 
 /** Each name's photos' days, as tree nodes (the UI sorts them). */
+/** A place to accept, one whose city alone is known, one unknown, home. */
+function mockPlaces(): GeotagPlaceDto[] {
+  const place = (name: string, items: number, home = false): GeotagPlaceDto => ({
+    key: `canada|toronto|${name.toLowerCase()}`,
+    country: "Canada",
+    city: "Toronto",
+    name,
+    home,
+    items,
+    located: 0,
+    waiting: 0,
+    found: null,
+    cityFound: null,
+    skip: false,
+    spot: null,
+  });
+  return [
+    place("CN Tower", 12),
+    place("High Park", 5),
+    place("Nowhere Cafe", 3),
+    place("Old Mill", 1),
+    place("Our home", 40, true),
+  ];
+}
+
 function mockTreeOf(names: Map<string | null, (string | null)[]>): NameTreeNode[] {
   const nodes: NameTreeNode[] = [...names.entries()].map(([name, days]) => {
     const years = new Map<number | null, Map<number, number>>();
@@ -1264,6 +1301,27 @@ export function installMock(): void {
     ),
     unnamedFaces: new Set(),
     names: { left: 0, names: 0, photos: 0, unfinished: 0 },
+    geotag: {
+      dto: {
+        places: mockPlaces(),
+        countryOnly: 95,
+        camera: 47,
+        enabled: true,
+        service: "https://nominatim.openstreetmap.org/search",
+        ownService: "https://nominatim.openstreetmap.org/search",
+      },
+      status: {
+        asking: false,
+        saving: false,
+        done: 0,
+        total: 0,
+        saved: null,
+        stopped: false,
+        problem: null,
+      },
+      left: 0,
+      then: () => undefined,
+    },
     prints: new Map(),
     undated: { phase: "idle", done: 0, moved: new Map() },
     primary: new Map(),
@@ -3261,6 +3319,71 @@ export function installMock(): void {
               });
           }
           return null;
+        }
+        case "geotag_list":
+          return structuredClone(st.geotag.dto);
+        case "geotag_open":
+          return null;
+        case "geotag_service": {
+          if (!String(a.service).startsWith("https://"))
+            throw "the address of the place search starts with https://";
+          st.geotag.dto.enabled = a.enabled as boolean;
+          st.geotag.dto.service = String(a.service);
+          return null;
+        }
+        case "geotag_decide": {
+          for (const d of a.decisions as GeotagDecisionDto[]) {
+            const p = st.geotag.dto.places.find((x) => x.key === d.key);
+            if (!p) continue;
+            p.spot = d.spot;
+            p.skip = d.skip;
+            p.waiting = d.spot ? p.items : d.skip ? p.located : 0;
+          }
+          return null;
+        }
+        case "geotag_ask": {
+          const g = st.geotag;
+          const keys = a.keys as string[];
+          g.status = { ...g.status, asking: true, done: 0, total: keys.length, saved: null };
+          g.left = 2;
+          g.then = () => {
+            for (const p of g.dto.places.filter((x) => keys.includes(x.key))) {
+              const spot = (label: string, lat = 43.642566) => ({ lat, lon: -79.387057, label });
+              p.found =
+                p.name === "CN Tower"
+                  ? [spot("CN Tower, Front Street, Toronto"), spot("CN Tower Road, Toronto", 43.7)]
+                  : p.name === "High Park"
+                    ? [spot("High Park, Toronto", 43.6465)]
+                    : [];
+              if (p.name === "Nowhere Cafe") p.cityFound = [spot("Toronto, Ontario, Canada")];
+            }
+          };
+          return null;
+        }
+        case "geotag_save": {
+          const g = st.geotag;
+          const total = g.dto.places.reduce((n, p) => n + p.waiting, 0);
+          g.status = { ...g.status, saving: true, done: 0, total, saved: null };
+          g.left = 2;
+          g.then = () => {
+            for (const p of g.dto.places) {
+              if (p.waiting > 0) p.located = p.spot ? p.items : 0;
+              p.waiting = 0;
+            }
+            g.status.saved = total;
+          };
+          return null;
+        }
+        case "geotag_stop":
+        case "geotag_status": {
+          const g = st.geotag;
+          const running = g.status.asking || g.status.saving;
+          if (running && (cmd === "geotag_stop" || g.left-- <= 0)) {
+            if (cmd === "geotag_stop") g.status.stopped = true;
+            else g.then();
+            g.status.asking = g.status.saving = false;
+          }
+          return { ...g.status };
         }
         case "names_list":
         case "names_together":

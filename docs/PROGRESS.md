@@ -3256,3 +3256,7 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 ## Bursts: copies of one press (2026-12-30)
 
 - Reported by the owner: one aircraft's burst video stood still, then jumped. The camera had saved every press three times (DRO bracketing), with whole seconds only. Such copies are now told by their pictures and count once (ADR-102): 15 of the owner's 1,006 bursts are no longer offered. On `feat/burst-copies`, on top of `feat/burst-timing`. No schema change, no new dependency.
+
+## Place locations (2026-12-30)
+
+- Asked for by the owner: locations on the map from the country, city and place names typed, except for home. Tools → Place locations looks each place up once at OpenStreetMap, on a click; the owner accepts, corrects or skips each; Save writes catalog and sidecars (ADR-103). On `feat/geotag`, on top of `feat/burst-copies`. No schema change, no new dependency.

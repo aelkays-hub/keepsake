@@ -3174,3 +3174,23 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 **Measured** on a copy of the product owner's library: 15 of 1,006 bursts went, all from one day; the pictures themselves had shown the same 15 aircraft bursts to be copies. The other 991 are as they were. Finding them all takes 2.3 seconds (development build).
 
 **Tests.** `copies_of_a_press_are_told_by_their_pictures`, `a_run_of_copies_is_not_offered_as_a_burst`.
+
+## ADR-103 — Locations from place names, looked up at OpenStreetMap
+
+**Status**: Accepted (2026-12-30, product owner: "I am entering country, city place, can we use these 3 to find the long/lat and tag the photo? Photos that have a home in the place should be excluded"; "online map as long as it is free!"; "Yes, build it" once told the service's rules).
+
+**Decision** (`geotag.rs`, Tools → Place locations).
+- Each distinct place (ADR-092) is asked of OpenStreetMap's Nominatim once, as "name, city, country". A name that is not found is followed by its city, shown as such.
+- Nothing is saved until the user accepted the spot, or pasted coordinates. A place can be left without a location.
+- A place with "home" in its country, city or name, in any case, is never sent and never located. The screen lists them. Any other place can be unticked first.
+- A camera's own location is never replaced. Items with a country alone are left out: a country is no spot.
+- A location given here is told from a camera's: its point is kept in the catalog (`library_meta`, no schema change) and the sidecar says `keepsake:LocationFrom="place name"`, so it survives a rebuild. The inspector says "(from the place)". Add route and the flight matching export go on using the camera's locations only.
+- Saving again gives new photos of an accepted place their location, moves those of a corrected place, and takes it off those of a place left out or called home since. The catalog is copied first.
+
+**The service's rules** ([usage policy](https://operations.osmfoundation.org/policies/nominatim/)) and how they are kept: at most one question a second (1.2 s after each answer, one thread for the whole program); a User-Agent naming the application (`Keepsake/<version>`, no address); every answer kept and never asked again; only on the user's click, no typing suggestions; "© OpenStreetMap contributors" on the screen; it can be turned off or changed for another address without a new version (`[places]` in `config.toml`, Place search settings). A refusal ends the run and nothing is sent for at least a minute, or as long as it asks. The data is under the ODbL.
+
+**What is sent**: the words of the places looked up, and nothing else. Show on map opens the spot on openstreetmap.org in the browser.
+
+**Not this**: a place list shipped with Keepsake (cities only, and large); paid map services; filling place names from locations.
+
+**Tests.** `geotag_tests.rs` (with a place search that is not on the internet), `geotag.test.ts`, `place-locations.spec.ts`.

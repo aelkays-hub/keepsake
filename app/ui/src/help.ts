@@ -200,6 +200,19 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "place-locations",
+    title: "Place locations: put photos on the map by their place name",
+    steps: [
+      "Give photos a Country, City and Place name in the inspector first. Then open Tools → Place locations.",
+      "Untick any place you do not want looked up, then click Look up. Only the words of the places are sent to OpenStreetMap, one at a time; it is free. Each place is looked up once and remembered.",
+      "Places with “home” in them are never sent and never get a location.",
+      "Compare what was found with your own words. Show on map opens the spot in your browser. Click Accept if it is right, or Coordinates… to paste better ones from a map. No location leaves the place out.",
+      "Click Save to give the photos their location. It goes in Keepsake's library and the sidecar files; your photo files are not changed, and a location saved by the camera is kept.",
+      "Added photos to a place later? Open the screen again and click Save. To take locations off again, click Take off on the place, then Save.",
+      "Place search settings, at the bottom, turns the online search off or uses another one.",
+    ],
+  },
+  {
     id: "faces-split",
     title: "Names: split one name into several people",
     steps: [

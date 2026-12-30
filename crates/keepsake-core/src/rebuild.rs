@@ -1234,6 +1234,9 @@ fn save_asset(
             }
         }
     }
+    if let Some(g) = x.gps.filter(|_| x.gps_from_place) {
+        crate::geotag::remember(tx, g)?;
+    }
     let apply = match tx.assets().get(d.asset_id)? {
         None => {
             tx.assets().insert(&asset)?;

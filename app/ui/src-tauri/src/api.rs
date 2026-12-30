@@ -619,6 +619,76 @@ dto! {
         pub unnamed_faces: u64,
     }
 
+    /// A spot on the map (Tools → Place locations, ADR-103).
+    pub struct SpotDto {
+        pub lat: f64,
+        pub lon: f64,
+        pub label: String,
+    }
+
+    /// A place of the library whose camera gave no location.
+    pub struct GeotagPlaceDto {
+        pub key: String,
+        pub country: Option<String>,
+        pub city: Option<String>,
+        pub name: Option<String>,
+        /// "home" is in it: never looked up, never located.
+        pub home: bool,
+        #[ts(type = "number")]
+        pub items: u64,
+        /// Those that have a location from here already.
+        #[ts(type = "number")]
+        pub located: u64,
+        /// Those that Save would change now.
+        #[ts(type = "number")]
+        pub waiting: u64,
+        /// What the search found, best first; `None`: not asked yet.
+        pub found: Option<Vec<SpotDto>>,
+        /// What it found of its city, when the name was not found.
+        pub city_found: Option<Vec<SpotDto>>,
+        /// The user wants no location for it.
+        pub skip: bool,
+        /// The spot the user accepted.
+        pub spot: Option<SpotDto>,
+    }
+
+    pub struct GeotagDto {
+        pub places: Vec<GeotagPlaceDto>,
+        /// Items with a country alone.
+        #[ts(type = "number")]
+        pub country_only: u64,
+        /// Items with a place and their camera's own location.
+        #[ts(type = "number")]
+        pub camera: u64,
+        /// The place search may be asked, and its address.
+        pub enabled: bool,
+        pub service: String,
+        /// OpenStreetMap's own address.
+        pub own_service: String,
+    }
+
+    /// What the user says of a place: a spot, no location, or neither.
+    pub struct GeotagDecisionDto {
+        pub key: String,
+        pub spot: Option<SpotDto>,
+        pub skip: bool,
+    }
+
+    /// How asking or saving stands, or how the last one went.
+    pub struct GeotagStatusDto {
+        pub asking: bool,
+        pub saving: bool,
+        #[ts(type = "number")]
+        pub done: u64,
+        #[ts(type = "number")]
+        pub total: u64,
+        /// Items given or losing a location by the last save.
+        #[ts(type = "number | null")]
+        pub saved: Option<u64>,
+        pub stopped: bool,
+        pub problem: Option<String>,
+    }
+
     /// Someone named (Tools → Names, ADR-097).
     pub struct NameDto {
         pub name: String,
@@ -1064,6 +1134,8 @@ dto! {
     pub struct GpsItem {
         pub lat: f64,
         pub lon: f64,
+        /// Given by the name of the place (ADR-103), not by the camera.
+        pub from_place: bool,
     }
 
     /// Which assets an edit applies to: explicit ids, and/or index ranges

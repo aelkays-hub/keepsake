@@ -139,6 +139,10 @@ pub(crate) fn project(
         capture_source: asset.capture_source,
         capture_confidence: asset.capture_confidence,
         gps: asset.gps,
+        gps_from_place: match asset.gps {
+            Some(g) => crate::geotag::from_place(tx, g)?,
+            None => false,
+        },
         sequence,
         derived_from: tx.derivations().get(asset.id)?.map(|d| d.source_name),
     })
@@ -459,6 +463,9 @@ pub enum Change {
     ShiftCapture(i64),
     /// Set the time zone, minutes from UTC (items need a capture time).
     CaptureOffset(i16),
+    /// The location of the item's place (ADR-103), or none. A location its
+    /// camera gave is never changed.
+    PlaceLocation(Option<crate::catalog::GpsPoint>),
     /// Remove these on-device AI tags for good: each is taken off the items
     /// that carry it and is not given to them again. Keywords stay.
     RejectAiTags(Vec<TagPath>),
@@ -545,6 +552,11 @@ impl Change {
                     put_user_tags(tx, id, &after)?;
                 }
                 return Ok(true);
+            }
+            Change::PlaceLocation(to) => {
+                if crate::geotag::camera_only(tx, a.gps)?.is_none() {
+                    a.gps = *to;
+                }
             }
             Change::RejectAiTags(paths) => return reject_ai_tags(tx, id, paths),
             Change::ShiftCapture(delta_s) => {

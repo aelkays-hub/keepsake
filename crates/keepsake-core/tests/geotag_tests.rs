@@ -1,0 +1,377 @@
+//! Tools → Place locations (ADR-103) on a real library, with a place search
+//! that is not on the internet.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::time::Duration;
+
+use keepsake_core::ai::cloud::Http;
+use keepsake_core::catalog::{AssetId, Catalog, GpsPoint, TagPath, VolumeKind};
+use keepsake_core::geotag::{self, Asked, Decision, Overview, Pace, Place, Saved, Spot};
+use keepsake_core::library::Library;
+use keepsake_core::metadata::MetadataService;
+use keepsake_core::rebuild::{add_volume, rebuild_catalog};
+use keepsake_core::xmp::{sidecar, AssetXmp};
+
+const URL: &str = "https://places.example/search";
+const TOWER: GpsPoint = GpsPoint {
+    lat: 43.642566,
+    lon: -79.387057,
+    alt_m: None,
+};
+const CAMERA: GpsPoint = GpsPoint {
+    lat: 1.25,
+    lon: 2.5,
+    alt_m: Some(10.0),
+};
+
+/// Knows the CN Tower and Toronto; keeps what it was asked.
+#[derive(Default)]
+struct Search {
+    asked: Mutex<Vec<String>>,
+    status: Option<(u16, Option<i64>)>,
+}
+
+impl Search {
+    fn asked(&self) -> Vec<String> {
+        self.asked.lock().unwrap().clone()
+    }
+}
+
+impl Http for Search {
+    fn post(&self, _: &str, _: &[(&str, &str)], _: &[u8]) -> Result<(u16, String), String> {
+        Err("only asked".into())
+    }
+
+    fn get_wait(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+    ) -> Result<(u16, String, Option<i64>), String> {
+        let agent = headers.iter().find(|h| h.0 == "User-Agent").unwrap().1;
+        assert!(agent.starts_with("Keepsake/") && !agent.contains('@'));
+        self.asked.lock().unwrap().push(url.to_owned());
+        if let Some((status, wait)) = self.status {
+            return Ok((status, "<html>".into(), wait));
+        }
+        let body = if url.contains("CN%20Tower") {
+            r#"[{"lat":"43.6425662","lon":"-79.3870568","display_name":"CN Tower, Toronto, Canada"},
+                {"lat":"999","lon":"0","display_name":"nonsense"}]"#
+        } else if url.contains("?q=Toronto") {
+            r#"[{"lat":"43.6534817","lon":"-79.3839347","display_name":"Toronto, Canada"}]"#
+        } else {
+            "[]"
+        };
+        Ok((200, body.into(), None))
+    }
+}
+
+struct World {
+    tmp: tempfile::TempDir,
+    lib: Library,
+    cat: Catalog,
+    media: PathBuf,
+    ids: Vec<AssetId>,
+}
+
+const NAMES: [&str; 7] = [
+    "tower.JPG",
+    "tower2.JPG",
+    "camera.JPG",
+    "home.JPG",
+    "unknown.JPG",
+    "country.JPG",
+    "none.JPG",
+];
+
+fn world() -> World {
+    let tmp = tempfile::tempdir().unwrap();
+    let media = tmp.path().join("media");
+    std::fs::create_dir_all(&media).unwrap();
+    for n in NAMES {
+        std::fs::write(media.join(n), format!("not a real photo {n}")).unwrap();
+    }
+    let lib = Library::create(&tmp.path().join("lib")).unwrap();
+    let mut cat = lib.open_catalog().unwrap();
+    add_volume(
+        &mut cat,
+        &lib,
+        "Media",
+        VolumeKind::External,
+        &media,
+        false,
+        None,
+    )
+    .unwrap();
+    let ids: Vec<AssetId> = NAMES
+        .iter()
+        .map(|n| lib.locate(&cat, &media.join(n)).unwrap().unwrap().asset_id)
+        .collect();
+    let mut w = World {
+        tmp,
+        lib,
+        cat,
+        media,
+        ids,
+    };
+    // Before the keywords: they write its sidecar.
+    let id = w.ids[2];
+    w.cat
+        .write(|tx| {
+            let mut a = tx.assets().require(id)?;
+            a.gps = Some(CAMERA);
+            tx.assets().update(&a)
+        })
+        .unwrap();
+    let toronto = ["Place|Country|Canada", "Place|City|Toronto"];
+    w.place(0, &[toronto[0], toronto[1], "Place|Name|CN Tower"]);
+    w.place(1, &[toronto[0], toronto[1], "Place|Name|CN Tower"]);
+    w.place(2, &[toronto[0], toronto[1], "Place|Name|CN Tower"]);
+    w.place(3, &[toronto[0], toronto[1], "Place|Name|Our Home"]);
+    w.place(4, &[toronto[0], toronto[1], "Place|Name|Nowhere Cafe"]);
+    w.place(5, &[toronto[0]]);
+    w
+}
+
+impl World {
+    fn place(&mut self, i: usize, tags: &[&str]) {
+        let tags: Vec<TagPath> = tags
+            .iter()
+            .map(|t| TagPath::parse_lightroom(t).unwrap())
+            .collect();
+        MetadataService::new(&self.lib, &mut self.cat)
+            .set_user_tags(self.ids[i], &tags)
+            .unwrap();
+    }
+
+    fn overview(&self) -> Overview {
+        geotag::overview(&self.lib, &self.cat).unwrap()
+    }
+
+    fn named(&self, name: &str) -> Place {
+        let all = self.overview().places;
+        let p = all.into_iter().find(|p| p.name.as_deref() == Some(name));
+        p.unwrap()
+    }
+
+    fn every_key(&self) -> Vec<String> {
+        self.overview().places.into_iter().map(|p| p.key).collect()
+    }
+
+    fn ask(&self, http: &Search, pace: &Pace) -> Result<Asked, String> {
+        geotag::look_up(
+            &self.lib,
+            &self.cat,
+            &self.every_key(),
+            http,
+            URL,
+            pace,
+            &mut |_, _| {},
+            &AtomicBool::new(false),
+        )
+        .map_err(|e| e.to_string())
+    }
+
+    fn accept(&self, name: &str, lat: f64, lon: f64) {
+        let spot = Spot {
+            lat,
+            lon,
+            label: "here".into(),
+        };
+        let key = self.named(name).key;
+        geotag::decide(&self.lib, vec![(key, Some(Decision::Use(spot)))]).unwrap();
+    }
+
+    fn save(&mut self) -> Saved {
+        let backup = self
+            .tmp
+            .path()
+            .join(format!("{}.db", uuid::Uuid::new_v4().simple()));
+        let r = geotag::save(
+            &self.lib,
+            &mut self.cat,
+            &backup,
+            &mut |_, _| {},
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(backup.exists(), r.items > 0, "a copy only when it writes");
+        r
+    }
+
+    fn gps(&self, i: usize) -> Option<GpsPoint> {
+        self.cat
+            .read(|tx| tx.assets().require(self.ids[i]))
+            .unwrap()
+            .gps
+    }
+
+    fn sidecar(&self, i: usize) -> AssetXmp {
+        let rel = self
+            .cat
+            .read(|tx| tx.sidecars().for_asset(self.ids[i]))
+            .unwrap()[0]
+            .rel_path
+            .clone();
+        let p = rel.to_fs_path(&self.media);
+        AssetXmp::read(&sidecar::read(&p).unwrap().unwrap().packet)
+    }
+
+    fn photos(&self) -> Vec<Vec<u8>> {
+        NAMES
+            .map(|n| std::fs::read(self.media.join(n)).unwrap())
+            .to_vec()
+    }
+}
+
+fn quick() -> Pace {
+    Pace::new(Duration::from_millis(1))
+}
+
+#[test]
+fn each_place_is_asked_once_and_home_never() {
+    let w = world();
+    let o = w.overview();
+    assert_eq!((o.places.len(), o.country_only, o.camera), (3, 1, 1));
+    assert!(w.named("Our Home").home);
+    assert_eq!(w.named("CN Tower").items, 2);
+    assert_eq!(w.named("CN Tower").found, None);
+
+    let http = Search::default();
+    assert_eq!(w.ask(&http, &quick()).unwrap().sent, 3);
+    // The cafe is not known: its city is asked too.
+    assert_eq!(
+        http.asked(),
+        [
+            "CN%20Tower%2C%20Toronto%2C%20Canada",
+            "Nowhere%20Cafe%2C%20Toronto%2C%20Canada",
+            "Toronto%2C%20Canada"
+        ]
+        .map(|q| format!("{URL}?q={q}&format=jsonv2&limit=3"))
+    );
+    let tower = w.named("CN Tower").found.unwrap();
+    assert_eq!(tower.len(), 1, "an answer off the map is left out");
+    assert_eq!(tower[0].label, "CN Tower, Toronto, Canada");
+    let cafe = w.named("Nowhere Cafe");
+    assert_eq!(cafe.found, Some(Vec::new()));
+    assert_eq!(cafe.city_found.unwrap()[0].label, "Toronto, Canada");
+    assert_eq!(w.named("Our Home").found, None);
+    assert_eq!(w.named("Our Home").city_found, None);
+
+    // Known now: nothing more is sent, and no photo has changed.
+    assert_eq!(w.ask(&http, &quick()).unwrap().sent, 0);
+    assert_eq!(http.asked().len(), 3);
+    assert_eq!(w.gps(0), None);
+}
+
+#[test]
+fn questions_are_spaced_and_a_refusal_ends_them() {
+    let w = world();
+    let pace = Pace::new(Duration::from_millis(150));
+    let start = std::time::Instant::now();
+    assert_eq!(w.ask(&Search::default(), &pace).unwrap().sent, 3);
+    assert!(start.elapsed() >= Duration::from_millis(300));
+
+    let w = world();
+    let pace = quick();
+    let http = Search {
+        status: Some((429, Some(120))),
+        ..Default::default()
+    };
+    assert!(w.ask(&http, &pace).unwrap_err().contains("429"));
+    // Not asked again until it said so, even when clicked again.
+    assert!(w.ask(&http, &pace).unwrap_err().contains("asked to wait"));
+    assert_eq!(http.asked().len(), 1);
+    assert_eq!(w.named("CN Tower").found, None);
+
+    let stop = AtomicBool::new(true);
+    let r = geotag::look_up(
+        &w.lib,
+        &w.cat,
+        &w.every_key(),
+        &http,
+        URL,
+        &quick(),
+        &mut |_, _| {},
+        &stop,
+    )
+    .unwrap();
+    assert!(r.stopped && r.sent == 0);
+    stop.store(false, Ordering::Relaxed);
+}
+
+#[test]
+fn accepted_places_are_saved_marked_and_come_back_and_the_photos_stay() {
+    let mut w = world();
+    let before = w.photos();
+    // Nothing accepted: nothing to save. Home cannot be accepted.
+    assert_eq!(w.save(), Saved::default());
+    w.accept("Our Home", 43.0, -79.0);
+    assert_eq!(w.save().items, 0);
+
+    w.accept("CN Tower", 43.6425662, -79.3870568);
+    assert_eq!(w.named("CN Tower").waiting, 2);
+    assert_eq!(w.save().items, 2);
+    assert_eq!([w.gps(0), w.gps(1)], [Some(TOWER); 2]);
+    assert_eq!(w.gps(2), Some(CAMERA), "the camera's own is kept");
+    assert_eq!([w.gps(3), w.gps(4), w.gps(5), w.gps(6)], [None; 4]);
+    let x = w.sidecar(0);
+    assert_eq!((x.gps, x.gps_from_place), (Some(TOWER), true));
+    assert!(!w.sidecar(2).gps_from_place);
+    assert_eq!(w.named("CN Tower").waiting, 0);
+    assert_eq!(w.save(), Saved::default());
+
+    // It is told from a camera's: also after the catalog is made anew.
+    let from = |cat: &Catalog, g| cat.read(|tx| geotag::from_place(tx, g)).unwrap();
+    assert!(from(&w.cat, TOWER) && !from(&w.cat, CAMERA));
+    drop(w.cat);
+    Catalog::delete_files(&w.lib.catalog_path()).unwrap();
+    w.cat = w.lib.open_catalog().unwrap();
+    let volume = w.lib.volumes().unwrap()[0].id;
+    rebuild_catalog(&mut w.cat, &w.lib, volume, &w.media).unwrap();
+    assert_eq!(w.gps(0), Some(TOWER));
+    assert!(from(&w.cat, TOWER));
+
+    // Another spot for the place, then none.
+    w.accept("CN Tower", 43.5, -79.5);
+    assert_eq!(w.save().items, 2);
+    assert_eq!(w.gps(0).map(|g| (g.lat, g.lon)), Some((43.5, -79.5)));
+    // A place called home since loses it.
+    w.place(1, &["Place|City|Toronto", "Place|Name|Home"]);
+    assert_eq!(w.named("Home").waiting, 1);
+    let key = w.named("CN Tower").key;
+    geotag::decide(&w.lib, vec![(key, Some(Decision::Skip))]).unwrap();
+    assert_eq!(w.save().items, 2);
+    assert_eq!([w.gps(0), w.gps(1)], [None; 2]);
+    assert_eq!(w.gps(2), Some(CAMERA));
+    let x = w.sidecar(0);
+    assert_eq!((x.gps, x.gps_from_place), (None, false));
+    assert_eq!(w.photos(), before);
+}
+
+#[test]
+fn a_spot_off_the_map_is_refused_and_stop_ends_a_save() {
+    let mut w = world();
+    let key = w.named("CN Tower").key;
+    let spot = |lat, lon| {
+        let label = String::new();
+        vec![(key.clone(), Some(Decision::Use(Spot { lat, lon, label })))]
+    };
+    assert!(geotag::decide(&w.lib, spot(91.0, 0.0)).is_err());
+    assert!(geotag::decide(&w.lib, spot(0.0, 0.0)).is_err());
+    assert_eq!(w.named("CN Tower").decision, None);
+    geotag::decide(&w.lib, spot(43.0, -79.0)).unwrap();
+    let r = geotag::save(
+        &w.lib,
+        &mut w.cat,
+        &w.tmp.path().join("b.db"),
+        &mut |_, _| {},
+        &AtomicBool::new(true),
+    )
+    .unwrap();
+    assert!(r.stopped && r.items == 0);
+    assert_eq!(w.gps(0), None);
+    geotag::decide(&w.lib, vec![(key.clone(), None)]).unwrap();
+    assert_eq!(w.named("CN Tower").decision, None);
+}
