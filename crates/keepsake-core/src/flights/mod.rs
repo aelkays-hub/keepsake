@@ -6,12 +6,15 @@
 //!   camera wrote it, read from the original file.
 //! - [`import`]: a dry run, then (after a catalog copy) each photo's match
 //!   kept in `flight_matches`, never in the user's own keywords or comment.
+//! - [`blanks`]: the photos with a flight detail missing, as a CSV file,
+//!   and filling the blanks from it (ADR-099).
 //! - [`review`]: accept a candidate or reject them, and on request add the
 //!   route keywords Add route gives.
 //!
 //! No capture time is changed anywhere: camera clock corrections are the
 //! matching process's, recorded per match (`camera_offset_applied_minutes`).
 
+pub mod blanks;
 pub mod csv;
 pub mod exif;
 pub mod export;

@@ -74,10 +74,15 @@ export function unnamedLine(faces: number, photos: number): string {
 }
 
 /** What naming did: "Named 12 faces as Sara (12 photos)." */
-export function namedLine(name: string, faces: number, skipped: number): string {
+export function namedLine(
+  name: string,
+  faces: number,
+  skipped: number,
+  kept = "kept no name",
+): string {
   const base = `Named ${fmt.plural(faces, "face")} as ${name}.`;
   return skipped > 0
-    ? `${base} ${fmt.plural(skipped, "other face")} in the same photos kept no name.`
+    ? `${base} ${fmt.plural(skipped, "other face")} in the same photos ${kept}.`
     : base;
 }
 

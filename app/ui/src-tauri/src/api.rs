@@ -685,6 +685,22 @@ dto! {
         pub small: u64,
     }
 
+    /// One name's faces sorted into the people they look like (ADR-100).
+    pub struct FaceSplitDto {
+        pub person: PersonDto,
+        /// The photos with their name: with no face left, those named by
+        /// the keyword only.
+        #[ts(type = "number")]
+        pub photos: u64,
+        /// The faces that look like someone else already named.
+        pub like: Vec<KnownPersonDto>,
+        /// The others: groups that look alike, and the rest.
+        pub rest: FaceGroupsDto,
+        /// What `rest.match_pct` can be set to.
+        pub min_pct: u8,
+        pub max_pct: u8,
+    }
+
     /// What naming several faces at once did (ADR-068).
     pub struct NameFacesDto {
         pub person: PersonDto,
@@ -2362,6 +2378,45 @@ dto! {
         pub unknown_ids: Vec<String>,
         pub problems: Vec<String>,
         pub warnings: Vec<String>,
+    }
+
+    /// Aircraft photos with a flight detail missing, and how many lack each.
+    pub struct FlightBlanksDto {
+        pub photos: u32,
+        pub airline: u32,
+        pub flight_number: u32,
+        pub from: u32,
+        pub to: u32,
+    }
+
+    /// What filling the blanks from a file would do.
+    pub struct FlightBlanksPreviewDto {
+        pub file_blake3: String,
+        pub rows_in_file: u32,
+        /// Photos that get something.
+        pub photos: u32,
+        /// Values added.
+        pub registration: u32,
+        pub airline: u32,
+        pub flight_number: u32,
+        pub from: u32,
+        pub to: u32,
+        /// Where the file differs from the photo, which keeps its own.
+        pub kept: Vec<String>,
+        /// Ids of no photo in this library.
+        pub unknown: u32,
+        pub problems: Vec<String>,
+    }
+
+    /// How filling the blanks stands, or how the last time went.
+    pub struct FlightBlanksStatusDto {
+        pub running: bool,
+        pub done: u32,
+        pub total: u32,
+        /// Photos filled, once it is over.
+        pub filled: Option<u32>,
+        pub stopped: bool,
+        pub problem: Option<String>,
     }
 
     /// What an import wrote.

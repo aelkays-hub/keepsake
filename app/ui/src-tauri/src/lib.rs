@@ -15,6 +15,7 @@ mod face_video;
 mod faces;
 mod fins;
 mod flickr;
+mod flight_blanks;
 mod flight_match;
 mod folder_watch;
 mod folders;
@@ -260,6 +261,12 @@ pub fn run() {
             flight_match::flight_export_cancel,
             flight_match::flight_import_preview,
             flight_match::flight_import_apply,
+            flight_blanks::flight_blanks_scan,
+            flight_blanks::flight_blanks_export,
+            flight_blanks::flight_blanks_preview,
+            flight_blanks::flight_blanks_fill,
+            flight_blanks::flight_blanks_status,
+            flight_blanks::flight_blanks_stop,
             flight_match::flight_matches,
             flight_match::flight_match_counts,
             flight_match::flight_match_accept,
@@ -334,6 +341,7 @@ pub fn run() {
             faces::faces_report,
             faces::faces_unnamed_groups,
             faces::faces_name_many,
+            faces::faces_split,
             faces::faces_known,
             faces::faces_known_count,
             faces::faces_known_answer,

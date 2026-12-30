@@ -1875,6 +1875,13 @@ pre.licence-text {
 .name-changed .name-box {
   border-color: var(--accent);
 }
+/* Kept well away from Show photos beside it. */
+.history td.names-split {
+  width: 1%;
+  padding-left: 32px;
+  text-align: right;
+  white-space: nowrap;
+}
 .name-join {
   max-width: 460px;
   margin: 4px 0;
@@ -3097,18 +3104,40 @@ button.link {
 .heading-row > button {
   margin: 6px 12px 0 0;
 }
+/* Review fills the window; its dates, flights and pictures each scroll. */
 .screen.fm-wide {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   max-width: none;
+  height: 100%;
+  min-height: 520px;
+  padding-bottom: 12px;
+}
+.fm-wide > .segmented {
+  align-self: flex-start;
+}
+.fm-wide > .card {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  margin-bottom: 0;
 }
 .fm-review-body {
   display: grid;
   grid-template-columns: 160px minmax(320px, 1.5fr) minmax(0, 3fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 16px;
-  align-items: start;
+  flex: 1;
+  min-height: 0;
+}
+.fm-review-list,
+.fm-photo {
+  overflow: auto;
+  min-height: 0;
 }
 .fm-photo {
-  position: sticky;
-  top: 0;
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 8px;
@@ -3182,26 +3211,22 @@ button.link {
 }
 @media (max-width: 1250px) {
   .fm-review-body {
-    grid-template-columns: 170px minmax(0, 1fr);
-  }
-  .fm-photo {
-    grid-column: 1 / -1;
-    position: static;
+    grid-template-columns: 130px minmax(240px, 1fr) minmax(0, 1.3fr);
+    gap: 10px;
   }
 }
 @media (max-width: 1000px) {
   .fm-review-body {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+    grid-template-rows: minmax(0, 90px) minmax(0, 1fr);
   }
-  .fm-photo {
-    position: static;
+  .fm-tree {
+    grid-column: 1 / -1;
   }
 }
 .fm-tree {
-  position: sticky;
-  top: 0;
-  max-height: 80vh;
   overflow: auto;
+  min-height: 0;
   font-size: 13px;
 }
 .fm-tree ul {

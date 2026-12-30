@@ -549,6 +549,12 @@ export function Sidebar() {
               testId: "person-menu-video",
               run: () => dispatch({ t: "faceVideo", job: { name: personOf(menu.entry) ?? "" } }),
             },
+            {
+              label: "Split into people…",
+              title: "Their faces are really several people: give each the right name",
+              testId: "person-menu-split",
+              run: () => dispatch({ t: "splitFaces", name: personOf(menu.entry) ?? "" }),
+            },
           ]}
           onClose={() => setMenu(null)}
         />

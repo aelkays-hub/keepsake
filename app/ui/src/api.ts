@@ -27,6 +27,7 @@ import type { PrintAnswerDto } from "./bindings/PrintAnswerDto";
 import type { UndatedDto } from "./bindings/UndatedDto";
 import type { UndatedLookDto } from "./bindings/UndatedLookDto";
 import type { PrintsDto } from "./bindings/PrintsDto";
+import type { FaceSplitDto } from "./bindings/FaceSplitDto";
 import type { KnownFacesDto } from "./bindings/KnownFacesDto";
 import type { NameChangeDto } from "./bindings/NameChangeDto";
 import type { NameDto } from "./bindings/NameDto";
@@ -77,6 +78,9 @@ import type { BurstSoundDto } from "./bindings/BurstSoundDto";
 import type { BurstVideoStatusDto } from "./bindings/BurstVideoStatusDto";
 import type { FaceVideoPicksDto } from "./bindings/FaceVideoPicksDto";
 import type { FaceVideoStatusDto } from "./bindings/FaceVideoStatusDto";
+import type { FlightBlanksDto } from "./bindings/FlightBlanksDto";
+import type { FlightBlanksPreviewDto } from "./bindings/FlightBlanksPreviewDto";
+import type { FlightBlanksStatusDto } from "./bindings/FlightBlanksStatusDto";
 import type { FlightImportPreviewDto } from "./bindings/FlightImportPreviewDto";
 import type { FlightImportResultDto } from "./bindings/FlightImportResultDto";
 import type { FlightKeywordsDto } from "./bindings/FlightKeywordsDto";
@@ -560,6 +564,19 @@ export const api = {
   faceVideoDefaultName: (person: number) => invoke<string>("face_video_default_name", { person }),
   faceVideoMake: (person: number, size: VideoSize, path: string) =>
     invoke<FaceVideoStatusDto>("face_video_make", { person, size, path }),
+  /** Aircraft photos with a flight detail missing (ADR-099); `started`: only
+   * those with a flight number, a From or a To. */
+  flightBlanksScan: (started: boolean) =>
+    invoke<FlightBlanksDto>("flight_blanks_scan", { started }),
+  flightBlanksExport: (path: string, started: boolean) =>
+    invoke<FlightBlanksDto>("flight_blanks_export", { path, started }),
+  flightBlanksPreview: (path: string) =>
+    invoke<FlightBlanksPreviewDto>("flight_blanks_preview", { path }),
+  /** In the background: follow with `flightBlanksStatus`. */
+  flightBlanksFill: (path: string, fileBlake3: string) =>
+    invoke<FlightBlanksStatusDto>("flight_blanks_fill", { path, fileBlake3 }),
+  flightBlanksStatus: () => invoke<FlightBlanksStatusDto>("flight_blanks_status"),
+  flightBlanksStop: () => invoke<void>("flight_blanks_stop"),
   flightImportPreview: (path: string) =>
     invoke<FlightImportPreviewDto>("flight_import_preview", { path }),
   flightImportApply: (path: string, fileBlake3: string) =>
@@ -725,6 +742,9 @@ export const api = {
   /** Name several faces at once (one a photo); their sidecars follow. */
   facesNameMany: (faces: number[], name: string) =>
     invoke<NameFacesDto>("faces_name_many", { faces, name }),
+  /** One name's faces sorted into the people they look like (ADR-100). */
+  facesSplit: (name: string, alikePct: number | null = null) =>
+    invoke<FaceSplitDto>("faces_split", { name, alikePct }),
   /** "Not a face" on several faces; returns how many were hidden. */
   namesList: () => invoke<NameDto[]>("names_list"),
   namesTogether: (a: string, b: string) => invoke<number>("names_together", { a, b }),

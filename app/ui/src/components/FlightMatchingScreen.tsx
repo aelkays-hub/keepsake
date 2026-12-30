@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { api, fileUrl, pickFile, pickSaveCsv } from "../api";
 import { ContextMenu } from "./ContextMenu";
+import { MissingDetailsTab } from "./MissingDetailsTab";
 import type { Details } from "../bindings/Details";
 import type { FlightExportStatusDto } from "../bindings/FlightExportStatusDto";
 import type { FlightImportPreviewDto } from "../bindings/FlightImportPreviewDto";
@@ -76,6 +77,7 @@ export function FlightMatchingScreen() {
     { key: "export", label: "Export" },
     { key: "import", label: "Import" },
     { key: "review", label: "Review" },
+    { key: "missing", label: "Missing details" },
   ];
   return (
     <section
@@ -99,6 +101,7 @@ export function FlightMatchingScreen() {
       {tab === "export" && <ExportTab />}
       {tab === "import" && <ImportTab onReview={() => setTab("review")} />}
       {tab === "review" && <ReviewTab />}
+      {tab === "missing" && <MissingDetailsTab />}
     </section>
   );
 }
@@ -569,7 +572,8 @@ function ReviewTab() {
       {rows && groups && all && all.length > 0 && (
         <div className="fm-review-body">
           <DateTree tree={tree} total={all.length} when={when} pick={pickWhen} />
-          <div className="fm-review-list">
+          {/* Another date starts at the top of its flights. */}
+          <div className="fm-review-list" key={JSON.stringify(when)} data-testid="fm-review-list">
             {rows.length === 0 && <p className="muted">No matches on this date.</p>}
             <ul className="fm-list" data-testid="fm-list" onKeyDown={moveFocus}>
               {groups.slice(0, shown).map((g) => (

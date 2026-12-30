@@ -157,7 +157,7 @@ export function NamesScreen() {
       <p className="muted">
         Everyone you have named. Correct a name in its box, then save: it changes in the tags of
         every photo that person is in. To join two spellings of one person, give one the name of the
-        other.
+        other. If one name is really several people, Split… gives each the right name.
       </p>
       {(problem ?? status?.problem) && (
         <p className="error" role="alert" data-testid="names-problem">
@@ -270,6 +270,7 @@ export function NamesScreen() {
                   testId="names-sort-faces"
                 />
                 <th aria-label="Photos" />
+                <th aria-label="Split into people" />
               </tr>
             </thead>
             <tbody>
@@ -291,6 +292,7 @@ export function NamesScreen() {
                       return s;
                     })
                   }
+                  onSplit={() => dispatch({ t: "splitFaces", name: n.name })}
                   onShow={() =>
                     dispatch({
                       t: "open",
@@ -322,6 +324,7 @@ function NameRow(p: {
   onSave: () => void;
   onAgree: (key: string, yes: boolean) => void;
   onShow: () => void;
+  onSplit: () => void;
 }) {
   const { n, edit } = p;
   return (
@@ -368,6 +371,16 @@ function NameRow(p: {
           data-testid="names-show"
         >
           Show photos
+        </button>
+      </td>
+      <td className="names-split">
+        <button
+          onClick={p.onSplit}
+          disabled={p.still || n.faces < 2}
+          title={`${n.name} is several people? Give each face the right name`}
+          data-testid="names-split"
+        >
+          Split…
         </button>
       </td>
     </tr>

@@ -42,7 +42,7 @@ pub use repo::{
 pub use repo::{Derivation, Derivations, FROM_RAW};
 pub use repo::{
     ExportAsset, ExportFile, FlightFields, FlightMatch, FlightMatchListed, FlightMatchRepo,
-    MatchCounts, MatchFilter,
+    MatchCounts, MatchFilter, NamedPhoto,
 };
 pub use repo::{FlickrQueued, FlickrRepo, FlickrUpload};
 pub use repo::{FlightReport, FlightReportRepo, FlightRow};

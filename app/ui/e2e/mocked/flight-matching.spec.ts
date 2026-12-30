@@ -415,3 +415,100 @@ test("accepting a group shows its photos as a grid, each to accept or reject", a
   );
   expect(review).toEqual(["accepted", "rejected", "rejected"]);
 });
+
+for (const width of [1700, 1200, 950]) {
+  test(`the flights and the pictures each scroll by themselves (${width} wide)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const screen = await open(page);
+    await screen.getByTestId("fm-tab-import").click();
+    await screen.getByTestId("fm-import-choose").click();
+    await screen.getByTestId("fm-import-apply").click();
+    // One flight with 40 photos, and 25 more flights on other days.
+    await page.evaluate(() => {
+      const ms = window.__mock!.flights.matches;
+      const src = ms.find((m) => m.review === "pending" && m.yourRegistrations.length === 0)!;
+      const n = Number(src.id.slice(1));
+      const copy = (k: number, more: object) =>
+        ms.push({
+          ...src,
+          id: `a${n + k}`,
+          fileName: `MORE${k}.ARW`,
+          candidates: [...src.candidates],
+          ...more,
+        });
+      for (let k = 1; k < 40; k++) copy(k, {});
+      for (let k = 0; k < 25; k++)
+        copy(1000 + k, { taken: `2015-05-${String(k + 1).padStart(2, "0")}T12:00:00` });
+    });
+    await screen.getByTestId("fm-go-review").click();
+    await screen.getByTestId("fm-status-all").click();
+    const group = screen.getByTestId("fm-item").filter({ has: page.getByTestId("fm-group") });
+    await group
+      .getByTestId("fm-accept")
+      .or(group.getByTestId("fm-accept-candidate").first())
+      .first()
+      .click();
+    const list = screen.getByTestId("fm-review-list");
+    const photos = screen.getByTestId("fm-photo");
+    await expect(photos.locator(".fm-thumb")).toHaveCount(40);
+    const top = (l: typeof list) => l.evaluate((e) => Math.round(e.scrollTop));
+    // Both end inside the window: each has its own scroll bar.
+    for (const l of [list, photos]) {
+      const b = (await l.boundingBox())!;
+      expect(b.y + b.height).toBeLessThanOrEqual(800);
+      expect(b.height).toBeGreaterThan(150);
+      expect(await l.evaluate((e) => e.scrollHeight > e.clientHeight + 50)).toBe(true);
+    }
+
+    // The wheel over the pictures reaches the last one; the flights stay.
+    const listTop = await top(list);
+    await photos.hover();
+    await page.mouse.wheel(0, 20000);
+    await expect(photos.locator(".fm-thumb").last()).toBeInViewport({ ratio: 0.9 });
+    expect(await top(list)).toBe(listTop);
+
+    // The wheel over the flights reaches the last one; the pictures stay.
+    const photosTop = await top(photos);
+    expect(photosTop).toBeGreaterThan(0);
+    await list.hover();
+    await page.mouse.wheel(0, 40000);
+    await expect(screen.getByTestId("fm-item").last()).toBeInViewport();
+    expect(await top(photos)).toBe(photosTop);
+    expect(await page.locator(".screen-main").evaluate((e) => e.scrollTop)).toBe(0);
+  });
+}
+
+test("photos with missing details are saved, and the blanks filled from the file", async ({
+  page,
+}) => {
+  const screen = await open(page);
+  await screen.getByTestId("fm-tab-missing").click();
+  const found = screen.getByTestId("fm-blanks-found");
+  await expect(found).toContainText("1,300 photos with something missing");
+  await expect(found).toContainText("1,290 with no flight number");
+  await screen.getByTestId("fm-blanks-started").check();
+  await expect(found).toContainText("40 photos");
+  await screen.getByTestId("fm-blanks-started").uncheck();
+  await expect(found).toContainText("1,300 photos");
+  await screen.getByTestId("fm-blanks-save").click();
+  await expect(screen.getByTestId("fm-blanks-saved")).toContainText("Saved 1,300 photos to");
+
+  // What the file would do, then doing it.
+  await screen.getByTestId("fm-blanks-choose").click();
+  const preview = screen.getByTestId("fm-blanks-preview");
+  await expect(preview).toContainText("1,299 photos of 1,300 in the file would be filled in");
+  await expect(preview).toContainText("1,266 To");
+  await expect(screen.getByTestId("fm-blanks-left-out").getByRole("listitem")).toHaveText([
+    "1 photo_id not in this library",
+    /Tronto is not an airport code/,
+    /Airline stays KLM, not Lufthansa/,
+  ]);
+  await screen.getByTestId("fm-blanks-fill").click();
+  await expect(preview).toBeHidden();
+  await expect(screen.getByTestId("fm-blanks-progress")).toBeVisible();
+  await expect(screen.getByTestId("fm-blanks-done")).toHaveText("Filled in 1,299 photos.");
+  // Counted again.
+  await expect(found).toContainText("1 photo with something missing");
+});

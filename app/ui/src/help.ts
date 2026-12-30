@@ -200,6 +200,18 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "faces-split",
+    title: "Names: split one name into several people",
+    steps: [
+      "For faces named together, such as The kids. Open Tools → Names and click Split… beside the name, or right-click it under By face → Split into people….",
+      "First come the faces that look like people you have already named, with that name filled in. Then come groups that look alike.",
+      "Untick the faces that are not that person. Not sure? Click Show picture under a face. Type the right name and click Name; you have 2 seconds to click Undo (or press Esc).",
+      "After naming a few of each person, click Sort again: more of their faces are found.",
+      "If a group mixes two people, move the slider to Stricter and click Sort again.",
+      "Only those faces change their name: other people in the photos keep theirs, and your photo files are not changed.",
+    ],
+  },
+  {
     id: "faces-primary",
     title: "Faces: the primary face, who a photo is mostly of",
     steps: [
@@ -347,6 +359,17 @@ export const HELP_TOPICS: HelpTopic[] = [
       "Under Import, click Choose file… and pick the file that came back. You see what it would do before you import it.",
       "Under Review, check each match, then Accept or Reject it. Accepting adds its keywords; where it disagrees with yours, both are shown first.",
       "Show its day opens the other photos of that day.",
+    ],
+  },
+  {
+    id: "flight-blanks",
+    title: "Aircraft: fill in missing flight numbers, airports and airlines from a file",
+    steps: [
+      "Open Tools → Flight matching → Missing details. It counts the aircraft photos with no flight number, From, To or airline.",
+      "Click Save as CSV…. Each photo is one line with its id and what is known; what is missing is blank.",
+      "Complete the blanks in a spreadsheet or another program. Keep the photo_id column as it is. Airports can be YYZ or CYYZ.",
+      "Click Choose file… and pick the completed file. You see how many blanks it would fill, and any line it cannot use.",
+      "Click Fill in. Only blanks are filled: what a photo has already is never changed. You can choose the same file again later to add more.",
     ],
   },
   {

@@ -21,7 +21,7 @@ use crate::api::{
 };
 use crate::state::{err, AppState, CmdResult};
 
-fn count(n: u64) -> u32 {
+pub(crate) fn count(n: u64) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
@@ -185,11 +185,11 @@ pub fn flight_export_cancel() {
 
 // ── Import ──────────────────────────────────────────────────────────────
 
-fn hex(b: &[u8]) -> String {
+pub(crate) fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-fn unhex(s: &str) -> Option<[u8; 32]> {
+pub(crate) fn unhex(s: &str) -> Option<[u8; 32]> {
     let s = s.trim();
     if s.len() != 64 {
         return None;
@@ -233,7 +233,7 @@ fn preview_dto(p: &Preview) -> FlightImportPreviewDto {
     }
 }
 
-fn read_file(path: &str) -> CmdResult<Vec<u8>> {
+pub(crate) fn read_file(path: &str) -> CmdResult<Vec<u8>> {
     let path = path.trim();
     if path.is_empty() {
         return Err("choose the CSV file of flight matches".into());

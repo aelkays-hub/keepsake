@@ -6,6 +6,43 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 
 ---
 
+## Split one name into several people
+
+Windows and macOS alike. Needs several people named together, such as "The kids".
+
+1. Open **Tools → Names** and click **Split…** beside that name.
+   - **Expected:** first the faces that look like people already named, with their name in the box; then groups that look alike.
+2. Untick any wrong face in a group, type the right name and click **Name**. Click **Undo** within 2 seconds, then **Name** again.
+   - **Expected:** Undo saves nothing. The second time, the faces leave the page and the count goes down.
+3. Click **Sort again**.
+   - **Expected:** more faces of the person just named are offered under their name.
+4. Open a photo that also has someone else in it.
+   - **Expected:** the child has the new name and the other person kept theirs.
+
+## Flight matching: missing details
+
+Windows and macOS alike.
+
+1. Open **Tools → Flight matching → Missing details**.
+   - **Expected:** how many aircraft photos have something missing, and how many lack each of flight number, From, To and airline.
+2. Tick **Only photos that have part of a flight already**, then **Save as CSV…** and open the file.
+   - **Expected:** one line per photo with its photo_id; what is missing is blank.
+3. On two lines, fill in a blank flight number, From or To. On another, change an airline that is there. Save it as CSV and click **Choose file…**.
+   - **Expected:** the two photos would be filled in; the changed airline is listed under Left as it is.
+4. Click **Fill in 2 photos**, then look at those photos' keywords.
+   - **Expected:** the new keywords are there (an airport with its country), and the others are as before.
+5. Choose the same file again.
+   - **Expected:** There is nothing in this file to fill in.
+
+## Flight matching: two scroll bars
+
+Windows and macOS alike. Needs imported flight matches.
+
+1. Open **Tools → Flight matching → Review** and click **Accept…** or **This one…** on a flight with many photos.
+   - **Expected:** the flights and the pictures each have their own scroll bar. Scrolling the pictures reaches the last one and the flights stay where they are, and the other way round.
+2. Make the window narrower, then pick another date.
+   - **Expected:** both still scroll by themselves; the other date starts at its first flight.
+
 ## Add route on today's photos
 
 Windows and macOS alike. Needs Add route set up with a Flightradar24 API token.

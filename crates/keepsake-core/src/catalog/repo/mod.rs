@@ -54,7 +54,7 @@ pub use files::Files;
 pub use flickr::{FlickrQueued, FlickrRepo, FlickrUpload};
 pub use flight_match::{
     ExportAsset, ExportFile, FlightFields, FlightMatch, FlightMatchListed, FlightMatchRepo,
-    MatchCounts, MatchFilter,
+    MatchCounts, MatchFilter, NamedPhoto,
 };
 pub use flight_report::{FlightReport, FlightReportRepo, FlightRow};
 pub use imports::Imports;

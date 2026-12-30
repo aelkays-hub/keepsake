@@ -138,6 +138,8 @@ export interface MockState {
   /** Flight matching (ADR-075): an export in progress (polls left), and
    * the matches imported. */
   flights: { exportPolls: number | null; matches: FlightMatchDto[] };
+  /** Missing details (ADR-099): polls left while filling, and whether filled. */
+  blanks: { polls: number; filled: boolean };
   /** Edited photos folders (ADR-071). */
   editedFolders: string[];
   /** Upload to Flickr (ADR-046): `?flickr=app` (key saved) or
@@ -1370,6 +1372,7 @@ export function installMock(): void {
     },
     editedFolders: [],
     flights: { exportPolls: null, matches: [] },
+    blanks: { polls: 0, filled: false },
     suggest: new Map(),
     suggestWait: params.get("suggestWait") === "1" ? 1 : 0,
     history: [],
@@ -2169,6 +2172,8 @@ export function installMock(): void {
           if (title.startsWith("Folder for the database backups")) return "D:\\Backups";
           if (title.startsWith("Import flight matches"))
             return "C:\\Users\\me\\Documents\\matches.csv";
+          if (title.startsWith("Fill in the blanks"))
+            return "C:\\Users\\me\\Documents\\completed.csv";
           if (title.startsWith("Choose a sound")) return "C:\\Users\\me\\Videos\\flypast.mp4";
           if (!title.startsWith("Import fin numbers")) throw new Error(`mock: ${cmd}`);
           return "C:\\Users\\me\\Documents\\fins.csv";
@@ -2368,6 +2373,54 @@ export function installMock(): void {
         }
         case "flight_export_cancel":
           st.flights.exportPolls = null;
+          return null;
+        case "flight_blanks_scan":
+        case "flight_blanks_export":
+          if (st.blanks.filled) return { photos: 1, airline: 0, flightNumber: 0, from: 1, to: 0 };
+          return a.started
+            ? { photos: 40, airline: 2, flightNumber: 30, from: 5, to: 6 }
+            : { photos: 1300, airline: 2, flightNumber: 1290, from: 1265, to: 1266 };
+        case "flight_blanks_preview":
+          return {
+            fileBlake3: "cd".repeat(32),
+            rowsInFile: 1300,
+            photos: 1299,
+            registration: 0,
+            airline: 2,
+            flightNumber: 1290,
+            from: 1264,
+            to: 1266,
+            kept: ["line 7, DSC00007.JPG: Airline stays KLM, not Lufthansa"],
+            unknown: 1,
+            problems: ["line 9, DSC00009.JPG: Tronto is not an airport code (such as YYZ or CYYZ)"],
+          };
+        case "flight_blanks_fill":
+          st.blanks = { polls: 2, filled: false };
+          return {
+            running: true,
+            done: 0,
+            total: 0,
+            filled: null,
+            stopped: false,
+            problem: null,
+          };
+        case "flight_blanks_status": {
+          const left = st.blanks.polls;
+          if (left > 0) {
+            st.blanks.polls = left - 1;
+            if (left === 1) st.blanks.filled = true;
+          }
+          return {
+            running: left > 0,
+            done: left > 0 ? 640 : 1299,
+            total: 1299,
+            filled: left === 0 && st.blanks.filled ? 1299 : null,
+            stopped: false,
+            problem: null,
+          };
+        }
+        case "flight_blanks_stop":
+          st.blanks.polls = 0;
           return null;
         case "flight_import_preview":
           return mockFlightPreview();
@@ -3228,7 +3281,15 @@ export function installMock(): void {
             return [...all.values()].sort((x, y) => x.localeCompare(y));
           };
           if (cmd === "names_list")
-            return list().map((name) => ({ name, photos: photosOf(name).length, faces: 0 }));
+            return list().map((name) => ({
+              name,
+              photos: photosOf(name).length,
+              faces: [...st.faceRows.values()].filter(
+                (f) =>
+                  f.state === "confirmed" &&
+                  st.people.some((p) => p.id === f.person && key(p.name) === key(name)),
+              ).length,
+            }));
           if (cmd === "names_together") {
             const b = new Set(photosOf(String(a.b)));
             return photosOf(String(a.a)).filter((i) => b.has(i)).length;
@@ -3278,6 +3339,7 @@ export function installMock(): void {
         case "faces_not_face":
         case "faces_report":
         case "faces_unnamed_groups":
+        case "faces_split":
         case "faces_name_many":
         case "faces_known":
         case "faces_known_count":
@@ -3391,6 +3453,43 @@ export function installMock(): void {
               matchPct: Math.max(60, st.facesMatch),
             };
           }
+          if (cmd === "faces_split") {
+            // Split into people (ADR-100): the pretend people behind a name.
+            const p = st.people.find(
+              (x) => x.name.toLowerCase() === String(a.name).trim().toLowerCase(),
+            );
+            if (!p) throw `no face is named ${String(a.name)}`;
+            const mine = [...st.faceRows.values()].filter(
+              (f) => f.person === p.id && f.state === "confirmed",
+            );
+            const like = new Map<number, MockFace[]>();
+            const rest = new Map<number, MockFace[]>();
+            for (const f of mine) {
+              const other = [...st.faceRows.values()].find(
+                (x) => x.state === "confirmed" && x.person !== p.id && x.who === f.who,
+              );
+              const to = other?.person ? like : rest;
+              const k = other?.person ?? f.who;
+              to.set(k, [...(to.get(k) ?? []), f]);
+            }
+            const groups = [...rest.values()].sort((x, y) => y.length - x.length);
+            return {
+              person: personDto(p),
+              photos: [...st.keywords.values()].filter((k) => k.includes(`People|${p.name}`))
+                .length,
+              like: [...like].map(([id, fs]) => ({
+                person: personDto(st.people.find((x) => x.id === id)!),
+                faces: fs.map((f) => ({ ...dto(f), likeness: 80 })),
+              })),
+              rest: {
+                groups: groups.filter((g) => g.length > 1).map((g) => g.map(dto)),
+                alone: groups.filter((g) => g.length < 2).flatMap((g) => g.map(dto)),
+                matchPct: Number(a.alikePct ?? 65),
+              },
+              minPct: 55,
+              maxPct: 90,
+            };
+          }
           if (cmd.startsWith("faces_known")) {
             // Match faces (ADR-096): the pretend person someone's confirmed
             // faces are of, once a photo.
@@ -3451,7 +3550,14 @@ export function installMock(): void {
               const f = st.faceRows.get(id);
               if (!f || f.state === "hidden" || f.state === "stranger" || photos.has(f.photo))
                 continue;
+              // The name it had comes off the photo with its last face there.
+              const was = st.people.find((x) => x.id === f.person);
               f.person = p.id;
+              if (was && !facesOf(f.photo).some((x) => x.person === was.id))
+                st.keywords.set(
+                  f.photo,
+                  (st.keywords.get(f.photo) ?? []).filter((k) => k !== `People|${was.name}`),
+                );
               f.state = "confirmed";
               f.likeness = null;
               f.rejected.delete(p.id);

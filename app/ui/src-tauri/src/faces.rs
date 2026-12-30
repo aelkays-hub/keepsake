@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use keepsake_core::ai::faces::strangers::{self, Strangers};
-use keepsake_core::ai::faces::{install, known, people, primary, report, scan};
+use keepsake_core::ai::faces::{install, known, people, primary, report, scan, split};
 use keepsake_core::ai::install as ai_install;
 use keepsake_core::catalog::{AssetId, Catalog, FaceRow, FaceState, SearchQuery};
 use keepsake_core::render::{source, Cache, Variant};
@@ -16,9 +16,9 @@ use keepsake_core::settings::Settings;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::api::{
-    AiInstallProgress, FaceDto, FaceGroupsDto, FaceReportDto, FaceReportPersonDto, FacesStatus,
-    KnownFacesDto, KnownPersonDto, NameFacesDto, NameTreeMonth, NameTreeNode, NameTreeYear,
-    PersonDto, PhotoFacesDto, Query, SubjectGroupDto, SuggestDto,
+    AiInstallProgress, FaceDto, FaceGroupsDto, FaceReportDto, FaceReportPersonDto, FaceSplitDto,
+    FacesStatus, KnownFacesDto, KnownPersonDto, NameFacesDto, NameTreeMonth, NameTreeNode,
+    NameTreeYear, PersonDto, PhotoFacesDto, Query, SubjectGroupDto, SuggestDto,
 };
 use crate::convert;
 use crate::state::{err, AppState, CmdResult, Open};
@@ -702,26 +702,31 @@ pub fn faces_unnamed_groups(state: State<'_, AppState>) -> CmdResult<FaceGroupsD
     let open = state.open()?;
     let cat = open.cat()?;
     let g = report::unnamed_groups(&cat, cut).map_err(err)?;
+    groups_dto(&cat, &open.cache, &g, report::group_match(cut))
+}
+
+fn groups_dto(
+    cat: &Catalog,
+    cache: &Cache,
+    g: &report::FaceGroups,
+    alike: f32,
+) -> CmdResult<FaceGroupsDto> {
     let dtos = |v: &[FaceRow]| -> CmdResult<Vec<FaceDto>> {
-        v.iter().map(|f| face_dto(&cat, &open.cache, f)).collect()
+        v.iter().map(|f| face_dto(cat, cache, f)).collect()
     };
     Ok(FaceGroupsDto {
         groups: g.groups.iter().map(|v| dtos(v)).collect::<CmdResult<_>>()?,
         alone: dtos(&g.alone)?,
-        match_pct: (report::group_match(cut) * 100.0).round() as u8,
+        match_pct: (alike * 100.0).round() as u8,
     })
 }
 
-/// Every face with no name compared with everyone named (Tools → Match
-/// faces, ADR-096). Read-only.
-#[tauri::command(async)]
-pub fn faces_known(state: State<'_, AppState>) -> CmdResult<KnownFacesDto> {
-    let (cut, _) = face_match()?;
-    let open = state.open()?;
-    let cat = open.cat()?;
-    let k = known::matches(&cat, cut).map_err(err)?;
-    let people = k
-        .people
+fn known_dtos(
+    cat: &Catalog,
+    cache: &Cache,
+    people: &[known::KnownPerson],
+) -> CmdResult<Vec<KnownPersonDto>> {
+    people
         .iter()
         .map(|p| {
             Ok(KnownPersonDto {
@@ -733,11 +738,52 @@ pub fn faces_known(state: State<'_, AppState>) -> CmdResult<KnownFacesDto> {
                 faces: p
                     .faces
                     .iter()
-                    .map(|f| face_dto(&cat, &open.cache, f))
+                    .map(|f| face_dto(cat, cache, f))
                     .collect::<CmdResult<_>>()?,
             })
         })
-        .collect::<CmdResult<_>>()?;
+        .collect()
+}
+
+/// The faces under one name sorted into the people they look like (Split
+/// into people, ADR-100); `alike_pct`: how alike a group is. Read-only.
+#[tauri::command(async)]
+pub fn faces_split(
+    state: State<'_, AppState>,
+    name: String,
+    alike_pct: Option<u8>,
+) -> CmdResult<FaceSplitDto> {
+    let (cut, _) = face_match()?;
+    let alike = alike_pct.map_or(split::DEFAULT_ALIKE, |p| f32::from(p) / 100.0);
+    let open = state.open()?;
+    let cat = open.cat()?;
+    let s = split::split(&cat, &name, cut, alike)
+        .map_err(err)?
+        .ok_or_else(|| format!("no face is named {name}"))?;
+    let pct = |v: f32| (v * 100.0).round() as u8;
+    Ok(FaceSplitDto {
+        like: known_dtos(&cat, &open.cache, &s.like)?,
+        rest: groups_dto(&cat, &open.cache, &s.rest, s.alike)?,
+        person: PersonDto {
+            id: s.person.id,
+            name: s.person.name,
+            confirmed: s.faces,
+        },
+        photos: s.photos,
+        min_pct: pct(split::ALIKE_RANGE.0),
+        max_pct: pct(split::ALIKE_RANGE.1),
+    })
+}
+
+/// Every face with no name compared with everyone named (Tools → Match
+/// faces, ADR-096). Read-only.
+#[tauri::command(async)]
+pub fn faces_known(state: State<'_, AppState>) -> CmdResult<KnownFacesDto> {
+    let (cut, _) = face_match()?;
+    let open = state.open()?;
+    let cat = open.cat()?;
+    let k = known::matches(&cat, cut).map_err(err)?;
+    let people = known_dtos(&cat, &open.cache, &k.people)?;
     Ok(KnownFacesDto {
         people,
         unnamed: k.unnamed,

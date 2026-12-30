@@ -3,12 +3,14 @@
 
 import type { FlightExportSummaryDto } from "./bindings/FlightExportSummaryDto";
 import type { FlightFieldsDto } from "./bindings/FlightFieldsDto";
+import type { FlightBlanksDto } from "./bindings/FlightBlanksDto";
+import type { FlightBlanksPreviewDto } from "./bindings/FlightBlanksPreviewDto";
 import type { FlightImportPreviewDto } from "./bindings/FlightImportPreviewDto";
 import type { FlightKeywordsDto } from "./bindings/FlightKeywordsDto";
 import type { FlightMatchDto } from "./bindings/FlightMatchDto";
 import * as fmt from "./format";
 
-export type Tab = "export" | "import" | "review";
+export type Tab = "export" | "import" | "review" | "missing";
 
 /** Which statuses the review shows. */
 export type StatusFilter = "open" | "confirmed" | "none" | "all";
@@ -520,4 +522,39 @@ export function inWhen(m: FlightMatchDto, w: When | null): boolean {
 
 export function sameWhen(a: When | null, b: When | null): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** The file name offered for the photos with missing details. */
+export function blanksFileName(d: Date): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `keepsake_missing_flight_details_${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}.csv`;
+}
+
+/** What the photos lack, one line each. */
+export function missingLines(b: FlightBlanksDto): string[] {
+  const all: [number, string][] = [
+    [b.flightNumber, "no flight number"],
+    [b.from, "no From"],
+    [b.to, "no To"],
+    [b.airline, "no airline"],
+  ];
+  return all.filter(([n]) => n > 0).map(([n, what]) => `${fmt.count(n)} with ${what}`);
+}
+
+/** What a completed file adds, one line each. */
+export function filledLines(p: FlightBlanksPreviewDto): string[] {
+  const all: [number, string, string][] = [
+    [p.flightNumber, "flight number", "flight numbers"],
+    [p.from, "From", "From"],
+    [p.to, "To", "To"],
+    [p.airline, "airline", "airlines"],
+    [p.registration, "registration", "registrations"],
+  ];
+  return all.filter(([n]) => n > 0).map(([n, one, many]) => fmt.plural(n, one, many));
+}
+
+/** What a completed file does not change, and why. */
+export function blanksLeftOut(p: FlightBlanksPreviewDto): string[] {
+  const gone = p.unknown > 0 ? [`${fmt.plural(p.unknown, "photo_id")} not in this library`] : [];
+  return [...gone, ...p.problems, ...p.kept];
 }

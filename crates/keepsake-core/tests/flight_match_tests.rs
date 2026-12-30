@@ -1207,3 +1207,183 @@ fn the_accept_box_proposes_every_keyword_of_the_chosen_flight_a_photo_lacks() {
         ]
     );
 }
+
+// ── Missing details (ADR-099) ───────────────────────────────────────────
+
+mod missing_details {
+    use super::*;
+    use keepsake_core::flights::blanks::{self, Outcome};
+
+    fn world() -> (World, [AssetId; 5]) {
+        let names = ["full.JPG", "part.JPG", "airline.JPG", "tree.JPG", "reg.JPG"];
+        let mut w = World::new(&names);
+        let ids = names.map(|n| w.asset(n));
+        for (i, id) in ids.iter().enumerate() {
+            w.taken(*id, 1_559_412_153 + i as i64 * 60, Some(-240));
+        }
+        w.keywords(
+            ids[0],
+            &[
+                "Aircraft|Airline|KLM",
+                "Aircraft|Flight|KL691",
+                "Aircraft|From|AMS",
+                "Aircraft|To|YYZ",
+            ],
+        );
+        w.keywords(
+            ids[1],
+            &[
+                "Aircraft|Registration|C-GKKN",
+                "Aircraft|Airline|Air Canada",
+                "Aircraft|Type|Boeing 787-9",
+                "Aircraft|From|YYZ",
+                "Trip|Toronto",
+            ],
+        );
+        w.keywords(ids[2], &["Aircraft|Airline|Aeroméxico"]);
+        w.keywords(ids[3], &["Trees"]);
+        w.keywords(ids[4], &["Aircraft|Registration|PH-BVA"]);
+        (w, ids)
+    }
+
+    fn export(w: &World, started: bool) -> Vec<csv::Record> {
+        let path = w.tmp.path().join("blanks.csv");
+        blanks::write(&blanks::scan(&w.cat, started).unwrap(), &path).unwrap();
+        csv::parse(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    fn fill(w: &mut World, bytes: &[u8], stop: bool) -> Outcome {
+        let hash = blanks::preview(&w.cat, bytes).unwrap().file_blake3;
+        let backup = w.tmp.path().join("backups").join(format!("{stop}.db"));
+        let _ = std::fs::remove_file(&backup);
+        let out = blanks::fill(
+            &w.lib,
+            &mut w.cat,
+            bytes,
+            &hash,
+            &backup,
+            &mut |_, _| {},
+            &AtomicBool::new(stop),
+        )
+        .unwrap();
+        assert!(backup.exists() || out == Outcome::default());
+        out
+    }
+
+    #[test]
+    fn photos_with_a_missing_detail_are_exported_with_blanks() {
+        let (w, ids) = world();
+        let rows = export(&w, false);
+        assert_eq!(rows[0].fields, blanks::HEADER);
+        // Not the complete one, nor the photo of a tree.
+        let got: Vec<&str> = rows[1..].iter().map(|r| r.fields[0].as_str()).collect();
+        assert_eq!(got, [1, 2, 4].map(|i: usize| ids[i].to_string()));
+        assert_eq!(
+            rows[1].fields[1..],
+            [
+                "part.JPG",
+                "2019-06-01 14:03:33",
+                "C-GKKN",
+                "Boeing 787-9",
+                "Air Canada",
+                "",
+                "YYZ",
+                ""
+            ]
+        );
+        assert_eq!(rows[2].fields[5], "Aeroméxico");
+        let c = blanks::counts(&blanks::scan(&w.cat, false).unwrap());
+        assert_eq!(
+            (c.photos, c.airline, c.flight_number, c.from, c.to),
+            (3, 1, 3, 2, 3)
+        );
+        // Only those with part of a flight.
+        assert_eq!(export(&w, true).len(), 2);
+    }
+
+    #[test]
+    fn an_import_fills_the_blanks_and_nothing_else() {
+        let (mut w, ids) = world();
+        let before = w.media_hashes();
+        let text = format!(
+            "photo_id,file_name,registration,airline,flight_number,from,to\r\n\
+             {},part.JPG,C-GKKN,Lufthansa,ac 856,CYYZ,lhr\r\n\
+             {},airline.JPG,,,,not an airport,\r\n\
+             {},reg.JPG,,klm,KLM0692,YYZ,AMS\r\n\
+             {},again,,,KL1,,\r\n\
+             00000000-0000-4000-8000-000000000000,gone,,,KL1,,\r\n\
+             ,,,,,,\r\n",
+            ids[1], ids[2], ids[4], ids[4]
+        );
+        let p = blanks::preview(&w.cat, text.as_bytes()).unwrap();
+        assert_eq!((p.rows_in_file, p.photos, p.unknown), (5, 2, 1));
+        assert_eq!(p.filled, [0, 1, 2, 1, 2]);
+        assert_eq!(p.kept.len(), 1, "{:?}", p.kept);
+        assert!(p.kept[0].contains("Airline stays Air Canada, not Lufthansa"));
+        assert_eq!(p.problems.len(), 2, "{:?}", p.problems);
+        assert!(w.user_tags(ids[4]).len() == 1, "a preview writes nothing");
+
+        assert!(fill(&mut w, text.as_bytes(), true).stopped);
+        assert_eq!(w.user_tags(ids[4]).len(), 1);
+        let out = fill(&mut w, text.as_bytes(), false);
+        assert_eq!((out.photos, out.failed.len(), out.stopped), (2, 0, false));
+        assert_eq!(
+            w.user_tags(ids[1]),
+            [
+                "Aircraft|Airline|Air Canada",
+                "Aircraft|Flight|AC856",
+                "Aircraft|From|YYZ",
+                "Aircraft|Registration|C-GKKN",
+                "Aircraft|To country|United Kingdom",
+                "Aircraft|To|LHR",
+                "Aircraft|Type|Boeing 787-9",
+                "Trip|Toronto",
+            ]
+        );
+        // As the library spells it, and the callsign as a flight number.
+        let t = w.user_tags(ids[4]);
+        assert!(t.contains(&"Aircraft|Airline|KLM".to_owned()), "{t:?}");
+        assert!(t.contains(&"Aircraft|Flight|KL692".to_owned()), "{t:?}");
+        assert_eq!(w.user_tags(ids[2]).len(), 1);
+
+        // The same file again: nothing left to do.
+        let again = blanks::preview(&w.cat, text.as_bytes()).unwrap();
+        assert_eq!((again.photos, again.filled), (0, [0; 5]));
+        assert_eq!(fill(&mut w, text.as_bytes(), false), Outcome::default());
+
+        // Only sidecars appear beside the photos.
+        let after: Vec<_> = w
+            .media_hashes()
+            .into_iter()
+            .filter(|(n, _)| n.ends_with(".JPG"))
+            .collect();
+        assert_eq!(before, after);
+    }
+
+    #[test]
+    fn a_file_saved_by_excel_is_read_and_a_changed_one_refused() {
+        let (mut w, ids) = world();
+        // Windows text, as Excel saves a plain CSV.
+        let mut bytes = format!("Photo_ID,Airline\r\n{},A", ids[4]).into_bytes();
+        bytes.extend([
+            b'e', b'r', b'o', b'm', 0xe9, b'x', b'i', b'c', b'o', b'\r', b'\n',
+        ]);
+        assert_eq!(fill(&mut w, &bytes, false).photos, 1);
+        assert!(w
+            .user_tags(ids[4])
+            .contains(&"Aircraft|Airline|Aeroméxico".to_owned()));
+        for bad in ["", "photo_id,name\r\n", "airline\r\nKLM\r\n"] {
+            assert!(blanks::preview(&w.cat, bad.as_bytes()).is_err(), "{bad}");
+        }
+        let r = blanks::fill(
+            &w.lib,
+            &mut w.cat,
+            &bytes,
+            &[0; 32],
+            Path::new("x"),
+            &mut |_, _| {},
+            &AtomicBool::new(false),
+        );
+        assert!(matches!(r, Err(FlightsError::Changed)));
+    }
+}
