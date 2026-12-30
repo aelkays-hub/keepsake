@@ -265,6 +265,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       "Choose a Sound if you like: Airliner passing, Jet landing close by, Air show jet, Propeller airliner or Propeller plane, or My own sound… for a sound file or a video of yours. Listen plays a few seconds of it. It is an effect, not the sound of that plane. Its loudest moment is in the middle of each burst, and it runs forwards also in reverse.",
       "Click Make burst video and choose where to save it. Keepsake makes the pictures in between so that it runs smoothly.",
       "For several bursts in one video, tick them in the list. They show above it, oldest first: drag them into the order you want, then click Make one video of these. Speed, Size, Play in reverse and Sound are there too, and Hold it steady counts for all of them. Play in reverse turns the whole video around: the last burst plays first, each from its last photo to its first; the numbers show when each one plays.",
+      "A camera set to bracketing saves each press of the shutter three times. Those copies count as one photo, so a slow run of them is not listed as a burst.",
       "It uses every photo of the burst, also those marked not kept in Duplicates, and changes none of your choices there.",
     ],
   },

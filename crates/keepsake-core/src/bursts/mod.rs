@@ -6,7 +6,8 @@
 //!   are not used. A shot kept as RAW and JPEG, or copied, is one photo.
 //! - One press of the shutter saved several times (white balance or DRO
 //!   bracketing) is one photo too: their times are the same to the
-//!   thousandth of a second.
+//!   thousandth of a second, or, with whole seconds only, their pictures
+//!   are ([`presses`], ADR-102).
 //! - [`render`] makes the video. Held steady, [`layers`] moves the subject
 //!   and what is behind it apart (by the [`points`] found in both photos),
 //!   or [`motion`] bends one photo into the next where that can not be told
@@ -25,7 +26,8 @@ pub mod steady;
 
 use std::collections::HashSet;
 
-use crate::catalog::{AssetId, Catalog, CatalogError, Shot};
+use crate::ai::embedding::Embedding;
+use crate::catalog::{AiAnalysis, AssetId, Catalog, CatalogError, Shot};
 
 /// The most time between two photos of a burst. Many cameras record whole
 /// seconds only.
@@ -37,6 +39,16 @@ pub const MIN_RATE: f32 = 2.0;
 /// No camera takes more photos a second than this in a burst here; more is
 /// a sign of wrong times.
 const MAX_RATE: f32 = 30.0;
+
+/// Bracketing of white balance or DRO saves a press this many times.
+const COPIES: usize = 3;
+/// Copies of one press are at least this alike. Measured on 15 such runs of
+/// the product owner: 0.9939 at the least.
+const COPY_ALIKE: f32 = 0.993;
+/// The next press is this many times further off than the copies are from one
+/// another (measured: 3 times at the least). In a burst of something that
+/// hardly moves, every photo is as alike as the next.
+const PRESS_APART: f32 = 2.5;
 
 /// What a burst is mostly of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,7 +95,55 @@ impl Burst {
 
 /// The bursts of the library, newest first.
 pub fn find(cat: &Catalog) -> Result<Vec<Burst>, CatalogError> {
-    Ok(group(cat.read(|tx| tx.sequences().shots())?))
+    let mut out = Vec::new();
+    for b in group(cat.read(|tx| tx.sequences().shots())?) {
+        if !in_threes(&b.photos) {
+            out.push(b);
+            continue;
+        }
+        let looks = cat.read(|tx| {
+            (b.photos.iter())
+                .map(|s| Ok(tx.ai().analysis(s.id)?.and_then(|a| look(&a))))
+                .collect::<Result<Vec<_>, CatalogError>>()
+        })?;
+        if presses(&looks) {
+            // The first of each press; often too few a second for a burst.
+            let once: Vec<Shot> = b.photos.into_iter().step_by(COPIES).collect();
+            out.extend(burst(&once));
+        } else {
+            out.push(b);
+        }
+    }
+    Ok(out)
+}
+
+fn look(a: &AiAnalysis) -> Option<Embedding> {
+    Embedding::from_quantized(&a.embedding, a.emb_scale).ok()
+}
+
+/// Whole seconds only, and in every one of them three photos, or six…: it
+/// may be every press saved three times.
+fn in_threes(photos: &[Shot]) -> bool {
+    !photos.iter().any(has_ms)
+        && photos
+            .chunk_by(|a, b| a.time_ms == b.time_ms)
+            .all(|s| s.len() % COPIES == 0)
+}
+
+/// Are these pictures, one after another, every press three times? `looks`
+/// is what On-device AI keeps of each; without it no one can tell.
+fn presses(looks: &[Option<Embedding>]) -> bool {
+    let (mut within, mut across) = (0.0f32, f32::MAX);
+    for (i, w) in looks.windows(2).enumerate() {
+        let [Some(a), Some(b)] = w else { return false };
+        let off = 1.0 - a.cosine(b);
+        if i % COPIES == COPIES - 1 {
+            across = across.min(off);
+        } else {
+            within = within.max(off);
+        }
+    }
+    within <= 1.0 - COPY_ALIKE && across >= within * PRESS_APART && across > 0.0
 }
 
 /// The bursts among `shots`, which are in order by camera, time and name.
@@ -315,6 +375,36 @@ mod tests {
         assert_eq!(b[0].photos.len(), 6);
         assert!((b[0].rate - 2.7).abs() < 0.01, "{}", b[0].rate);
         assert_eq!(names(&b[0])[1], "A7402877.ARW");
+    }
+
+    /// A picture `off` (1 − cosine) from the one along the first axis.
+    fn seen(off: f32) -> Option<Embedding> {
+        let c = 1.0 - off;
+        Some(Embedding::new(vec![c, (1.0 - c * c).max(0.0).sqrt()]).unwrap())
+    }
+
+    /// The owner's A7_08743 (DRO bracketing, whole seconds): the video stood
+    /// still, then jumped.
+    #[test]
+    fn copies_of_a_press_are_told_by_their_pictures() {
+        let looks = |off: &[f32]| off.iter().map(|o| seen(*o)).collect::<Vec<_>>();
+        let copies = [0.0, 0.0, 0.0, 0.02, 0.02, 0.02, 0.1, 0.1, 0.1];
+        assert!(presses(&looks(&copies)));
+        // A plane that moves from photo to photo.
+        assert!(!presses(&looks(&[0.0, 0.01, 0.03, 0.06, 0.1, 0.15])));
+        // Something that hardly moves: every photo as alike as the next.
+        assert!(!presses(&looks(&[0.0, 1e-4, 4e-4, 9e-4, 16e-4, 25e-4])));
+        assert!(!presses(&looks(&[0.0; 6])));
+        // One not looked at yet.
+        let mut some = looks(&copies);
+        some[4] = None;
+        assert!(!presses(&some));
+
+        assert!(in_threes(&run(1, 12, 3, 100)) && in_threes(&run(1, 12, 6, 100)));
+        assert!(!in_threes(&run(1, 12, 4, 100)) && !in_threes(&run(1, 11, 3, 100)));
+        let mut exact = run(1, 12, 3, 100);
+        exact[2].time_ms += 14;
+        assert!(!in_threes(&exact));
     }
 
     #[test]

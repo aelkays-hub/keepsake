@@ -3252,3 +3252,7 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - Reported by the owner: one burst video jittered. Photos were moved to the nearest video frame, so at 7, 8 or 9 photos a second some steps were shorter than others. Held steady, each photo is now at its exact time (ADR-101). On `feat/burst-timing`. No schema change, no new dependency.
 - Tried and dropped the same day: AI pictures in between (RIFE), and holding the plane as one stiff thing.
+
+## Bursts: copies of one press (2026-12-30)
+
+- Reported by the owner: one aircraft's burst video stood still, then jumped. The camera had saved every press three times (DRO bracketing), with whole seconds only. Such copies are now told by their pictures and count once (ADR-102): 15 of the owner's 1,006 bursts are no longer offered. On `feat/burst-copies`, on top of `feat/burst-timing`. No schema change, no new dependency.

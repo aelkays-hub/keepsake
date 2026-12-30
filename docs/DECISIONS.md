@@ -3156,6 +3156,21 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 
 **Measured** in the finished video: what is behind the aircraft now speeds up evenly (12, 13, 14, 15, 16, 18 thousandths of the width each 1/30 s; before 12, 15, 13, 15, 18, 17).
 
-**Not solved:** a camera set to DRO or white balance bracketing saves each press several times. With whole seconds in the photos they look like a burst, and the video stands still, then jumps.
+**Not this:** a video that stands still, then jumps, is of copies (ADR-102).
 
 **Tests.** `a_steady_pace_stays_steady_whatever_the_rate`, `burst_tests.rs`.
+
+## ADR-102 — Bursts: a press saved three times is one photo, told by the pictures
+
+**Status**: Accepted (2026-12-30, product owner: one aircraft's video was "very shifty"; "Fix repeated copies").
+
+**Before.** With DRO or white balance bracketing a camera saves every press three times. ADR-082 counts those once when their times are the same to the thousandth of a second. Cameras that write whole seconds only (A7 III and older) can not be told that way: 12 files of 4 presses in 4 seconds were a burst of 3 a second, and its video stood still, then jumped.
+
+**Decision** (`presses` in `bursts/mod.rs`). Only for runs with whole seconds and a multiple of three photos in every second, what On-device AI keeps of each photo is compared. They are copies when the three of each press are at least 99.3% alike, and the next press at least 2.5 times further off. One of each three is kept, and what is then under 5 photos or 2 a second is no burst. No photo is read, changed or hidden.
+- The second rule keeps bursts of something that hardly moves, where every photo is as alike as the next.
+- Photos not looked at by On-device AI yet are left as they were.
+- The files say it for certain (Sony's `ShutterCount`, `ReleaseMode2`), but the catalog does not have it, and reading it means a schema change and every file again.
+
+**Measured** on a copy of the product owner's library: 15 of 1,006 bursts went, all from one day; the pictures themselves had shown the same 15 aircraft bursts to be copies. The other 991 are as they were. Finding them all takes 2.3 seconds (development build).
+
+**Tests.** `copies_of_a_press_are_told_by_their_pictures`, `a_run_of_copies_is_not_offered_as_a_burst`.

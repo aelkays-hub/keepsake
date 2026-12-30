@@ -10,7 +10,9 @@ use std::sync::atomic::AtomicBool;
 use image::{DynamicImage, Rgb, RgbImage};
 use keepsake_core::bursts::sound::{self, Sound, Source};
 use keepsake_core::bursts::{self, render};
-use keepsake_core::catalog::{AssetId, CaptureTime, Catalog, DuplicateChoice, VolumeKind};
+use keepsake_core::catalog::{
+    AiAnalysis, AssetId, CaptureTime, Catalog, DuplicateChoice, VolumeKind,
+};
 use keepsake_core::face_video::{render::part_path, FaceVideoError};
 use keepsake_core::library::Library;
 use keepsake_core::rebuild::add_volume;
@@ -121,6 +123,42 @@ fn duplicates_and_bursts_do_not_change_one_another() {
         let c = w.cat.read(|tx| tx.ai().choice(*id)).unwrap();
         assert_eq!(c, Some(choice(i)), "photo {i}");
     }
+}
+
+/// Every press saved three times, by a camera that writes whole seconds: the
+/// pictures tell. Two presses in these six photos are no burst.
+#[test]
+fn a_run_of_copies_is_not_offered_as_a_burst() {
+    let mut w = world();
+    let looks = |w: &mut World, of: [i8; 6]| {
+        let ids = w.ids.clone();
+        w.cat
+            .write(|tx| {
+                for (id, v) in ids.iter().zip(of) {
+                    let mut a = tx.assets().require(*id)?;
+                    a.capture = Some(CaptureTime {
+                        utc_ms: START,
+                        utc_offset_min: Some(0),
+                    });
+                    tx.assets().update(&a)?;
+                    tx.ai().put_analysis(&AiAnalysis {
+                        asset_id: *id,
+                        model: "m@1".into(),
+                        embedding: vec![100, v],
+                        emb_scale: 0.01,
+                        dhash: 0,
+                        made_ms: 1,
+                        tag_list: 0,
+                    })?;
+                }
+                Ok::<_, keepsake_core::catalog::CatalogError>(())
+            })
+            .unwrap();
+        bursts::find(&w.cat).unwrap()
+    };
+    assert!(looks(&mut w, [0, 1, 0, 40, 41, 40]).is_empty());
+    let real = looks(&mut w, [0, 15, 30, 45, 60, 75]);
+    assert_eq!(photos(&real[0]), w.ids);
 }
 
 fn tools() -> Option<RenderTools> {

@@ -6,6 +6,17 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 
 ---
 
+## Burst videos: copies of one press
+
+Windows and macOS alike. Needs photos taken with DRO or white balance bracketing by a camera that writes whole seconds only (such as an A7 III), already looked at by On-device AI.
+
+1. Open **Tools → Burst videos** and look for those photos.
+   - **Expected:** a run taken at about one press a second is not in the list. Quicker ones are, with a third of the photos.
+2. Look at the same photos in the library.
+   - **Expected:** all of them are still there.
+3. Open an ordinary burst.
+   - **Expected:** it has all its photos, as before.
+
 ## Burst videos: even steps
 
 Windows and macOS alike. Needs a burst of about 7, 8 or 9 photos a second, such as a plane passing trees or buildings.
