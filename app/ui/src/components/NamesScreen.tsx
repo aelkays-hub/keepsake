@@ -270,6 +270,7 @@ export function NamesScreen() {
                   testId="names-sort-faces"
                 />
                 <th aria-label="Photos" />
+                <th aria-label="Split into people" />
               </tr>
             </thead>
             <tbody>
@@ -370,9 +371,10 @@ function NameRow(p: {
           data-testid="names-show"
         >
           Show photos
-        </button>{" "}
+        </button>
+      </td>
+      <td className="names-split">
         <button
-          className="link"
           onClick={p.onSplit}
           disabled={p.still || n.faces < 2}
           title={`${n.name} is several people? Give each face the right name`}
