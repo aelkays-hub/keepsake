@@ -569,7 +569,8 @@ function ReviewTab() {
       {rows && groups && all && all.length > 0 && (
         <div className="fm-review-body">
           <DateTree tree={tree} total={all.length} when={when} pick={pickWhen} />
-          <div className="fm-review-list">
+          {/* Another date starts at the top of its flights. */}
+          <div className="fm-review-list" key={JSON.stringify(when)} data-testid="fm-review-list">
             {rows.length === 0 && <p className="muted">No matches on this date.</p>}
             <ul className="fm-list" data-testid="fm-list" onKeyDown={moveFocus}>
               {groups.slice(0, shown).map((g) => (

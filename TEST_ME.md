@@ -6,6 +6,15 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 
 ---
 
+## Flight matching: two scroll bars
+
+Windows and macOS alike. Needs imported flight matches.
+
+1. Open **Tools → Flight matching → Review** and click **Accept…** or **This one…** on a flight with many photos.
+   - **Expected:** the flights and the pictures each have their own scroll bar. Scrolling the pictures reaches the last one and the flights stay where they are, and the other way round.
+2. Make the window narrower, then pick another date.
+   - **Expected:** both still scroll by themselves; the other date starts at its first flight.
+
 ## Add route on today's photos
 
 Windows and macOS alike. Needs Add route set up with a Flightradar24 API token.

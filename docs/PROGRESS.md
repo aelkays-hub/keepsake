@@ -3230,3 +3230,7 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - Version 0.19.0 everywhere, and its release notes: Names (ADR-097), Match faces (ADR-096), the location report (ADR-095), Not a face in Name and find, and a better choice of photo in face videos (ADR-093), all in PR #183; and Add route at Flightradar24's pace (ADR-098, PR #184).
 - No schema change (still v26): 0.15.0 to 0.19.0 open the same library. No new dependency.
+
+## Flight matching: a scroll bar each for the flights and the pictures (2026-12-29)
+
+- Reported by the owner: the picture grid could not be scrolled. The picture panel was pinned beside the list, so a grid taller than the window was cut off until the list's end. Review now fills the window, and its dates, flights and pictures each scroll by themselves, at any window width. On `fix/flight-matching-scroll`.
