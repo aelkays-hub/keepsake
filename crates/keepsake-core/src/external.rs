@@ -163,14 +163,20 @@ pub fn open_url(url: &str) -> Result<(), LibraryError> {
     if !openable_url(url) {
         return Err(LibraryError::Invalid("not a page Keepsake opens".into()));
     }
-    let program = if cfg!(windows) {
-        "explorer"
+    launch(command_for_url(url))
+}
+
+/// Windows' own opener of addresses, not `explorer`: that one shows a folder
+/// instead of an address with both a `?` and a `#` (a spot on a map).
+fn command_for_url(url: &str) -> (String, Vec<String>) {
+    if cfg!(windows) {
+        let handler = "url.dll,FileProtocolHandler".to_owned();
+        ("rundll32".into(), vec![handler, url.into()])
     } else if cfg!(target_os = "macos") {
-        "open"
+        ("open".into(), vec![url.into()])
     } else {
-        "xdg-open"
-    };
-    launch((program.into(), vec![url.into()]))
+        ("xdg-open".into(), vec![url.into()])
+    }
 }
 
 /// Show a folder in Explorer or Finder (e.g. the log folder).
@@ -223,6 +229,18 @@ pub fn outlive_app(cmd: &mut Command) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_web_page_goes_to_the_browser_never_to_a_folder() {
+        let url = "https://www.openstreetmap.org/?mlat=1&mlon=2#map=14/1/2";
+        assert!(openable_url(url));
+        let (prog, args) = command_for_url(url);
+        assert_ne!(prog, "explorer");
+        assert_eq!(args.last().map(String::as_str), Some(url));
+        if cfg!(windows) {
+            assert_eq!(prog, "rundll32");
+        }
+    }
 
     #[test]
     fn several_files_go_to_the_program_in_one_launch() {
