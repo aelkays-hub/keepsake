@@ -131,6 +131,10 @@ pub enum AiError {
     /// waits until then, its attempt not counted.
     #[error("{message}")]
     Later { message: String, until_ms: i64 },
+    /// What is asked for cannot be known before then (Unix ms): only this
+    /// job waits until then, its attempt not counted.
+    #[error("{message}")]
+    NotYet { message: String, until_ms: i64 },
 }
 
 impl AiError {

@@ -6,6 +6,15 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 
 ---
 
+## Add route on today's photos
+
+Windows and macOS alike. Needs Add route set up with a Flightradar24 API token.
+
+1. Run **Add route** on 20 or more photos of different aircraft from the last days.
+   - **Expected:** a new aircraft about every 7 seconds. If Flightradar24 asks to slow down, the window says at what time it goes on, it does, and no photo fails because of it.
+2. Take or import photos from the last 3 hours before midnight UTC (7 PM in Toronto in winter) and run **Add route** on them at once.
+   - **Expected:** they wait, and the window says from when they are looked up. The other photos go on. Leave Keepsake open until then, or open it later: they are looked up by themselves.
+
 ## Names
 
 Windows and macOS alike. Needs some people named.

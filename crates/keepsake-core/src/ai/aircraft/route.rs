@@ -223,6 +223,58 @@ pub fn limit_reached(until_ms: i64) -> AiError {
     }
 }
 
+/// A Unix ms as the time of day here, with the day when it is not today's.
+fn at_local(ms: i64) -> String {
+    use chrono::{Local, TimeZone};
+    Local
+        .timestamp_millis_opt(ms)
+        .single()
+        .map(|d| {
+            let today = d.date_naive() == Local::now().date_naive();
+            d.format(if today { "%H:%M" } else { "%Y-%m-%d %H:%M" })
+                .to_string()
+        })
+        .unwrap_or_default()
+}
+
+/// The least time all of Add route waits when Flightradar24 asks to slow
+/// down.
+const FR24_WAIT_S: i64 = 60;
+
+fn slow_down(until_ms: i64) -> AiError {
+    AiError::Later {
+        message: format!(
+            "Flightradar24 asks to slow down; Add route goes on by itself at {}",
+            at_local(until_ms)
+        ),
+        until_ms,
+    }
+}
+
+/// Whether the flights around a photo taken at `t` can be known at `now_s`
+/// (ADR-098). Near the end of a UTC day the next day is asked about too,
+/// and Flightradar24 refuses a day that has not begun: such a photo waits
+/// until its [`NEAR_S`] have passed.
+fn known_by(t: i64, now_s: i64) -> Result<(), AiError> {
+    if days_for(t).iter().all(|(_, start)| *start <= now_s) {
+        return Ok(());
+    }
+    if t > now_s + DAY_S {
+        return Err(cloud(
+            "the photo's capture time is in the future: correct it first",
+            false,
+        ));
+    }
+    let until_ms = (t + NEAR_S) * 1000;
+    Err(AiError::NotYet {
+        message: format!(
+            "This photo is too new: its flights are looked up by themselves at {}",
+            at_local(until_ms)
+        ),
+        until_ms,
+    })
+}
+
 const AIRPORTS_TSV: &str = include_str!("airports.tsv");
 const AIRLINE_CODES_TSV: &str = include_str!("airline-codes.tsv");
 
@@ -328,6 +380,12 @@ pub trait Flights: Send + Sync {
     /// said so since last asked.
     fn take_history_from(&self) -> Option<i64> {
         None
+    }
+
+    /// How long to wait before the next question, for the source to allow
+    /// it.
+    fn wait(&self) -> std::time::Duration {
+        std::time::Duration::ZERO
     }
 }
 
@@ -565,6 +623,11 @@ pub struct Flightradar {
     token: Token,
     /// Since when the user's plan gives flights, when it said so.
     plan_from: Mutex<Option<i64>>,
+    /// It asked to slow down: nothing is sent before then (Unix ms).
+    limited_until: Mutex<Option<i64>>,
+    /// When the next question may be sent, [`super::fr24::GAP`] for each
+    /// one sent ([`Flights::wait`]).
+    next: Mutex<Option<std::time::Instant>>,
 }
 
 /// `2025-04-01T00:00:00` (UTC) of a Unix second.
@@ -746,6 +809,8 @@ impl Flightradar {
             http,
             token,
             plan_from: Mutex::new(None),
+            limited_until: Mutex::new(None),
+            next: Mutex::new(None),
         }
     }
 
@@ -757,10 +822,21 @@ impl Flightradar {
                 false,
             )
         })?;
+        let now = crate::jobs::now_ms();
+        if let Some(until) = self.limited_until.lock().ok().and_then(|u| *u) {
+            if now < until {
+                return Err(slow_down(until));
+            }
+        }
+        if let Ok(mut n) = self.next.lock() {
+            let at = std::time::Instant::now();
+            *n = Some(n.map_or(at, |n| n.max(at)) + super::fr24::GAP);
+        }
         let url = format!("{FR24_API}?{}", form(query));
         let auth = format!("Bearer {token}");
-        self.http
-            .get(
+        let (status, body, wait) = self
+            .http
+            .get_wait(
                 &url,
                 &[
                     ("authorization", &auth),
@@ -768,7 +844,15 @@ impl Flightradar {
                     ("accept-version", "v1"),
                 ],
             )
-            .map_err(|e| cloud(format!("could not reach {FR24_SERVICE}: {e}"), true))
+            .map_err(|e| cloud(format!("could not reach {FR24_SERVICE}: {e}"), true))?;
+        if status == 429 {
+            let until = now + wait.unwrap_or(FR24_WAIT_S).max(FR24_WAIT_S) * 1000;
+            if let Ok(mut u) = self.limited_until.lock() {
+                *u = Some(until);
+            }
+            return Err(slow_down(until));
+        }
+        Ok((status, body))
     }
 
     /// Whether the token works: a question with no answer (no credits):
@@ -808,6 +892,13 @@ impl Flights for Flightradar {
 
     fn source(&self) -> Source {
         Source::Flightradar
+    }
+
+    fn wait(&self) -> std::time::Duration {
+        let next = self.next.lock().ok().and_then(|n| *n);
+        next.map_or(std::time::Duration::ZERO, |n| {
+            n.saturating_duration_since(std::time::Instant::now())
+        })
     }
 
     fn take_history_from(&self) -> Option<i64> {
@@ -1388,6 +1479,7 @@ fn peer_days(
     clock: Clock,
 ) -> Result<Vec<i64>, AiError> {
     let queued = cat.read(|tx| tx.jobs().queued_assets(JOB_AI_ROUTE, PEERS))?;
+    let now_s = crate::jobs::now_ms() / 1000;
     // A registration's code, looked up once.
     let mut codes: HashMap<String, Option<String>> = HashMap::new();
     let mut out = Vec::new();
@@ -1396,6 +1488,10 @@ fn peer_days(
         let (Some(reg), Some(t)) = (p.registration, p.taken_s) else {
             continue;
         };
+        // Its days are not over: it waits by itself.
+        if known_by(t, now_s).is_err() {
+            continue;
+        }
         let code = match codes.get(&reg) {
             Some(c) => c.clone(),
             None => {
@@ -1687,6 +1783,16 @@ impl Sources {
         }
     }
 
+    /// How long to wait before the next question ([`Flights::wait`]).
+    pub fn wait(&self) -> std::time::Duration {
+        [&self.opensky, &self.fr24]
+            .into_iter()
+            .flatten()
+            .map(|f| f.wait())
+            .max()
+            .unwrap_or_default()
+    }
+
     fn client(&self, s: Source) -> Option<&dyn Flights> {
         match s {
             Source::OpenSky => self.opensky.as_deref(),
@@ -1773,6 +1879,7 @@ pub fn run_job(
     let Some(t) = p.taken_s else {
         return Err(cloud("the photo has no capture time", false));
     };
+    known_by(t, crate::jobs::now_ms() / 1000)?;
     if flights.source() == Source::Flightradar {
         // By registration: no transponder code needed.
         forget_expired(cat, crate::jobs::now_ms())?;
@@ -2718,6 +2825,66 @@ mod tests {
     }
 
     /// Flightradar24 refusing a date before the plan, as it answered.
+    /// Flightradar24 asking to slow down.
+    struct Busy(Mutex<u32>);
+
+    impl Http for Busy {
+        fn post(&self, _: &str, _: &[(&str, &str)], _: &[u8]) -> Result<(u16, String), String> {
+            Err("no posts".into())
+        }
+        fn get(&self, _: &str, _: &[(&str, &str)]) -> Result<(u16, String), String> {
+            *self.0.lock().unwrap() += 1;
+            Ok((429, "{}".into()))
+        }
+    }
+
+    #[test]
+    fn flightradar24_is_asked_in_its_own_time() {
+        let gap = super::super::fr24::GAP;
+        let http = Arc::new(Fr24Fake {
+            gets: Mutex::new(Vec::new()),
+        });
+        let fr = Flightradar::new(http, Arc::new(|| Some("tok".into())));
+        assert!(fr.wait().is_zero());
+        // Two questions for one photo: two gaps before the next photo's.
+        fr.flights("C-GBIJ", 0, 1).unwrap();
+        fr.flights("C-GBIJ", 2, 3).unwrap();
+        assert!(fr.wait() > gap && fr.wait() <= gap * 2);
+
+        // Asked to slow down: everything waits, and nothing is sent.
+        let http = Arc::new(Busy(Mutex::new(0)));
+        let fr = Flightradar::new(http.clone(), Arc::new(|| Some("tok".into())));
+        let before = crate::jobs::now_ms();
+        for _ in 0..3 {
+            match fr.flights("C-GBIJ", 0, 1) {
+                Err(AiError::Later { message, until_ms }) => {
+                    assert!(until_ms >= before + 60_000);
+                    assert!(message.contains("goes on by itself"), "{message}");
+                }
+                r => panic!("{r:?}"),
+            }
+        }
+        assert_eq!(*http.0.lock().unwrap(), 1);
+    }
+
+    #[test]
+    fn a_photo_waits_for_a_day_that_has_not_begun() {
+        // 2026-12-29 22:00 UTC, asked about at 22:12: the 30th is needed.
+        let t = 1_798_581_600;
+        assert_eq!(days_for(t).len(), 2);
+        match known_by(t, t + 720) {
+            Err(AiError::NotYet { until_ms, .. }) => assert_eq!(until_ms, (t + NEAR_S) * 1000),
+            r => panic!("{r:?}"),
+        }
+        assert!(known_by(t, t + NEAR_S).is_ok());
+        // At noon the day itself is enough; a wrong clock is said.
+        assert!(known_by(t - 36_000, t - 35_000).is_ok());
+        assert!(matches!(
+            known_by(t + 40 * DAY_S, t),
+            Err(AiError::Cloud { retry: false, .. })
+        ));
+    }
+
     struct PlanRefuses;
 
     impl Http for PlanRefuses {

@@ -3096,3 +3096,19 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 **Measured** on a copy of the product owner's library: 502 photos in 5 seconds (development build).
 
 **Tests.** `face_store_tests.rs`, `names.test.ts`, `names.spec.ts`.
+
+## ADR-098 — Add route keeps to Flightradar24's pace, and waits for today's flights
+
+**Status**: Accepted (2026-12-29, product owner, after "Flightradar24 asks to slow down; Add route goes on later": "Yes, include it").
+
+**Before.** Add route sent a question about every 1.3 seconds. When Flightradar24 answered 429, each photo was tried three times by itself and then failed for good, while the others went on asking. A photo from the last 3 hours of a UTC day also needs the next day; asked before that day had begun, Flightradar24 refused ("must be a date before tomorrow") and the photo failed.
+
+**Decision** (`ai/aircraft/route.rs`, the route worker in `render/service.rs`).
+- **One question each 6.5 seconds,** the gap the aircraft lookup already keeps (10 a minute). Photos whose flights are kept already do not wait. The client says how long (`Flights::wait`), so a photo that needed two days counts twice.
+- **Asked to slow down, all of Add route waits,** for as long as Flightradar24 says and at least a minute, as at OpenSky's limit: no photo fails, and no attempt is counted.
+- **A photo too new waits by itself** until 3 hours after it was taken (`AiError::NotYet`), and nothing is asked for it before. The other photos go on. This is for OpenSky too, where an empty answer for a day not begun would have been kept.
+- **A capture time more than a day ahead** is said to be wrong instead.
+
+**Not done.** Photos that failed before are not tried again by themselves: run Add route on them again.
+
+**Tests.** `route.rs` (the pace, the pause, the day not begun), `aircraft_tests.rs::a_photo_too_new_for_its_flights_waits_while_the_others_go_on`.
