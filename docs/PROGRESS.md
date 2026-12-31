@@ -3299,3 +3299,4 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - Version 0.22.0 everywhere, and its release notes: places listed by country and city, and a spot's own coordinates (ADR-108).
 - No schema change (still v26): 0.15.0 to 0.22.0 open the same library. No new dependency.
+- Fixed: in Edit… on a place, the box that gives the city's other places the new city too was ticked at first, so correcting one place moved them all. It is off until ticked.

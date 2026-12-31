@@ -25,7 +25,6 @@ test("listed by country, city and place, and one is found by typing", async ({ p
   await row(page, "Old Mill").getByTestId("geotag-edit").click();
   await page.getByTestId("geotag-edit-country").fill("Türkiye");
   await page.getByTestId("geotag-edit-city").fill("Çamlıhemşin");
-  await page.getByTestId("geotag-whole-city").uncheck();
   await page.getByTestId("geotag-edit-save").click();
   await expect(row(page, "Old Mill, Çamlıhemşin")).toBeVisible();
 
@@ -157,7 +156,10 @@ test("a place is renamed on all its photos, and its city everywhere", async ({ p
   await page.getByTestId("geotag-edit-name").fill("The Tower");
   await expect(page.getByTestId("geotag-edit-note")).toContainText("on 12 photos");
   await page.getByTestId("geotag-edit-city").fill("York");
-  await expect(page.getByTestId("geotag-whole-city")).toBeChecked();
+  // Only this place, unless asked: it may just have been in the wrong city.
+  await expect(page.getByTestId("geotag-whole-city")).not.toBeChecked();
+  await expect(page.getByTestId("geotag-edit-note")).toContainText("on 12 photos");
+  await page.getByTestId("geotag-whole-city").check();
   await expect(page.getByTestId("geotag-edit-note")).toContainText("on 61 photos");
   await page.getByTestId("geotag-edit-save").click();
   await expect(page.getByTestId("geotag-note")).toHaveText("61 photos updated.");

@@ -79,7 +79,7 @@ Windows and macOS alike. Needs the internet, and photos with a Country, City and
 14. Click **Edit…** on a place, change its **Place name** and click **Save**.
     - **Expected:** the line above Save says how many photos change. Afterwards the inspector and Report → Location show the new name on all of them.
 15. Click **Edit…** on a place in a city with several, and change the **City**.
-    - **Expected:** a tick box offers to change the city's other places too. Click **Cancel**: nothing changes.
+    - **Expected:** a tick box, not ticked, offers to change the city's other places too. Click **Save**: only this place has the new city. Change it back the same way.
 
 ## Burst videos: copies of one press
 

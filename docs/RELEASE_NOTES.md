@@ -8,6 +8,10 @@ Version 0.22.0 makes your places easier to find, and puts photos at the exact sp
 - **Find a place:** type part of a name, city, country, address or spot, with or without its accents. **List by what to do next** brings back the lists of places to check, not found and so on.
 - **Coordinates for spots.** In **Spots…**, paste coordinates beside a spot, such as a runway end at an airport. **Save** then puts its photos there instead of at the place's location. A location saved by the camera is kept, and a private place's spots stay out of the sidecar files.
 
+## Fixed in 0.22.0
+
+- **Edit… on a place:** changing its city moves only that place. The box that moves the city's other places too is no longer ticked at first.
+
 If you go back to 0.21.0, do not click **Save** in Place locations there: it moves the photos of those spots to the place's location. Saving again in 0.22.0 moves them back.
 
 Original photos and videos are never changed.
