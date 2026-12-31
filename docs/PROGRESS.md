@@ -3294,3 +3294,8 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - Asked for by the owner ("I want to add coordinates to spots"): in Tools → Place locations → Spots…, each spot can have coordinates, and Save puts its photos there instead of at the place's location (ADR-108). On `feat/spot-coordinates`, on top of `feat/places-by-country`.
 - Kept in the library's `recipes/spot-locations.json`. No schema change, no new dependency.
+
+## Version 0.22.0 (2026-12-31)
+
+- Version 0.22.0 everywhere, and its release notes: places listed by country and city, and a spot's own coordinates (ADR-108).
+- No schema change (still v26): 0.15.0 to 0.22.0 open the same library. No new dependency.

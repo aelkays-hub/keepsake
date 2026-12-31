@@ -1,3 +1,17 @@
+# Keepsake 0.22.0
+
+Version 0.22.0 makes your places easier to find, and puts photos at the exact spot within a place. It has everything in 0.21.0. No schema change: 0.15.0 to 0.22.0 open the same library.
+
+## New in 0.22.0
+
+- **Places by country and city.** Tools → Place locations lists your places by country, then city, then place name, each with how it stands.
+- **Find a place:** type part of a name, city, country, address or spot, with or without its accents. **List by what to do next** brings back the lists of places to check, not found and so on.
+- **Coordinates for spots.** In **Spots…**, paste coordinates beside a spot, such as a runway end at an airport. **Save** then puts its photos there instead of at the place's location. A location saved by the camera is kept, and a private place's spots stay out of the sidecar files.
+
+If you go back to 0.21.0, do not click **Save** in Place locations there: it moves the photos of those spots to the place's location. Saving again in 0.22.0 moves them back.
+
+Original photos and videos are never changed.
+
 # Keepsake 0.21.0
 
 Version 0.21.0 is about places: put photos on the map by their place name, and note the exact spot within a place. It also suggests Flickr groups when you upload. It has everything in 0.20.0. No schema change: 0.15.0 to 0.21.0 open the same library.
