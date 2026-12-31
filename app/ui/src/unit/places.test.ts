@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SelectionSummary } from "../bindings/SelectionSummary";
-import { placeKeyword, placeKeywords, placeNames, placeValue } from "../places";
+import { leavingPlace, placeKeyword, placeKeywords, placeNames, placeValue } from "../places";
 
 const summary = (count: number, keywords: [string, number][]) =>
   ({
@@ -37,5 +37,17 @@ describe("country, city and place name", () => {
       ["Place|City|Toronto", 1],
     ]);
     expect(v(two)).toEqual({ value: "", mixed: true });
+  });
+});
+
+describe("a photo that goes to another place", () => {
+  it("leaves its spot behind, which was in the old one", () => {
+    const on = ["Place|City|Toronto", "Place|Name|Pearson", "Place|Spot|Car park", "Sky"];
+    expect(leavingPlace("Place|Name|Downsview", on)).toEqual([
+      "Place|Name|Pearson",
+      "Place|Spot|Car park",
+    ]);
+    expect(leavingPlace("Place|Name|pearson", on)).toEqual([]);
+    expect(leavingPlace("Place|Name|Pearson", ["Sky"])).toEqual([]);
   });
 });

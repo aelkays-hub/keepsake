@@ -251,6 +251,7 @@ pub fn place_report(state: State<'_, AppState>) -> CmdResult<crate::api::PlaceRe
                 country: x.country,
                 city: x.city,
                 name: x.name,
+                spot: x.spot,
                 photos: n(x.photos),
                 videos: n(x.videos),
                 first: x.first,

@@ -86,8 +86,8 @@ export function PlaceReportView() {
     <>
       <p className="muted">
         Where your photos were taken, from the Country, City and Place name you gave them in the
-        inspector. An arrow shows a country&apos;s cities, then a city&apos;s places. A name opens
-        its photos.
+        inspector. An arrow shows a country&apos;s cities, then a city&apos;s places, then a
+        place&apos;s spots. A name opens its photos.
       </p>
       <div className="card">
         {r && without > 0 && (

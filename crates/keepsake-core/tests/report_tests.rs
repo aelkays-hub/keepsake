@@ -1471,6 +1471,7 @@ fn the_location_report_counts_by_country_city_and_place_and_its_rows_open_them()
             country: s(at[0]),
             city: s(at[1]),
             name: s(at[2]),
+            spot: None,
             photos,
             videos,
             first: s(first),
@@ -1524,9 +1525,9 @@ fn the_location_report_counts_by_country_city_and_place_and_its_rows_open_them()
     assert_eq!(found(&cat, &q(&[], &kinds)), 2);
 
     let csv = report::places_to_csv(&r);
-    assert!(csv.starts_with("Country,City,Place name,Photos,Videos,First,Last\r\n"));
-    assert!(csv.contains("Canada,Toronto,CN Tower,1,1,2020-01-02,2024-06-01\r\n"));
-    assert!(csv.ends_with("No location,,,1,1,,\r\n"));
+    assert!(csv.starts_with("Country,City,Place name,Spot,Photos,Videos,First,Last\r\n"));
+    assert!(csv.contains("Canada,Toronto,CN Tower,,1,1,2020-01-02,2024-06-01\r\n"));
+    assert!(csv.ends_with("No location,,,,1,1,,\r\n"));
 
     let empty = setup(&[&vol]);
     let r = empty.read(|tx| tx.place_report().places()).unwrap();

@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import type { GeotagPlaceDto } from "../bindings/GeotagPlaceDto";
-import { askMinutes, offered, placeTitle, readCoordinates, renaming, stageOf } from "../geotag";
+import {
+  askMinutes,
+  offered,
+  placeTitle,
+  readCoordinates,
+  renaming,
+  stageOf,
+  spotChanges,
+} from "../geotag";
 
 const spot = { lat: 1, lon: 2, label: "there" };
 const place = (p: Partial<GeotagPlaceDto>): GeotagPlaceDto => ({
@@ -20,6 +28,7 @@ const place = (p: Partial<GeotagPlaceDto>): GeotagPlaceDto => ({
   cityFound: null,
   skip: false,
   spot: null,
+  spots: [],
   ...p,
 });
 
@@ -69,5 +78,34 @@ describe("geotag", () => {
     expect(placeTitle(place({ city: null }))).toBe("CN Tower, Canada");
     expect(askMinutes(2)).toBe("about a minute");
     expect(askMinutes(121)).toBe("about 4 minutes");
+  });
+});
+
+describe("the spots within a place", () => {
+  const now = [
+    { name: "Car park", photos: 5 },
+    { name: "Runway 23", photos: 7 },
+  ];
+  const lines = now.map((s) => ({ was: s.name, ...s }));
+
+  it("renames, adds and removes, and counts the photos that change", () => {
+    expect(spotChanges(now, lines).photos).toBe(0);
+    const r = spotChanges(now, [
+      { ...lines[0], name: " South | car  park " },
+      { was: null, name: "Roof", photos: 0 },
+      { was: null, name: "  ", photos: 0 },
+    ]);
+    expect(r).toEqual({
+      spots: [
+        { was: "Car park", name: "South car park" },
+        { was: null, name: "Roof" },
+      ],
+      photos: 12,
+      joins: false,
+    });
+    expect(spotChanges(now, [lines[0], { ...lines[1], name: "car park" }])).toMatchObject({
+      photos: 7,
+      joins: true,
+    });
   });
 });

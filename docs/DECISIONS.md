@@ -3227,3 +3227,21 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 **Not this**: a trained model (too few examples a group, and no reasons to show); looking at the pictures; removing photos from groups.
 
 **Tests.** `flickr/groups.rs`, `flickr_tests.rs::the_groups_are_read_kept_and_gone_on_with`, `flickr_tests.rs::an_uploaded_photo_goes_in_the_groups_ticked_for_it`, `flickr-groups.test.ts`, `flickr.spec.ts`.
+
+## ADR-106 — Spots within a place
+
+**Status**: Accepted (2026-12-31, product owner: "Pearson Airport I want to be able to split to multiple spotting locations … we add a set of locations for Pearson airport and add an extra tag that says where in Pearson airport, I like this better that actually splitting").
+
+**Decision** (`geotag.rs`; the inspector; Tools → Place locations → Spots…).
+- **The tag.** A photo may have one spot beside its country, city and place name: the keyword `Place|Spot|<name>`. The place itself stays one place. It is searched, kept in sidecars and rebuilt as any keyword.
+- **The list.** Each place has its own list of spots, in the library's `recipes/place-locations.json`. The inspector shows a Spot field once the photos have one place name, and offers that place's list only. A new name typed there joins the list. A spot in use is always listed.
+- **Spots…** adds, renames and removes. A new name goes on every photo and video of that place with the spot; another place's spot of the same name is not touched. Removing one takes it off its photos. The catalog is copied first when photos change.
+- A photo given another place name loses its spot, which was in the old place. A renamed place keeps its spots; two places that become one have the spots of both.
+- Report → Location shows the spots under their place, and the CSV has a Spot column.
+- A private place's spots are left out of the Flickr tags, as the rest of the place (ADR-104).
+
+**Not this**: coordinates for each spot (all photos of a place get the place's location); guessing the spot from a camera's location.
+
+No schema change, no new dependency.
+
+**Tests.** `geotag_tests.rs::a_place_has_spots_within_it_renamed_and_taken_off_on_its_photos_only`, `geotag.test.ts`, `places.test.ts`, `placeReport.test.ts`, `places.spec.ts`, `place-locations.spec.ts`.

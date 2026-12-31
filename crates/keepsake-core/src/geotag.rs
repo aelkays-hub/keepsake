@@ -14,6 +14,9 @@
 //! the sidecars, and the place is not offered as a Flickr tag. A place can
 //! have an address, asked about instead of its name, and can be renamed on
 //! everything that uses it.
+//!
+//! A place can have spots within it (ADR-106): a list the user makes, one of
+//! which goes on a photo as the keyword `Place|Spot|…` beside its place.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -29,7 +32,7 @@ use crate::catalog::{
     WriteTx,
 };
 use crate::library::{write_json_atomic, Library, LibraryError};
-use crate::metadata::{Change, MetadataService, PLACE_KINDS, PLACE_TAG};
+use crate::metadata::{Change, MetadataService, PLACE_KINDS, PLACE_SPOT, PLACE_TAG};
 
 /// OpenStreetMap's own place search. Its rules (at most one question a
 /// second, answers kept, a name of our own, credit shown):
@@ -82,6 +85,8 @@ struct Kept {
     addresses: BTreeMap<String, String>,
     /// By [`key`], where it is not as [`is_home`] has it.
     private: BTreeMap<String, bool>,
+    /// By [`key`]: the spots within it, as the user listed them.
+    spots: BTreeMap<String, Vec<String>>,
 }
 
 impl Kept {
@@ -162,6 +167,9 @@ pub struct Place {
     /// What it found of its city, when the name was not found.
     pub city_found: Option<Vec<Spot>>,
     pub decision: Option<Decision>,
+    /// The spots within it, listed or used, by name; and on how many of its
+    /// photos and videos each is.
+    pub spots: Vec<(String, u64)>,
 }
 
 /// What the screen shows.
@@ -186,6 +194,8 @@ struct Group {
     items: Vec<(AssetId, Option<GpsPoint>)>,
     /// With one.
     camera: Vec<AssetId>,
+    /// By [`name_key`]: each spot, as spelled, and those of its items there.
+    spots: BTreeMap<String, (String, Vec<AssetId>)>,
 }
 
 /// The places by [`key`], and what the user said of them.
@@ -216,6 +226,7 @@ fn groups(lib: &Library, cat: &Catalog) -> Result<Groups, LibraryError> {
         country,
         city,
         name,
+        spot,
         gps,
     } in items
     {
@@ -231,8 +242,19 @@ fn groups(lib: &Library, cat: &Catalog) -> Result<Groups, LibraryError> {
                 name,
                 items: Vec::new(),
                 camera: Vec::new(),
+                spots: kept
+                    .spots
+                    .get(k)
+                    .into_iter()
+                    .flatten()
+                    .map(|s| (name_key(s), (s.clone(), Vec::new())))
+                    .collect(),
             }
         });
+        if let Some(s) = spot {
+            let e = g.spots.entry(name_key(&s));
+            e.or_insert_with(|| (s, Vec::new())).1.push(id);
+        }
         if gps.is_some_and(|g| !is_one_of(&points, g)) {
             g.camera.push(id);
         } else {
@@ -355,6 +377,11 @@ pub fn overview(lib: &Library, cat: &Catalog) -> Result<Overview, LibraryError> 
                 found: found(&own),
                 city_found: city.and_then(|q| found(&q)),
                 decision,
+                spots: g
+                    .spots
+                    .into_values()
+                    .map(|(s, ids)| (s, ids.len() as u64))
+                    .collect(),
                 address: g.address,
                 country: g.country,
                 city: g.city,
@@ -531,6 +558,10 @@ pub fn rename(
                 if let Some(d) = kept.decisions.get(from).cloned() {
                     kept.decisions.entry(to_key.clone()).or_insert(d);
                 }
+                if let Some(s) = kept.spots.get(from).cloned() {
+                    let there = kept.spots.entry(to_key.clone()).or_default();
+                    *there = tidy_spots(there.iter().cloned().chain(s));
+                }
             })?;
         }
         // The same words in another case: one keyword, spelled anew.
@@ -565,7 +596,110 @@ pub fn rename(
                 kept.addresses.remove(from);
                 kept.decisions.remove(from);
                 kept.private.remove(from);
+                kept.spots.remove(from);
             })?;
+        }
+    }
+    Ok(out)
+}
+
+/// Names of spots as they are kept: one line each, no `|`, each once.
+fn tidy_spots(names: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut out: BTreeMap<String, String> = BTreeMap::new();
+    for n in names {
+        if let Some(n) = tidy(&n.replace('|', " ")) {
+            out.entry(name_key(&n)).or_insert(n);
+        }
+    }
+    out.into_values().collect()
+}
+
+/// The spots the user listed within the place `key`.
+pub fn spots(lib: &Library, key: &str) -> Result<Vec<String>, LibraryError> {
+    Ok(load(lib)?.spots.remove(key).unwrap_or_default())
+}
+
+/// List one more spot within the place `key`.
+pub fn add_spot(lib: &Library, key: &str, name: &str) -> Result<(), LibraryError> {
+    change(lib, |kept| {
+        let of = kept.spots.entry(key.to_owned()).or_default();
+        *of = tidy_spots(of.iter().cloned().chain([name.to_owned()]));
+    })
+}
+
+/// A spot to keep: its name now (none: a new one) and the one it gets.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpotName {
+    pub was: Option<String>,
+    pub name: String,
+}
+
+/// Make these the spots within the place `key`. One with another name is
+/// renamed on every photo and video that has it; one that is not among them
+/// is taken off. Catalog and sidecars, never the photo. The catalog is
+/// copied to `backup` first when any changes.
+pub fn set_spots(
+    lib: &Library,
+    cat: &mut Catalog,
+    backup: &std::path::Path,
+    key: &str,
+    to: &[SpotName],
+    progress: &mut dyn FnMut(u64, u64),
+    stop: &AtomicBool,
+) -> Result<Saved, LibraryError> {
+    let Groups { mut by_key, .. } = groups(lib, cat)?;
+    let now = by_key.remove(key).map(|g| g.spots).unwrap_or_default();
+    // Two that get one name are spelled the same.
+    let names = tidy_spots(to.iter().map(|s| s.name.clone()));
+    let spelled = |n: &str| {
+        let n = tidy_spots([n.to_owned()]).pop()?;
+        names.iter().find(|x| name_key(x) == name_key(&n)).cloned()
+    };
+    let mut work = Vec::new();
+    for (k, (was, ids)) in now {
+        let goes = to
+            .iter()
+            .find(|s| s.was.as_deref().is_some_and(|w| name_key(w) == k))
+            .and_then(|s| spelled(&s.name))
+            // Taken out and typed again: it stays.
+            .or_else(|| spelled(&was));
+        if goes.as_deref() != Some(was.as_str()) && !ids.is_empty() {
+            work.push((was, goes, ids));
+        }
+    }
+    let total = work.iter().map(|(.., ids)| ids.len() as u64).sum();
+    let mut out = Saved::default();
+    if total > 0 {
+        if let Some(dir) = backup.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        cat.snapshot_to(backup)?;
+        progress(0, total);
+    }
+    // First, so that a name in use is always listed.
+    change(lib, |kept| {
+        if names.is_empty() {
+            kept.spots.remove(key);
+        } else {
+            kept.spots.insert(key.to_owned(), names.clone());
+        }
+    })?;
+    let mut done = 0;
+    for (was, goes, ids) in work {
+        if let Some(n) = goes.as_deref().filter(|n| name_key(n) == name_key(&was)) {
+            // The same words in another case: one keyword, spelled anew.
+            let path = TagPath::new([PLACE_TAG, PLACE_SPOT, n])?;
+            cat.write(|tx| tx.tags().respell(&path))?;
+        }
+        let to_do = Change::SetPlace(vec![(PLACE_KINDS.len(), goes)]);
+        for chunk in ids.chunks(STEP) {
+            if stop.load(Ordering::Relaxed) {
+                out.stopped = true;
+                return Ok(out);
+            }
+            edit(lib, cat, chunk, &to_do, &mut out);
+            done += chunk.len() as u64;
+            progress(done, total);
         }
     }
     Ok(out)

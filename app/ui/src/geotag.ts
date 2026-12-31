@@ -2,7 +2,9 @@
 // reading coordinates pasted from a map.
 
 import type { GeotagPlaceDto } from "./bindings/GeotagPlaceDto";
+import type { PlaceSpotDto } from "./bindings/PlaceSpotDto";
 import type { SpotDto } from "./bindings/SpotDto";
+import type { SpotNameDto } from "./bindings/SpotNameDto";
 
 /** Where a place stands; the screen lists them in this order. */
 export type Stage = "check" | "missing" | "ask" | "accepted" | "skipped" | "private" | "left";
@@ -117,4 +119,29 @@ export function readCoordinates(typed: string): { lat: number; lon: number } | n
 export function askMinutes(places: number): string {
   const min = Math.ceil((places * 1.7) / 60);
   return min <= 1 ? "about a minute" : `about ${min} minutes`;
+}
+
+/** A spot as the editor shows it (`was` null: a new one). */
+export interface SpotLine {
+  was: string | null;
+  name: string;
+  photos: number;
+}
+
+/** What saving these lines does: the spots kept, on how many photos the spot
+ * changes, and whether two become one. A line left empty is no spot. */
+export function spotChanges(
+  now: PlaceSpotDto[],
+  lines: SpotLine[],
+): { spots: SpotNameDto[]; photos: number; joins: boolean } {
+  const spots = lines.flatMap(({ was, name }) => {
+    const n = tidyName(name);
+    return n ? [{ was, name: n }] : [];
+  });
+  const kept = new Map(spots.map((s) => [s.was, s.name]));
+  return {
+    spots,
+    photos: now.reduce((n, s) => n + (kept.get(s.name) === s.name ? 0 : s.photos), 0),
+    joins: new Set(spots.map((s) => s.name.toLowerCase())).size < spots.length,
+  };
 }

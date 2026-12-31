@@ -10,6 +10,7 @@ import type { RouteFillDto } from "./bindings/RouteFillDto";
 import type { FlickrAskDto } from "./bindings/FlickrAskDto";
 import type { FlickrFitDto } from "./bindings/FlickrFitDto";
 import type { FlickrGroupsDto } from "./bindings/FlickrGroupsDto";
+import type { SpotNameDto } from "./bindings/SpotNameDto";
 import type { FlickrPrepareDto } from "./bindings/FlickrPrepareDto";
 import type { FlickrProgressDto } from "./bindings/FlickrProgressDto";
 import type { FlickrRequestDto } from "./bindings/FlickrRequestDto";
@@ -770,6 +771,13 @@ export const api = {
   geotagDescribe: (key: string, address: string | null, isPrivate: boolean) =>
     invoke<void>("geotag_describe", { key, address, private: isPrivate }),
   geotagRename: (rename: GeotagRenameDto) => invoke<void>("geotag_rename", { rename }),
+  /** Make these the spots within a place, on its photos too (ADR-106). */
+  geotagSpots: (key: string, spots: SpotNameDto[]) => invoke<void>("geotag_spots", { key, spots }),
+  /** The spots listed within a place, and one more. */
+  placeSpots: (country: string | null, city: string | null, name: string) =>
+    invoke<string[]>("place_spots", { country, city, name }),
+  placeSpotAdd: (country: string | null, city: string | null, name: string, spot: string) =>
+    invoke<void>("place_spot_add", { country, city, name, spot }),
   geotagAsk: (keys: string[]) => invoke<void>("geotag_ask", { keys }),
   geotagSave: () => invoke<void>("geotag_save"),
   geotagStatus: () => invoke<GeotagStatusDto>("geotag_status"),

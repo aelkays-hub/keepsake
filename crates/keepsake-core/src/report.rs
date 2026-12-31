@@ -211,19 +211,20 @@ pub fn write_flights_csv(r: &crate::catalog::FlightReport, path: &Path) -> std::
 }
 
 /// The location report's CSV columns.
-pub const PLACES_CSV_HEADER: &str = "Country,City,Place name,Photos,Videos,First,Last";
+pub const PLACES_CSV_HEADER: &str = "Country,City,Place name,Spot,Photos,Videos,First,Last";
 
-/// The location report as CSV, one line per country, city and place name
-/// together, and last the items with no location (CRLF line ends).
+/// The location report as CSV, one line per country, city, place name and
+/// spot together, and last the items with no location (CRLF line ends).
 pub fn places_to_csv(r: &crate::catalog::Places) -> String {
     let mut out = format!("{PLACES_CSV_HEADER}\r\n");
     let f = |v: &Option<String>| field(v.as_deref().unwrap_or_default());
     for x in &r.rows {
         out.push_str(&format!(
-            "{},{},{},{},{},{},{}\r\n",
+            "{},{},{},{},{},{},{},{}\r\n",
             f(&x.country),
             f(&x.city),
             f(&x.name),
+            f(&x.spot),
             x.photos,
             x.videos,
             f(&x.first),
@@ -231,7 +232,7 @@ pub fn places_to_csv(r: &crate::catalog::Places) -> String {
         ));
     }
     out.push_str(&format!(
-        "No location,,,{},{},,\r\n",
+        "No location,,,,{},{},,\r\n",
         r.no_place_photos, r.no_place_videos
     ));
     out

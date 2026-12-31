@@ -3268,3 +3268,7 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 ## Flickr groups (2026-12-31)
 
 - Asked for by the owner. Report → Flickr → Groups downloads the groups they run or are a member of. The Upload to Flickr window then suggests groups for each public photo, learned from the owner's photos already in them, and puts the photo in those ticked once it is uploaded (ADR-105). On `feat/flickr-groups`, on top of `feat/geotag`. No schema change, no new dependency. Tried with a stand-in for Flickr, not with a real account.
+
+## Spots within a place (2026-12-31)
+
+- Asked for by the owner: Pearson Airport stays one place, and each photo can say where in it. A Spot field in the inspector offers the place's own list; Spots… in Tools → Place locations edits it; Report → Location counts them (ADR-106). On `feat/place-spots`, on top of `feat/flickr-groups`. No schema change, no new dependency.

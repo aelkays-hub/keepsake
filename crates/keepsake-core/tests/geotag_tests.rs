@@ -614,3 +614,105 @@ fn a_spot_off_the_map_is_refused_and_stop_ends_a_save() {
     geotag::decide(&w.lib, vec![(key.clone(), None)]).unwrap();
     assert_eq!(w.named("CN Tower").decision, None);
 }
+
+#[test]
+fn a_place_has_spots_within_it_renamed_and_taken_off_on_its_photos_only() {
+    let mut w = world();
+    let before = w.photos();
+    let spot = |w: &mut World, i: usize, name: &str| {
+        let id = w.ids[i];
+        let to = Change::SetPlace(vec![(3, Some(name.to_owned()))]);
+        assert!(MetadataService::new(&w.lib, &mut w.cat)
+            .edit_many(&[id], &to)
+            .is_empty());
+    };
+    let spots_of = |w: &World, i: usize| -> Vec<String> {
+        w.sidecar(i)
+            .user_tags
+            .iter()
+            .map(|t| t.to_string())
+            .filter_map(|t| t.strip_prefix("Place|Spot|").map(str::to_owned))
+            .collect()
+    };
+    let key = w.named("CN Tower").key;
+    geotag::add_spot(&w.lib, &key, " Front | steps ").unwrap();
+    geotag::add_spot(&w.lib, &key, "front steps").unwrap();
+    assert_eq!(geotag::spots(&w.lib, &key).unwrap(), ["Front steps"]);
+    // The camera's own location makes no difference; a used one is listed.
+    spot(&mut w, 0, "Lookout");
+    spot(&mut w, 2, "Lookout");
+    spot(&mut w, 4, "Lookout");
+    let listed = |w: &World, n: &str| w.named(n).spots;
+    assert_eq!(
+        listed(&w, "CN Tower"),
+        [("Front steps".to_owned(), 0), ("Lookout".to_owned(), 2)]
+    );
+
+    let set = |w: &mut World, key: &str, to: &[(Option<&str>, &str)], stop| {
+        let to: Vec<_> = to
+            .iter()
+            .map(|(was, name)| geotag::SpotName {
+                was: was.map(str::to_owned),
+                name: (*name).to_owned(),
+            })
+            .collect();
+        let backup = w.tmp.path().join("spots.db");
+        let stop = AtomicBool::new(stop);
+        let r = geotag::set_spots(&w.lib, &mut w.cat, &backup, key, &to, &mut |_, _| {}, &stop);
+        let copied = backup.exists();
+        let _ = std::fs::remove_file(backup);
+        (r.unwrap(), copied)
+    };
+    // Nothing on photos changes: no copy of the catalog.
+    let (r, copied) = set(&mut w, &key, &[(Some("Lookout"), "Lookout")], false);
+    assert_eq!((r.items, copied), (0, false));
+    let to = [(Some("Lookout"), "Deck"), (None, "Roof"), (None, " ")];
+    let (r, copied) = set(&mut w, &key, &to, false);
+    assert_eq!((r.items, r.failed.len(), copied), (2, 0, true));
+    assert_eq!(
+        (spots_of(&w, 0), spots_of(&w, 2)),
+        (vec!["Deck".into()], vec!["Deck".into()])
+    );
+    assert_eq!(spots_of(&w, 4), ["Lookout"], "that is another place's");
+    assert_eq!(geotag::spots(&w.lib, &key).unwrap(), ["Deck", "Roof"]);
+
+    // They go with the place when it is renamed, and with a rebuild.
+    let r = Rename {
+        key: key.clone(),
+        country: Some("Canada".into()),
+        city: Some("Toronto".into()),
+        name: Some("The Tower".into()),
+        whole_city: false,
+    };
+    let backup = w.tmp.path().join("names.db");
+    let go = AtomicBool::new(false);
+    geotag::rename(&w.lib, &mut w.cat, &backup, &r, &mut |_, _| {}, &go).unwrap();
+    let new = w.named("The Tower").key;
+    assert!(geotag::spots(&w.lib, &key).unwrap().is_empty());
+    assert_eq!(
+        listed(&w, "The Tower"),
+        [("Deck".to_owned(), 2), ("Roof".to_owned(), 0)]
+    );
+    let rows = w.cat.read(|tx| tx.place_report().places()).unwrap().rows;
+    let deck = rows.iter().find(|r| r.spot.as_deref() == Some("Deck"));
+    assert_eq!(
+        deck.map(|r| (r.name.as_deref(), r.photos)),
+        Some((Some("The Tower"), 2))
+    );
+
+    // Taken off the list, it is taken off the photos; stopped, it is not.
+    let (r, _) = set(&mut w, &new, &[(Some("Roof"), "Roof")], true);
+    assert!(r.stopped && spots_of(&w, 0) == ["Deck"]);
+    let (r, _) = set(&mut w, &new, &[], false);
+    assert_eq!(
+        (r.items, spots_of(&w, 0).len(), spots_of(&w, 2).len()),
+        (2, 0, 0)
+    );
+    assert!(w
+        .sidecar(0)
+        .user_tags
+        .iter()
+        .any(|t| t.to_string() == "Place|Name|The Tower"));
+    assert!(listed(&w, "The Tower").is_empty());
+    assert_eq!(w.photos(), before);
+}

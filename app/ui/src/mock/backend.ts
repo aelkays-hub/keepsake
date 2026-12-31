@@ -14,6 +14,7 @@ import type { GeotagDecisionDto } from "../bindings/GeotagDecisionDto";
 import type { GeotagDto } from "../bindings/GeotagDto";
 import type { GeotagPlaceDto } from "../bindings/GeotagPlaceDto";
 import type { GeotagRenameDto } from "../bindings/GeotagRenameDto";
+import type { SpotNameDto } from "../bindings/SpotNameDto";
 import type { GeotagStatusDto } from "../bindings/GeotagStatusDto";
 import type { NameTreeNode } from "../bindings/NameTreeNode";
 import type { SubjectGroupDto } from "../bindings/SubjectGroupDto";
@@ -205,6 +206,8 @@ export interface MockState {
   keywords: Map<number, string[]>;
   /** Names (ADR-097): how many looks a change still takes, and how it went. */
   names: { left: number; names: number; photos: number; unfinished: number };
+  /** The spots listed within each place (ADR-106). */
+  placeSpots: Map<string, string[]>;
   /** Place locations (ADR-103). */
   geotag: {
     dto: GeotagDto;
@@ -767,6 +770,9 @@ function mockSubjects(own: string[], ai: string[], face: boolean): string[] {
 
 /** Each name's photos' days, as tree nodes (the UI sorts them). */
 /** A place to accept, one whose city alone is known, one unknown, home. */
+const placeKeyOf = (a: Record<string, unknown>) =>
+  [a.country, a.city, a.name].map((v) => String(v ?? "").toLowerCase()).join("|");
+
 function mockPlaces(): GeotagPlaceDto[] {
   const place = (name: string, items: number, home = false): GeotagPlaceDto => ({
     key: `canada|toronto|${name.toLowerCase()}`,
@@ -784,6 +790,7 @@ function mockPlaces(): GeotagPlaceDto[] {
     cityFound: null,
     skip: false,
     spot: null,
+    spots: name === "CN Tower" ? [{ name: "Lookout", photos: 4 }] : [],
   });
   return [
     place("CN Tower", 12),
@@ -1332,6 +1339,7 @@ export function installMock(): void {
     ),
     unnamedFaces: new Set(),
     names: { left: 0, names: 0, photos: 0, unfinished: 0 },
+    placeSpots: new Map([["canada|toronto|pearson airport", ["Runway 23 end", "South car park"]]]),
     geotag: {
       dto: {
         places: mockPlaces(),
@@ -2896,15 +2904,17 @@ export function installMock(): void {
               return at ? at.slice(kind.length + 7) : null;
             };
             const [country, city, name] = [named("Country"), named("City"), named("Name")];
+            const spot = named("Spot");
             if (!country && !city && !name) {
               none += 1;
               continue;
             }
-            const key = JSON.stringify([country, city, name]);
+            const key = JSON.stringify([country, city, name, spot]);
             const r = rows.get(key) ?? {
               country,
               city,
               name,
+              spot,
               photos: 0,
               videos: 0,
               first: null,
@@ -3404,6 +3414,32 @@ export function installMock(): void {
             }
             g.status.saved = total;
           };
+          return null;
+        }
+        case "geotag_spots": {
+          const g = st.geotag;
+          const p = g.dto.places.find((x) => x.key === a.key);
+          const to = a.spots as SpotNameDto[];
+          g.status = { ...g.status, renaming: true, done: 0, total: 1, saved: null };
+          g.left = 1;
+          g.then = () => {
+            if (!p) return;
+            const was = p.spots;
+            p.spots = to.map((s) => ({
+              name: s.name,
+              photos: was.find((w) => w.name === s.was)?.photos ?? 0,
+            }));
+            g.status.saved = was
+              .filter((w) => !to.some((s) => s.was === w.name && s.name === w.name))
+              .reduce((n, w) => n + w.photos, 0);
+          };
+          return null;
+        }
+        case "place_spots":
+          return st.placeSpots.get(placeKeyOf(a)) ?? [];
+        case "place_spot_add": {
+          const k = placeKeyOf(a);
+          st.placeSpots.set(k, [...(st.placeSpots.get(k) ?? []), String(a.spot)].sort());
           return null;
         }
         case "geotag_ask": {

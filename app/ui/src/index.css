@@ -1901,6 +1901,23 @@ pre.licence-text {
   max-width: 720px;
   padding: 8px 0;
 }
+.place-spots {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.place-spots li {
+  display: grid;
+  grid-template-columns: 1fr 90px 90px;
+  align-items: center;
+  gap: 10px;
+}
+.place-editor .place-spots input {
+  margin-top: 0;
+}
 .place-editor-names {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

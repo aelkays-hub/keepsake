@@ -4,7 +4,8 @@
 // accepts what was found, pastes better coordinates or skips it; Save then
 // writes the locations. Private places (ADR-104), as those with "home" in
 // them are at first, are never sent. Edit… changes a place's address, whether
-// it is private, and its names on everything that uses it.
+// it is private, and its names on everything that uses it. Spots… lists the
+// spots within it (ADR-106).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -14,8 +15,10 @@ import type { GeotagDto } from "../bindings/GeotagDto";
 import type { GeotagPlaceDto } from "../bindings/GeotagPlaceDto";
 import type { GeotagStatusDto } from "../bindings/GeotagStatusDto";
 import type { SpotDto } from "../bindings/SpotDto";
+import type { SpotNameDto } from "../bindings/SpotNameDto";
 import * as fmt from "../format";
 import { PlaceEditor, type PlaceEdit } from "./PlaceEditor";
+import { PlaceSpotsEditor } from "./PlaceSpotsEditor";
 import {
   askMinutes,
   offered,
@@ -37,6 +40,8 @@ export function PlaceLocationsScreen() {
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
   /** The place being edited, by key. */
   const [editing, setEditing] = useState<string | null>(null);
+  /** The place whose spots are being edited, by key. */
+  const [spotting, setSpotting] = useState<string | null>(null);
 
   const load = useCallback(() => api.geotagList().then(setData), []);
 
@@ -109,6 +114,10 @@ export function PlaceLocationsScreen() {
       if (e.rename) await api.geotagRename({ key: p.key, ...e.rename });
       else await load();
     });
+  };
+  const setSpots = (key: string, spots: SpotNameDto[]) => {
+    setSpotting(null);
+    start(() => api.geotagSpots(key, spots));
   };
   const tick = (key: string, on: boolean) =>
     setUnticked((u) => {
@@ -230,6 +239,17 @@ export function PlaceLocationsScreen() {
                         />
                       </td>
                     </tr>
+                  ) : spotting === p.key ? (
+                    <tr key={`${p.key}#spots`} data-testid="geotag-row">
+                      <td colSpan={3}>
+                        <PlaceSpotsEditor
+                          p={p}
+                          busy={busy}
+                          onSave={(s) => setSpots(p.key, s)}
+                          onCancel={() => setSpotting(null)}
+                        />
+                      </td>
+                    </tr>
                   ) : (
                     <PlaceRow
                       key={`${p.key}#${stage}`}
@@ -240,7 +260,14 @@ export function PlaceLocationsScreen() {
                       onTick={(on) => tick(p.key, on)}
                       onDecide={(spot, skip) => decide([{ key: p.key, spot, skip }])}
                       onOpen={(s) => run(() => api.geotagOpen(s.lat, s.lon))}
-                      onEdit={() => setEditing(p.key)}
+                      onEdit={() => {
+                        setSpotting(null);
+                        setEditing(p.key);
+                      }}
+                      onSpots={() => {
+                        setEditing(null);
+                        setSpotting(p.key);
+                      }}
                     />
                   ),
                 )}
@@ -284,6 +311,7 @@ function PlaceRow(p: {
   onDecide: (spot: SpotDto | null, skip: boolean) => void;
   onOpen: (spot: SpotDto) => void;
   onEdit: () => void;
+  onSpots: () => void;
 }) {
   const { stage, busy } = p;
   const title = placeTitle(p.p);
@@ -319,6 +347,11 @@ function PlaceRow(p: {
         {p.p.address && (
           <div className="muted" data-testid="geotag-own-address">
             Address: {p.p.address}
+          </div>
+        )}
+        {p.p.spots.length > 0 && (
+          <div className="muted" data-testid="geotag-spots-list">
+            Spots: {p.p.spots.map((s) => s.name).join(", ")}
           </div>
         )}
         {stage === "check" && spots.length > 1 ? (
@@ -410,6 +443,16 @@ function PlaceRow(p: {
         >
           Edit…
         </button>
+        {p.p.name !== null && (
+          <button
+            onClick={p.onSpots}
+            disabled={busy}
+            title="List the spots within this place, to say where in it a photo was taken"
+            data-testid="geotag-spots"
+          >
+            Spots…
+          </button>
+        )}
       </td>
     </tr>
   );

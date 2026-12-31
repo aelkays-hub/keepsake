@@ -3,7 +3,11 @@
 /**
  * The items of one country, city and place name together.
  */
-export type PlaceReportRowDto = { country: string | null, city: string | null, name: string | null, photos: number, videos: number, 
+export type PlaceReportRowDto = { country: string | null, city: string | null, name: string | null, 
+/**
+ * Where in the place (ADR-106).
+ */
+spot: string | null, photos: number, videos: number, 
 /**
  * `YYYY-MM-DD`.
  */

@@ -658,6 +658,21 @@ dto! {
         pub skip: bool,
         /// The spot the user accepted.
         pub spot: Option<SpotDto>,
+        /// The spots within it (ADR-106), by name.
+        pub spots: Vec<PlaceSpotDto>,
+    }
+
+    /// A spot within a place, and on how many photos and videos it is.
+    pub struct PlaceSpotDto {
+        pub name: String,
+        #[ts(type = "number")]
+        pub photos: u64,
+    }
+
+    /// A spot to keep: its name now (null: a new one) and the one it gets.
+    pub struct SpotNameDto {
+        pub was: Option<String>,
+        pub name: String,
     }
 
     pub struct GeotagDto {
@@ -1655,6 +1670,8 @@ dto! {
         pub country: Option<String>,
         pub city: Option<String>,
         pub name: Option<String>,
+        /// Where in the place (ADR-106).
+        pub spot: Option<String>,
         pub photos: u32,
         pub videos: u32,
         /// `YYYY-MM-DD`.

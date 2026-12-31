@@ -50,6 +50,8 @@ pub const PEOPLE_TAG: &str = "People";
 pub const PLACE_TAG: &str = "Place";
 /// Its kinds, of which an item has one each.
 pub const PLACE_KINDS: [&str; 3] = ["Country", "City", "Name"];
+/// And where in the place: `Place|Spot|South car park` (ADR-106).
+pub const PLACE_SPOT: &str = "Spot";
 
 /// Project an asset's catalog state onto the sidecar for one volume copy.
 pub(crate) fn project(
@@ -470,7 +472,8 @@ pub enum Change {
         to: String,
     },
     /// Where it was taken, as keywords (ADR-092, ADR-104): for each kind, by
-    /// its place in [`PLACE_KINDS`], the new name or none.
+    /// its place in [`PLACE_KINDS`], after them [`PLACE_SPOT`], the new name
+    /// or none.
     SetPlace(Vec<(usize, Option<String>)>),
     /// Move the capture time by this many seconds (items need one).
     ShiftCapture(i64),
@@ -577,7 +580,7 @@ impl Change {
                 let key = crate::catalog::name_key;
                 let mut after = user_tags_of(tx, id)?;
                 for (kind, name) in set {
-                    let Some(kind) = PLACE_KINDS.get(*kind) else {
+                    let Some(kind) = PLACE_KINDS.iter().chain([&PLACE_SPOT]).nth(*kind) else {
                         continue;
                     };
                     after.retain(|t| {

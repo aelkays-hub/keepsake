@@ -58,3 +58,36 @@ test("several photos at once: Mixed where they differ, then one for all", async 
     expect(k).not.toContain("Place|Country|Canada");
   }
 });
+
+test("a spot within the place: from its list, a new one, and gone with the place", async ({
+  page,
+}) => {
+  await expect(field(page, "Spot")).toHaveCount(0);
+  for (const [name, value] of [
+    ["Country", "Canada"],
+    ["City", "Toronto"],
+    ["Place name", "Pearson Airport"],
+  ]) {
+    await field(page, name).fill(value);
+    await field(page, name).press("Enter");
+    await expect(field(page, name)).toHaveValue(value);
+  }
+  const options = page.locator("#place-Spot option");
+  await expect(options).toHaveCount(2);
+  await expect(options.first()).toHaveAttribute("value", "Runway 23 end");
+  await field(page, "Spot").fill("Viscount Road");
+  await field(page, "Spot").press("Enter");
+  await expect
+    .poll(async () => (await keywords(page, 1))[0])
+    .toEqual(expect.arrayContaining(["Place|Name|Pearson Airport", "Place|Spot|Viscount Road"]));
+  // It is in the place's list from now on.
+  await expect(options).toHaveCount(3);
+
+  await field(page, "Place name").fill("High Park");
+  await field(page, "Place name").press("Enter");
+  await expect.poll(async () => (await keywords(page, 1))[0]).toContain("Place|Name|High Park");
+  const after = (await keywords(page, 1))[0];
+  expect(after.filter((k) => k.startsWith("Place|"))).toHaveLength(3);
+  await expect(field(page, "Spot")).toHaveValue("");
+  await expect(options).toHaveCount(0);
+});

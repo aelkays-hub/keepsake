@@ -7,14 +7,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use keepsake_core::ai::cloud::UreqHttp;
-use keepsake_core::geotag::{self, Decision, Pace, Rename, Saved, Spot};
+use keepsake_core::geotag::{self, Decision, Pace, Rename, Saved, Spot, SpotName};
 use keepsake_core::library::Library;
 use keepsake_core::settings::{PlacesSettings, Settings};
 use tauri::{AppHandle, Emitter, State};
 
 use crate::api::{
     EditProgress, GeotagDecisionDto, GeotagDto, GeotagPlaceDto, GeotagRenameDto, GeotagStatusDto,
-    SpotDto,
+    PlaceSpotDto, SpotDto, SpotNameDto,
 };
 use crate::state::{err, AppState, CmdResult};
 
@@ -80,6 +80,11 @@ pub fn geotag_list(state: State<'_, AppState>) -> CmdResult<GeotagDto> {
                     Some(Decision::Use(s)) => Some(spot(s)),
                     _ => None,
                 },
+                spots: p
+                    .spots
+                    .into_iter()
+                    .map(|(name, photos)| PlaceSpotDto { name, photos })
+                    .collect(),
             })
             .collect(),
         country_only: o.country_only,
@@ -258,6 +263,62 @@ pub fn geotag_rename(
         ended(&app, &r);
         Ok(())
     })
+}
+
+/// Make these the spots within a place (ADR-106), on its photos and videos
+/// too, in the background: follow with `geotag_status`.
+#[tauri::command(async)]
+pub fn geotag_spots(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    key: String,
+    spots: Vec<SpotNameDto>,
+) -> CmdResult<()> {
+    let lib = state.open()?.lib.clone();
+    begin(GeotagStatusDto {
+        renaming: true,
+        ..IDLE
+    })?;
+    let to: Vec<SpotName> = spots
+        .into_iter()
+        .map(|s| SpotName {
+            was: s.was,
+            name: s.name,
+        })
+        .collect();
+    spawn(move || {
+        let backup = backup(&lib, "spots");
+        let mut cat = lib.open_catalog().map_err(err)?;
+        let r = geotag::set_spots(&lib, &mut cat, &backup, &key, &to, &mut progress, &STOP)
+            .map_err(err)?;
+        ended(&app, &r);
+        Ok(())
+    })
+}
+
+/// The spots listed within a place, for the inspector.
+#[tauri::command(async)]
+pub fn place_spots(
+    state: State<'_, AppState>,
+    country: Option<String>,
+    city: Option<String>,
+    name: Option<String>,
+) -> CmdResult<Vec<String>> {
+    let key = geotag::key(country.as_deref(), city.as_deref(), name.as_deref());
+    geotag::spots(&state.open()?.lib, &key).map_err(err)
+}
+
+/// List a spot typed in the inspector within its place.
+#[tauri::command(async)]
+pub fn place_spot_add(
+    state: State<'_, AppState>,
+    country: Option<String>,
+    city: Option<String>,
+    name: Option<String>,
+    spot: String,
+) -> CmdResult<()> {
+    let key = geotag::key(country.as_deref(), city.as_deref(), name.as_deref());
+    geotag::add_spot(&state.open()?.lib, &key, &spot).map_err(err)
 }
 
 fn backup(lib: &Library, what: &str) -> std::path::PathBuf {

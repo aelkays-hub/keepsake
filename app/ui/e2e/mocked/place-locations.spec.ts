@@ -141,3 +141,33 @@ test("all found by name at once, and the search turned off", async ({ page }) =>
     { enabled: false, service: "https://nominatim.openstreetmap.org/search" },
   ]);
 });
+
+test("the spots within a place: listed, renamed on their photos, added", async ({ page }) => {
+  const tower = row(page, "CN Tower");
+  await expect(tower.getByTestId("geotag-spots-list")).toHaveText("Spots: Lookout");
+  await tower.getByTestId("geotag-spots").click();
+  const editor = page.getByTestId("geotag-spots-editor");
+  await expect(editor.getByTestId("geotag-spots-note")).toHaveCount(0);
+  await editor.getByLabel("Name of Lookout").fill("Observation deck");
+  await expect(editor.getByTestId("geotag-spots-note")).toContainText("on 4 photos");
+  await editor.getByTestId("geotag-spot-new").fill("Front steps");
+  await editor.getByTestId("geotag-spot-new").press("Enter");
+  await expect(editor.getByTestId("geotag-spot-line")).toHaveCount(2);
+  // One typed but not added is kept too.
+  await editor.getByTestId("geotag-spot-new").fill("Glass floor");
+  await editor.getByTestId("geotag-spots-save").click();
+  expect(await calls(page, "geotag_spots")).toEqual([
+    {
+      key: "canada|toronto|cn tower",
+      spots: [
+        { was: "Lookout", name: "Observation deck" },
+        { was: null, name: "Front steps" },
+        { was: null, name: "Glass floor" },
+      ],
+    },
+  ]);
+  await expect(page.getByTestId("geotag-note")).toHaveText("4 photos updated.");
+  await expect(tower.getByTestId("geotag-spots-list")).toHaveText(
+    "Spots: Observation deck, Front steps, Glass floor",
+  );
+});

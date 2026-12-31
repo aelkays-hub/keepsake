@@ -1,5 +1,5 @@
-// Report → Location (ADR-095): the counts per country, city and place name
-// as a tree, and the query that opens each line's photos.
+// Report → Location (ADR-095): the counts per country, city, place name and
+// spot within it (ADR-106) as a tree, and the query that opens each line's photos.
 
 import type { PlaceReportRowDto } from "./bindings/PlaceReportRowDto";
 import type { Query } from "./bindings/Query";
@@ -8,10 +8,10 @@ import { sortRows, type SortValue, type TableSort } from "./tableSort";
 export interface PlaceNode {
   /** Unique in the tree. */
   key: string;
-  /** `Canada`; `No country`, `No city`, `No place name` where not given. */
+  /** `Canada`; `No country`, `No city`, `No place name`, `No spot` where not given. */
   label: string;
   missing: boolean;
-  /** 0 country, 1 city, 2 place name. */
+  /** 0 country, 1 city, 2 place name, 3 spot. */
   level: number;
   photos: number;
   videos: number;
@@ -27,15 +27,16 @@ const LEVELS = [
   { field: "country", kind: "Place|Country", none: "No country" },
   { field: "city", kind: "Place|City", none: "No city" },
   { field: "name", kind: "Place|Name", none: "No place name" },
+  { field: "spot", kind: "Place|Spot", none: "No spot" },
 ] as const;
 
 /** Opens the items with no location. */
-export const NO_LOCATION: Partial<Query> = { withoutTags: LEVELS.map((l) => l.kind) };
+export const NO_LOCATION: Partial<Query> = { withoutTags: LEVELS.slice(0, 3).map((l) => l.kind) };
 
 const early = (a: string | null, b: string | null) => (!a || (b && b < a) ? b : a);
 const late = (a: string | null, b: string | null) => (!a || (b && b > a) ? b : a);
 
-/** The tree: countries, their cities, and the places in those. A country
+/** The tree: countries, their cities, the places in those, and their spots. A country
  * whose photos name no city has nothing to open under it; so for a city. */
 export function placeTree(rows: PlaceReportRowDto[]): PlaceNode[] {
   const build = (
@@ -49,7 +50,7 @@ export function placeTree(rows: PlaceReportRowDto[]): PlaceNode[] {
     for (const r of of) groups.set(r[field], [...(groups.get(r[field]) ?? []), r]);
     if (level > 0 && groups.size === 1 && groups.has(null)) {
       // Nothing said here; a place name may still be, under "No city".
-      if (level === LEVELS.length - 1 || of.every((r) => r.name === null)) return [];
+      if (level >= 2 || of.every((r) => r.name === null)) return [];
     }
     return [...groups].map(([name, g]) => {
       const at = {
@@ -119,7 +120,7 @@ export function placeCounts(tree: PlaceNode[]): [number, number, number] {
   const n: [number, number, number] = [0, 0, 0];
   const walk = (nodes: PlaceNode[]) => {
     for (const x of nodes) {
-      if (!x.missing) n[x.level] += 1;
+      if (!x.missing && x.level < 3) n[x.level] += 1;
       walk(x.children);
     }
   };
