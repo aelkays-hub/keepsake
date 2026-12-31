@@ -1,3 +1,31 @@
+# Keepsake 0.21.0
+
+Version 0.21.0 is about places: put photos on the map by their place name, and note the exact spot within a place. It also suggests Flickr groups when you upload. It has everything in 0.20.0. No schema change: 0.15.0 to 0.21.0 open the same library.
+
+## New in 0.21.0
+
+**Place locations**
+- **Tools → Place locations** gives photos a location from the country, city and place name you gave them. Click **Look up places**, compare what was found with your own words, click **Accept**, then **Save**. Photos whose camera saved a location keep it.
+- The lookup is free and uses OpenStreetMap: only the place names or addresses are sent, and only when you click.
+- **Home stays private.** Places with "home" in their name are never looked up, and you can make any place private with **Edit…**. A private location stays in Keepsake: it is not written to sidecar files, and the place is not suggested as a Flickr tag.
+- **Edit…** also gives a place an address, or a new name in every photo that uses it.
+- **Confirm address…** is for an address OpenStreetMap does not know: say it is right, with coordinates if you have them.
+- Click the number of photos beside a place to see them.
+
+**Spots within a place**
+- **Spots…** lists the spots within a place, such as the spotting locations at an airport. The place stays one place, and the spot is an extra tag you choose under Place name. Report → Location counts them.
+
+**Flickr groups**
+- **Tools → Report → Flickr → Groups** downloads the groups you run or are a member of.
+- When you upload a public photo, Keepsake suggests groups for it, learned from your photos already in them. Nothing is ticked for you, and you see whether each group took the photo.
+
+## Fixed in 0.21.0
+
+- **Burst videos** move in even steps, so a steady plane no longer jitters.
+- **Bursts:** copies saved by one press of the shutter count as one photo.
+
+Original photos and videos are never changed.
+
 # Keepsake 0.20.0
 
 Version 0.20.0 lets you split one name into several people, and fill in missing flight details from a spreadsheet. It has everything in 0.19.0. No schema change: 0.15.0 to 0.20.0 open the same library.
