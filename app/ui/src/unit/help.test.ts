@@ -12,7 +12,7 @@ describe("help", () => {
     const ids = (q: string) => findTopics(HELP_TOPICS, q).map((t) => t.id);
     expect(ids("IMPORT card")).toContain("import-card");
     expect(ids("ctrl+t")).toEqual(["time-shift"]);
-    expect(ids("flickr")).toEqual(["flickr"]);
+    expect(ids("flickr")).toEqual(["place-locations", "flickr"]);
     expect(ids("zzz nothing")).toEqual([]);
   });
 

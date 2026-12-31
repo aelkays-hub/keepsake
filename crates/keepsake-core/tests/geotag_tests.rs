@@ -8,9 +8,10 @@ use std::time::Duration;
 
 use keepsake_core::ai::cloud::Http;
 use keepsake_core::catalog::{AssetId, Catalog, GpsPoint, TagPath, VolumeKind};
-use keepsake_core::geotag::{self, Asked, Decision, Overview, Pace, Place, Saved, Spot};
+use keepsake_core::flickr::{self, tags::TagOptions};
+use keepsake_core::geotag::{self, Asked, Decision, Overview, Pace, Place, Rename, Saved, Spot};
 use keepsake_core::library::Library;
-use keepsake_core::metadata::MetadataService;
+use keepsake_core::metadata::{Change, MetadataService};
 use keepsake_core::rebuild::{add_volume, rebuild_catalog};
 use keepsake_core::xmp::{sidecar, AssetXmp};
 
@@ -233,9 +234,14 @@ fn quick() -> Pace {
 fn each_place_is_asked_once_and_home_never() {
     let w = world();
     let o = w.overview();
-    assert_eq!((o.places.len(), o.country_only, o.camera), (3, 1, 1));
-    assert!(w.named("Our Home").home);
-    assert_eq!(w.named("CN Tower").items, 2);
+    // The country alone is listed, to be renamed; it needs no spot.
+    assert_eq!((o.places.len(), o.country_only, o.camera), (4, 1, 1));
+    let country = o.places.iter().find(|p| p.city.is_none()).unwrap();
+    assert_eq!((country.all, country.items), (1, 0));
+    let home = w.named("Our Home");
+    assert!(home.home && home.private);
+    let tower = w.named("CN Tower");
+    assert_eq!((tower.all, tower.items, tower.private), (3, 2, false));
     assert_eq!(w.named("CN Tower").found, None);
 
     let http = Search::default();
@@ -305,10 +311,8 @@ fn questions_are_spaced_and_a_refusal_ends_them() {
 fn accepted_places_are_saved_marked_and_come_back_and_the_photos_stay() {
     let mut w = world();
     let before = w.photos();
-    // Nothing accepted: nothing to save. Home cannot be accepted.
+    // Nothing accepted: nothing to save.
     assert_eq!(w.save(), Saved::default());
-    w.accept("Our Home", 43.0, -79.0);
-    assert_eq!(w.save().items, 0);
 
     w.accept("CN Tower", 43.6425662, -79.3870568);
     assert_eq!(w.named("CN Tower").waiting, 2);
@@ -347,6 +351,241 @@ fn accepted_places_are_saved_marked_and_come_back_and_the_photos_stay() {
     assert_eq!(w.gps(2), Some(CAMERA));
     let x = w.sidecar(0);
     assert_eq!((x.gps, x.gps_from_place), (None, false));
+    assert_eq!(w.photos(), before);
+}
+
+#[test]
+fn an_address_is_asked_instead_of_the_name_and_a_new_one_anew() {
+    let w = world();
+    let http = Search::default();
+    let cafe = w.named("Nowhere Cafe").key;
+    geotag::describe(&w.lib, &cafe, Some("  CN Tower,  1 Front St "), false).unwrap();
+    assert_eq!(
+        w.named("Nowhere Cafe").address.as_deref(),
+        Some("CN Tower, 1 Front St")
+    );
+    w.ask(&http, &quick()).unwrap();
+    assert!(http.asked()[1].contains("q=CN%20Tower%2C%201%20Front%20St&"));
+    assert_eq!(w.named("Nowhere Cafe").found.unwrap().len(), 1);
+
+    // The same address keeps what was accepted; another one does not.
+    w.accept("Nowhere Cafe", 43.0, -79.0);
+    geotag::describe(&w.lib, &cafe, Some("CN Tower, 1 Front St"), false).unwrap();
+    assert!(w.named("Nowhere Cafe").decision.is_some());
+    geotag::describe(&w.lib, &cafe, Some("2 Front St"), false).unwrap();
+    let p = w.named("Nowhere Cafe");
+    assert_eq!((p.decision, p.found), (None, None));
+    geotag::describe(&w.lib, &cafe, Some(" "), false).unwrap();
+    assert_eq!(w.named("Nowhere Cafe").address, None);
+}
+
+#[test]
+fn a_private_place_is_never_asked_and_its_spot_stays_in_the_library() {
+    let mut w = world();
+    let before = w.photos();
+    let home = w.named("Our Home").key;
+    let tower = w.named("CN Tower").key;
+    // Home has an address and a spot, and nothing of it leaves.
+    geotag::describe(&w.lib, &home, Some("1 Our Street, Toronto"), true).unwrap();
+    geotag::describe(&w.lib, &tower, None, true).unwrap();
+    let http = Search::default();
+    w.ask(&http, &quick()).unwrap();
+    assert!(http
+        .asked()
+        .iter()
+        .all(|q| !q.contains("Our") && !q.contains("Tower")));
+    w.accept("Our Home", 43.0, -79.0);
+    w.accept("CN Tower", TOWER.lat, TOWER.lon);
+    assert_eq!(w.save().items, 3);
+    assert_eq!(w.gps(3).map(|g| g.lat), Some(43.0));
+    for i in [0, 1, 3] {
+        assert_eq!(
+            (w.sidecar(i).gps, w.sidecar(i).gps_from_place),
+            (None, false)
+        );
+    }
+    // Another edit does not write it either.
+    MetadataService::new(&w.lib, &mut w.cat)
+        .edit_many(&[w.ids[3]], &Change::Label(Some("Red".into())));
+    let x = w.sidecar(3);
+    assert_eq!((x.label.as_deref(), x.gps), (Some("Red"), None));
+
+    // Public: its sidecars get the spot by the next save. Private: lose it.
+    geotag::describe(&w.lib, &tower, None, false).unwrap();
+    assert_eq!(
+        (w.named("CN Tower").waiting, w.named("Our Home").waiting),
+        (2, 0)
+    );
+    assert_eq!(w.save().items, 2);
+    assert_eq!([w.sidecar(0).gps, w.sidecar(1).gps], [Some(TOWER); 2]);
+    assert!(w.sidecar(0).gps_from_place);
+    geotag::describe(&w.lib, &tower, None, true).unwrap();
+    assert_eq!(w.named("CN Tower").waiting, 2);
+    // A save stopped at once leaves them waiting.
+    let stopped = geotag::save(
+        &w.lib,
+        &mut w.cat,
+        &w.tmp.path().join("s.db"),
+        &mut |_, _| {},
+        &AtomicBool::new(true),
+    );
+    assert!(stopped.unwrap().stopped);
+    assert_eq!(w.named("CN Tower").waiting, 2);
+    assert_eq!(w.save().items, 2);
+    assert_eq!([w.sidecar(0).gps, w.sidecar(1).gps], [None; 2]);
+    assert_eq!(w.gps(0), Some(TOWER));
+    assert_eq!(w.named("CN Tower").waiting, 0);
+
+    // A catalog made anew has no private spots: the next save gives them.
+    drop(w.cat);
+    Catalog::delete_files(&w.lib.catalog_path()).unwrap();
+    w.cat = w.lib.open_catalog().unwrap();
+    let volume = w.lib.volumes().unwrap()[0].id;
+    rebuild_catalog(&mut w.cat, &w.lib, volume, &w.media).unwrap();
+    assert_eq!((w.gps(0), w.named("CN Tower").waiting), (None, 2));
+    assert_eq!(w.save().items, 3);
+    assert_eq!((w.gps(0), w.sidecar(0).gps), (Some(TOWER), None));
+    assert_eq!(w.photos(), before);
+}
+
+#[test]
+fn home_can_be_public_and_private_places_are_no_flickr_tags() {
+    let w = world();
+    let tags = |i: usize| {
+        let opts = TagOptions {
+            camera: false,
+            machine: true,
+            parents: true,
+        };
+        flickr::prepare(&w.lib, &w.cat, w.ids[i], opts)
+            .unwrap()
+            .tags
+    };
+    assert!(tags(0).contains(&"CN Tower".to_owned()));
+    assert_eq!(tags(3), [flickr::tags::KEEPSAKE_TAG]);
+    let home = w.named("Our Home").key;
+    geotag::describe(&w.lib, &home, Some("CN Tower"), false).unwrap();
+    assert!(tags(3).contains(&"Our Home".to_owned()));
+    w.ask(&Search::default(), &quick()).unwrap();
+    assert_eq!(w.named("Our Home").found.unwrap().len(), 1);
+    geotag::describe(&w.lib, &w.named("CN Tower").key, None, true).unwrap();
+    assert_eq!(tags(2), [flickr::tags::KEEPSAKE_TAG], "its camera's too");
+}
+
+#[test]
+fn a_place_is_renamed_on_everything_that_uses_it() {
+    let mut w = world();
+    let before = w.photos();
+    w.accept("CN Tower", TOWER.lat, TOWER.lon);
+    w.save();
+    let rename = |w: &mut World, name: &str, to: [&str; 3], whole_city, stop| {
+        let [country, city, new] = to.map(|v| Some(v.to_owned()));
+        let r = Rename {
+            key: w.named(name).key,
+            country,
+            city,
+            name: new,
+            whole_city,
+        };
+        let backup = w
+            .tmp
+            .path()
+            .join(format!("{}.db", uuid::Uuid::new_v4().simple()));
+        geotag::rename(
+            &w.lib,
+            &mut w.cat,
+            &backup,
+            &r,
+            &mut |_, _| {},
+            &AtomicBool::new(stop),
+        )
+        .map_err(|e| e.to_string())
+    };
+    let tags = |w: &World, i: usize| -> Vec<String> {
+        w.sidecar(i)
+            .user_tags
+            .iter()
+            .map(|t| t.to_string())
+            .collect()
+    };
+    // With the camera's own location too, and its spot goes with it.
+    let r = rename(
+        &mut w,
+        "CN Tower",
+        ["Canada", "Toronto", " The | Tower "],
+        false,
+        false,
+    );
+    assert_eq!(r.unwrap().items, 3);
+    for i in 0..3 {
+        assert_eq!(
+            tags(&w, i),
+            [
+                "Place|City|Toronto",
+                "Place|Country|Canada",
+                "Place|Name|The Tower"
+            ]
+        );
+    }
+    let p = w.named("The Tower");
+    assert_eq!((p.located, p.waiting, p.decision.is_some()), (2, 0, true));
+    assert_eq!((w.gps(0), w.gps(2)), (Some(TOWER), Some(CAMERA)));
+    assert_eq!(tags(&w, 3)[2], "Place|Name|Our Home");
+
+    // The city, in every place of it; the country alone is another place.
+    let r = rename(
+        &mut w,
+        "The Tower",
+        ["Canada", "York", "The Tower"],
+        true,
+        false,
+    );
+    assert_eq!(r.unwrap().items, 5);
+    assert!((0..5).all(|i| tags(&w, i)[0] == "Place|City|York"));
+    assert_eq!(tags(&w, 5), ["Place|Country|Canada"]);
+    assert!(w.named("Our Home").private);
+
+    // Only its letters' case.
+    let r = rename(
+        &mut w,
+        "Nowhere Cafe",
+        ["Canada", "York", "NOWHERE cafe"],
+        false,
+        false,
+    );
+    assert_eq!(r.unwrap().items, 1);
+    assert_eq!(tags(&w, 4)[2], "Place|Name|NOWHERE cafe");
+    assert_eq!(w.named("NOWHERE cafe").all, 1);
+
+    // Home by another name is as private as before, also joined to another.
+    let home = ["Canada", "York", "The Lake"];
+    assert_eq!(
+        rename(&mut w, "Our Home", home, false, false)
+            .unwrap()
+            .items,
+        1
+    );
+    assert!(w.named("The Lake").private && !w.named("The Lake").home);
+    let r = rename(
+        &mut w,
+        "The Lake",
+        ["Canada", "York", "the tower"],
+        false,
+        false,
+    );
+    assert_eq!(r.unwrap().items, 1);
+    let p = w.named("The Tower");
+    assert_eq!((p.all, p.private, p.waiting), (4, true, 3));
+
+    // Stopped at once: the old name stays, to be renamed again. No names: no.
+    let to = ["Canada", "York", "Cafe"];
+    assert!(
+        rename(&mut w, "NOWHERE cafe", to, false, true)
+            .unwrap()
+            .stopped
+    );
+    assert_eq!(w.named("NOWHERE cafe").all, 1);
+    assert!(rename(&mut w, "NOWHERE cafe", ["", " ", "|"], false, false).is_err());
     assert_eq!(w.photos(), before);
 }
 

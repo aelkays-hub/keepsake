@@ -2,7 +2,9 @@
 // get one from the country, city and place name the user typed. Each place is
 // looked up once at OpenStreetMap, only when Look up is clicked; the user
 // accepts what was found, pastes better coordinates or skips it; Save then
-// writes the locations. Places with "home" in them are never sent.
+// writes the locations. Private places (ADR-104), as those with "home" in
+// them are at first, are never sent. Edit… changes a place's address, whether
+// it is private, and its names on everything that uses it.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -13,6 +15,7 @@ import type { GeotagPlaceDto } from "../bindings/GeotagPlaceDto";
 import type { GeotagStatusDto } from "../bindings/GeotagStatusDto";
 import type { SpotDto } from "../bindings/SpotDto";
 import * as fmt from "../format";
+import { PlaceEditor, type PlaceEdit } from "./PlaceEditor";
 import {
   askMinutes,
   offered,
@@ -32,6 +35,8 @@ export function PlaceLocationsScreen() {
   const [problem, setProblem] = useState<string | null>(null);
   /** Places not to be sent, by key. */
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
+  /** The place being edited, by key. */
+  const [editing, setEditing] = useState<string | null>(null);
 
   const load = useCallback(() => api.geotagList().then(setData), []);
 
@@ -47,7 +52,7 @@ export function PlaceLocationsScreen() {
         const s = await api.geotagStatus();
         if (!live.current) return;
         setStatus(s);
-        if (!s.asking && !s.saving) {
+        if (!s.asking && !s.saving && !s.renaming) {
           if (ran) await load();
           break;
         }
@@ -69,7 +74,7 @@ export function PlaceLocationsScreen() {
     };
   }, [load, watch]);
 
-  const busy = (status?.asking ?? false) || (status?.saving ?? false);
+  const busy = status !== null && (status.asking || status.saving || status.renaming);
   const by = useMemo(() => {
     const m = new Map<Stage, GeotagPlaceDto[]>();
     for (const p of data?.places ?? []) {
@@ -96,6 +101,15 @@ export function PlaceLocationsScreen() {
       await api.geotagDecide(decisions);
       await load();
     });
+  const edit = (p: GeotagPlaceDto, e: PlaceEdit) => {
+    setEditing(null);
+    start(async () => {
+      if (e.address !== p.address || e.private !== p.private)
+        await api.geotagDescribe(p.key, e.address, e.private);
+      if (e.rename) await api.geotagRename({ key: p.key, ...e.rename });
+      else await load();
+    });
+  };
   const tick = (key: string, on: boolean) =>
     setUnticked((u) => {
       const s = new Set(u);
@@ -141,7 +155,7 @@ export function PlaceLocationsScreen() {
         </div>
         {toAsk.length > 0 && !busy && (
           <p className="muted" data-testid="geotag-sends">
-            Look up sends only the words of these places to{" "}
+            Look up sends only the names of these places, or their address if you gave one, to{" "}
             {data?.service === data?.ownService ? "OpenStreetMap" : data?.service}, one at a time (
             {askMinutes(toAsk.length)}). No photos, no names of people.
           </p>
@@ -149,8 +163,12 @@ export function PlaceLocationsScreen() {
         {busy && status && (
           <p role="status" data-testid="geotag-busy">
             <span className="spinner" aria-hidden={true} />{" "}
-            {status.asking ? "Looking up places…" : "Saving locations…"} {fmt.count(status.done)} of{" "}
-            {fmt.count(status.total)}. You can go on working.
+            {status.asking
+              ? "Looking up places…"
+              : status.renaming
+                ? "Changing the name…"
+                : "Saving locations…"}{" "}
+            {fmt.count(status.done)} of {fmt.count(status.total)}. You can go on working.
           </p>
         )}
         {!busy && status?.saved != null && (
@@ -199,18 +217,33 @@ export function PlaceLocationsScreen() {
             )}
             <table className="history report">
               <tbody>
-                {places.map((p) => (
-                  <PlaceRow
-                    key={`${p.key}#${stage}`}
-                    p={p}
-                    stage={stage}
-                    busy={busy}
-                    ticked={!unticked.has(p.key)}
-                    onTick={(on) => tick(p.key, on)}
-                    onDecide={(spot, skip) => decide([{ key: p.key, spot, skip }])}
-                    onOpen={(s) => run(() => api.geotagOpen(s.lat, s.lon))}
-                  />
-                ))}
+                {places.map((p) =>
+                  editing === p.key ? (
+                    <tr key={`${p.key}#edit`} data-testid="geotag-row">
+                      <td colSpan={3}>
+                        <PlaceEditor
+                          p={p}
+                          places={data?.places ?? []}
+                          busy={busy}
+                          onSave={(e) => edit(p, e)}
+                          onCancel={() => setEditing(null)}
+                        />
+                      </td>
+                    </tr>
+                  ) : (
+                    <PlaceRow
+                      key={`${p.key}#${stage}`}
+                      p={p}
+                      stage={stage}
+                      busy={busy}
+                      ticked={!unticked.has(p.key)}
+                      onTick={(on) => tick(p.key, on)}
+                      onDecide={(spot, skip) => decide([{ key: p.key, spot, skip }])}
+                      onOpen={(s) => run(() => api.geotagOpen(s.lat, s.lon))}
+                      onEdit={() => setEditing(p.key)}
+                    />
+                  ),
+                )}
               </tbody>
             </table>
           </div>
@@ -250,6 +283,7 @@ function PlaceRow(p: {
   onTick: (on: boolean) => void;
   onDecide: (spot: SpotDto | null, skip: boolean) => void;
   onOpen: (spot: SpotDto) => void;
+  onEdit: () => void;
 }) {
   const { stage, busy } = p;
   const title = placeTitle(p.p);
@@ -259,6 +293,8 @@ function PlaceRow(p: {
   const [typed, setTyped] = useState<string | null>(null);
   const spot = p.p.spot ?? (stage === "check" ? spots[at] : undefined);
   const read = typed === null ? null : readCoordinates(typed);
+  /** Its photos have the location already: saving takes it off again. */
+  const takeOff = p.p.spot !== null && p.p.located > 0;
   const use = () => {
     if (!read) return;
     p.onDecide({ ...read, label: "Coordinates you gave" }, false);
@@ -279,6 +315,11 @@ function PlaceRow(p: {
           </label>
         ) : (
           <strong>{title}</strong>
+        )}
+        {p.p.address && (
+          <div className="muted" data-testid="geotag-own-address">
+            Address: {p.p.address}
+          </div>
         )}
         {stage === "check" && spots.length > 1 ? (
           <div>
@@ -329,9 +370,9 @@ function PlaceRow(p: {
           </div>
         )}
       </td>
-      <td className="num">{fmt.plural(p.p.items, "photo")}</td>
+      <td className="num">{fmt.plural(p.p.all, "photo")}</td>
       <td className="geotag-actions">
-        {spot && (
+        {spot && stage !== "private" && (
           <button className="link" onClick={() => p.onOpen(spot)} data-testid="geotag-map">
             Show on map
           </button>
@@ -341,7 +382,7 @@ function PlaceRow(p: {
             Accept
           </button>
         )}
-        {stage !== "home" && typed === null && (
+        {stage !== "left" && typed === null && (
           <button onClick={() => setTyped("")} disabled={busy} data-testid="geotag-paste">
             Coordinates…
           </button>
@@ -351,20 +392,24 @@ function PlaceRow(p: {
             No location
           </button>
         )}
-        {(stage === "accepted" || stage === "skipped") && (
+        {(stage === "accepted" || stage === "skipped" || (stage === "private" && p.p.spot)) && (
           <button
-            onClick={() => p.onDecide(null, stage === "accepted" && p.p.located > 0)}
+            onClick={() => p.onDecide(null, takeOff)}
             disabled={busy}
-            title={
-              stage === "accepted" && p.p.located > 0
-                ? "Saving then takes the location off its photos again"
-                : undefined
-            }
+            title={takeOff ? "Saving then takes the location off its photos again" : undefined}
             data-testid="geotag-undo"
           >
-            {stage === "accepted" && p.p.located > 0 ? "Take off" : "Undo"}
+            {takeOff ? "Take off" : "Undo"}
           </button>
         )}
+        <button
+          onClick={p.onEdit}
+          disabled={busy}
+          title="Change its names, address, or whether it is private"
+          data-testid="geotag-edit"
+        >
+          Edit…
+        </button>
       </td>
     </tr>
   );

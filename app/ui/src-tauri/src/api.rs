@@ -632,8 +632,16 @@ dto! {
         pub country: Option<String>,
         pub city: Option<String>,
         pub name: Option<String>,
-        /// "home" is in it: never looked up, never located.
+        /// "home" is in it: private unless the user said otherwise.
         pub home: bool,
+        /// Never looked up; its location and name stay in the library.
+        pub private: bool,
+        /// Looked for instead of its names.
+        pub address: Option<String>,
+        /// All its photos and videos.
+        #[ts(type = "number")]
+        pub all: u64,
+        /// Those its spot is for: without a camera's location.
         #[ts(type = "number")]
         pub items: u64,
         /// Those that have a location from here already.
@@ -674,15 +682,26 @@ dto! {
         pub skip: bool,
     }
 
-    /// How asking or saving stands, or how the last one went.
+    /// A place's new names, and whether the rest of its city gets the new
+    /// country and city too.
+    pub struct GeotagRenameDto {
+        pub key: String,
+        pub country: Option<String>,
+        pub city: Option<String>,
+        pub name: Option<String>,
+        pub whole_city: bool,
+    }
+
+    /// How asking, saving or renaming stands, or how the last one went.
     pub struct GeotagStatusDto {
         pub asking: bool,
         pub saving: bool,
+        pub renaming: bool,
         #[ts(type = "number")]
         pub done: u64,
         #[ts(type = "number")]
         pub total: u64,
-        /// Items given or losing a location by the last save.
+        /// Items changed by the last save or rename.
         #[ts(type = "number | null")]
         pub saved: Option<u64>,
         pub stopped: bool,

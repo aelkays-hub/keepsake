@@ -208,7 +208,7 @@ pub fn flickr_prepare(
     {
         let cat = open.cat()?;
         for id in &ids {
-            let p = flickr::prepare(&cat, *id, opts).map_err(err)?;
+            let p = flickr::prepare(&open.lib, &cat, *id, opts).map_err(err)?;
             let (_, thumb) = crate::aircraft::photo_of(&cat, &open.cache, *id)?;
             items.push(FlickrItemDto {
                 id: id.to_string(),

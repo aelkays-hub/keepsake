@@ -204,8 +204,10 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: "Place locations: put photos on the map by their place name",
     steps: [
       "Give photos a Country, City and Place name in the inspector first. Then open Tools → Place locations.",
-      "Untick any place you do not want looked up, then click Look up. Only the words of the places are sent to OpenStreetMap, one at a time; it is free. Each place is looked up once and remembered.",
-      "Places with “home” in them are never sent and never get a location.",
+      "Untick any place you do not want looked up, then click Look up. Only the names of the places, or their address if you gave one, are sent to OpenStreetMap, one at a time; it is free. Each place is looked up once and remembered.",
+      "Click Edit… on a place to give it an address, which is looked for instead of its name, or to change its country, city or place name. A new name goes on every photo and video that has the place. When you change the city, its other places can change with it.",
+      "In Edit…, choose Public or Private. A private place is never looked up online, its location stays in Keepsake and out of the sidecar files, and the place is left out of the tags suggested for Flickr. Places with “home” in them are private until you choose Public.",
+      "To put a private place on the map, click Coordinates… and paste its spot, then Save. A location the camera wrote inside a photo file stays in that file.",
       "Compare what was found with your own words. Show on map opens the spot in your browser. Click Accept if it is right, or Coordinates… to paste better ones from a map. No location leaves the place out.",
       "Click Save to give the photos their location. It goes in Keepsake's library and the sidecar files; your photo files are not changed, and a location saved by the camera is kept.",
       "Added photos to a place later? Open the screen again and click Save. To take locations off again, click Take off on the place, then Save.",

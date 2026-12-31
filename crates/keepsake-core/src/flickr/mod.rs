@@ -66,6 +66,8 @@ pub enum FlickrError {
     #[error(transparent)]
     Catalog(#[from] CatalogError),
     #[error(transparent)]
+    Library(#[from] crate::library::LibraryError),
+    #[error(transparent)]
     Render(#[from] RenderError),
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
@@ -134,9 +136,15 @@ pub struct Prepared {
 }
 
 /// The title, description, tags and earlier uploads of `asset`.
-pub fn prepare(cat: &Catalog, asset: AssetId, opts: TagOptions) -> Result<Prepared, FlickrError> {
+/// A private place (ADR-104) is not among the tags.
+pub fn prepare(
+    lib: &Library,
+    cat: &Catalog,
+    asset: AssetId,
+    opts: TagOptions,
+) -> Result<Prepared, FlickrError> {
     let a = cat.read(|tx| tx.assets().require(asset))?;
-    let keywords = cat.read(|tx| tx.tags().for_asset(asset))?;
+    let keywords = crate::geotag::shown(lib, cat.read(|tx| tx.tags().for_asset(asset))?)?;
     let name = file_name(cat, asset)?.unwrap_or_default();
     let aircraft = text::Aircraft::of(&keywords);
     let title = aircraft.title().unwrap_or_else(|| {

@@ -1243,6 +1243,12 @@ fn save_asset(
             true
         }
         Some(existing) if asset.metadata_ms > existing.metadata_ms => {
+            // A private place's spot is not in the sidecar (ADR-104).
+            if let (None, Some(g)) = (asset.gps, existing.gps) {
+                if crate::geotag::is_private(tx, g)? {
+                    asset.gps = Some(g);
+                }
+            }
             tx.assets().update(&asset)?;
             true
         }

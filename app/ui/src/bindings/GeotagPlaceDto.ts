@@ -6,9 +6,25 @@ import type { SpotDto } from "./SpotDto";
  */
 export type GeotagPlaceDto = { key: string, country: string | null, city: string | null, name: string | null, 
 /**
- * "home" is in it: never looked up, never located.
+ * "home" is in it: private unless the user said otherwise.
  */
-home: boolean, items: number, 
+home: boolean, 
+/**
+ * Never looked up; its location and name stay in the library.
+ */
+private: boolean, 
+/**
+ * Looked for instead of its names.
+ */
+address: string | null, 
+/**
+ * All its photos and videos.
+ */
+all: number, 
+/**
+ * Those its spot is for: without a camera's location.
+ */
+items: number, 
 /**
  * Those that have a location from here already.
  */

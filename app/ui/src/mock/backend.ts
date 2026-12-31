@@ -13,6 +13,7 @@ import type { Bucket } from "../bindings/Bucket";
 import type { GeotagDecisionDto } from "../bindings/GeotagDecisionDto";
 import type { GeotagDto } from "../bindings/GeotagDto";
 import type { GeotagPlaceDto } from "../bindings/GeotagPlaceDto";
+import type { GeotagRenameDto } from "../bindings/GeotagRenameDto";
 import type { GeotagStatusDto } from "../bindings/GeotagStatusDto";
 import type { NameTreeNode } from "../bindings/NameTreeNode";
 import type { SubjectGroupDto } from "../bindings/SubjectGroupDto";
@@ -749,6 +750,9 @@ function mockPlaces(): GeotagPlaceDto[] {
     city: "Toronto",
     name,
     home,
+    private: home,
+    address: null,
+    all: items,
     items,
     located: 0,
     waiting: 0,
@@ -1313,6 +1317,7 @@ export function installMock(): void {
       status: {
         asking: false,
         saving: false,
+        renaming: false,
         done: 0,
         total: 0,
         saved: null,
@@ -3341,6 +3346,39 @@ export function installMock(): void {
           }
           return null;
         }
+        case "geotag_describe": {
+          const p = st.geotag.dto.places.find((x) => x.key === a.key);
+          if (p) {
+            if (p.address !== a.address && !a.private) {
+              p.found = p.cityFound = p.spot = null;
+              p.waiting = 0;
+            }
+            p.address = a.address as string | null;
+            p.private = a.private as boolean;
+          }
+          return null;
+        }
+        case "geotag_rename": {
+          const g = st.geotag;
+          const r = a.rename as GeotagRenameDto;
+          const its = g.dto.places.find((x) => x.key === r.key);
+          const all = g.dto.places.filter(
+            (x) => x === its || (r.wholeCity && x.country === its?.country && x.city === its.city),
+          );
+          const total = all.reduce((n, p) => n + p.all, 0);
+          g.status = { ...g.status, renaming: true, done: 0, total, saved: null };
+          g.left = 2;
+          g.then = () => {
+            for (const p of all) {
+              if (p === its) p.name = r.name;
+              p.country = r.country;
+              p.city = r.city;
+              p.key = [p.country, p.city, p.name].map((v) => (v ?? "").toLowerCase()).join("|");
+            }
+            g.status.saved = total;
+          };
+          return null;
+        }
         case "geotag_ask": {
           const g = st.geotag;
           const keys = a.keys as string[];
@@ -3377,11 +3415,11 @@ export function installMock(): void {
         case "geotag_stop":
         case "geotag_status": {
           const g = st.geotag;
-          const running = g.status.asking || g.status.saving;
+          const running = g.status.asking || g.status.saving || g.status.renaming;
           if (running && (cmd === "geotag_stop" || g.left-- <= 0)) {
             if (cmd === "geotag_stop") g.status.stopped = true;
             else g.then();
-            g.status.asking = g.status.saving = false;
+            g.status.asking = g.status.saving = g.status.renaming = false;
           }
           return { ...g.status };
         }

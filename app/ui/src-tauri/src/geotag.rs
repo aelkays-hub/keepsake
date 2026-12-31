@@ -7,18 +7,21 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use keepsake_core::ai::cloud::UreqHttp;
-use keepsake_core::geotag::{self, Decision, Pace, Spot};
+use keepsake_core::geotag::{self, Decision, Pace, Rename, Saved, Spot};
+use keepsake_core::library::Library;
 use keepsake_core::settings::{PlacesSettings, Settings};
 use tauri::{AppHandle, Emitter, State};
 
 use crate::api::{
-    EditProgress, GeotagDecisionDto, GeotagDto, GeotagPlaceDto, GeotagStatusDto, SpotDto,
+    EditProgress, GeotagDecisionDto, GeotagDto, GeotagPlaceDto, GeotagRenameDto, GeotagStatusDto,
+    SpotDto,
 };
 use crate::state::{err, AppState, CmdResult};
 
 const IDLE: GeotagStatusDto = GeotagStatusDto {
     asking: false,
     saving: false,
+    renaming: false,
     done: 0,
     total: 0,
     saved: None,
@@ -64,6 +67,9 @@ pub fn geotag_list(state: State<'_, AppState>) -> CmdResult<GeotagDto> {
                 city: p.city,
                 name: p.name,
                 home: p.home,
+                private: p.private,
+                address: p.address,
+                all: p.all,
                 items: p.items,
                 located: p.located,
                 waiting: p.waiting,
@@ -118,17 +124,35 @@ pub fn geotag_decide(
     geotag::decide(&lib, said).map_err(err)
 }
 
-/// Take the turn; an error while something else runs.
-fn begin(asking: bool) -> CmdResult<()> {
-    let mut n = now();
-    if n.asking || n.saving {
-        return Err("places are being worked on already".into());
+/// Keep a place's address and whether it is private. No photo's record
+/// changes yet.
+#[tauri::command(async)]
+pub fn geotag_describe(
+    state: State<'_, AppState>,
+    key: String,
+    address: Option<String>,
+    private: bool,
+) -> CmdResult<()> {
+    let lib = state.open()?.lib.clone();
+    if busy(&now()) {
+        return Err(BUSY.into());
     }
-    *n = GeotagStatusDto {
-        asking,
-        saving: !asking,
-        ..IDLE
-    };
+    geotag::describe(&lib, &key, address.as_deref(), private).map_err(err)
+}
+
+const BUSY: &str = "places are being worked on already";
+
+fn busy(n: &GeotagStatusDto) -> bool {
+    n.asking || n.saving || n.renaming
+}
+
+/// Take the turn as `to` says; an error while something else runs.
+fn begin(to: GeotagStatusDto) -> CmdResult<()> {
+    let mut n = now();
+    if busy(&n) {
+        return Err(BUSY.into());
+    }
+    *n = to;
     STOP.store(false, Ordering::SeqCst);
     Ok(())
 }
@@ -139,7 +163,7 @@ fn spawn(work: impl FnOnce() -> CmdResult<()> + Send + 'static) -> CmdResult<()>
         .spawn(move || {
             let r = work();
             let mut n = now();
-            (n.asking, n.saving) = (false, false);
+            (n.asking, n.saving, n.renaming) = (false, false, false);
             if let Err(e) = r {
                 n.problem = Some(e);
             }
@@ -167,7 +191,10 @@ pub fn geotag_ask(state: State<'_, AppState>, keys: Vec<String>) -> CmdResult<()
         return Err("the place search is turned off".into());
     }
     let lib = state.open()?.lib.clone();
-    begin(true)?;
+    begin(GeotagStatusDto {
+        asking: true,
+        ..IDLE
+    })?;
     spawn(move || {
         let cat = lib.open_catalog().map_err(err)?;
         let r = geotag::look_up(
@@ -191,35 +218,75 @@ pub fn geotag_ask(state: State<'_, AppState>, keys: Vec<String>) -> CmdResult<()
 #[tauri::command(async)]
 pub fn geotag_save(app: AppHandle, state: State<'_, AppState>) -> CmdResult<()> {
     let lib = state.open()?.lib.clone();
-    begin(false)?;
+    begin(GeotagStatusDto {
+        saving: true,
+        ..IDLE
+    })?;
     spawn(move || {
-        let backup = lib.root().join("backups").join(format!(
-            "catalog-before-place-locations-{}.db",
-            chrono::Utc::now().format("%Y%m%d-%H%M%S")
-        ));
+        let backup = backup(&lib, "locations");
         let mut cat = lib.open_catalog().map_err(err)?;
         let r = geotag::save(&lib, &mut cat, &backup, &mut progress, &STOP).map_err(err)?;
-        {
-            let mut n = now();
-            n.saved = Some(r.items);
-            n.stopped = r.stopped;
-            n.problem = r
-                .failed
-                .first()
-                .map(|(_, why)| format!("{} items could not be saved: {why}", r.failed.len()));
-        }
-        // An open inspector shows the new location.
-        let _ = app.emit(
-            "edit://progress",
-            EditProgress {
-                done: 1,
-                total: 1,
-                finished: true,
-                errors: Vec::new(),
-            },
-        );
+        ended(&app, &r);
         Ok(())
     })
+}
+
+/// Rename a place on every photo and video that has it, in the background:
+/// follow with `geotag_status`.
+#[tauri::command(async)]
+pub fn geotag_rename(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    rename: GeotagRenameDto,
+) -> CmdResult<()> {
+    let lib = state.open()?.lib.clone();
+    begin(GeotagStatusDto {
+        renaming: true,
+        ..IDLE
+    })?;
+    let to = Rename {
+        key: rename.key,
+        country: rename.country,
+        city: rename.city,
+        name: rename.name,
+        whole_city: rename.whole_city,
+    };
+    spawn(move || {
+        let backup = backup(&lib, "names");
+        let mut cat = lib.open_catalog().map_err(err)?;
+        let r = geotag::rename(&lib, &mut cat, &backup, &to, &mut progress, &STOP).map_err(err)?;
+        ended(&app, &r);
+        Ok(())
+    })
+}
+
+fn backup(lib: &Library, what: &str) -> std::path::PathBuf {
+    lib.root().join("backups").join(format!(
+        "catalog-before-place-{what}-{}.db",
+        chrono::Utc::now().format("%Y%m%d-%H%M%S")
+    ))
+}
+
+fn ended(app: &AppHandle, r: &Saved) {
+    {
+        let mut n = now();
+        n.saved = Some(r.items);
+        n.stopped = r.stopped;
+        n.problem = r
+            .failed
+            .first()
+            .map(|(_, why)| format!("{} items could not be saved: {why}", r.failed.len()));
+    }
+    // An open inspector shows the change.
+    let _ = app.emit(
+        "edit://progress",
+        EditProgress {
+            done: 1,
+            total: 1,
+            finished: true,
+            errors: Vec::new(),
+        },
+    );
 }
 
 #[tauri::command]

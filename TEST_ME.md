@@ -11,7 +11,7 @@ Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsa
 Windows and macOS alike. Needs the internet, and photos with a Country, City and Place name whose camera saved no location.
 
 1. Open **Tools → Place locations**.
-   - **Expected:** your places are listed under **Not looked up yet**. Those with "home" in them are under **Home: left out**, with nothing to tick. The line above says how many photos are left alone.
+   - **Expected:** your places are listed under **Not looked up yet**. Those with "home" in them are under **Private**, with nothing to tick. Those with only a country are under **Nothing to look up**. The line above says how many photos are left alone.
 2. Untick a place, then click **Look up**.
    - **Expected:** it counts up, a little over a second a place. The unticked place stays under Not looked up yet. The others move to **Check what was found**, or to **Not found**.
 3. Click **Show on map** on one.
@@ -25,7 +25,17 @@ Windows and macOS alike. Needs the internet, and photos with a Country, City and
 7. Click **Take off** on an accepted place, then **Save**.
    - **Expected:** its photos have no Location any more.
 8. Open **Place search settings** and untick **Allow looking up places online**.
-   - **Expected:** Look up is greyed out.
+   - **Expected:** Look up is greyed out. Tick it again.
+9. Click **Edit…** on a place, type an **Address** and click **Save**, then **Look up**.
+   - **Expected:** the address is under the place's name, and what is found is for the address.
+10. Click **Edit…** on your home, type its address and click **Save**. Then click **Coordinates…**, paste its spot and click **Use**, then **Save** at the top.
+    - **Expected:** home stays under **Private**, with no Show on map. Its photos have a Location in the inspector. Their `.xmp` files have no `exif:GPSLatitude`, and Upload to Flickr does not suggest its place as a tag.
+11. Click **Edit…** on your home and choose **Public**, then **Save**.
+    - **Expected:** it leaves **Private**. Choose Private again if you want it so.
+12. Click **Edit…** on a place, change its **Place name** and click **Save**.
+    - **Expected:** the line above Save says how many photos change. Afterwards the inspector and Report → Location show the new name on all of them.
+13. Click **Edit…** on a place in a city with several, and change the **City**.
+    - **Expected:** a tick box offers to change the city's other places too. Click **Cancel**: nothing changes.
 
 ## Burst videos: copies of one press
 

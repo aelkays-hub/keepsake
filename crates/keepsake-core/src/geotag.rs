@@ -4,10 +4,16 @@
 //! Each distinct place is asked of OpenStreetMap's place search once, only
 //! when the user says so, and what it found is kept in the library's
 //! `recipes/place-locations.json`. Nothing is written to a photo's record
-//! until the user accepted the spot for its place. A place with "home" in it
-//! is never asked about and never given a location. A camera's own location
+//! until the user accepted the spot for its place. A camera's own location
 //! is never replaced: the locations given here are remembered as points in
 //! the catalog, and marked in the sidecars.
+//!
+//! A place is public or private (ADR-104); one with "home" in it is private
+//! until the user says otherwise. A private place is never asked about. The
+//! user may give it a spot, which stays in the library: it is not written to
+//! the sidecars, and the place is not offered as a Flickr tag. A place can
+//! have an address, asked about instead of its name, and can be renamed on
+//! everything that uses it.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -18,9 +24,12 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use crate::ai::cloud::Http;
-use crate::catalog::{name_key, AssetId, Catalog, CatalogError, GpsPoint, PlacedItem, WriteTx};
+use crate::catalog::{
+    name_key, AssetId, AssetTag, Catalog, CatalogError, GpsPoint, PlacedItem, TagPath, TagSource,
+    WriteTx,
+};
 use crate::library::{write_json_atomic, Library, LibraryError};
-use crate::metadata::{Change, MetadataService};
+use crate::metadata::{Change, MetadataService, PLACE_KINDS, PLACE_TAG};
 
 /// OpenStreetMap's own place search. Its rules (at most one question a
 /// second, answers kept, a name of our own, credit shown):
@@ -32,6 +41,11 @@ pub const EVERY: Duration = Duration::from_millis(1200);
 
 /// Where the catalog keeps the points given by place name.
 const POINTS_KEY: &str = "geotag.points";
+/// Those of them that are private: not for the sidecars.
+const PRIVATE_KEY: &str = "geotag.private";
+/// Points that became private or public by a save that has not ended: the
+/// sidecars of their items may be from before.
+const UNSETTLED_KEY: &str = "geotag.unsettled";
 
 /// How many answers are offered for a place.
 const OFFERED: usize = 3;
@@ -64,6 +78,24 @@ struct Kept {
     answers: BTreeMap<String, Vec<Spot>>,
     /// By [`key`].
     decisions: BTreeMap<String, Decision>,
+    /// By [`key`]: what to look for instead of the names.
+    addresses: BTreeMap<String, String>,
+    /// By [`key`], where it is not as [`is_home`] has it.
+    private: BTreeMap<String, bool>,
+}
+
+impl Kept {
+    fn private(&self, key: &str, home: bool) -> bool {
+        self.private.get(key).copied().unwrap_or(home)
+    }
+
+    fn set_private(&mut self, key: &str, home: bool, private: bool) {
+        if private == home {
+            self.private.remove(key);
+        } else {
+            self.private.insert(key.to_owned(), private);
+        }
+    }
 }
 
 fn path(lib: &Library) -> PathBuf {
@@ -96,7 +128,7 @@ pub fn key(country: Option<&str>, city: Option<&str>, name: Option<&str>) -> Str
         .join("|")
 }
 
-/// "My home", "Home of …": never looked up, never sent, never located.
+/// "My home", "Home of …": private until the user says otherwise.
 fn is_home(values: &[Option<&str>]) -> bool {
     values
         .iter()
@@ -112,7 +144,13 @@ pub struct Place {
     pub city: Option<String>,
     pub name: Option<String>,
     pub home: bool,
-    /// Its photos and videos whose camera gave no location.
+    /// Never looked up; its location and name stay in the library.
+    pub private: bool,
+    /// What is looked for instead of its names.
+    pub address: Option<String>,
+    /// All its photos and videos.
+    pub all: u64,
+    /// Those whose camera gave no location; none for a country alone.
     pub items: u64,
     /// Those of them that have a location from their place's name.
     pub located: u64,
@@ -141,19 +179,38 @@ struct Group {
     country: Option<String>,
     city: Option<String>,
     name: Option<String>,
+    home: bool,
+    private: bool,
+    address: Option<String>,
+    /// Without a location of their camera's own.
     items: Vec<(AssetId, Option<GpsPoint>)>,
+    /// With one.
+    camera: Vec<AssetId>,
 }
 
-/// The places by [`key`], with the items whose camera gave no location.
-fn groups(cat: &Catalog) -> Result<(BTreeMap<String, Group>, u64, u64), LibraryError> {
-    let (items, points) = cat.read(|tx| {
+/// The places by [`key`], and what the user said of them.
+struct Groups {
+    by_key: BTreeMap<String, Group>,
+    kept: Kept,
+    /// The private points as the catalog has them, and as they are to be.
+    private: Vec<(f64, f64)>,
+    to_be_private: Vec<(f64, f64)>,
+    /// Points whose items need their sidecars written again.
+    unsettled: Vec<(f64, f64)>,
+}
+
+fn groups(lib: &Library, cat: &Catalog) -> Result<Groups, LibraryError> {
+    let kept = load(lib)?;
+    let (items, points, private, mut unsettled) = cat.read(|tx| {
+        let points = |k| Ok::<_, CatalogError>(points_of(tx.meta().get(k)?));
         Ok::<_, CatalogError>((
             tx.place_report().placed()?,
-            points_of(tx.meta().get(POINTS_KEY)?),
+            points(POINTS_KEY)?,
+            points(PRIVATE_KEY)?,
+            points(UNSETTLED_KEY)?,
         ))
     })?;
     let mut out: BTreeMap<String, Group> = BTreeMap::new();
-    let (mut country_only, mut camera) = (0, 0);
     for PlacedItem {
         id,
         country,
@@ -162,37 +219,57 @@ fn groups(cat: &Catalog) -> Result<(BTreeMap<String, Group>, u64, u64), LibraryE
         gps,
     } in items
     {
-        if gps.is_some_and(|g| !is_one_of(&points, g)) {
-            camera += 1;
-            continue;
-        }
-        if city.is_none() && name.is_none() {
-            country_only += 1;
-            continue;
-        }
-        out.entry(key(country.as_deref(), city.as_deref(), name.as_deref()))
-            .or_insert_with(|| Group {
+        let k = key(country.as_deref(), city.as_deref(), name.as_deref());
+        let g = out.entry(k).or_insert_with_key(|k| {
+            let home = is_home(&[country.as_deref(), city.as_deref(), name.as_deref()]);
+            Group {
+                private: kept.private(k, home),
+                address: kept.addresses.get(k).cloned(),
+                home,
                 country,
                 city,
                 name,
                 items: Vec::new(),
-            })
-            .items
-            .push((id, gps));
+                camera: Vec::new(),
+            }
+        });
+        if gps.is_some_and(|g| !is_one_of(&points, g)) {
+            g.camera.push(id);
+        } else {
+            g.items.push((id, gps));
+        }
     }
-    Ok((out, country_only, camera))
+    let mut to_be_private: Vec<(f64, f64)> = Vec::new();
+    for (k, g) in out.iter().filter(|(_, g)| g.private) {
+        if let Some(p) = g.target(kept.decisions.get(k)) {
+            if !is_one_of(&to_be_private, p) {
+                to_be_private.push((p.lat, p.lon));
+            }
+        }
+    }
+    for (some, other) in [(&private, &to_be_private), (&to_be_private, &private)] {
+        unsettled.extend(some.iter().filter(|p| !other.contains(p)));
+    }
+    Ok(Groups {
+        by_key: out,
+        kept,
+        private,
+        to_be_private,
+        unsettled,
+    })
 }
 
 impl Group {
-    fn home(&self) -> bool {
-        is_home(&[
-            self.country.as_deref(),
-            self.city.as_deref(),
-            self.name.as_deref(),
-        ])
+    /// Whether it says enough for a spot: a country alone does not.
+    fn locatable(&self, decision: Option<&Decision>) -> bool {
+        self.city.is_some()
+            || self.name.is_some()
+            || self.address.is_some()
+            || decision.is_some()
+            || self.items.iter().any(|(_, gps)| gps.is_some())
     }
 
-    /// Its question, and its city's when it has a name and a city.
+    /// Its question, and its city's when it has a name or address and a city.
     fn questions(&self) -> (String, Option<String>) {
         let ask = |parts: &[&Option<String>]| {
             parts
@@ -202,15 +279,19 @@ impl Group {
                 .collect::<Vec<_>>()
                 .join(", ")
         };
-        let city =
-            (self.name.is_some() && self.city.is_some()).then(|| ask(&[&self.city, &self.country]));
-        (ask(&[&self.name, &self.city, &self.country]), city)
+        let more = self.name.is_some() || self.address.is_some();
+        let city = (more && self.city.is_some()).then(|| ask(&[&self.city, &self.country]));
+        let own = match &self.address {
+            Some(a) => a.clone(),
+            None => ask(&[&self.name, &self.city, &self.country]),
+        };
+        (own, city)
     }
 
     /// The location its items are to have; `None`: none from here.
     fn target(&self, decision: Option<&Decision>) -> Option<GpsPoint> {
         match decision {
-            Some(Decision::Use(s)) if !self.home() => Some(GpsPoint {
+            Some(Decision::Use(s)) => Some(GpsPoint {
                 lat: s.lat,
                 lon: s.lon,
                 alt_m: None,
@@ -219,17 +300,22 @@ impl Group {
         }
     }
 
-    /// The items whose location is not the one they are to have. With no
-    /// decision there is nothing to do.
-    fn waiting<'a>(&'a self, decision: Option<&'a Decision>) -> impl Iterator<Item = AssetId> + 'a {
-        let decided = decision.is_some() || self.home();
+    /// The items whose location is not the one they are to have, or whose
+    /// sidecars say too much or too little of it. With no decision there is
+    /// nothing to do, but to take a location off a private place's.
+    fn waiting<'a>(
+        &'a self,
+        decision: Option<&'a Decision>,
+        unsettled: &'a [(f64, f64)],
+    ) -> impl Iterator<Item = AssetId> + 'a {
+        let decided = decision.is_some() || self.private;
         let target = self.target(decision);
         self.items
             .iter()
             .filter(move |(_, gps)| {
                 decided
                     && match (gps, target) {
-                        (Some(a), Some(b)) => !same(*a, (b.lat, b.lon)),
+                        (Some(a), Some(b)) => !same(*a, (b.lat, b.lon)) || is_one_of(unsettled, *a),
                         (None, None) => false,
                         _ => true,
                     }
@@ -240,23 +326,36 @@ impl Group {
 
 /// Every place of the library, what was found for it and what was decided.
 pub fn overview(lib: &Library, cat: &Catalog) -> Result<Overview, LibraryError> {
-    let (groups, country_only, camera) = groups(cat)?;
-    let kept = load(lib)?;
-    let places = groups
+    let Groups {
+        by_key,
+        kept,
+        unsettled,
+        ..
+    } = groups(lib, cat)?;
+    let (mut country_only, mut camera) = (0, 0);
+    let places = by_key
         .into_iter()
         .map(|(key, g)| {
-            let home = g.home();
             let (own, city) = g.questions();
-            let decision = kept.decisions.get(&key).filter(|_| !home).cloned();
-            let found = |q: &str| kept.answers.get(q).filter(|_| !home).cloned();
+            let decision = kept.decisions.get(&key).cloned();
+            let found = |q: &str| kept.answers.get(q).filter(|_| !g.private).cloned();
+            let count = g.items.len() as u64;
+            let locatable = g.locatable(decision.as_ref());
+            camera += g.camera.len() as u64;
+            if !locatable {
+                country_only += count;
+            }
             Place {
-                home,
-                items: g.items.len() as u64,
+                home: g.home,
+                private: g.private,
+                all: count + g.camera.len() as u64,
+                items: if locatable { count } else { 0 },
                 located: g.items.iter().filter(|(_, gps)| gps.is_some()).count() as u64,
-                waiting: g.waiting(decision.as_ref()).count() as u64,
+                waiting: g.waiting(decision.as_ref(), &unsettled).count() as u64,
                 found: found(&own),
                 city_found: city.and_then(|q| found(&q)),
                 decision,
+                address: g.address,
                 country: g.country,
                 city: g.city,
                 name: g.name,
@@ -314,6 +413,195 @@ pub fn decide(lib: &Library, said: Vec<(String, Option<Decision>)>) -> Result<()
             };
         }
     })
+}
+
+/// Keep a place's address (none: its names are looked for) and whether it is
+/// private. With another address a public place is looked up anew: what was
+/// decided for the old one is forgotten. No photo's record changes until
+/// [`save`].
+pub fn describe(
+    lib: &Library,
+    key: &str,
+    address: Option<&str>,
+    private: bool,
+) -> Result<(), LibraryError> {
+    let address = address.and_then(tidy);
+    let home = is_home(&[Some(key)]);
+    change(lib, |kept| {
+        if kept.addresses.get(key) != address.as_ref() {
+            match address {
+                Some(a) => kept.addresses.insert(key.to_owned(), a),
+                None => kept.addresses.remove(key),
+            };
+            if !private {
+                kept.decisions.remove(key);
+            }
+        }
+        kept.set_private(key, home, private);
+    })
+}
+
+/// As typed, on one line; `None` when that is nothing.
+fn tidy(typed: &str) -> Option<String> {
+    let s = typed.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!s.is_empty()).then_some(s)
+}
+
+/// A place to rename: on all its items, its camera's locations or not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rename {
+    /// Its [`key`].
+    pub key: String,
+    pub country: Option<String>,
+    pub city: Option<String>,
+    pub name: Option<String>,
+    /// The other places of its city get its new country and city too.
+    pub whole_city: bool,
+}
+
+/// Rename a place on every photo and video that has it: catalog and
+/// sidecars, never the photo. Its address, spot and privacy go with it; when
+/// there is a place of the new name already, both are one from then on, with
+/// that one's address and spot, and private if either was. The catalog is
+/// copied to `backup` first. Stopped half way, the rest keep the old name.
+pub fn rename(
+    lib: &Library,
+    cat: &mut Catalog,
+    backup: &std::path::Path,
+    r: &Rename,
+    progress: &mut dyn FnMut(u64, u64),
+    stop: &AtomicBool,
+) -> Result<Saved, LibraryError> {
+    // A `|` would start another step of the keyword.
+    let clean = |v: &Option<String>| v.as_deref().and_then(|v| tidy(&v.replace('|', " ")));
+    let (country, city, name) = (clean(&r.country), clean(&r.city), clean(&r.name));
+    if country.is_none() && city.is_none() && name.is_none() {
+        return Err(LibraryError::Invalid(
+            "a place needs a country, a city or a name".into(),
+        ));
+    }
+    let Groups { by_key, .. } = groups(lib, cat)?;
+    let Some(this) = by_key.get(&r.key) else {
+        return Err(LibraryError::Invalid("that place is not used".into()));
+    };
+    let at = |g: &Group| key(g.country.as_deref(), g.city.as_deref(), None);
+    let mut work = Vec::new();
+    for (k, g) in &by_key {
+        let to = if *k == r.key {
+            [country.clone(), city.clone(), name.clone()]
+        } else if r.whole_city && this.city.is_some() && at(g) == at(this) {
+            [country.clone(), city.clone(), g.name.clone()]
+        } else {
+            continue;
+        };
+        let was = [&g.country, &g.city, &g.name];
+        let set: Vec<(usize, Option<String>)> = (0..PLACE_KINDS.len())
+            .filter(|&i| *was[i] != to[i])
+            .map(|i| (i, to[i].clone()))
+            .collect();
+        if !set.is_empty() && to.iter().any(Option::is_some) {
+            work.push((k, g, to, set));
+        }
+    }
+    let total = work
+        .iter()
+        .map(|(_, g, ..)| (g.items.len() + g.camera.len()) as u64)
+        .sum();
+    let mut out = Saved::default();
+    if total == 0 {
+        return Ok(out);
+    }
+    if let Some(dir) = backup.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    cat.snapshot_to(backup)?;
+    progress(0, total);
+    let mut done = 0;
+    for (from, g, to, set) in work {
+        let to_key = key(to[0].as_deref(), to[1].as_deref(), to[2].as_deref());
+        let home = is_home(&[to[0].as_deref(), to[1].as_deref(), to[2].as_deref()]);
+        // First, so that no photo is of a place less private than it was.
+        if *from != to_key {
+            change(lib, |kept| {
+                let there = by_key.contains_key(&to_key) && kept.private(&to_key, home);
+                kept.set_private(&to_key, home, g.private || there);
+                if let Some(a) = kept.addresses.get(from).cloned() {
+                    kept.addresses.entry(to_key.clone()).or_insert(a);
+                }
+                if let Some(d) = kept.decisions.get(from).cloned() {
+                    kept.decisions.entry(to_key.clone()).or_insert(d);
+                }
+            })?;
+        }
+        // The same words in another case: one keyword, spelled anew.
+        for (i, v) in &set {
+            let was = [&g.country, &g.city, &g.name][*i];
+            if let (Some(v), Some(was)) = (v, was) {
+                if name_key(v) == name_key(was) {
+                    let path = TagPath::new([PLACE_TAG, PLACE_KINDS[*i], v.as_str()])?;
+                    cat.write(|tx| tx.tags().respell(&path))?;
+                }
+            }
+        }
+        let ids: Vec<AssetId> = g
+            .items
+            .iter()
+            .map(|(id, _)| *id)
+            .chain(g.camera.iter().copied())
+            .collect();
+        let failed_before = out.failed.len();
+        let to_do = Change::SetPlace(set);
+        for chunk in ids.chunks(STEP) {
+            if stop.load(Ordering::Relaxed) {
+                out.stopped = true;
+                return Ok(out);
+            }
+            edit(lib, cat, chunk, &to_do, &mut out);
+            done += chunk.len() as u64;
+            progress(done, total);
+        }
+        if *from != to_key && out.failed.len() == failed_before {
+            change(lib, |kept| {
+                kept.addresses.remove(from);
+                kept.decisions.remove(from);
+                kept.private.remove(from);
+            })?;
+        }
+    }
+    Ok(out)
+}
+
+fn edit(lib: &Library, cat: &mut Catalog, ids: &[AssetId], c: &Change, out: &mut Saved) {
+    let failed = MetadataService::new(lib, cat).edit_many(ids, c);
+    out.items += (ids.len() - failed.len()) as u64;
+    out.failed
+        .extend(failed.into_iter().map(|(id, e)| (id, e.to_string())));
+}
+
+/// `keywords` as they may leave the library: without the place of a photo
+/// whose place is private.
+pub fn shown(lib: &Library, keywords: Vec<AssetTag>) -> Result<Vec<AssetTag>, LibraryError> {
+    let is_place = |t: &AssetTag| {
+        t.path
+            .segments()
+            .first()
+            .is_some_and(|s| name_key(s) == name_key(PLACE_TAG))
+    };
+    let of = |kind: &str| {
+        keywords
+            .iter()
+            .filter(|t| t.source == TagSource::User && is_place(t))
+            .filter(|t| t.path.segments().len() > 2)
+            .filter(|t| name_key(&t.path.segments()[1]) == name_key(kind))
+            .map(|t| t.path.segments()[2..].join("|"))
+            .max()
+    };
+    let [country, city, name] = PLACE_KINDS.map(of);
+    let at = [country.as_deref(), city.as_deref(), name.as_deref()];
+    if load(lib)?.private(&key(at[0], at[1], at[2]), is_home(&at)) {
+        return Ok(keywords.into_iter().filter(|t| !is_place(t)).collect());
+    }
+    Ok(keywords)
 }
 
 /// When the next question may be asked.
@@ -390,13 +678,13 @@ pub fn look_up(
     stop: &AtomicBool,
 ) -> Result<Asked, LibraryError> {
     let service = service_url(service)?;
-    let (groups, _, _) = groups(cat)?;
+    let Groups { by_key, kept, .. } = groups(lib, cat)?;
     let wanted: Vec<&Group> = keys
         .iter()
-        .filter_map(|k| groups.get(k))
-        .filter(|g| !g.home())
+        .filter_map(|k| by_key.get(k))
+        .filter(|g| !g.private && g.locatable(None))
         .collect();
-    let mut answers = load(lib)?.answers;
+    let mut answers = kept.answers;
     let mut out = Asked::default();
     let total = wanted.len() as u64;
     progress(0, total);
@@ -502,9 +790,10 @@ pub struct Saved {
 }
 
 /// Give the items of each accepted place its location, and take a location
-/// given here off those of a place skipped or called home since. The catalog
-/// is copied to `backup` first; then catalog and sidecars, a few items at a
-/// time. Never the photo, and never a camera's own location.
+/// given here off those of a place skipped, or private without a spot. The
+/// catalog is copied to `backup` first; then catalog and sidecars, a few
+/// items at a time; the sidecars of a private place's items get no location.
+/// Never the photo, and never a camera's own location.
 pub fn save(
     lib: &Library,
     cat: &mut Catalog,
@@ -512,13 +801,18 @@ pub fn save(
     progress: &mut dyn FnMut(u64, u64),
     stop: &AtomicBool,
 ) -> Result<Saved, LibraryError> {
-    let (groups, _, _) = groups(cat)?;
-    let kept = load(lib)?;
-    let work: Vec<(Option<GpsPoint>, Vec<AssetId>)> = groups
+    let Groups {
+        by_key,
+        kept,
+        mut private,
+        to_be_private,
+        unsettled,
+    } = groups(lib, cat)?;
+    let work: Vec<(Option<GpsPoint>, Vec<AssetId>)> = by_key
         .iter()
         .map(|(key, g)| {
             let d = kept.decisions.get(key);
-            (g.target(d), g.waiting(d).collect::<Vec<_>>())
+            (g.target(d), g.waiting(d, &unsettled).collect::<Vec<_>>())
         })
         .filter(|(_, ids)| !ids.is_empty())
         .collect();
@@ -531,6 +825,18 @@ pub fn save(
         std::fs::create_dir_all(dir)?;
     }
     cat.snapshot_to(backup)?;
+    // Before any sidecar is written: which points they may have. A private
+    // point that no place has any more stays private until its items moved.
+    private.retain(|p| {
+        !work
+            .iter()
+            .any(|(t, _)| t.is_some_and(|t| same(t, *p) && !is_one_of(&to_be_private, t)))
+    });
+    private.extend(&to_be_private);
+    cat.write(|tx| {
+        put_points(tx, UNSETTLED_KEY, &unsettled)?;
+        put_points(tx, PRIVATE_KEY, &private)
+    })?;
     progress(0, total);
     let mut done = 0;
     for (point, ids) in work {
@@ -543,14 +849,16 @@ pub fn save(
                 out.stopped = true;
                 return Ok(out);
             }
-            let failed =
-                MetadataService::new(lib, cat).edit_many(chunk, &Change::PlaceLocation(point));
-            out.items += (chunk.len() - failed.len()) as u64;
-            out.failed
-                .extend(failed.into_iter().map(|(id, e)| (id, e.to_string())));
+            edit(lib, cat, chunk, &Change::PlaceLocation(point), &mut out);
             done += chunk.len() as u64;
             progress(done, total);
         }
+    }
+    if out.failed.is_empty() {
+        cat.write(|tx| {
+            put_points(tx, UNSETTLED_KEY, &[])?;
+            put_points(tx, PRIVATE_KEY, &to_be_private)
+        })?;
     }
     Ok(out)
 }
@@ -592,8 +900,20 @@ pub(crate) fn remember(tx: &WriteTx<'_>, g: GpsPoint) -> Result<(), CatalogError
         return Ok(());
     }
     all.push((g.lat, g.lon));
-    let text = serde_json::to_string(&all).map_err(|e| CatalogError::Invalid(e.to_string()))?;
-    tx.meta().set(POINTS_KEY, &text)
+    put_points(tx, POINTS_KEY, &all)
+}
+
+fn put_points(tx: &WriteTx<'_>, key: &str, points: &[(f64, f64)]) -> Result<(), CatalogError> {
+    let text = serde_json::to_string(points).map_err(|e| CatalogError::Invalid(e.to_string()))?;
+    tx.meta().set(key, &text)
+}
+
+/// Whether `g` is a private place's spot: known to the library only.
+pub(crate) fn is_private<M>(
+    tx: &crate::catalog::Tx<'_, M>,
+    g: GpsPoint,
+) -> Result<bool, CatalogError> {
+    Ok(is_one_of(&points_of(tx.meta().get(PRIVATE_KEY)?), g))
 }
 
 /// The spots found for `question`s, for tests and tools.

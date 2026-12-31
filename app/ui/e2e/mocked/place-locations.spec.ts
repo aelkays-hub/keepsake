@@ -1,5 +1,5 @@
 // Tools → Place locations (ADR-103): look places up, check what was found,
-// save; home is never sent.
+// save; private places, as home is at first, are never sent; edit a place.
 
 import { expect, test, type Page } from "@playwright/test";
 
@@ -19,9 +19,9 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId("geotag-ask")).toHaveText("Look up 4 places");
 });
 
-test("nothing is sent until asked, and home and unticked places never", async ({ page }) => {
-  await expect(page.getByTestId("geotag-stage-home")).toContainText("Our home");
-  await expect(page.getByTestId("geotag-stage-home").getByRole("checkbox")).toHaveCount(0);
+test("nothing is sent until asked, and private and unticked places never", async ({ page }) => {
+  await expect(page.getByTestId("geotag-stage-private")).toContainText("Our home");
+  await expect(page.getByTestId("geotag-stage-private").getByRole("checkbox")).toHaveCount(0);
   await expect(page.getByTestId("geotag-save")).toBeDisabled();
   expect(await calls(page, "geotag_ask")).toHaveLength(0);
   await page.getByLabel("Old Mill, Toronto, Canada").uncheck();
@@ -60,6 +60,71 @@ test("check, correct, skip, save and take off again", async ({ page }) => {
 
   await row(page, "Old Mill").getByTestId("geotag-undo").click();
   await expect(page.getByTestId("geotag-save")).toHaveText("Save to 1 photo");
+});
+
+test("a place gets an address, and home a spot that stays here", async ({ page }) => {
+  await row(page, "Old Mill").getByTestId("geotag-edit").click();
+  await page.getByTestId("geotag-edit-address").fill(" 21 Old  Mill Rd, Toronto ");
+  await page.getByTestId("geotag-edit-save").click();
+  await expect(row(page, "Old Mill").getByTestId("geotag-own-address")).toHaveText(
+    "Address: 21 Old Mill Rd, Toronto",
+  );
+  expect(await calls(page, "geotag_describe")).toEqual([
+    { key: "canada|toronto|old mill", address: "21 Old Mill Rd, Toronto", private: false },
+  ]);
+  expect(await calls(page, "geotag_rename")).toHaveLength(0);
+
+  const home = page.getByTestId("geotag-stage-private");
+  await home.getByTestId("geotag-paste").click();
+  await page.getByTestId("geotag-coordinates").fill("43.6, -79.3");
+  await page.getByTestId("geotag-use").click();
+  await expect(home.getByTestId("geotag-spot")).toBeVisible();
+  await expect(home.getByTestId("geotag-map")).toHaveCount(0);
+  await expect(page.getByTestId("geotag-save")).toHaveText("Save to 40 photos");
+
+  // Home made public can be looked up; another place made private cannot.
+  await home.getByTestId("geotag-undo").click();
+  await home.getByTestId("geotag-edit").click();
+  await expect(page.getByTestId("geotag-private")).toBeChecked();
+  await page.getByTestId("geotag-public").check();
+  await page.getByTestId("geotag-edit-save").click();
+  await expect(page.getByTestId("geotag-ask")).toHaveText("Look up 5 places");
+  await row(page, "High Park").getByTestId("geotag-edit").click();
+  await page.getByTestId("geotag-private").check();
+  await page.getByTestId("geotag-edit-save").click();
+  await expect(home).toContainText("High Park");
+  await expect(page.getByTestId("geotag-ask")).toHaveText("Look up 4 places");
+});
+
+test("a place is renamed on all its photos, and its city everywhere", async ({ page }) => {
+  await row(page, "CN Tower").getByTestId("geotag-edit").click();
+  await expect(page.getByTestId("geotag-edit-note")).toHaveCount(0);
+  await page.getByTestId("geotag-edit-name").fill("high park");
+  await expect(page.getByTestId("geotag-edit-note")).toContainText("the two become one");
+  await page.getByTestId("geotag-edit-name").fill("The Tower");
+  await expect(page.getByTestId("geotag-edit-note")).toContainText("on 12 photos");
+  await page.getByTestId("geotag-edit-city").fill("York");
+  await expect(page.getByTestId("geotag-whole-city")).toBeChecked();
+  await expect(page.getByTestId("geotag-edit-note")).toContainText("on 61 photos");
+  await page.getByTestId("geotag-edit-save").click();
+  await expect(page.getByTestId("geotag-note")).toHaveText("61 photos updated.");
+  await expect(row(page, "The Tower, York, Canada")).toBeVisible();
+  await expect(row(page, "Our home, York, Canada")).toBeVisible();
+  expect(await calls(page, "geotag_rename")).toEqual([
+    {
+      rename: {
+        key: "canada|toronto|cn tower",
+        country: "Canada",
+        city: "York",
+        name: "The Tower",
+        wholeCity: true,
+      },
+    },
+  ]);
+  // Escape leaves it as it was.
+  await row(page, "Old Mill").getByTestId("geotag-edit").click();
+  await page.getByTestId("geotag-edit-name").press("Escape");
+  await expect(page.getByTestId("geotag-editor")).toHaveCount(0);
 });
 
 test("all found by name at once, and the search turned off", async ({ page }) => {

@@ -236,7 +236,7 @@ fn a_photo_is_uploaded_with_its_tags_signed_and_recorded() {
     w.tag(id, "Aircraft|Registration|C-FEJC");
     let before = std::fs::read(w.media.join("DSC01234.JPG")).unwrap();
 
-    let p = flickr::prepare(&w.cat, id, TagOptions::default()).unwrap();
+    let p = flickr::prepare(&w.lib, &w.cat, id, TagOptions::default()).unwrap();
     // An aircraft photo is titled by its registration (no airline here).
     assert_eq!(p.title, "C-FEJC");
     assert_eq!(p.description, "Registration C-FEJC.");
@@ -317,7 +317,7 @@ fn a_photo_is_uploaded_with_its_tags_signed_and_recorded() {
     assert!(w.cat.read(|tx| tx.flickr().queued(id)).unwrap().is_none());
     assert!(matches!(flickr::state(&w.cat, id).unwrap(), State::Done(_)));
     // The window now says it is on Flickr.
-    let again = flickr::prepare(&w.cat, id, TagOptions::default()).unwrap();
+    let again = flickr::prepare(&w.lib, &w.cat, id, TagOptions::default()).unwrap();
     assert_eq!(again.uploads.len(), 1);
     // The original is unchanged.
     assert_eq!(std::fs::read(w.media.join("DSC01234.JPG")).unwrap(), before);

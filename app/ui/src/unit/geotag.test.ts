@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { GeotagPlaceDto } from "../bindings/GeotagPlaceDto";
-import { askMinutes, offered, placeTitle, readCoordinates, stageOf } from "../geotag";
+import { askMinutes, offered, placeTitle, readCoordinates, renaming, stageOf } from "../geotag";
 
 const spot = { lat: 1, lon: 2, label: "there" };
 const place = (p: Partial<GeotagPlaceDto>): GeotagPlaceDto => ({
@@ -10,6 +10,9 @@ const place = (p: Partial<GeotagPlaceDto>): GeotagPlaceDto => ({
   city: "Toronto",
   name: "CN Tower",
   home: false,
+  private: false,
+  address: null,
+  all: 1,
   items: 1,
   located: 0,
   waiting: 0,
@@ -37,6 +40,21 @@ describe("geotag", () => {
       expect(readCoordinates(t), t).toBeNull();
   });
 
+  it("says what new names do", () => {
+    const tower = place({ key: "t" });
+    const park = place({ key: "p", name: "High Park" });
+    const paris = place({ key: "q", city: "Paris", country: "France", name: "Louvre" });
+    const all = [tower, park, paris];
+    const to = (country: string, city: string, name: string) =>
+      renaming(tower, { country, city, name }, all);
+    expect(to("Canada", " Toronto ", "CN  Tower").changed).toBe(false);
+    expect(to("Canada", "Toronto", "CN tower")).toMatchObject({ changed: true, joins: false });
+    expect(to("canada", "Toronto", "high park").joins).toBe(true);
+    expect(to("Canada", "Toronto", "Tower").sameCity).toEqual([]);
+    expect(to("Canada", "York", "Tower").sameCity).toEqual([park]);
+    expect(to(" ", "|", "").empty).toBe(true);
+  });
+
   it("says where a place stands", () => {
     expect(stageOf(place({}))).toBe("ask");
     expect(stageOf(place({ found: [spot] }))).toBe("check");
@@ -44,7 +62,9 @@ describe("geotag", () => {
     expect(stageOf(place({ found: [], cityFound: [] }))).toBe("missing");
     expect(stageOf(place({ found: [spot], spot }))).toBe("accepted");
     expect(stageOf(place({ skip: true }))).toBe("skipped");
-    expect(stageOf(place({ home: true, spot }))).toBe("home");
+    expect(stageOf(place({ home: true, private: true, spot }))).toBe("private");
+    expect(stageOf(place({ home: true }))).toBe("ask");
+    expect(stageOf(place({ items: 0 }))).toBe("left");
     expect(offered(place({ found: [], cityFound: [spot] })).byCity).toBe(true);
     expect(placeTitle(place({ city: null }))).toBe("CN Tower, Canada");
     expect(askMinutes(2)).toBe("about a minute");

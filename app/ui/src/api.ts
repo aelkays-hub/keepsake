@@ -34,6 +34,7 @@ import type { NameDto } from "./bindings/NameDto";
 import type { NameFacesDto } from "./bindings/NameFacesDto";
 import type { GeotagDecisionDto } from "./bindings/GeotagDecisionDto";
 import type { GeotagDto } from "./bindings/GeotagDto";
+import type { GeotagRenameDto } from "./bindings/GeotagRenameDto";
 import type { GeotagStatusDto } from "./bindings/GeotagStatusDto";
 import type { NamesStatusDto } from "./bindings/NamesStatusDto";
 import type { FacesStatus } from "./bindings/FacesStatus";
@@ -754,6 +755,9 @@ export const api = {
   geotagService: (enabled: boolean, service: string) =>
     invoke<void>("geotag_service", { enabled, service }),
   geotagDecide: (decisions: GeotagDecisionDto[]) => invoke<void>("geotag_decide", { decisions }),
+  geotagDescribe: (key: string, address: string | null, isPrivate: boolean) =>
+    invoke<void>("geotag_describe", { key, address, private: isPrivate }),
+  geotagRename: (rename: GeotagRenameDto) => invoke<void>("geotag_rename", { rename }),
   geotagAsk: (keys: string[]) => invoke<void>("geotag_ask", { keys }),
   geotagSave: () => invoke<void>("geotag_save"),
   geotagStatus: () => invoke<GeotagStatusDto>("geotag_status"),

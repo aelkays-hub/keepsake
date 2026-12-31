@@ -3182,7 +3182,7 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 **Decision** (`geotag.rs`, Tools → Place locations).
 - Each distinct place (ADR-092) is asked of OpenStreetMap's Nominatim once, as "name, city, country". A name that is not found is followed by its city, shown as such.
 - Nothing is saved until the user accepted the spot, or pasted coordinates. A place can be left without a location.
-- A place with "home" in its country, city or name, in any case, is never sent and never located. The screen lists them. Any other place can be unticked first.
+- A place with "home" in its country, city or name, in any case, is never sent and never located (since ADR-104: private until the user says otherwise). The screen lists them. Any other place can be unticked first.
 - A camera's own location is never replaced. Items with a country alone are left out: a country is no spot.
 - A location given here is told from a camera's: its point is kept in the catalog (`library_meta`, no schema change) and the sidecar says `keepsake:LocationFrom="place name"`, so it survives a rebuild. The inspector says "(from the place)". Add route and the flight matching export go on using the camera's locations only.
 - Saving again gives new photos of an accepted place their location, moves those of a corrected place, and takes it off those of a place left out or called home since. The catalog is copied first.
@@ -3194,3 +3194,19 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 **Not this**: a place list shipped with Keepsake (cities only, and large); paid map services; filling place names from locations.
 
 **Tests.** `geotag_tests.rs` (with a place search that is not on the internet), `geotag.test.ts`, `place-locations.spec.ts`.
+
+## ADR-104 — Places: an address, public or private, and renaming
+
+**Status**: Accepted (2026-12-31, product owner: "give me the ability to edit the address of a place and an option to make it public or private including the home address"; "also the ability to change a place name and appy it globably to anything using it").
+
+**Decision** (`geotag.rs`, Edit… in Tools → Place locations).
+- **Address.** A place can have one. It is asked of the place search instead of its names. With another address a public place is looked up anew and what was accepted before is forgotten. It is kept in the library's `recipes/place-locations.json` only, never as a keyword.
+- **Public or private.** A place with "home" in it is private until the user chooses Public; any other is public until the user chooses Private. This replaces ADR-103's rule that home never gets a location.
+- **What private means.** It is never sent to the place search. The user may paste its coordinates; they go in the catalog, not in the sidecars, which travel with the photos and which Camera Raw copies into the pictures it makes. None of its `Place|…` keywords is among the tags suggested for Flickr. Show on map is not offered, as it opens the spot on a web site.
+- **What it does not cover.** A location the camera wrote in the photo file: originals are never changed. The place's names stay in the sidecars, as any keyword.
+- **Renaming** changes the `Place|Country|…`, `Place|City|…` and `Place|Name|…` keywords on every item that has the place, also those with their camera's own location. When the country or city changes, the other places of the city can change with it. The address, spot and privacy go with the place. Renamed to a place that exists, the two are one, with that one's address and spot, and private if either was. The catalog is copied first. Stopped half way, the rest keep the old name and can be renamed again.
+- Items with a country alone, or their camera's location, are listed too, to be renamed.
+
+**How it is kept.** Which points are private is in the catalog (`library_meta`, no schema change). When a place changes from one to the other, its items wait for Save, which writes their sidecars again; a save cut short leaves them waiting. A catalog made anew from the sidecars has no private spots: the next Save gives them again from `place-locations.json`.
+
+**Tests.** `geotag_tests.rs`, `geotag.test.ts`, `place-locations.spec.ts`.

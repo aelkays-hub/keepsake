@@ -5,7 +5,7 @@ import type { GeotagPlaceDto } from "./bindings/GeotagPlaceDto";
 import type { SpotDto } from "./bindings/SpotDto";
 
 /** Where a place stands; the screen lists them in this order. */
-export type Stage = "check" | "missing" | "ask" | "accepted" | "skipped" | "home";
+export type Stage = "check" | "missing" | "ask" | "accepted" | "skipped" | "private" | "left";
 
 export const STAGES: { stage: Stage; title: string; hint: string }[] = [
   {
@@ -26,9 +26,14 @@ export const STAGES: { stage: Stage; title: string; hint: string }[] = [
   { stage: "accepted", title: "Accepted", hint: "Their photos get this location when you save." },
   { stage: "skipped", title: "No location", hint: "You chose to leave these without a location." },
   {
-    stage: "home",
-    title: "Home: left out",
-    hint: "These have “home” in them. They are never sent and never get a location.",
+    stage: "private",
+    title: "Private",
+    hint: "Never looked up online. You can give them a spot with Coordinates…: it stays in Keepsake, not in the sidecar files, and the place is left out of Flickr tags. Places with “home” in them start here.",
+  },
+  {
+    stage: "left",
+    title: "Nothing to look up",
+    hint: "These have only a country, or their camera saved the location. You can still edit them.",
   },
 ];
 
@@ -39,7 +44,8 @@ export function offered(p: GeotagPlaceDto): { spots: SpotDto[]; byCity: boolean 
 }
 
 export function stageOf(p: GeotagPlaceDto): Stage {
-  if (p.home) return "home";
+  if (p.private) return "private";
+  if (p.items === 0) return "left";
   if (p.spot) return "accepted";
   if (p.skip) return "skipped";
   if (p.found === null) return "ask";
@@ -49,6 +55,39 @@ export function stageOf(p: GeotagPlaceDto): Stage {
 /** "CN Tower, Toronto, Canada" */
 export function placeTitle(p: Pick<GeotagPlaceDto, "name" | "city" | "country">): string {
   return [p.name, p.city, p.country].filter((v) => v).join(", ");
+}
+
+/** What a place is called, as typed. */
+export interface PlaceNames {
+  country: string;
+  city: string;
+  name: string;
+}
+
+/** A name as it is kept: one line, no `|`; null when nothing is typed. */
+export function tidyName(typed: string): string | null {
+  return typed.replace(/\|/g, " ").replace(/\s+/g, " ").trim() || null;
+}
+
+/** What saving these names for `p` does to `places`. */
+export function renaming(p: GeotagPlaceDto, to: PlaceNames, places: GeotagPlaceDto[]) {
+  const now = [tidyName(to.country), tidyName(to.city), tidyName(to.name)];
+  const was = [p.country, p.city, p.name];
+  const same = (a: (string | null)[], b: (string | null)[]) =>
+    a.every((v, i) => (v ?? "").toLowerCase() === (b[i] ?? "").toLowerCase());
+  const others = places.filter((x) => x.key !== p.key);
+  const cityChanged = now[0] !== p.country || now[1] !== p.city;
+  return {
+    changed: now.some((v, i) => v !== was[i]),
+    empty: now.every((v) => v === null),
+    /** The place there is of that name already. */
+    joins: others.some((x) => same(now, [x.country, x.city, x.name])),
+    /** The other places of its city, when that is what changes. */
+    sameCity:
+      p.city !== null && cityChanged && (now[0] !== null || now[1] !== null)
+        ? others.filter((x) => same([x.country, x.city], [p.country, p.city]))
+        : [],
+  };
 }
 
 const NUMBER = /^([NSEW])?\s*([+-]?\d{1,3}(?:\.\d+)?)\s*°?\s*([NSEW])?$/i;

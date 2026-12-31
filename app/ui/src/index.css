@@ -1894,6 +1894,27 @@ pre.licence-text {
   align-items: center;
   gap: 6px;
 }
+.place-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 720px;
+  padding: 8px 0;
+}
+.place-editor-names {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.place-editor input[type="text"] {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 4px;
+}
+.place-editor p {
+  margin: 0;
+}
 .geotag-actions button + button {
   margin-left: 8px;
 }

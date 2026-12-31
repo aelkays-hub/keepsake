@@ -3260,3 +3260,7 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 ## Place locations (2026-12-30)
 
 - Asked for by the owner: locations on the map from the country, city and place names typed, except for home. Tools → Place locations looks each place up once at OpenStreetMap, on a click; the owner accepts, corrects or skips each; Save writes catalog and sidecars (ADR-103). On `feat/geotag`, on top of `feat/burst-copies`. No schema change, no new dependency.
+
+## Places: address, public or private, rename (2026-12-31)
+
+- Asked for by the owner. Edit… on a place in Tools → Place locations gives it an address, makes it public or private (home is private until changed), and renames it on every photo and video that has it, with the other places of its city if wanted (ADR-104). On `feat/geotag`. No schema change, no new dependency.
