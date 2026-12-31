@@ -156,5 +156,7 @@ for (const edits of ["slow", "fail"]) {
     await expect(field(page, "Country")).toHaveValue(now);
     await page.waitForTimeout(1300);
     await expect(field(page, "Country")).toHaveValue(edits === "slow" ? now : "");
+    const why = page.getByRole("alert").filter({ hasText: "Country not saved" });
+    await expect(why).toHaveCount(edits === "slow" ? 0 : 1);
   });
 }

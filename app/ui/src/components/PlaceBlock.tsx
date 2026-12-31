@@ -97,20 +97,25 @@ function PlaceField({
     if (arrived) setSent(null);
   }, [arrived]);
   const waiting = sent !== null;
+  const [problem, setProblem] = useState<string | null>(null);
+  const failed = useCallback((why: string) => {
+    setSent(null);
+    setProblem(why);
+  }, []);
   useEffect(() => {
     if (!waiting) return;
     // Not saved for some of the photos: show what they have.
     const un = events.edit((e) => {
-      if (e.finished && e.errors.length > 0) setSent(null);
+      if (e.finished && e.errors.length > 0) failed(e.errors[0]);
     });
     return () => {
       un.then((f) => f());
     };
-  }, [waiting]);
-  const failed = () => setSent(null);
+  }, [waiting, failed]);
   const { value, mixed } = sent === null ? has : { value: sent, mixed: false };
 
   const save = (text: string) => {
+    setProblem(null);
     const on = multi ? (summary?.keywords ?? []).map((k) => k.keyword) : own;
     const keyword = placeKeyword(kind, text);
     if (keyword) {
@@ -130,14 +135,21 @@ function PlaceField({
     edits.keywords([], [...new Set(remove)], failed);
   };
   return (
-    <PickField
-      id={`place-${kind}`}
-      label={label}
-      value={value}
-      placeholder={mixed ? "Mixed" : undefined}
-      names={placeNames(kind, known)}
-      onSave={save}
-    />
+    <>
+      <PickField
+        id={`place-${kind}`}
+        label={label}
+        value={value}
+        placeholder={mixed ? "Mixed" : undefined}
+        names={placeNames(kind, known)}
+        onSave={save}
+      />
+      {problem && (
+        <p className="pick-problem" role="alert">
+          {label} not saved: {problem}
+        </p>
+      )}
+    </>
   );
 }
 
