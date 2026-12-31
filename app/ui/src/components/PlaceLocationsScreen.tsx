@@ -128,7 +128,11 @@ export function PlaceLocationsScreen() {
     });
 
   return (
-    <section className="screen" aria-label="Place locations" data-testid="geotag-screen">
+    <section
+      className="screen geotag-screen"
+      aria-label="Place locations"
+      data-testid="geotag-screen"
+    >
       <h1 className="heading">Place locations</h1>
       <p className="muted">
         Gives photos a location on the map from the country, city and place name you gave them.

@@ -171,3 +171,33 @@ test("the spots within a place: listed, renamed on their photos, added", async (
     "Spots: Observation deck, Front steps, Glass floor",
   );
 });
+
+test("every button stays inside its box, however long what was found is", async ({ page }) => {
+  await page.getByTestId("geotag-ask").click();
+  await expect(page.getByTestId("geotag-stage-check")).toBeVisible();
+  // As long as OpenStreetMap's addresses are.
+  const long =
+    "Terminal 1 Departures, Toronto Pearson International Airport, Silver Dart Drive, Etobicoke Centre, Etobicoke, Mississauga, Peel Region, Golden Horseshoe, Ontario, L5P 1B2, Canada";
+  await page
+    .getByTestId("geotag-found")
+    .locator("option")
+    .first()
+    .evaluate((o, text) => (o.textContent = text), long);
+  await page
+    .getByTestId("geotag-spot")
+    .first()
+    .evaluate((o, text) => (o.textContent = text.replace(/[ ,]/g, "")), long);
+  for (const width of [900, 1100, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const outside = await page
+      .locator(".card")
+      .evaluateAll((cards) =>
+        cards.flatMap((c) =>
+          [...c.querySelectorAll("button, select")]
+            .filter((b) => b.getBoundingClientRect().right > c.getBoundingClientRect().right - 1)
+            .map((b) => b.textContent?.slice(0, 20)),
+        ),
+      );
+    expect(outside, `at ${width} pixels`).toEqual([]);
+  }
+});

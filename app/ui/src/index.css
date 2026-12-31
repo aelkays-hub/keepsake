@@ -1882,11 +1882,35 @@ pre.licence-text {
   text-align: right;
   white-space: nowrap;
 }
+.screen.geotag-screen {
+  max-width: 1200px;
+}
+/* The buttons have their room first; an address, which can be very long,
+ * gets what is left, and never pushes them out of the box. */
+.geotag-screen .history td:first-child {
+  overflow-wrap: anywhere;
+}
+.geotag-screen .history td select {
+  width: 100%;
+}
 .history td.geotag-actions {
   width: 1%;
   padding-left: 24px;
   text-align: right;
   white-space: nowrap;
+}
+.geotag-screen .history td.num {
+  white-space: nowrap;
+}
+@media (max-width: 1200px) {
+  .history td.geotag-actions {
+    width: 45%;
+    white-space: normal;
+  }
+  .geotag-actions button {
+    margin: 2px 0;
+    white-space: nowrap;
+  }
 }
 .card label.geotag-tick {
   display: flex;
