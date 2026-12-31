@@ -28,7 +28,7 @@ Windows and macOS alike.
 1. Open **Tools → Place locations** and click **Spots…** on a place, such as an airport. Type a spot, press Enter, type another, and click **Save**.
    - **Expected:** the place says **Spots:** and both names. It is still one place.
 2. In the grid, select a few photos of that place and look at the inspector.
-   - **Expected:** under Place name is **Spot**, which offers the two. Choose one and press Enter. The photos have the keyword `Place|Spot|…` beside their place.
+   - **Expected:** under Place name is **Spot**, which offers the two. Choose one: it is saved at once, without another Enter. The photos have the keyword `Place|Spot|…` beside their place.
 3. Type a new name in **Spot** on another photo of the place.
    - **Expected:** it is offered from then on, for this place only. Do the same with more than 50 photos selected: the name stays in the box while they are saved.
 4. Open **Tools → Report → Location** and open the place's arrow.

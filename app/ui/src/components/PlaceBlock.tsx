@@ -1,5 +1,6 @@
 // Country, city and place name in the inspector (ADR-092), for the whole
-// selection, and the spot within the place (ADR-106) from the place's list. Enter, or leaving the field, saves it; emptying it clears it.
+// selection, and the spot within the place (ADR-106) from the place's list. Enter, leaving
+// the field, or picking from the list saves it; emptying it clears it.
 // Give it a `key` of the selection: what is being typed must outlive the
 // refresh after another field was saved, but not a change of photos.
 
@@ -76,6 +77,11 @@ export function PlaceBlock(p: Props) {
   );
 }
 
+/** Whether an input event is a choice from the field's list, not typing. */
+function picked(e: Event): boolean {
+  return !(e instanceof InputEvent) || e.inputType === "insertReplacementText";
+}
+
 /** A value on its way to the photos, and what the field showed before it. */
 interface Saving {
   text: string;
@@ -117,7 +123,7 @@ function PlaceField({
   }, [busy]);
   const failed = () => setSaving(null);
 
-  const save = () => {
+  const save = (typed: string | null) => {
     if (typed === null) return;
     setTyped(null);
     const on = multi ? (summary?.keywords ?? []).map((k) => k.keyword) : own;
@@ -145,10 +151,16 @@ function PlaceField({
         list={list}
         value={typed ?? (waiting ? saving.text : value)}
         placeholder={mixed && !waiting ? "Mixed" : undefined}
-        onChange={(e) => setTyped(e.target.value)}
-        onBlur={save}
+        onChange={(e) => {
+          const text = e.target.value;
+          // Picked from the list, it is saved at once: the Enter that picks
+          // it closes the list and never gets here.
+          if (picked(e.nativeEvent) && placeNames(kind, known).includes(text)) save(text);
+          else setTyped(text);
+        }}
+        onBlur={() => save(typed)}
         onKeyDown={(e) => {
-          if (e.key === "Enter") save();
+          if (e.key === "Enter") save(typed);
           if (e.key === "Escape") setTyped(null);
           e.stopPropagation();
         }}

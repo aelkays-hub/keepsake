@@ -111,3 +111,35 @@ for (const [edits, after] of [
     await expect(field(page, "Country")).toHaveValue(after);
   });
 }
+
+test("picked from the list, it is saved without Enter; typing the same is not", async ({
+  page,
+}) => {
+  await field(page, "Country").fill("Canada");
+  await field(page, "Country").press("Enter");
+  await expect(page.locator("#place-Country option")).toHaveCount(1);
+  await tile(page, 1).click();
+  await field(page, "Country").click();
+  await page.keyboard.type("Canada");
+  await page.waitForTimeout(300);
+  expect((await keywords(page, 2))[1]).not.toContain("Place|Country|Canada");
+  await page.keyboard.press("Escape");
+  await expect(field(page, "Country")).toHaveValue("");
+
+  // What the browser sends for a choice from the list.
+  for (const type of ["Event", "InputEvent"]) {
+    await tile(page, type === "Event" ? 1 : 2).click();
+    await expect(field(page, "Country")).toHaveValue("");
+    await field(page, "Country").evaluate((el, type) => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      set?.call(el, "Canada");
+      el.dispatchEvent(
+        type === "Event"
+          ? new Event("input", { bubbles: true })
+          : new InputEvent("input", { bubbles: true, inputType: "insertReplacementText" }),
+      );
+    }, type);
+    await expect(field(page, "Country")).toHaveValue("Canada");
+  }
+  for (const k of await keywords(page, 3)) expect(k).toContain("Place|Country|Canada");
+});
