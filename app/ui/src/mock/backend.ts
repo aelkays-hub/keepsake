@@ -791,7 +791,7 @@ function mockPlaces(): GeotagPlaceDto[] {
     skip: false,
     confirmed: false,
     spot: null,
-    spots: name === "CN Tower" ? [{ name: "Lookout", photos: 4 }] : [],
+    spots: name === "CN Tower" ? [{ name: "Lookout", photos: 4, lat: null, lon: null }] : [],
   });
   return [
     place("CN Tower", 12),
@@ -1723,7 +1723,7 @@ export function installMock(): void {
       if (a.what === "aircraft-again") a.what = "aircraft";
       switch (cmd) {
         case "app_info": {
-          const reply = { version: "0.21.0-mock", library, uiTest: true };
+          const reply = { version: "0.22.0-mock", library, uiTest: true };
           // ?opening=<ms>: the library takes that long to open.
           const ms = Number(params.get("opening") ?? 0);
           return ms > 0 ? new Promise((r) => setTimeout(() => r(reply), ms)) : reply;
@@ -1735,7 +1735,7 @@ export function installMock(): void {
         case "library_create":
         case "library_open":
           library = String(a.path);
-          return { version: "0.21.0-mock", library, uiTest: true };
+          return { version: "0.22.0-mock", library, uiTest: true };
         case "view_open": {
           const q = a.query as Query;
           const s = a.sort as SortSpec;
@@ -3189,7 +3189,7 @@ export function installMock(): void {
           return [
             "Keepsake diagnostic report",
             "==========================",
-            "Program: keepsake-app 0.21.0-mock",
+            "Program: keepsake-app 0.22.0-mock",
             "Tools:",
             "  exiftool   13.59  [~\\AppData\\Local\\Keepsake\\exiftool\\exiftool.exe]",
             `Library: D:\\Keepsake`,
@@ -3444,7 +3444,13 @@ export function installMock(): void {
             p.spots = to.map((s) => ({
               name: s.name,
               photos: was.find((w) => w.name === s.was)?.photos ?? 0,
+              lat: s.lat,
+              lon: s.lon,
             }));
+            p.waiting += p.spots.reduce((n, s) => {
+              const w = was.find((x) => x.name === s.name);
+              return n + (s.lat !== (w?.lat ?? null) || s.lon !== (w?.lon ?? null) ? s.photos : 0);
+            }, 0);
             g.status.saved = was
               .filter((w) => !to.some((s) => s.was === w.name && s.name === w.name))
               .reduce((n, w) => n + w.photos, 0);

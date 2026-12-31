@@ -3285,3 +3285,18 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - Version 0.21.0 everywhere, and its release notes: Place locations (ADR-103, 104, 107), spots (ADR-106), Flickr groups (ADR-105) and repeated copies in bursts (ADR-102) in PR #189, and even steps in burst videos (ADR-101) in PR #188.
 - No schema change (still v26): 0.15.0 to 0.21.0 open the same library. No new dependency.
+
+## Places listed by country and city (2026-12-31)
+
+- Asked for by the owner ("can we sort the locations by country, city, ...it is hard to find anything now"): Tools → Place locations lists the places by country, then city, then place name, each with how it stands. Find a place filters by any words of its names, address or spots, whatever the accents. List by what to do next brings back the lists by what each place needs. On `feat/places-by-country`, after 0.21.0.
+
+## A spot's own coordinates (2026-12-31)
+
+- Asked for by the owner ("I want to add coordinates to spots"): in Tools → Place locations → Spots…, each spot can have coordinates, and Save puts its photos there instead of at the place's location (ADR-108). On `feat/spot-coordinates`, on top of `feat/places-by-country`.
+- Kept in the library's `recipes/spot-locations.json`. No schema change, no new dependency.
+
+## Version 0.22.0 (2026-12-31)
+
+- Version 0.22.0 everywhere, and its release notes: places listed by country and city, and a spot's own coordinates (ADR-108).
+- No schema change (still v26): 0.15.0 to 0.22.0 open the same library. No new dependency.
+- Fixed: in Edit… on a place, the box that gives the city's other places the new city too was ticked at first, so correcting one place moved them all. It is off until ticked.

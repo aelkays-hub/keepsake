@@ -664,17 +664,23 @@ dto! {
         pub spots: Vec<PlaceSpotDto>,
     }
 
-    /// A spot within a place, and on how many photos and videos it is.
+    /// A spot within a place, on how many photos and videos it is, and its own
+    /// coordinates (null: its photos have the place's).
     pub struct PlaceSpotDto {
         pub name: String,
         #[ts(type = "number")]
         pub photos: u64,
+        pub lat: Option<f64>,
+        pub lon: Option<f64>,
     }
 
-    /// A spot to keep: its name now (null: a new one) and the one it gets.
+    /// A spot to keep: its name now (null: a new one), the one it gets, and
+    /// its own coordinates (null: none).
     pub struct SpotNameDto {
         pub was: Option<String>,
         pub name: String,
+        pub lat: Option<f64>,
+        pub lon: Option<f64>,
     }
 
     pub struct GeotagDto {

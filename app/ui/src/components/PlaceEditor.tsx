@@ -31,7 +31,9 @@ export function PlaceEditor(p: {
   });
   const [address, setAddress] = useState(p.p.address ?? "");
   const [hidden, setHidden] = useState(p.p.private);
-  const [wholeCity, setWholeCity] = useState(true);
+  /** Off at first: a place put in the wrong city must not take the others
+   * of that city along. */
+  const [wholeCity, setWholeCity] = useState(false);
   const to = renaming(p.p, names, p.places);
   const whole = wholeCity && to.sameCity.length > 0;
   const photos = p.p.all + (whole ? to.sameCity.reduce((n, x) => n + x.all, 0) : 0);
@@ -122,7 +124,7 @@ export function PlaceEditor(p: {
             data-testid="geotag-whole-city"
           />{" "}
           Change the country and city of the {fmt.plural(to.sameCity.length, "other place")} in{" "}
-          {placeTitle({ ...p.p, name: null })} too
+          {placeTitle({ ...p.p, name: null })} too: only when the city itself was misspelled
         </label>
       )}
       {to.changed && !to.empty && (

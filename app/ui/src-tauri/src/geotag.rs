@@ -84,7 +84,12 @@ pub fn geotag_list(state: State<'_, AppState>) -> CmdResult<GeotagDto> {
                 spots: p
                     .spots
                     .into_iter()
-                    .map(|(name, photos)| PlaceSpotDto { name, photos })
+                    .map(|s| PlaceSpotDto {
+                        name: s.name,
+                        photos: s.items,
+                        lat: s.at.map(|p| p.0),
+                        lon: s.at.map(|p| p.1),
+                    })
                     .collect(),
             })
             .collect(),
@@ -302,6 +307,7 @@ pub fn geotag_spots(
         .map(|s| SpotName {
             was: s.was,
             name: s.name,
+            at: s.lat.zip(s.lon),
         })
         .collect();
     spawn(move || {

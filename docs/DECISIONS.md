@@ -3204,7 +3204,7 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 - **Public or private.** A place with "home" in it is private until the user chooses Public; any other is public until the user chooses Private. This replaces ADR-103's rule that home never gets a location.
 - **What private means.** It is never sent to the place search. The user may paste its coordinates; they go in the catalog, not in the sidecars, which travel with the photos and which Camera Raw copies into the pictures it makes. None of its `Place|…` keywords is among the tags suggested for Flickr. Show on map is not offered, as it opens the spot on a web site.
 - **What it does not cover.** A location the camera wrote in the photo file: originals are never changed. The place's names stay in the sidecars, as any keyword.
-- **Renaming** changes the `Place|Country|…`, `Place|City|…` and `Place|Name|…` keywords on every item that has the place, also those with their camera's own location. When the country or city changes, the other places of the city can change with it. The address, spot and privacy go with the place. Renamed to a place that exists, the two are one, with that one's address and spot, and private if either was. The catalog is copied first. Stopped half way, the rest keep the old name and can be renamed again.
+- **Renaming** changes the `Place|Country|…`, `Place|City|…` and `Place|Name|…` keywords on every item that has the place, also those with their camera's own location. When the country or city changes, the other places of the city can change with it. That is off until ticked (since 0.22.0: it was ticked at first, and correcting one place's city moved all the others). The address, spot and privacy go with the place. Renamed to a place that exists, the two are one, with that one's address and spot, and private if either was. The catalog is copied first. Stopped half way, the rest keep the old name and can be renamed again.
 - Items with a country alone, or their camera's location, are listed too, to be renamed.
 
 **How it is kept.** Which points are private is in the catalog (`library_meta`, no schema change). When a place changes from one to the other, its items wait for Save, which writes their sidecars again; a save cut short leaves them waiting. A catalog made anew from the sidecars has no private spots: the next Save gives them again from `place-locations.json`.
@@ -3240,7 +3240,7 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 - Report → Location shows the spots under their place, and the CSV has a Spot column.
 - A private place's spots are left out of the Flickr tags, as the rest of the place (ADR-104).
 
-**Not this**: coordinates for each spot (all photos of a place get the place's location); guessing the spot from a camera's location.
+**Not this**: coordinates for each spot (added since, ADR-108); guessing the spot from a camera's location.
 
 No schema change, no new dependency.
 
@@ -3258,3 +3258,21 @@ No schema change, no new dependency.
 **Not this**: placing the photos at the city on their own (Accept does that when the user wants it); sending the address to another map service.
 
 **Tests.** `geotag_tests.rs::an_address_the_search_does_not_know_is_confirmed_by_the_user`, `geotag.test.ts`, `place-locations.spec.ts`.
+
+## ADR-108 — A spot's own coordinates
+
+**Status**: Accepted (2026-12-31, product owner: "I want to add coordinates to spots").
+
+**Decision** (`geotag.rs`; Tools → Place locations → Spots…).
+- A spot within a place (ADR-106) can have its own coordinates, pasted beside its name. The next Save puts its photos there; the place's other photos, and spots without coordinates, have the place's location. A place needs no location of its own for it.
+- As with places, a camera's own location is never replaced, the location is marked as from the place, and it is taken from the sidecars of a private place's photos (ADR-104).
+- Changed or cleared, or the photo given another spot, its photos move with the next Save: to the new point, the place's, or none. For that every point a spot ever had is remembered.
+- They go with the spot and the place when renamed. Two places that become one keep those of the place that was there.
+
+**How it is kept.** In a file of its own, the library's `recipes/spot-locations.json`: a version from before it would drop them from `place-locations.json` when it writes that. Such a version offers to move the spots' photos to the place's location; saving again in this one moves them back.
+
+**Not this**: looking a spot up online (its name alone says too little).
+
+No schema change, no new dependency.
+
+**Tests.** `geotag_tests.rs::a_spot_with_its_own_coordinates_puts_its_photos_there`, `geotag.test.ts`, `place-locations.spec.ts`.

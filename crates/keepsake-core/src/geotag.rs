@@ -19,7 +19,7 @@
 //! which goes on a photo as the keyword `Place|Spot|…` beside its place.
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -90,6 +90,36 @@ struct Kept {
     private: BTreeMap<String, bool>,
     /// By [`key`]: the spots within it, as the user listed them.
     spots: BTreeMap<String, Vec<String>>,
+    /// In a file of its own: a version from before it leaves it as it is.
+    #[serde(skip)]
+    points: SpotPoints,
+}
+
+/// `spot-locations.json` (ADR-108).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct SpotPoints {
+    /// By the [`key`] of the place and the [`name_key`] of the spot.
+    at: BTreeMap<String, BTreeMap<String, (f64, f64)>>,
+    /// Every point a spot has or had: photos still there whose spot has
+    /// another now, or none, are moved by the next save.
+    given: Vec<(f64, f64)>,
+}
+
+impl SpotPoints {
+    /// These are the points of the spots within the place `key`.
+    fn put(&mut self, key: &str, of: BTreeMap<String, (f64, f64)>) {
+        for p in of.values() {
+            if !self.given.contains(p) {
+                self.given.push(*p);
+            }
+        }
+        if of.is_empty() {
+            self.at.remove(key);
+        } else {
+            self.at.insert(key.to_owned(), of);
+        }
+    }
 }
 
 impl Kept {
@@ -114,10 +144,20 @@ fn path(lib: &Library) -> PathBuf {
 /// and a running search both change it.
 static FILE: Mutex<()> = Mutex::new(());
 
+fn points_path(lib: &Library) -> PathBuf {
+    lib.recipes_dir().join("spot-locations.json")
+}
+
 fn load(lib: &Library) -> Result<Kept, LibraryError> {
-    match std::fs::read(path(lib)) {
+    let mut kept: Kept = read(&path(lib))?;
+    kept.points = read(&points_path(lib))?;
+    Ok(kept)
+}
+
+fn read<T: Default + serde::de::DeserializeOwned>(at: &Path) -> Result<T, LibraryError> {
+    match std::fs::read(at) {
         Ok(b) => Ok(serde_json::from_slice(&b)?),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Kept::default()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
         Err(e) => Err(e.into()),
     }
 }
@@ -125,7 +165,11 @@ fn load(lib: &Library) -> Result<Kept, LibraryError> {
 fn change(lib: &Library, f: impl FnOnce(&mut Kept)) -> Result<(), LibraryError> {
     let _one = FILE.lock().unwrap_or_else(|p| p.into_inner());
     let mut k = load(lib)?;
+    let points = k.points.clone();
     f(&mut k);
+    if k.points != points {
+        write_json_atomic(&points_path(lib), &k.points)?;
+    }
     write_json_atomic(&path(lib), &k)
 }
 
@@ -170,9 +214,18 @@ pub struct Place {
     /// What it found of its city, when the name was not found.
     pub city_found: Option<Vec<Spot>>,
     pub decision: Option<Decision>,
-    /// The spots within it, listed or used, by name; and on how many of its
-    /// photos and videos each is.
-    pub spots: Vec<(String, u64)>,
+    /// The spots within it, listed or used, by name.
+    pub spots: Vec<PlaceSpot>,
+}
+
+/// A spot within a place.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlaceSpot {
+    pub name: String,
+    /// The photos and videos of the place that are there.
+    pub items: u64,
+    /// Its own coordinates (ADR-108); `None`: its photos have the place's.
+    pub at: Option<(f64, f64)>,
 }
 
 /// What the screen shows.
@@ -186,6 +239,13 @@ pub struct Overview {
     pub camera: u64,
 }
 
+struct Item {
+    id: AssetId,
+    gps: Option<GpsPoint>,
+    /// The [`name_key`] of its spot.
+    spot: Option<String>,
+}
+
 struct Group {
     country: Option<String>,
     city: Option<String>,
@@ -194,11 +254,13 @@ struct Group {
     private: bool,
     address: Option<String>,
     /// Without a location of their camera's own.
-    items: Vec<(AssetId, Option<GpsPoint>)>,
+    items: Vec<Item>,
     /// With one.
     camera: Vec<AssetId>,
     /// By [`name_key`]: each spot, as spelled, and those of its items there.
     spots: BTreeMap<String, (String, Vec<AssetId>)>,
+    /// The coordinates of those that have their own.
+    points: BTreeMap<String, (f64, f64)>,
 }
 
 /// The places by [`key`], and what the user said of them.
@@ -245,6 +307,7 @@ fn groups(lib: &Library, cat: &Catalog) -> Result<Groups, LibraryError> {
                 name,
                 items: Vec::new(),
                 camera: Vec::new(),
+                points: kept.points.at.get(k).cloned().unwrap_or_default(),
                 spots: kept
                     .spots
                     .get(k)
@@ -254,23 +317,25 @@ fn groups(lib: &Library, cat: &Catalog) -> Result<Groups, LibraryError> {
                     .collect(),
             }
         });
-        if let Some(s) = spot {
+        let at = spot.as_deref().map(name_key);
+        if let (Some(s), Some(k)) = (spot, &at) {
             // Spelled as on the photos, so its name finds them.
-            let e = g.spots.entry(name_key(&s)).or_default();
+            let e = g.spots.entry(k.clone()).or_default();
             e.0 = s;
             e.1.push(id);
         }
         if gps.is_some_and(|g| !is_one_of(&points, g)) {
             g.camera.push(id);
         } else {
-            g.items.push((id, gps));
+            g.items.push(Item { id, gps, spot: at });
         }
     }
     let mut to_be_private: Vec<(f64, f64)> = Vec::new();
     for (k, g) in out.iter().filter(|(_, g)| g.private) {
-        if let Some(p) = g.target(kept.decisions.get(k)) {
-            if !is_one_of(&to_be_private, p) {
-                to_be_private.push((p.lat, p.lon));
+        let own = g.target(kept.decisions.get(k)).map(|p| (p.lat, p.lon));
+        for (lat, lon) in own.into_iter().chain(g.points.values().copied()) {
+            if !is_one_of(&to_be_private, point(lat, lon)) {
+                to_be_private.push((lat, lon));
             }
         }
     }
@@ -293,7 +358,8 @@ impl Group {
             || self.name.is_some()
             || self.address.is_some()
             || decision.is_some()
-            || self.items.iter().any(|(_, gps)| gps.is_some())
+            || !self.points.is_empty()
+            || self.items.iter().any(|i| i.gps.is_some())
     }
 
     /// Its question, and its city's when it has a name or address and a city.
@@ -315,39 +381,51 @@ impl Group {
         (own, city)
     }
 
-    /// The location its items are to have; `None`: none from here.
+    /// The location its items are to have, but for those at a spot with its
+    /// own; `None`: none from here.
     fn target(&self, decision: Option<&Decision>) -> Option<GpsPoint> {
         match decision {
-            Some(Decision::Use(s)) => Some(GpsPoint {
-                lat: s.lat,
-                lon: s.lon,
-                alt_m: None,
-            }),
+            Some(Decision::Use(s)) => Some(point(s.lat, s.lon)),
             _ => None,
         }
     }
 
     /// The items whose location is not the one they are to have, or whose
-    /// sidecars say too much or too little of it. With no decision there is
-    /// nothing to do, but to take a location off a private place's.
-    fn waiting<'a>(
-        &'a self,
-        decision: Option<&'a Decision>,
-        unsettled: &'a [(f64, f64)],
-    ) -> impl Iterator<Item = AssetId> + 'a {
-        let decided = decision.is_some() || self.private;
-        let target = self.target(decision);
+    /// sidecars say too much or too little of it; and that location: their
+    /// spot's, or else the place's. With no decision and no coordinates of a
+    /// spot there is nothing to do, but to take a location off a private
+    /// place's, or one that a spot gave and the item is not at any more.
+    fn waiting(&self, kept: &Kept, key: &str, unsettled: &[(f64, f64)]) -> Vec<Waiting> {
+        let decision = kept.decisions.get(key);
+        let of_place = self.target(decision);
         self.items
             .iter()
-            .filter(move |(_, gps)| {
-                decided
-                    && match (gps, target) {
-                        (Some(a), Some(b)) => !same(*a, (b.lat, b.lon)) || is_one_of(unsettled, *a),
-                        (None, None) => false,
-                        _ => true,
-                    }
+            .filter_map(|i| {
+                let own = i.spot.as_ref().and_then(|s| self.points.get(s));
+                let target = own.map(|&(lat, lon)| point(lat, lon)).or(of_place);
+                let decided = decision.is_some()
+                    || self.private
+                    || own.is_some()
+                    || i.gps.is_some_and(|g| is_one_of(&kept.points.given, g));
+                let wrong = match (i.gps, target) {
+                    (Some(a), Some(b)) => !same(a, (b.lat, b.lon)) || is_one_of(unsettled, a),
+                    (None, None) => false,
+                    _ => true,
+                };
+                (decided && wrong).then_some((i.id, target))
             })
-            .map(|(id, _)| *id)
+            .collect()
+    }
+}
+
+/// An item, and the location it is to have.
+type Waiting = (AssetId, Option<GpsPoint>);
+
+fn point(lat: f64, lon: f64) -> GpsPoint {
+    GpsPoint {
+        lat,
+        lon,
+        alt_m: None,
     }
 }
 
@@ -377,15 +455,19 @@ pub fn overview(lib: &Library, cat: &Catalog) -> Result<Overview, LibraryError> 
                 private: g.private,
                 all: count + g.camera.len() as u64,
                 items: if locatable { count } else { 0 },
-                located: g.items.iter().filter(|(_, gps)| gps.is_some()).count() as u64,
-                waiting: g.waiting(decision.as_ref(), &unsettled).count() as u64,
+                located: g.items.iter().filter(|i| i.gps.is_some()).count() as u64,
+                waiting: g.waiting(&kept, &key, &unsettled).len() as u64,
                 found: found(&own),
                 city_found: city.and_then(|q| found(&q)),
                 decision,
                 spots: g
                     .spots
-                    .into_values()
-                    .map(|(s, ids)| (s, ids.len() as u64))
+                    .into_iter()
+                    .map(|(k, (name, ids))| PlaceSpot {
+                        at: g.points.get(&k).copied(),
+                        items: ids.len() as u64,
+                        name,
+                    })
                     .collect(),
                 address: g.address,
                 country: g.country,
@@ -592,6 +674,10 @@ pub fn rename(
                     let there = kept.spots.entry(to_key.clone()).or_default();
                     *there = tidy_spots(there.iter().cloned().chain(s));
                 }
+                if let Some(mut of) = kept.points.at.get(from).cloned() {
+                    of.extend(kept.points.at.remove(&to_key).unwrap_or_default());
+                    kept.points.put(&to_key, of);
+                }
             })?;
         }
         // The same words in another case: one keyword, spelled anew.
@@ -607,7 +693,7 @@ pub fn rename(
         let ids: Vec<AssetId> = g
             .items
             .iter()
-            .map(|(id, _)| *id)
+            .map(|i| i.id)
             .chain(g.camera.iter().copied())
             .collect();
         let failed_before = out.failed.len();
@@ -627,6 +713,7 @@ pub fn rename(
                 kept.decisions.remove(from);
                 kept.private.remove(from);
                 kept.spots.remove(from);
+                kept.points.at.remove(from);
             })?;
         }
     }
@@ -658,16 +745,19 @@ pub fn add_spot(lib: &Library, key: &str, name: &str) -> Result<(), LibraryError
 }
 
 /// A spot to keep: its name now (none: a new one) and the one it gets.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SpotName {
     pub was: Option<String>,
     pub name: String,
+    /// Its own coordinates (ADR-108); `None`: its photos have the place's.
+    pub at: Option<(f64, f64)>,
 }
 
 /// Make these the spots within the place `key`. One with another name is
 /// renamed on every photo and video that has it; one that is not among them
 /// is taken off. Catalog and sidecars, never the photo. The catalog is
-/// copied to `backup` first when any changes.
+/// copied to `backup` first when any changes. Their coordinates go on the
+/// photos with the next [`save`].
 pub fn set_spots(
     lib: &Library,
     cat: &mut Catalog,
@@ -677,6 +767,15 @@ pub fn set_spots(
     progress: &mut dyn FnMut(u64, u64),
     stop: &AtomicBool,
 ) -> Result<Saved, LibraryError> {
+    let mut points = BTreeMap::new();
+    for s in to {
+        let (Some((lat, lon)), Some(name)) = (s.at, tidy_spots([s.name.clone()]).pop()) else {
+            continue;
+        };
+        let label = String::new();
+        let p = checked(Spot { lat, lon, label })?;
+        points.entry(name_key(&name)).or_insert((p.lat, p.lon));
+    }
     let Groups { mut by_key, .. } = groups(lib, cat)?;
     let now = by_key.remove(key).map(|g| g.spots).unwrap_or_default();
     // Two that get one name are spelled the same.
@@ -713,6 +812,7 @@ pub fn set_spots(
         } else {
             kept.spots.insert(key.to_owned(), names.clone());
         }
+        kept.points.put(key, points);
     })?;
     let mut done = 0;
     for (was, goes, ids) in work {
@@ -953,8 +1053,9 @@ pub struct Saved {
     pub stopped: bool,
 }
 
-/// Give the items of each accepted place its location, and take a location
-/// given here off those of a place skipped, or private without a spot. The
+/// Give the items of each accepted place its location, those at a spot with
+/// its own coordinates these (ADR-108), and take a location given here off
+/// those of a place skipped, or private without a spot. The
 /// catalog is copied to `backup` first; then catalog and sidecars, a few
 /// items at a time; the sidecars of a private place's items get no location.
 /// Never the photo, and never a camera's own location.
@@ -972,14 +1073,17 @@ pub fn save(
         to_be_private,
         unsettled,
     } = groups(lib, cat)?;
-    let work: Vec<(Option<GpsPoint>, Vec<AssetId>)> = by_key
-        .iter()
-        .map(|(key, g)| {
-            let d = kept.decisions.get(key);
-            (g.target(d), g.waiting(d, &unsettled).collect::<Vec<_>>())
-        })
-        .filter(|(_, ids)| !ids.is_empty())
-        .collect();
+    // Those of a place that get one location, together.
+    let mut work: Vec<(Option<GpsPoint>, Vec<AssetId>)> = Vec::new();
+    for (key, g) in &by_key {
+        let first = work.len();
+        for (id, to) in g.waiting(&kept, key, &unsettled) {
+            match work[first..].iter_mut().find(|(t, _)| *t == to) {
+                Some((_, ids)) => ids.push(id),
+                None => work.push((to, vec![id])),
+            }
+        }
+    }
     let total = work.iter().map(|(_, ids)| ids.len() as u64).sum();
     let mut out = Saved::default();
     if total == 0 {
