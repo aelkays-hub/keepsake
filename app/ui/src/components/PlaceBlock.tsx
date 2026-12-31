@@ -1,12 +1,11 @@
 // Country, city and place name in the inspector (ADR-092), for the whole
-// selection, and the spot within the place (ADR-106) from the place's list. Enter, leaving
-// the field, or picking from the list saves it; emptying it clears it.
+// selection, and the spot within the place (ADR-106) from the place's list. Enter, or leaving the field, saves it; emptying it clears it.
 // Give it a `key` of the selection: what is being typed must outlive the
 // refresh after another field was saved, but not a change of photos.
 
 import { useCallback, useEffect, useState } from "react";
 
-import { api, events } from "../api";
+import { api } from "../api";
 import type { SelectionSummary } from "../bindings/SelectionSummary";
 import type { useEdits } from "../edits";
 import {
@@ -77,18 +76,6 @@ export function PlaceBlock(p: Props) {
   );
 }
 
-/** Whether an input event is a choice from the field's list, not typing. */
-function picked(e: Event): boolean {
-  return !(e instanceof InputEvent) || e.inputType === "insertReplacementText";
-}
-
-/** A value on its way to the photos, and what the field showed before it. */
-interface Saving {
-  text: string;
-  value: string;
-  mixed: boolean;
-}
-
 function PlaceField({
   kind,
   label,
@@ -102,46 +89,23 @@ function PlaceField({
   const { value, mixed } = placeValue(kind, multi, own, summary);
   // Null until something is typed: the field shows what the photos have.
   const [typed, setTyped] = useState<string | null>(null);
-  // What was just saved, shown until the photos have it: with many photos
-  // that takes a while, and the field would go back to what it said before.
-  // `value` and `mixed` are what it said then.
-  const [saving, setSaving] = useState<Saving | null>(null);
-  const waiting = saving !== null && saving.value === value && saving.mixed === mixed;
-  useEffect(() => {
-    if (saving && !waiting) setSaving(null);
-  }, [saving, waiting]);
-  const busy = saving !== null;
-  useEffect(() => {
-    if (!busy) return;
-    // Not saved for some of them: show what they have.
-    const un = events.edit((e) => {
-      if (e.finished && e.errors.length > 0) setSaving(null);
-    });
-    return () => {
-      un.then((f) => f());
-    };
-  }, [busy]);
-  const failed = () => setSaving(null);
 
-  const save = (typed: string | null) => {
+  const save = () => {
     if (typed === null) return;
     setTyped(null);
     const on = multi ? (summary?.keywords ?? []).map((k) => k.keyword) : own;
     const keyword = placeKeyword(kind, typed);
     if (keyword) {
       if (!mixed && typed.trim() === value) return;
-      setSaving({ text: typed.trim(), value, mixed });
       const leave = kind === "Name" ? leavingPlace(keyword, on) : [];
-      if (placeKeywords("Spot", leave).length > 0) edits.keywords([keyword], leave, failed);
-      else edits.replaceKeywords([keyword], failed);
+      if (placeKeywords("Spot", leave).length > 0) edits.keywords([keyword], leave);
+      else edits.replaceKeywords([keyword]);
       if (!known.some((k) => k.toLowerCase() === keyword.toLowerCase()))
         onNew?.(placeNames(kind, [keyword])[0]);
       return;
     }
     const remove = placeKeywords(kind, on);
-    if (remove.length === 0) return;
-    setSaving({ text: "", value, mixed });
-    edits.keywords([], remove, failed);
+    if (remove.length > 0) edits.keywords([], remove);
   };
   const list = `place-${kind}`;
   return (
@@ -149,18 +113,12 @@ function PlaceField({
       {label}
       <input
         list={list}
-        value={typed ?? (waiting ? saving.text : value)}
-        placeholder={mixed && !waiting ? "Mixed" : undefined}
-        onChange={(e) => {
-          const text = e.target.value;
-          // Picked from the list, it is saved at once: the Enter that picks
-          // it closes the list and never gets here.
-          if (picked(e.nativeEvent) && placeNames(kind, known).includes(text)) save(text);
-          else setTyped(text);
-        }}
-        onBlur={() => save(typed)}
+        value={typed ?? value}
+        placeholder={mixed ? "Mixed" : undefined}
+        onChange={(e) => setTyped(e.target.value)}
+        onBlur={save}
         onKeyDown={(e) => {
-          if (e.key === "Enter") save(typed);
+          if (e.key === "Enter") save();
           if (e.key === "Escape") setTyped(null);
           e.stopPropagation();
         }}

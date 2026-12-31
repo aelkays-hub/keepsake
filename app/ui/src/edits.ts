@@ -32,26 +32,12 @@ export function useEdits() {
     label: (label: string | null) => {
       if (!empty) api.editLabel(payload, label).then(done).catch(console.error);
     },
-    keywords: (add: string[], remove: string[], failed?: () => void) => {
-      if (empty) return;
-      api
-        .editKeywords(payload, add, remove)
-        .then(done)
-        .catch((e) => {
-          console.error(e);
-          failed?.();
-        });
+    keywords: (add: string[], remove: string[]) => {
+      if (!empty) api.editKeywords(payload, add, remove).then(done).catch(console.error);
     },
     /** Each keyword in place of the others of its kind. */
-    replaceKeywords: (keywords: string[], failed?: () => void) => {
-      if (empty) return;
-      api
-        .replaceKeywords(payload, keywords)
-        .then(done)
-        .catch((e) => {
-          console.error(e);
-          failed?.();
-        });
+    replaceKeywords: (keywords: string[]) => {
+      if (!empty) api.replaceKeywords(payload, keywords).then(done).catch(console.error);
     },
     rejectAiTags: (tags: string[]) => {
       if (!empty && tags.length) api.rejectAiTags(payload, tags).then(done).catch(console.error);
