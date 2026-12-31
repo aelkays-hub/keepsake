@@ -1,13 +1,15 @@
 // Country, city and place name in the inspector (ADR-092), for the whole
-// selection, and the spot within the place (ADR-106) from the place's list. Enter, or leaving the field, saves it; emptying it clears it.
+// selection, and the spot within the place (ADR-106) from the place's list.
+// Picking a name, Enter or leaving the field saves it; emptying it clears it.
 // Give it a `key` of the selection: what is being typed must outlive the
 // refresh after another field was saved, but not a change of photos.
 
 import { useCallback, useEffect, useState } from "react";
 
-import { api } from "../api";
+import { api, events } from "../api";
 import type { SelectionSummary } from "../bindings/SelectionSummary";
 import type { useEdits } from "../edits";
+import { PickField } from "./PickField";
 import {
   leavingPlace,
   PLACE_FIELDS,
@@ -86,49 +88,57 @@ function PlaceField({
   edits,
   onNew,
 }: Props & { kind: PlaceKind; label: string; onNew?: (name: string) => void }) {
-  const { value, mixed } = placeValue(kind, multi, own, summary);
-  // Null until something is typed: the field shows what the photos have.
-  const [typed, setTyped] = useState<string | null>(null);
+  const has = placeValue(kind, multi, own, summary);
+  // What was last saved here, shown until the photos have it: many photos,
+  // or a slow drive, take a while.
+  const [sent, setSent] = useState<string | null>(null);
+  const arrived = sent !== null && !has.mixed && sameName(sent, has.value);
+  useEffect(() => {
+    if (arrived) setSent(null);
+  }, [arrived]);
+  const waiting = sent !== null;
+  useEffect(() => {
+    if (!waiting) return;
+    // Not saved for some of the photos: show what they have.
+    const un = events.edit((e) => {
+      if (e.finished && e.errors.length > 0) setSent(null);
+    });
+    return () => {
+      un.then((f) => f());
+    };
+  }, [waiting]);
+  const failed = () => setSent(null);
+  const { value, mixed } = sent === null ? has : { value: sent, mixed: false };
 
-  const save = () => {
-    if (typed === null) return;
-    setTyped(null);
+  const save = (text: string) => {
     const on = multi ? (summary?.keywords ?? []).map((k) => k.keyword) : own;
-    const keyword = placeKeyword(kind, typed);
+    const keyword = placeKeyword(kind, text);
     if (keyword) {
-      if (!mixed && typed.trim() === value) return;
+      const name = placeNames(kind, [keyword])[0];
+      if (!mixed && name === value) return;
+      setSent(name);
       const leave = kind === "Name" ? leavingPlace(keyword, on) : [];
-      if (placeKeywords("Spot", leave).length > 0) edits.keywords([keyword], leave);
-      else edits.replaceKeywords([keyword]);
-      if (!known.some((k) => k.toLowerCase() === keyword.toLowerCase()))
-        onNew?.(placeNames(kind, [keyword])[0]);
+      if (placeKeywords("Spot", leave).length > 0) edits.keywords([keyword], leave, failed);
+      else edits.replaceKeywords([keyword], failed);
+      if (!known.some((k) => k.toLowerCase() === keyword.toLowerCase())) onNew?.(name);
       return;
     }
-    const remove = placeKeywords(kind, on);
-    if (remove.length > 0) edits.keywords([], remove);
+    const last = sent ? placeKeyword(kind, sent) : null;
+    const remove = [...placeKeywords(kind, on), ...(last ? [last] : [])];
+    if (remove.length === 0) return;
+    setSent("");
+    edits.keywords([], [...new Set(remove)], failed);
   };
-  const list = `place-${kind}`;
   return (
-    <label>
-      {label}
-      <input
-        list={list}
-        value={typed ?? value}
-        placeholder={mixed ? "Mixed" : undefined}
-        onChange={(e) => setTyped(e.target.value)}
-        onBlur={save}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") save();
-          if (e.key === "Escape") setTyped(null);
-          e.stopPropagation();
-        }}
-        data-testid={list.toLowerCase()}
-      />
-      <datalist id={list}>
-        {placeNames(kind, known).map((n) => (
-          <option key={n} value={n} />
-        ))}
-      </datalist>
-    </label>
+    <PickField
+      id={`place-${kind}`}
+      label={label}
+      value={value}
+      placeholder={mixed ? "Mixed" : undefined}
+      names={placeNames(kind, known)}
+      onSave={save}
+    />
   );
 }
+
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();

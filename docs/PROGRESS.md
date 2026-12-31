@@ -3306,3 +3306,9 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Asked for by the owner: the upload window has **Location as tags** and **Location in the description** (ADR-109). A public place gives its spot, name, city, province and country, and coordinates in the description. A private one gives only its city, province, country and what it is called, such as Home, which Edit… on the place can change.
 - Photos of private places are sent without the location their camera saved. Before, a photo from home whose camera saved a location went out with it.
 - On `feat/location-tags`, on top of `feat/spot-coordinates`, for the release after 0.22.0. No schema change, no new dependency.
+
+## Place and spot boxes: a simple drop-down (2026-12-31)
+
+- Reported by the owner: a picked spot did not stay in its box, and a wrong one could not be changed. The boxes used the browser's own list, which offers only names that match what the box already has, and the box went blank until every photo was saved.
+- Country, City, Place name and Spot now have the app's own list (`PickField`): a click shows every name, picking one saves it, and the box shows it from then on.
+- Checked in the real app on Windows with a throwaway library. On `feat/location-tags`; macOS through CI.
