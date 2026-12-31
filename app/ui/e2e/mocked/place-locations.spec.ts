@@ -213,9 +213,9 @@ test("the spots within a place: listed, renamed on their photos, added", async (
     {
       key: "canada|toronto|cn tower",
       spots: [
-        { was: "Lookout", name: "Observation deck" },
-        { was: null, name: "Front steps" },
-        { was: null, name: "Glass floor" },
+        { was: "Lookout", name: "Observation deck", lat: null, lon: null },
+        { was: null, name: "Front steps", lat: null, lon: null },
+        { was: null, name: "Glass floor", lat: null, lon: null },
       ],
     },
   ]);
@@ -223,6 +223,32 @@ test("the spots within a place: listed, renamed on their photos, added", async (
   await expect(tower.getByTestId("geotag-spots-list")).toHaveText(
     "Spots: Observation deck, Front steps, Glass floor",
   );
+});
+
+test("a spot gets its own coordinates, for the next save", async ({ page }) => {
+  const tower = row(page, "CN Tower");
+  await tower.getByTestId("geotag-spots").click();
+  const editor = page.getByTestId("geotag-spots-editor");
+  await editor.getByLabel("Coordinates of Lookout").fill("up there");
+  await expect(editor.getByTestId("geotag-spots-unread")).toBeVisible();
+  await expect(editor.getByTestId("geotag-spots-save")).toBeDisabled();
+  await editor.getByLabel("Coordinates of Lookout").fill("43.6426, -79.3871");
+  await expect(editor.getByTestId("geotag-spots-moved")).toContainText("4 photos");
+  await editor.getByTestId("geotag-spots-save").click();
+  await expect(tower.getByTestId("geotag-spots-list")).toHaveText(
+    "Spots: Lookout (own coordinates)",
+  );
+  expect(await calls(page, "geotag_spots")).toEqual([
+    {
+      key: "canada|toronto|cn tower",
+      spots: [{ was: "Lookout", name: "Lookout", lat: 43.6426, lon: -79.3871 }],
+    },
+  ]);
+  await expect(page.getByTestId("geotag-save")).toHaveText("Save to 4 photos");
+  // Opened again, they are there; nothing would change.
+  await tower.getByTestId("geotag-spots").click();
+  await expect(editor.getByLabel("Coordinates of Lookout")).toHaveValue("43.6426, -79.3871");
+  await expect(editor.getByTestId("geotag-spots-moved")).toHaveCount(0);
 });
 
 test("every button stays inside its box, however long what was found is", async ({ page }) => {

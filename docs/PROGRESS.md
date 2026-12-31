@@ -3289,3 +3289,8 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 ## Places listed by country and city (2026-12-31)
 
 - Asked for by the owner ("can we sort the locations by country, city, ...it is hard to find anything now"): Tools → Place locations lists the places by country, then city, then place name, each with how it stands. Find a place filters by any words of its names, address or spots, whatever the accents. List by what to do next brings back the lists by what each place needs. On `feat/places-by-country`, after 0.21.0.
+
+## A spot's own coordinates (2026-12-31)
+
+- Asked for by the owner ("I want to add coordinates to spots"): in Tools → Place locations → Spots…, each spot can have coordinates, and Save puts its photos there instead of at the place's location (ADR-108). On `feat/spot-coordinates`, on top of `feat/places-by-country`.
+- Kept in the library's `recipes/spot-locations.json`. No schema change, no new dependency.

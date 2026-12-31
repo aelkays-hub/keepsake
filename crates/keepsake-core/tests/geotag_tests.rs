@@ -642,7 +642,10 @@ fn a_place_has_spots_within_it_renamed_and_taken_off_on_its_photos_only() {
     spot(&mut w, 0, "Lookout");
     spot(&mut w, 2, "Lookout");
     spot(&mut w, 4, "Lookout");
-    let listed = |w: &World, n: &str| w.named(n).spots;
+    let listed = |w: &World, n: &str| -> Vec<(String, u64)> {
+        let spots = w.named(n).spots;
+        spots.into_iter().map(|s| (s.name, s.items)).collect()
+    };
     assert_eq!(
         listed(&w, "CN Tower"),
         [("Front steps".to_owned(), 0), ("Lookout".to_owned(), 2)]
@@ -659,6 +662,7 @@ fn a_place_has_spots_within_it_renamed_and_taken_off_on_its_photos_only() {
             .map(|(was, name)| geotag::SpotName {
                 was: was.map(str::to_owned),
                 name: (*name).to_owned(),
+                at: None,
             })
             .collect();
         let backup = w.tmp.path().join("spots.db");
@@ -751,5 +755,111 @@ fn an_address_the_search_does_not_know_is_confirmed_by_the_user() {
     let home = w.named("Our Home").key;
     geotag::confirm(&w.lib, &home, "1 Quiet St", None).unwrap();
     assert!(w.named("Our Home").private);
+    assert_eq!(w.photos(), before);
+}
+
+/// A spot's name, the one it gets, and its coordinates.
+type NamedAt<'a> = (&'a str, &'a str, Option<(f64, f64)>);
+
+#[test]
+fn a_spot_with_its_own_coordinates_puts_its_photos_there() {
+    let mut w = world();
+    let before = w.photos();
+    const DECK: (f64, f64) = (43.7, -79.4);
+    const ROOF: (f64, f64) = (43.8, -79.5);
+    let at = |w: &World, i: usize| w.gps(i).map(|g| (g.lat, g.lon));
+    let place = (TOWER.lat, TOWER.lon);
+    let set = |w: &mut World, key: &str, to: &[NamedAt]| {
+        let to: Vec<_> = to
+            .iter()
+            .map(|(was, name, at)| geotag::SpotName {
+                was: Some((*was).to_owned()),
+                name: (*name).to_owned(),
+                at: *at,
+            })
+            .collect();
+        let backup = w.tmp.path().join("spots.db");
+        let _ = std::fs::remove_file(&backup);
+        let stop = AtomicBool::new(false);
+        geotag::set_spots(&w.lib, &mut w.cat, &backup, key, &to, &mut |_, _| {}, &stop)
+    };
+    for i in [0, 2] {
+        let to = Change::SetPlace(vec![(3, Some("Deck".to_owned()))]);
+        let id = w.ids[i];
+        assert!(MetadataService::new(&w.lib, &mut w.cat)
+            .edit_many(&[id], &to)
+            .is_empty());
+    }
+    let key = w.named("CN Tower").key;
+
+    // Off the map: refused, and nothing is kept.
+    assert!(set(&mut w, &key, &[("Deck", "Deck", Some((91.0, 0.0)))]).is_err());
+    assert_eq!(w.named("CN Tower").spots[0].at, None);
+
+    // The place has no location: only the spot's photo gets one, and never
+    // the one with its camera's own.
+    set(&mut w, &key, &[("Deck", "Deck", Some(DECK))]).unwrap();
+    assert_eq!(w.named("CN Tower").spots[0].at, Some(DECK));
+    assert_eq!((at(&w, 0), w.named("CN Tower").waiting), (None, 1));
+    assert_eq!(w.save().items, 1);
+    assert_eq!((at(&w, 0), at(&w, 1)), (Some(DECK), None));
+    assert_eq!(w.gps(2), Some(CAMERA));
+    let x = w.sidecar(0);
+    assert_eq!(
+        (x.gps.map(|g| (g.lat, g.lon)), x.gps_from_place),
+        (Some(DECK), true)
+    );
+
+    // The place gets its own: the spot's photo stays at the spot.
+    w.accept("CN Tower", TOWER.lat, TOWER.lon);
+    assert_eq!(w.save().items, 1);
+    assert_eq!((at(&w, 0), at(&w, 1)), (Some(DECK), Some(place)));
+    assert_eq!(w.named("CN Tower").waiting, 0);
+
+    // Corrected and renamed, its photo moves; the place renamed keeps it.
+    set(&mut w, &key, &[("Deck", "Roof", Some(ROOF))]).unwrap();
+    assert_eq!(w.save().items, 1);
+    assert_eq!(at(&w, 0), Some(ROOF));
+    let r = Rename {
+        key: key.clone(),
+        country: Some("Canada".into()),
+        city: Some("Toronto".into()),
+        name: Some("The Tower".into()),
+        whole_city: false,
+    };
+    let backup = w.tmp.path().join("names.db");
+    let stop = AtomicBool::new(false);
+    geotag::rename(&w.lib, &mut w.cat, &backup, &r, &mut |_, _| {}, &stop).unwrap();
+    let tower = w.named("The Tower");
+    assert_eq!((tower.spots[0].at, tower.waiting), (Some(ROOF), 0));
+
+    // Private: the spot's coordinates leave the sidecar too, and come back.
+    geotag::describe(&w.lib, &tower.key, None, true).unwrap();
+    assert_eq!(w.save().items, 2);
+    assert_eq!((at(&w, 0), w.sidecar(0).gps), (Some(ROOF), None));
+    geotag::describe(&w.lib, &tower.key, None, false).unwrap();
+    assert_eq!(w.save().items, 2);
+    assert!(w.sidecar(0).gps.is_some());
+
+    // An older version writes the other file only: they are still there.
+    let file = |n: &str| w.lib.recipes_dir().join(n);
+    let places = std::fs::read_to_string(file("place-locations.json")).unwrap();
+    assert!(!places.contains("43.8"));
+    assert!(std::fs::read_to_string(file("spot-locations.json"))
+        .unwrap()
+        .contains("43.8"));
+
+    // Without them its photo goes where the place is; and nowhere when the
+    // place has none.
+    set(&mut w, &tower.key, &[("Roof", "Roof", None)]).unwrap();
+    assert_eq!(w.save().items, 1);
+    assert_eq!(at(&w, 0), Some(place));
+    set(&mut w, &tower.key, &[("Roof", "Roof", Some(ROOF))]).unwrap();
+    w.save();
+    geotag::decide(&w.lib, vec![(tower.key.clone(), None)]).unwrap();
+    set(&mut w, &tower.key, &[]).unwrap();
+    assert_eq!(w.named("The Tower").waiting, 1);
+    assert_eq!(w.save().items, 1);
+    assert_eq!(at(&w, 0), None);
     assert_eq!(w.photos(), before);
 }

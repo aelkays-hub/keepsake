@@ -24,6 +24,10 @@ Windows and macOS alike.
    - **Expected:** its spot is gone. The photo files themselves are not changed by any of this.
 
 ---
+7. Click **Spots…** again and paste coordinates from a map beside a spot that is on some photos. Click **Save** there, then **Save** at the top.
+   - **Expected:** the spot says "(own coordinates)". In the inspector, its photos have those coordinates, and the place's other photos have the place's. Photos whose camera saved a location keep it.
+8. Clear the spot's coordinates and save both again.
+   - **Expected:** its photos have the place's location again, or none when the place has none.
 
 ## Flickr groups
 

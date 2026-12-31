@@ -3240,7 +3240,7 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 - Report → Location shows the spots under their place, and the CSV has a Spot column.
 - A private place's spots are left out of the Flickr tags, as the rest of the place (ADR-104).
 
-**Not this**: coordinates for each spot (all photos of a place get the place's location); guessing the spot from a camera's location.
+**Not this**: coordinates for each spot (added since, ADR-108); guessing the spot from a camera's location.
 
 No schema change, no new dependency.
 
@@ -3258,3 +3258,21 @@ No schema change, no new dependency.
 **Not this**: placing the photos at the city on their own (Accept does that when the user wants it); sending the address to another map service.
 
 **Tests.** `geotag_tests.rs::an_address_the_search_does_not_know_is_confirmed_by_the_user`, `geotag.test.ts`, `place-locations.spec.ts`.
+
+## ADR-108 — A spot's own coordinates
+
+**Status**: Accepted (2026-12-31, product owner: "I want to add coordinates to spots").
+
+**Decision** (`geotag.rs`; Tools → Place locations → Spots…).
+- A spot within a place (ADR-106) can have its own coordinates, pasted beside its name. The next Save puts its photos there; the place's other photos, and spots without coordinates, have the place's location. A place needs no location of its own for it.
+- As with places, a camera's own location is never replaced, the location is marked as from the place, and it is taken from the sidecars of a private place's photos (ADR-104).
+- Changed or cleared, or the photo given another spot, its photos move with the next Save: to the new point, the place's, or none. For that every point a spot ever had is remembered.
+- They go with the spot and the place when renamed. Two places that become one keep those of the place that was there.
+
+**How it is kept.** In a file of its own, the library's `recipes/spot-locations.json`: a version from before it would drop them from `place-locations.json` when it writes that. Such a version offers to move the spots' photos to the place's location; saving again in this one moves them back.
+
+**Not this**: looking a spot up online (its name alone says too little).
+
+No schema change, no new dependency.
+
+**Tests.** `geotag_tests.rs::a_spot_with_its_own_coordinates_puts_its_photos_there`, `geotag.test.ts`, `place-locations.spec.ts`.

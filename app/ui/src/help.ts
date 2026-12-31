@@ -215,7 +215,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       "Added photos to a place later? Open the screen again and click Save. To take locations off again, click Take off on the place, then Save.",
       "Is a place or address not found, but you know it is right? Click Confirm address…, check or type the address, and click This address is right. Add its coordinates too if you want its photos on the map.",
       "Click the number of photos beside a place, or the name of a spot under it, to see those photos. Back to place locations returns to the same place.",
-      "Click Spots… on a place to list the spots within it, or to rename or remove one on all its photos.",
+      "Click Spots… on a place to list the spots within it, or to rename or remove one on all its photos. Paste a spot's coordinates beside its name to put its photos there instead of where the place is, then click Save at the top. A spot without coordinates has the place's location.",
       "Place search settings, at the bottom, turns the online search off or uses another one.",
     ],
   },

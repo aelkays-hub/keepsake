@@ -190,22 +190,36 @@ export interface SpotLine {
   was: string | null;
   name: string;
   photos: number;
+  /** Its coordinates as typed; empty: the place's. */
+  at: string;
+}
+
+/** A spot's own coordinates as they are typed; empty when it has none. */
+export function spotAt(s: PlaceSpotDto): string {
+  return s.lat !== null && s.lon !== null ? `${s.lat}, ${s.lon}` : "";
 }
 
 /** What saving these lines does: the spots kept, on how many photos the spot
- * changes, and whether two become one. A line left empty is no spot. */
+ * changes, whether two become one, whether coordinates cannot be read, and
+ * on how many photos they change. A line left empty is no spot. */
 export function spotChanges(
   now: PlaceSpotDto[],
   lines: SpotLine[],
-): { spots: SpotNameDto[]; photos: number; joins: boolean } {
-  const spots = lines.flatMap(({ was, name }) => {
-    const n = tidyName(name);
-    return n ? [{ was, name: n }] : [];
+): { spots: SpotNameDto[]; photos: number; joins: boolean; unread: boolean; moved: number } {
+  const named = lines.filter((l) => tidyName(l.name));
+  const spots = named.map(({ was, name, at }) => {
+    const p = readCoordinates(at);
+    return { was, name: tidyName(name) ?? "", lat: p?.lat ?? null, lon: p?.lon ?? null };
   });
   const kept = new Map(spots.map((s) => [s.was, s.name]));
   return {
     spots,
     photos: now.reduce((n, s) => n + (kept.get(s.name) === s.name ? 0 : s.photos), 0),
+    unread: named.some((l) => l.at.trim() !== "" && !readCoordinates(l.at)),
+    moved: now.reduce((n, s) => {
+      const to = spots.find((x) => x.was === s.name);
+      return n + (to && (to.lat !== s.lat || to.lon !== s.lon) ? s.photos : 0);
+    }, 0),
     joins: new Set(spots.map((s) => s.name.toLowerCase())).size < spots.length,
   };
 }

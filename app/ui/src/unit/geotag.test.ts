@@ -10,6 +10,7 @@ import {
   readCoordinates,
   renaming,
   stageOf,
+  spotAt,
   spotChanges,
   placeQuery,
 } from "../geotag";
@@ -64,7 +65,7 @@ describe("geotag", () => {
       city: "Çamlıhemşin",
       name: "Bungalow",
       address: "12 Main St",
-      spots: [{ name: "Front steps", photos: 1 }],
+      spots: [{ name: "Front steps", photos: 1, lat: null, lon: null }],
     });
     for (const t of ["", " ", "camli bung", "CANADA", "main", "steps"])
       expect(findsPlace(p, t), t).toBe(true);
@@ -123,30 +124,43 @@ describe("geotag", () => {
 
 describe("the spots within a place", () => {
   const now = [
-    { name: "Car park", photos: 5 },
-    { name: "Runway 23", photos: 7 },
+    { name: "Car park", photos: 5, lat: null, lon: null },
+    { name: "Runway 23", photos: 7, lat: null, lon: null },
   ];
-  const lines = now.map((s) => ({ was: s.name, ...s }));
+  const lines = now.map((s) => ({ was: s.name, name: s.name, photos: s.photos, at: "" }));
 
   it("renames, adds and removes, and counts the photos that change", () => {
     expect(spotChanges(now, lines).photos).toBe(0);
     const r = spotChanges(now, [
       { ...lines[0], name: " South | car  park " },
-      { was: null, name: "Roof", photos: 0 },
-      { was: null, name: "  ", photos: 0 },
+      { was: null, name: "Roof", photos: 0, at: " 43.7, -79.4 " },
+      { was: null, name: "  ", photos: 0, at: "nonsense" },
     ]);
     expect(r).toEqual({
       spots: [
-        { was: "Car park", name: "South car park" },
-        { was: null, name: "Roof" },
+        { was: "Car park", name: "South car park", lat: null, lon: null },
+        { was: null, name: "Roof", lat: 43.7, lon: -79.4 },
       ],
       photos: 12,
       joins: false,
+      unread: false,
+      moved: 0,
     });
     expect(spotChanges(now, [lines[0], { ...lines[1], name: "car park" }])).toMatchObject({
       photos: 7,
       joins: true,
     });
+  });
+  it("reads each spot's own coordinates, and counts the photos they move", () => {
+    const typed = spotChanges(now, [{ ...lines[0], at: "43.7, -79.4" }, lines[1]]);
+    expect(typed).toMatchObject({ photos: 0, moved: 5, unread: false });
+    expect(typed.spots[0]).toMatchObject({ lat: 43.7, lon: -79.4 });
+    expect(spotChanges(now, [{ ...lines[0], at: "by the fence" }]).unread).toBe(true);
+    // As they are kept already: nothing moves; cleared, they move back.
+    const kept = [{ ...now[0], lat: 43.7, lon: -79.4 }];
+    expect(spotAt(kept[0])).toBe("43.7, -79.4");
+    expect(spotChanges(kept, [{ ...lines[0], at: spotAt(kept[0]) }]).moved).toBe(0);
+    expect(spotChanges(kept, [lines[0]]).moved).toBe(5);
   });
 });
 

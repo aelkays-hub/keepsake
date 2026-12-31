@@ -791,7 +791,7 @@ function mockPlaces(): GeotagPlaceDto[] {
     skip: false,
     confirmed: false,
     spot: null,
-    spots: name === "CN Tower" ? [{ name: "Lookout", photos: 4 }] : [],
+    spots: name === "CN Tower" ? [{ name: "Lookout", photos: 4, lat: null, lon: null }] : [],
   });
   return [
     place("CN Tower", 12),
@@ -3444,7 +3444,13 @@ export function installMock(): void {
             p.spots = to.map((s) => ({
               name: s.name,
               photos: was.find((w) => w.name === s.was)?.photos ?? 0,
+              lat: s.lat,
+              lon: s.lon,
             }));
+            p.waiting += p.spots.reduce((n, s) => {
+              const w = was.find((x) => x.name === s.name);
+              return n + (s.lat !== (w?.lat ?? null) || s.lon !== (w?.lon ?? null) ? s.photos : 0);
+            }, 0);
             g.status.saved = was
               .filter((w) => !to.some((s) => s.was === w.name && s.name === w.name))
               .reduce((n, w) => n + w.photos, 0);

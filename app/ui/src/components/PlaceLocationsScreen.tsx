@@ -498,6 +498,9 @@ function PlaceRow(p: {
                 ) : (
                   s.name
                 )}
+                {s.lat !== null && (
+                  <span title="Its photos have its own coordinates"> (own coordinates)</span>
+                )}
               </span>
             ))}
           </div>

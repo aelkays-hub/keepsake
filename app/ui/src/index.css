@@ -1963,9 +1963,12 @@ pre.licence-text {
 }
 .place-spots li {
   display: grid;
-  grid-template-columns: 1fr 90px 90px;
+  grid-template-columns: 1fr 1fr 90px 90px;
   align-items: center;
   gap: 10px;
+}
+.place-spots button {
+  justify-self: start;
 }
 .place-editor .place-spots input {
   margin-top: 0;
