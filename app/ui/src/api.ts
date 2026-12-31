@@ -770,6 +770,9 @@ export const api = {
   geotagDecide: (decisions: GeotagDecisionDto[]) => invoke<void>("geotag_decide", { decisions }),
   geotagDescribe: (key: string, address: string | null, isPrivate: boolean) =>
     invoke<void>("geotag_describe", { key, address, private: isPrivate }),
+  /** This address is right, though the place search does not know it (ADR-107). */
+  geotagConfirm: (key: string, address: string, at: { lat: number; lon: number } | null) =>
+    invoke<void>("geotag_confirm", { key, address, lat: at?.lat ?? null, lon: at?.lon ?? null }),
   geotagRename: (rename: GeotagRenameDto) => invoke<void>("geotag_rename", { rename }),
   /** Make these the spots within a place, on its photos too (ADR-106). */
   geotagSpots: (key: string, spots: SpotNameDto[]) => invoke<void>("geotag_spots", { key, spots }),

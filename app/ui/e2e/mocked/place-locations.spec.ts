@@ -201,3 +201,40 @@ test("every button stays inside its box, however long what was found is", async 
     expect(outside, `at ${width} pixels`).toEqual([]);
   }
 });
+
+test("an address the search does not know is confirmed by the user", async ({ page }) => {
+  await page.getByTestId("geotag-ask").click();
+  const mill = row(page, "Old Mill");
+  await expect(page.getByTestId("geotag-stage-missing")).toContainText("Old Mill");
+  // Found by its name: nothing to confirm.
+  await expect(row(page, "High Park").getByTestId("geotag-confirm")).toHaveCount(0);
+  await mill.getByTestId("geotag-confirm").click();
+  await expect(page.getByTestId("geotag-confirm-yes")).toBeDisabled();
+  await page.getByTestId("geotag-confirm-address").fill(" 21 Old  Mill Rd, Toronto ");
+  await page.getByTestId("geotag-confirm-coordinates").fill("by the river");
+  await expect(page.getByTestId("geotag-confirm-yes")).toBeDisabled();
+  await page.getByTestId("geotag-confirm-coordinates").fill("");
+  await page.getByTestId("geotag-confirm-yes").click();
+  const confirmed = page.getByTestId("geotag-stage-confirmed");
+  await expect(confirmed.getByTestId("geotag-own-address")).toHaveText(
+    "Address: 21 Old Mill Rd, Toronto",
+  );
+  await expect(page.getByTestId("geotag-stage-missing")).toHaveCount(0);
+  await expect(page.getByTestId("geotag-save")).toBeDisabled();
+
+  // Only its city was found: confirmed with coordinates, it is ready to save.
+  await row(page, "Nowhere Cafe").getByTestId("geotag-confirm").click();
+  await page.getByTestId("geotag-confirm-address").fill("5 Nowhere St");
+  await page.getByTestId("geotag-confirm-coordinates").fill("43.65, -79.49");
+  await page.getByTestId("geotag-confirm-yes").click();
+  await expect(page.getByTestId("geotag-stage-accepted")).toContainText("5 Nowhere St");
+  await expect(page.getByTestId("geotag-save")).toHaveText("Save to 3 photos");
+  expect(await calls(page, "geotag_confirm")).toEqual([
+    { key: "canada|toronto|old mill", address: "21 Old Mill Rd, Toronto", lat: null, lon: null },
+    { key: "canada|toronto|nowhere cafe", address: "5 Nowhere St", lat: 43.65, lon: -79.49 },
+  ]);
+
+  // Taken back, it is as it was.
+  await confirmed.getByTestId("geotag-undo").click();
+  await expect(page.getByTestId("geotag-stage-missing")).toContainText("Old Mill");
+});

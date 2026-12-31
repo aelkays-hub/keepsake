@@ -7,7 +7,8 @@ import type { SpotDto } from "./bindings/SpotDto";
 import type { SpotNameDto } from "./bindings/SpotNameDto";
 
 /** Where a place stands; the screen lists them in this order. */
-export type Stage = "check" | "missing" | "ask" | "accepted" | "skipped" | "private" | "left";
+export type Stage =
+  "check" | "missing" | "ask" | "accepted" | "confirmed" | "skipped" | "private" | "left";
 
 export const STAGES: { stage: Stage; title: string; hint: string }[] = [
   {
@@ -18,7 +19,7 @@ export const STAGES: { stage: Stage; title: string; hint: string }[] = [
   {
     stage: "missing",
     title: "Not found",
-    hint: "Paste the coordinates from a map, or leave the place without a location.",
+    hint: "If you know the address is right, click Confirm address…. You can also paste the coordinates from a map, or leave the place without a location.",
   },
   {
     stage: "ask",
@@ -26,6 +27,11 @@ export const STAGES: { stage: Stage; title: string; hint: string }[] = [
     hint: "Untick any place that should not be sent to the place search.",
   },
   { stage: "accepted", title: "Accepted", hint: "Their photos get this location when you save." },
+  {
+    stage: "confirmed",
+    title: "Address confirmed by you",
+    hint: "The place search does not know these addresses, and you said they are right. Their photos have no location on the map until you give Coordinates….",
+  },
   { stage: "skipped", title: "No location", hint: "You chose to leave these without a location." },
   {
     stage: "private",
@@ -49,6 +55,7 @@ export function stageOf(p: GeotagPlaceDto): Stage {
   if (p.private) return "private";
   if (p.items === 0) return "left";
   if (p.spot) return "accepted";
+  if (p.confirmed) return "confirmed";
   if (p.skip) return "skipped";
   if (p.found === null) return "ask";
   return offered(p).spots.length > 0 ? "check" : "missing";

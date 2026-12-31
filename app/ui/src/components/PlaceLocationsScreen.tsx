@@ -5,7 +5,8 @@
 // writes the locations. Private places (ADR-104), as those with "home" in
 // them are at first, are never sent. Edit… changes a place's address, whether
 // it is private, and its names on everything that uses it. Spots… lists the
-// spots within it (ADR-106).
+// spots within it (ADR-106). An address the search does not know can be
+// confirmed by the user (ADR-107).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -17,6 +18,7 @@ import type { GeotagStatusDto } from "../bindings/GeotagStatusDto";
 import type { SpotDto } from "../bindings/SpotDto";
 import type { SpotNameDto } from "../bindings/SpotNameDto";
 import * as fmt from "../format";
+import { ConfirmAddress } from "./ConfirmAddress";
 import { PlaceEditor, type PlaceEdit } from "./PlaceEditor";
 import { PlaceSpotsEditor } from "./PlaceSpotsEditor";
 import {
@@ -104,6 +106,11 @@ export function PlaceLocationsScreen() {
   const decide = (decisions: GeotagDecisionDto[]) =>
     run(async () => {
       await api.geotagDecide(decisions);
+      await load();
+    });
+  const confirm = (key: string, address: string, at: { lat: number; lon: number } | null) =>
+    run(async () => {
+      await api.geotagConfirm(key, address, at);
       await load();
     });
   const edit = (p: GeotagPlaceDto, e: PlaceEdit) => {
@@ -263,6 +270,7 @@ export function PlaceLocationsScreen() {
                       ticked={!unticked.has(p.key)}
                       onTick={(on) => tick(p.key, on)}
                       onDecide={(spot, skip) => decide([{ key: p.key, spot, skip }])}
+                      onConfirm={(address, at) => confirm(p.key, address, at)}
                       onOpen={(s) => run(() => api.geotagOpen(s.lat, s.lon))}
                       onEdit={() => {
                         setSpotting(null);
@@ -313,6 +321,7 @@ function PlaceRow(p: {
   ticked: boolean;
   onTick: (on: boolean) => void;
   onDecide: (spot: SpotDto | null, skip: boolean) => void;
+  onConfirm: (address: string, at: { lat: number; lon: number } | null) => void;
   onOpen: (spot: SpotDto) => void;
   onEdit: () => void;
   onSpots: () => void;
@@ -323,6 +332,7 @@ function PlaceRow(p: {
   const [at, setAt] = useState(0);
   /** Null while no coordinates are being typed. */
   const [typed, setTyped] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const spot = p.p.spot ?? (stage === "check" ? spots[at] : undefined);
   const read = typed === null ? null : readCoordinates(typed);
   /** Its photos have the location already: saving takes it off again. */
@@ -332,6 +342,20 @@ function PlaceRow(p: {
     p.onDecide({ ...read, label: "Coordinates you gave" }, false);
     setTyped(null);
   };
+  if (confirming)
+    return (
+      <tr data-testid="geotag-row">
+        <td colSpan={3}>
+          <strong>{title}</strong>
+          <ConfirmAddress
+            p={p.p}
+            busy={busy}
+            onConfirm={p.onConfirm}
+            onCancel={() => setConfirming(false)}
+          />
+        </td>
+      </tr>
+    );
   return (
     <tr data-testid="geotag-row">
       <td>
@@ -419,6 +443,11 @@ function PlaceRow(p: {
             Accept
           </button>
         )}
+        {(stage === "missing" || (stage === "check" && byCity)) && typed === null && (
+          <button onClick={() => setConfirming(true)} disabled={busy} data-testid="geotag-confirm">
+            Confirm address…
+          </button>
+        )}
         {stage !== "left" && typed === null && (
           <button onClick={() => setTyped("")} disabled={busy} data-testid="geotag-paste">
             Coordinates…
@@ -429,7 +458,10 @@ function PlaceRow(p: {
             No location
           </button>
         )}
-        {(stage === "accepted" || stage === "skipped" || (stage === "private" && p.p.spot)) && (
+        {(stage === "accepted" ||
+          stage === "confirmed" ||
+          stage === "skipped" ||
+          (stage === "private" && p.p.spot)) && (
           <button
             onClick={() => p.onDecide(null, takeOff)}
             disabled={busy}

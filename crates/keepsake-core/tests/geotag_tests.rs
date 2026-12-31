@@ -716,3 +716,35 @@ fn a_place_has_spots_within_it_renamed_and_taken_off_on_its_photos_only() {
     assert!(listed(&w, "The Tower").is_empty());
     assert_eq!(w.photos(), before);
 }
+
+#[test]
+fn an_address_the_search_does_not_know_is_confirmed_by_the_user() {
+    let mut w = world();
+    let before = w.photos();
+    let cafe = w.named("Nowhere Cafe").key;
+    let confirm = |w: &World, address: &str, at| geotag::confirm(&w.lib, &cafe, address, at);
+    assert!(confirm(&w, "  ", None).is_err());
+    assert!(confirm(&w, "5 Nowhere St", Some((95.0, 0.0))).is_err());
+    assert_eq!(w.named("Nowhere Cafe").address, None);
+
+    // Without coordinates: the address is kept, and no photo changes.
+    confirm(&w, " 5  Nowhere St ", None).unwrap();
+    let p = w.named("Nowhere Cafe");
+    assert_eq!(p.address.as_deref(), Some("5 Nowhere St"));
+    assert_eq!((p.decision, p.waiting), (Some(Decision::Confirmed), 0));
+    assert_eq!(w.save().items, 0);
+
+    // With them its photos get the location; without again, they lose it.
+    confirm(&w, "5 Nowhere St", Some((43.5, -79.5))).unwrap();
+    assert_eq!(w.named("Nowhere Cafe").waiting, 1);
+    assert_eq!(w.save().items, 1);
+    assert_eq!(w.gps(4).map(|g| (g.lat, g.lon)), Some((43.5, -79.5)));
+    confirm(&w, "5 Nowhere St", None).unwrap();
+    assert_eq!((w.save().items, w.gps(4)), (1, None));
+
+    // A private place stays private.
+    let home = w.named("Our Home").key;
+    geotag::confirm(&w.lib, &home, "1 Quiet St", None).unwrap();
+    assert!(w.named("Our Home").private);
+    assert_eq!(w.photos(), before);
+}

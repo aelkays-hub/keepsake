@@ -789,6 +789,7 @@ function mockPlaces(): GeotagPlaceDto[] {
     found: null,
     cityFound: null,
     skip: false,
+    confirmed: false,
     spot: null,
     spots: name === "CN Tower" ? [{ name: "Lookout", photos: 4 }] : [],
   });
@@ -3379,6 +3380,7 @@ export function installMock(): void {
             if (!p) continue;
             p.spot = d.spot;
             p.skip = d.skip;
+            p.confirmed = false;
             p.waiting = d.spot ? p.items : d.skip ? p.located : 0;
           }
           return null;
@@ -3388,10 +3390,24 @@ export function installMock(): void {
           if (p) {
             if (p.address !== a.address && !a.private) {
               p.found = p.cityFound = p.spot = null;
+              p.confirmed = false;
               p.waiting = 0;
             }
             p.address = a.address as string | null;
             p.private = a.private as boolean;
+          }
+          return null;
+        }
+        case "geotag_confirm": {
+          const p = st.geotag.dto.places.find((x) => x.key === a.key);
+          if (p) {
+            p.address = String(a.address);
+            p.skip = false;
+            p.confirmed = a.lat === null;
+            p.spot = p.confirmed
+              ? null
+              : { lat: Number(a.lat), lon: Number(a.lon), label: p.address };
+            p.waiting = p.spot ? p.items : p.located;
           }
           return null;
         }

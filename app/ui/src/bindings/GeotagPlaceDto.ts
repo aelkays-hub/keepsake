@@ -47,6 +47,10 @@ cityFound: Array<SpotDto> | null,
  */
 skip: boolean, 
 /**
+ * The user says its address is right, without a spot (ADR-107).
+ */
+confirmed: boolean, 
+/**
  * The spot the user accepted.
  */
 spot: SpotDto | null, 

@@ -520,6 +520,8 @@ On **Windows** and **macOS**, with **Recognise faces** on (Settings → On-devic
     - **Expected:** no original photo was changed, moved or deleted; the video is a new file and does not appear in the library.
 
 On **macOS**, also check the save dialog and that the video plays in QuickTime Player.
+Confirming an address: under **Not found**, click **Confirm address…**, type the address and click **This address is right**.
+   - **Expected:** the place moves to **Address confirmed by you**, with the address. Its photos have no location. Do the same on another place with coordinates: it goes to **Accepted**, and **Save** gives its photos the location.
 
 ---
 

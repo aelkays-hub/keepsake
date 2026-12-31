@@ -27,6 +27,7 @@ const place = (p: Partial<GeotagPlaceDto>): GeotagPlaceDto => ({
   found: null,
   cityFound: null,
   skip: false,
+  confirmed: false,
   spot: null,
   spots: [],
   ...p,
@@ -71,6 +72,8 @@ describe("geotag", () => {
     expect(stageOf(place({ found: [], cityFound: [] }))).toBe("missing");
     expect(stageOf(place({ found: [spot], spot }))).toBe("accepted");
     expect(stageOf(place({ skip: true }))).toBe("skipped");
+    expect(stageOf(place({ found: [], confirmed: true }))).toBe("confirmed");
+    expect(stageOf(place({ confirmed: true, private: true }))).toBe("private");
     expect(stageOf(place({ home: true, private: true, spot }))).toBe("private");
     expect(stageOf(place({ home: true }))).toBe("ask");
     expect(stageOf(place({ items: 0 }))).toBe("left");

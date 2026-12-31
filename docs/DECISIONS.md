@@ -3245,3 +3245,16 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 No schema change, no new dependency.
 
 **Tests.** `geotag_tests.rs::a_place_has_spots_within_it_renamed_and_taken_off_on_its_photos_only`, `geotag.test.ts`, `places.test.ts`, `placeReport.test.ts`, `places.spec.ts`, `place-locations.spec.ts`.
+
+## ADR-107 — An address the user confirms
+
+**Status**: Accepted (2026-12-31, product owner: "for addresses that open maps can not find I want to be able to confirm the address myself").
+
+**Decision** (`geotag.rs` `confirm`; Tools → Place locations → Confirm address…).
+- Offered where the place search found nothing, or only the city. The user checks or types the address and says it is right. The place then leaves Not found for **Address confirmed by you**, and is not looked up again.
+- An address is no spot on a map: without coordinates its photos get no location. Coordinates can be given with it, or later, and then it is an accepted place like any other, with the address as its label.
+- The address is kept in `recipes/place-locations.json`, as other addresses (ADR-104): never in a keyword or sidecar, and nothing is sent. Undo takes the confirmation back and keeps the address.
+
+**Not this**: placing the photos at the city on their own (Accept does that when the user wants it); sending the address to another map service.
+
+**Tests.** `geotag_tests.rs::an_address_the_search_does_not_know_is_confirmed_by_the_user`, `geotag.test.ts`, `place-locations.spec.ts`.

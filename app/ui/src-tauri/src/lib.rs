@@ -358,6 +358,7 @@ pub fn run() {
             geotag::geotag_service,
             geotag::geotag_decide,
             geotag::geotag_describe,
+            geotag::geotag_confirm,
             geotag::geotag_rename,
             geotag::geotag_spots,
             geotag::place_spots,

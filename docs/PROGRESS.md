@@ -3272,3 +3272,7 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 ## Spots within a place (2026-12-31)
 
 - Asked for by the owner: Pearson Airport stays one place, and each photo can say where in it. A Spot field in the inspector offers the place's own list; Spots… in Tools → Place locations edits it; Report → Location counts them (ADR-106). On `feat/place-spots`, on top of `feat/flickr-groups`. No schema change, no new dependency.
+
+## Places: confirm an address (2026-12-31)
+
+- Asked for by the owner: an address OpenStreetMap does not know can be confirmed by the user, with or without coordinates (ADR-107). Also fixed: a long address pushed the buttons of Place locations out of their box. On `feat/confirm-address`, on top of `feat/place-spots`.

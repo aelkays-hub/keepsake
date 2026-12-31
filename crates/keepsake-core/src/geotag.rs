@@ -71,6 +71,9 @@ pub enum Decision {
     Use(Spot),
     /// No location for its photos.
     Skip,
+    /// Its address is right, says the user, though the search does not know
+    /// it (ADR-107): no location for its photos until it has a spot.
+    Confirmed,
 }
 
 /// `place-locations.json`.
@@ -439,6 +442,31 @@ pub fn decide(lib: &Library, said: Vec<(String, Option<Decision>)>) -> Result<()
                 None => kept.decisions.remove(&k),
             };
         }
+    })
+}
+
+/// The user's word that `address` is this place's, whatever the search knows
+/// (ADR-107); `at`: its coordinates, for its photos. Whether it is private
+/// stays. No photo's record changes until [`save`].
+pub fn confirm(
+    lib: &Library,
+    key: &str,
+    address: &str,
+    at: Option<(f64, f64)>,
+) -> Result<(), LibraryError> {
+    let address =
+        tidy(address).ok_or_else(|| LibraryError::Invalid("type the address first".into()))?;
+    let decision = match at {
+        Some((lat, lon)) => Decision::Use(checked(Spot {
+            lat,
+            lon,
+            label: address.clone(),
+        })?),
+        None => Decision::Confirmed,
+    };
+    change(lib, |kept| {
+        kept.addresses.insert(key.to_owned(), address);
+        kept.decisions.insert(key.to_owned(), decision);
     })
 }
 

@@ -656,6 +656,8 @@ dto! {
         pub city_found: Option<Vec<SpotDto>>,
         /// The user wants no location for it.
         pub skip: bool,
+        /// The user says its address is right, without a spot (ADR-107).
+        pub confirmed: bool,
         /// The spot the user accepted.
         pub spot: Option<SpotDto>,
         /// The spots within it (ADR-106), by name.

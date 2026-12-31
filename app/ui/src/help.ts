@@ -212,6 +212,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       "Compare what was found with your own words. Show on map opens the spot in your browser. Click Accept if it is right, or Coordinates… to paste better ones from a map. No location leaves the place out.",
       "Click Save to give the photos their location. It goes in Keepsake's library and the sidecar files; your photo files are not changed, and a location saved by the camera is kept.",
       "Added photos to a place later? Open the screen again and click Save. To take locations off again, click Take off on the place, then Save.",
+      "Is a place or address not found, but you know it is right? Click Confirm address…, check or type the address, and click This address is right. Add its coordinates too if you want its photos on the map.",
       "Click Spots… on a place to list the spots within it, or to rename or remove one on all its photos.",
       "Place search settings, at the bottom, turns the online search off or uses another one.",
     ],

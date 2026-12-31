@@ -76,6 +76,7 @@ pub fn geotag_list(state: State<'_, AppState>) -> CmdResult<GeotagDto> {
                 found: spots(p.found),
                 city_found: spots(p.city_found),
                 skip: matches!(p.decision, Some(Decision::Skip)),
+                confirmed: matches!(p.decision, Some(Decision::Confirmed)),
                 spot: match p.decision {
                     Some(Decision::Use(s)) => Some(spot(s)),
                     _ => None,
@@ -143,6 +144,23 @@ pub fn geotag_describe(
         return Err(BUSY.into());
     }
     geotag::describe(&lib, &key, address.as_deref(), private).map_err(err)
+}
+
+/// The user's word for a place's address, and its coordinates if they have
+/// them (ADR-107). No photo's record changes yet.
+#[tauri::command(async)]
+pub fn geotag_confirm(
+    state: State<'_, AppState>,
+    key: String,
+    address: String,
+    lat: Option<f64>,
+    lon: Option<f64>,
+) -> CmdResult<()> {
+    let lib = state.open()?.lib.clone();
+    if busy(&now()) {
+        return Err(BUSY.into());
+    }
+    geotag::confirm(&lib, &key, &address, lat.zip(lon)).map_err(err)
 }
 
 const BUSY: &str = "places are being worked on already";
