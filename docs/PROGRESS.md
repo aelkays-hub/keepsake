@@ -3306,3 +3306,9 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Asked for by the owner: the upload window has **Location as tags** and **Location in the description** (ADR-109). A public place gives its spot, name, city, province and country, and coordinates in the description. A private one gives only its city, province, country and what it is called, such as Home, which Edit… on the place can change.
 - Photos of private places are sent without the location their camera saved. Before, a photo from home whose camera saved a location went out with it.
 - On `feat/location-tags`, on top of `feat/spot-coordinates`, for the release after 0.22.0. No schema change, no new dependency.
+
+## A place or spot stays in its box while it is saved (2026-12-31)
+
+- Reported by the owner: a spot typed for many photos was gone from the inspector after Enter. It was saved, but more than 50 photos are saved in the background, and the box showed the old value until the last one.
+- Country, City, Place name and Spot now keep what was typed until the photos have it. When some could not be saved, the box shows what they have.
+- On `feat/location-tags`. macOS through CI.

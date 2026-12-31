@@ -91,3 +91,23 @@ test("a spot within the place: from its list, a new one, and gone with the place
   await expect(field(page, "Spot")).toHaveValue("");
   await expect(options).toHaveCount(0);
 });
+
+for (const [edits, after] of [
+  ["slow", "Canada"],
+  ["fail", ""],
+]) {
+  test(`what was typed stays while the photos are saved (${edits})`, async ({ page }) => {
+    await page.goto(`/?items=200&edits=${edits}`);
+    await tile(page, 0).click();
+    await tile(page, 2).click({ modifiers: ["Shift"] });
+    await field(page, "Country").fill("Canada");
+    await field(page, "Country").press("Enter");
+    // Past the refresh that comes before the photos have it.
+    await page.waitForTimeout(700);
+    expect((await keywords(page, 1))[0]).not.toContain("Place|Country|Canada");
+    await expect(field(page, "Country")).toHaveValue("Canada");
+    // Saved, it stays; not saved, the field says what the photos have.
+    await page.waitForTimeout(1300);
+    await expect(field(page, "Country")).toHaveValue(after);
+  });
+}

@@ -1996,12 +1996,30 @@ export function installMock(): void {
             cmd === "faces_tag_person" ? [`People|${String(a.name)}`] : (a.keywords as string[]);
           const kind = (k: string) => k.split("|").slice(0, -1).join("|").toLowerCase();
           const ids = resolve(a.selection as Selection);
-          for (const i of ids) {
-            const cur = (st.keywords.get(i) ?? []).filter(
-              (k) => !set.some((s) => k.split("|").length > 1 && kind(k) === kind(s)),
-            );
-            st.keywords.set(i, [...cur, ...set]);
+          const write = () => {
+            for (const i of ids) {
+              const cur = (st.keywords.get(i) ?? []).filter(
+                (k) => !set.some((s) => k.split("|").length > 1 && kind(k) === kind(s)),
+              );
+              st.keywords.set(i, [...cur, ...set]);
+            }
+          };
+          // `?edits=slow` (or `fail`): in the background, as for many photos.
+          const edits = params.get("edits");
+          if (edits) {
+            setTimeout(() => {
+              if (edits === "slow") write();
+              const errors = edits === "slow" ? [] : ["the drive is read-only"];
+              void emit("edit://progress", {
+                done: ids.length,
+                total: ids.length,
+                finished: true,
+                errors,
+              });
+            }, 1500);
+            return { changed: ids.length, background: true };
           }
+          write();
           return { changed: ids.length, background: false };
         }
         case "keywords":

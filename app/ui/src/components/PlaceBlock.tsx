@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import { api } from "../api";
+import { api, events } from "../api";
 import type { SelectionSummary } from "../bindings/SelectionSummary";
 import type { useEdits } from "../edits";
 import {
@@ -76,6 +76,13 @@ export function PlaceBlock(p: Props) {
   );
 }
 
+/** A value on its way to the photos, and what the field showed before it. */
+interface Saving {
+  text: string;
+  value: string;
+  mixed: boolean;
+}
+
 function PlaceField({
   kind,
   label,
@@ -89,6 +96,26 @@ function PlaceField({
   const { value, mixed } = placeValue(kind, multi, own, summary);
   // Null until something is typed: the field shows what the photos have.
   const [typed, setTyped] = useState<string | null>(null);
+  // What was just saved, shown until the photos have it: with many photos
+  // that takes a while, and the field would go back to what it said before.
+  // `value` and `mixed` are what it said then.
+  const [saving, setSaving] = useState<Saving | null>(null);
+  const waiting = saving !== null && saving.value === value && saving.mixed === mixed;
+  useEffect(() => {
+    if (saving && !waiting) setSaving(null);
+  }, [saving, waiting]);
+  const busy = saving !== null;
+  useEffect(() => {
+    if (!busy) return;
+    // Not saved for some of them: show what they have.
+    const un = events.edit((e) => {
+      if (e.finished && e.errors.length > 0) setSaving(null);
+    });
+    return () => {
+      un.then((f) => f());
+    };
+  }, [busy]);
+  const failed = () => setSaving(null);
 
   const save = () => {
     if (typed === null) return;
@@ -97,15 +124,18 @@ function PlaceField({
     const keyword = placeKeyword(kind, typed);
     if (keyword) {
       if (!mixed && typed.trim() === value) return;
+      setSaving({ text: typed.trim(), value, mixed });
       const leave = kind === "Name" ? leavingPlace(keyword, on) : [];
-      if (placeKeywords("Spot", leave).length > 0) edits.keywords([keyword], leave);
-      else edits.replaceKeywords([keyword]);
+      if (placeKeywords("Spot", leave).length > 0) edits.keywords([keyword], leave, failed);
+      else edits.replaceKeywords([keyword], failed);
       if (!known.some((k) => k.toLowerCase() === keyword.toLowerCase()))
         onNew?.(placeNames(kind, [keyword])[0]);
       return;
     }
     const remove = placeKeywords(kind, on);
-    if (remove.length > 0) edits.keywords([], remove);
+    if (remove.length === 0) return;
+    setSaving({ text: "", value, mixed });
+    edits.keywords([], remove, failed);
   };
   const list = `place-${kind}`;
   return (
@@ -113,8 +143,8 @@ function PlaceField({
       {label}
       <input
         list={list}
-        value={typed ?? value}
-        placeholder={mixed ? "Mixed" : undefined}
+        value={typed ?? (waiting ? saving.text : value)}
+        placeholder={mixed && !waiting ? "Mixed" : undefined}
         onChange={(e) => setTyped(e.target.value)}
         onBlur={save}
         onKeyDown={(e) => {
