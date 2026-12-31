@@ -160,8 +160,8 @@ export function PlaceLocationsScreen() {
   const edit = (p: GeotagPlaceDto, e: PlaceEdit) => {
     setEditing(null);
     start(async () => {
-      if (e.address !== p.address || e.private !== p.private)
-        await api.geotagDescribe(p.key, e.address, e.private);
+      if (e.address !== p.address || e.private !== p.private || e.called !== null)
+        await api.geotagDescribe(p.key, e.address, e.private, e.called);
       if (e.rename) await api.geotagRename({ key: p.key, ...e.rename });
       else await load();
     });

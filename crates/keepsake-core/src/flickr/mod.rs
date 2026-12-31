@@ -20,6 +20,7 @@
 pub mod account;
 pub mod client;
 pub mod groups;
+pub mod no_location;
 pub mod oauth;
 pub mod tags;
 pub mod text;
@@ -137,7 +138,8 @@ pub struct Prepared {
 }
 
 /// The title, description, tags and earlier uploads of `asset`.
-/// A private place (ADR-104) is not among the tags.
+/// Where it was taken goes in as it may be told ([`crate::geotag::told`]): of
+/// a private place its city and what it is called, no more.
 pub fn prepare(
     lib: &Library,
     cat: &Catalog,
@@ -145,7 +147,10 @@ pub fn prepare(
     opts: TagOptions,
 ) -> Result<Prepared, FlickrError> {
     let a = cat.read(|tx| tx.assets().require(asset))?;
-    let keywords = crate::geotag::shown(lib, cat.read(|tx| tx.tags().for_asset(asset))?)?;
+    let keywords = cat.read(|tx| tx.tags().for_asset(asset))?;
+    let told = crate::geotag::told(lib, cat, asset, &keywords)?;
+    let keywords = told.keywords(keywords, opts.place)?;
+    let place = told.sentence().filter(|_| opts.place_text);
     let name = file_name(cat, asset)?.unwrap_or_default();
     let aircraft = text::Aircraft::of(&keywords);
     let title = aircraft.title().unwrap_or_else(|| {
@@ -157,7 +162,7 @@ pub fn prepare(
     Ok(Prepared {
         asset,
         title,
-        description: text::description(&aircraft, a.comment.as_deref().unwrap_or_default()),
+        description: text::description(&aircraft, place, a.comment.as_deref().unwrap_or_default()),
         tags: tags::suggested(&a, &keywords, opts),
         video: a.media_kind == MediaKind::Video,
         uploads: cat.read(|tx| tx.flickr().uploads(asset))?,
@@ -297,7 +302,16 @@ pub fn upload_one(
     let app = (up.app)().ok_or(FlickrError::NoApp)?;
     let account = (up.account)().ok_or(FlickrError::NotSignedIn)?;
     let privacy = Privacy::parse(&q.privacy).unwrap_or_default();
-    let (bytes, name) = file_to_send(cat, lib, cache, tools, asset)?;
+    let (mut bytes, name) = file_to_send(cat, lib, cache, tools, asset)?;
+    // Of a photo at a private place, no more than its city leaves.
+    let keywords = cat.read(|tx| tx.tags().for_asset(asset))?;
+    if crate::geotag::told(lib, cat, asset, &keywords)?.private {
+        bytes = no_location::without_location(bytes).ok_or_else(|| {
+            FlickrError::Refused(format!(
+                "{name} was taken at a private place and may say where in a way Keepsake cannot take out. Save it as a JPEG without its location first."
+            ))
+        })?;
+    }
     let params = UploadParams {
         title: q.title.clone(),
         description: q.description.clone(),

@@ -346,3 +346,52 @@ test("Upload: groups ticked are not sent once the photo is private again", async
   const sent = (await calls(page, "flickr_upload")) as { items: { groups: string[] }[] }[];
   expect(sent[0].items[0].groups).toEqual([]);
 });
+
+test("Upload: where it was taken goes in the tags and description, and home only as Home", async ({
+  page,
+}) => {
+  await open(page, "&flickr=signed");
+  let win = await uploadWindow(page);
+  await win.getByTestId("fl-close").click();
+  // Give that photo a place.
+  await page.keyboard.press("Escape");
+  const inspector = page.getByTestId("inspector");
+  const place = async (name: string, value: string) => {
+    await inspector.getByLabel(name, { exact: true }).fill(value);
+    await inspector.getByLabel(name, { exact: true }).press("Enter");
+  };
+  const again = async () => {
+    win = await uploadWindow(page);
+    return win.getByTestId("fl-item").first();
+  };
+  await page.locator('[data-testid="tile"][aria-selected="true"]').first().click();
+  if (!(await inspector.isVisible())) await page.keyboard.press("Control+i");
+  await place("Country", "Canada");
+  await place("City", "Toronto");
+  await place("Place name", "CN Tower");
+
+  let item = await again();
+  const text = () => item.getByTestId("fl-item-description");
+  const tags = () => item.getByTestId("fl-tags");
+  await expect(text()).toHaveValue(
+    "Registration C-FEJC. Taken at CN Tower, Toronto, Ontario, Canada (43.64257, -79.38706).",
+  );
+  for (const t of ["CN Tower", "Toronto", "Ontario", "Canada"])
+    await expect(tags()).toContainText(t);
+  // Each can be left out.
+  await win.getByTestId("fl-opt-place").uncheck();
+  await expect(tags()).not.toContainText("Toronto");
+  await expect(text()).toHaveValue(/Taken at CN Tower/);
+  await win.getByTestId("fl-opt-place-text").uncheck();
+  await expect(text()).toHaveValue("Registration C-FEJC.");
+  await win.getByTestId("fl-close").click();
+
+  await place("Place name", "Our Home");
+  item = await again();
+  // The window keeps what was chosen last.
+  await win.getByTestId("fl-opt-place").check();
+  await win.getByTestId("fl-opt-place-text").check();
+  await expect(text()).toHaveValue("Registration C-FEJC. Taken at Home, Toronto, Ontario, Canada.");
+  await expect(tags()).toContainText("Home");
+  await expect(tags()).not.toContainText("Our Home");
+});

@@ -804,3 +804,45 @@ fn an_uploaded_photo_goes_in_the_groups_ticked_for_it() {
     assert_eq!(of(&w)[1], (Standing::Refused, Some("Stopped".into())));
     assert!(groups::settle(&w.lib, &nothing, &go).unwrap());
 }
+
+#[test]
+fn a_photo_of_a_private_place_is_sent_without_its_location() {
+    let mut w = World::new(&["home.JPG", "park.JPG"]);
+    // As a camera writes it: a GPS directory in the Exif data.
+    let gps = [
+        &b"\xFF\xE1\x00\x34Exif\0\0II*\0\x08\0\0\0"[..],
+        b"\x01\0\x25\x88\x04\0\x01\0\0\0\x1A\0\0\0\0\0\0\0",
+        b"\x01\0\x01\0\x02\0\x04\0\0\0SECR\0\0\0\0",
+    ]
+    .concat();
+    let mut before = Vec::new();
+    for f in ["home.JPG", "park.JPG"] {
+        let plain = jpeg(64, 48);
+        let bytes = [&plain[..2], &gps, &plain[2..]].concat();
+        std::fs::write(w.media.join(f), &bytes).unwrap();
+        before.push(bytes);
+    }
+    let (home, park) = (w.asset("home.JPG"), w.asset("park.JPG"));
+    w.tag(home, "Place|Name|Home");
+    w.tag(park, "Place|Name|High Park");
+    let requests = [home, park].map(|asset| Request {
+        asset,
+        title: "x".into(),
+        description: String::new(),
+        tags: Vec::new(),
+    });
+    flickr::enqueue(&mut w.cat, &requests, Privacy::Public).unwrap();
+    let ok = || Ok((200, OK_UPLOAD.into()));
+    let http = FakeFlickr::new(vec![ok(), ok()]);
+    w.run(uploader(http.clone(), true));
+    let told: Vec<bool> = http
+        .sent()
+        .iter()
+        .map(|s| s.body.windows(4).any(|b| b == b"SECR"))
+        .collect();
+    assert_eq!(told, [false, true]);
+    // The originals are as they were.
+    for (f, b) in ["home.JPG", "park.JPG"].iter().zip(before) {
+        assert_eq!(std::fs::read(w.media.join(f)).unwrap(), b);
+    }
+}

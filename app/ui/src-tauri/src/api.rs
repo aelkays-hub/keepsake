@@ -636,6 +636,8 @@ dto! {
         pub home: bool,
         /// Never looked up; its location and name stay in the library.
         pub private: bool,
+        /// What it is called on Flickr while it is private; empty: nothing.
+        pub called: String,
         /// Looked for instead of its names.
         pub address: Option<String>,
         /// All its photos and videos.

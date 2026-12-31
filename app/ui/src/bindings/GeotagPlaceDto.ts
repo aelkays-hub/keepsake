@@ -15,6 +15,10 @@ home: boolean,
  */
 private: boolean, 
 /**
+ * What it is called on Flickr while it is private; empty: nothing.
+ */
+called: string, 
+/**
  * Looked for instead of its names.
  */
 address: string | null, 

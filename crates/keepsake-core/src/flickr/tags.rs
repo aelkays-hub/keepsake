@@ -31,6 +31,10 @@ pub struct TagOptions {
     pub machine: bool,
     /// The keywords' parents too.
     pub parents: bool,
+    /// Where the photo was taken, as it may be told (ADR-109).
+    pub place: bool,
+    /// The same in the description.
+    pub place_text: bool,
 }
 
 impl Default for TagOptions {
@@ -39,6 +43,8 @@ impl Default for TagOptions {
             camera: true,
             machine: false,
             parents: false,
+            place: true,
+            place_text: true,
         }
     }
 }
@@ -259,6 +265,7 @@ mod tests {
             camera: false,
             machine: true,
             parents: true,
+            ..TagOptions::default()
         };
         assert_eq!(
             of_keyword(&p("Aircraft|Registration|C-FEJC"), o),

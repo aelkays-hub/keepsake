@@ -359,7 +359,7 @@ fn an_address_is_asked_instead_of_the_name_and_a_new_one_anew() {
     let w = world();
     let http = Search::default();
     let cafe = w.named("Nowhere Cafe").key;
-    geotag::describe(&w.lib, &cafe, Some("  CN Tower,  1 Front St "), false).unwrap();
+    geotag::describe(&w.lib, &cafe, Some("  CN Tower,  1 Front St "), false, None).unwrap();
     assert_eq!(
         w.named("Nowhere Cafe").address.as_deref(),
         Some("CN Tower, 1 Front St")
@@ -370,12 +370,12 @@ fn an_address_is_asked_instead_of_the_name_and_a_new_one_anew() {
 
     // The same address keeps what was accepted; another one does not.
     w.accept("Nowhere Cafe", 43.0, -79.0);
-    geotag::describe(&w.lib, &cafe, Some("CN Tower, 1 Front St"), false).unwrap();
+    geotag::describe(&w.lib, &cafe, Some("CN Tower, 1 Front St"), false, None).unwrap();
     assert!(w.named("Nowhere Cafe").decision.is_some());
-    geotag::describe(&w.lib, &cafe, Some("2 Front St"), false).unwrap();
+    geotag::describe(&w.lib, &cafe, Some("2 Front St"), false, None).unwrap();
     let p = w.named("Nowhere Cafe");
     assert_eq!((p.decision, p.found), (None, None));
-    geotag::describe(&w.lib, &cafe, Some(" "), false).unwrap();
+    geotag::describe(&w.lib, &cafe, Some(" "), false, None).unwrap();
     assert_eq!(w.named("Nowhere Cafe").address, None);
 }
 
@@ -386,8 +386,8 @@ fn a_private_place_is_never_asked_and_its_spot_stays_in_the_library() {
     let home = w.named("Our Home").key;
     let tower = w.named("CN Tower").key;
     // Home has an address and a spot, and nothing of it leaves.
-    geotag::describe(&w.lib, &home, Some("1 Our Street, Toronto"), true).unwrap();
-    geotag::describe(&w.lib, &tower, None, true).unwrap();
+    geotag::describe(&w.lib, &home, Some("1 Our Street, Toronto"), true, None).unwrap();
+    geotag::describe(&w.lib, &tower, None, true, None).unwrap();
     let http = Search::default();
     w.ask(&http, &quick()).unwrap();
     assert!(http
@@ -411,7 +411,7 @@ fn a_private_place_is_never_asked_and_its_spot_stays_in_the_library() {
     assert_eq!((x.label.as_deref(), x.gps), (Some("Red"), None));
 
     // Public: its sidecars get the spot by the next save. Private: lose it.
-    geotag::describe(&w.lib, &tower, None, false).unwrap();
+    geotag::describe(&w.lib, &tower, None, false, None).unwrap();
     assert_eq!(
         (w.named("CN Tower").waiting, w.named("Our Home").waiting),
         (2, 0)
@@ -419,7 +419,7 @@ fn a_private_place_is_never_asked_and_its_spot_stays_in_the_library() {
     assert_eq!(w.save().items, 2);
     assert_eq!([w.sidecar(0).gps, w.sidecar(1).gps], [Some(TOWER); 2]);
     assert!(w.sidecar(0).gps_from_place);
-    geotag::describe(&w.lib, &tower, None, true).unwrap();
+    geotag::describe(&w.lib, &tower, None, true, None).unwrap();
     assert_eq!(w.named("CN Tower").waiting, 2);
     // A save stopped at once leaves them waiting.
     let stopped = geotag::save(
@@ -456,20 +456,171 @@ fn home_can_be_public_and_private_places_are_no_flickr_tags() {
             camera: false,
             machine: true,
             parents: true,
+            ..TagOptions::default()
         };
         flickr::prepare(&w.lib, &w.cat, w.ids[i], opts)
             .unwrap()
             .tags
     };
     assert!(tags(0).contains(&"CN Tower".to_owned()));
-    assert_eq!(tags(3), [flickr::tags::KEEPSAKE_TAG]);
+    // Of home, the city and "Home": no name, no coordinates.
+    assert!(tags(3).contains(&"Home".to_owned()) && !tags(3).contains(&"Our Home".to_owned()));
     let home = w.named("Our Home").key;
-    geotag::describe(&w.lib, &home, Some("CN Tower"), false).unwrap();
+    geotag::describe(&w.lib, &home, Some("CN Tower"), false, None).unwrap();
     assert!(tags(3).contains(&"Our Home".to_owned()));
     w.ask(&Search::default(), &quick()).unwrap();
     assert_eq!(w.named("Our Home").found.unwrap().len(), 1);
-    geotag::describe(&w.lib, &w.named("CN Tower").key, None, true).unwrap();
-    assert_eq!(tags(2), [flickr::tags::KEEPSAKE_TAG], "its camera's too");
+    geotag::describe(&w.lib, &w.named("CN Tower").key, None, true, None).unwrap();
+    assert!(
+        !tags(2).contains(&"CN Tower".to_owned()),
+        "its camera's too"
+    );
+}
+
+#[test]
+fn an_upload_tells_where_and_of_a_private_place_only_its_city_and_what_it_is_called() {
+    let mut w = world();
+    let opts = |place, place_text| TagOptions {
+        camera: false,
+        place,
+        place_text,
+        ..TagOptions::default()
+    };
+    let on = opts(true, true);
+    let told = |w: &World, i: usize, o| {
+        let p = flickr::prepare(&w.lib, &w.cat, w.ids[i], o).unwrap();
+        let mut tags = p.tags;
+        assert_eq!(tags.pop().as_deref(), Some(flickr::tags::KEEPSAKE_TAG));
+        (tags.join(" / "), p.description)
+    };
+    let both = |tags: &str, text: &str| (tags.to_owned(), text.to_owned());
+    // Before anything was looked up: the names. A camera knows better.
+    assert_eq!(
+        told(&w, 0, on),
+        both(
+            "CN Tower / Toronto / Canada",
+            "Taken at CN Tower, Toronto, Canada."
+        )
+    );
+    assert_eq!(
+        told(&w, 2, on).1,
+        "Taken at CN Tower, Toronto, Canada (1.25000, 2.50000)."
+    );
+    assert_eq!(told(&w, 5, on), both("Canada", "Taken in Canada."));
+    assert_eq!(told(&w, 6, on), both("", ""));
+    assert_eq!(told(&w, 0, opts(false, false)), both("", ""));
+
+    // The province is learned from a place of the city; a spot says its own
+    // coordinates, and the city once.
+    let tower = w.named("CN Tower").key;
+    geotag::confirm(
+        &w.lib,
+        &tower,
+        "290 Bremner Blvd, Toronto, ON M5V 3L9",
+        Some((TOWER.lat, TOWER.lon)),
+    )
+    .unwrap();
+    w.place(
+        1,
+        &[
+            "Place|Country|Canada",
+            "Place|City|Toronto",
+            "Place|Name|CN Tower",
+            "Place|Spot|SkyPod,upper deck, Toronto, Ontario",
+            "Aircraft|Registration|C-FDUY",
+        ],
+    );
+    assert_eq!(
+        told(&w, 0, on).1,
+        "Taken at CN Tower, Toronto, Ontario, Canada (43.64257, -79.38706)."
+    );
+    assert_eq!(
+        told(&w, 1, on),
+        both(
+            "C-FDUY / SkyPod, upper deck / CN Tower / Toronto / Ontario / Canada",
+            "Registration C-FDUY. Taken at SkyPod, upper deck, CN Tower, Toronto, Ontario, \
+             Canada (43.64257, -79.38706)."
+        )
+    );
+    assert_eq!(
+        told(&w, 1, opts(false, true)).0,
+        "C-FDUY",
+        "in the description only"
+    );
+
+    // A place accepted at its city's location is not there itself.
+    w.ask(&Search::default(), &quick()).unwrap();
+    let cafe = w.named("Nowhere Cafe");
+    let city = cafe.city_found.unwrap()[0].clone();
+    geotag::decide(&w.lib, vec![(cafe.key, Some(Decision::Use(city)))]).unwrap();
+    assert_eq!(
+        told(&w, 4, on).1,
+        "Taken at Nowhere Cafe, Toronto, Ontario, Canada."
+    );
+
+    // Home: no coordinates, whatever the library knows, and no spot.
+    let home = w.named("Our Home").key;
+    let street = "1 Our Street, Toronto, ON M1M 1M1";
+    geotag::confirm(&w.lib, &home, street, Some((TOWER.lat, TOWER.lon))).unwrap();
+    w.save();
+    assert_eq!(w.gps(3), Some(TOWER));
+    let at_home = both(
+        "Home / Toronto / Ontario / Canada",
+        "Taken at Home, Toronto, Ontario, Canada.",
+    );
+    assert_eq!(told(&w, 3, on), at_home);
+    // Moved from home to a public place: not home's coordinates.
+    w.place(
+        3,
+        &[
+            "Place|Country|Canada",
+            "Place|City|Toronto",
+            "Place|Name|Nowhere Cafe",
+        ],
+    );
+    assert_eq!(w.gps(3), Some(TOWER), "not saved yet");
+    assert_eq!(
+        told(&w, 3, on).1,
+        "Taken at Nowhere Cafe, Toronto, Ontario, Canada."
+    );
+
+    // A friend's home: no surname, unless the user says what to call it.
+    let friend = |w: &mut World, name: &str| {
+        let tag = format!("Place|Name|{name}");
+        w.place(4, &["Place|Country|Canada", "Place|City|Toronto", &tag]);
+        let key = w.named(name).key;
+        geotag::describe(&w.lib, &key, None, true, None).unwrap();
+        key
+    };
+    for (name, called) in [
+        ("Alice B's Apartment", "Alice's Home"),
+        ("alice Brown House", "Alice's Home"),
+        ("Parents' house", "Parents' Home"),
+        ("Alice's Wedding", ""),
+        ("Our cottage", ""),
+    ] {
+        friend(&mut w, name);
+        assert_eq!(w.named(name).called, called, "{name}");
+        let at = match called {
+            "" => "in ".to_owned(),
+            c => format!("at {c}, "),
+        };
+        assert_eq!(
+            told(&w, 4, on).1,
+            format!("Taken {at}Toronto, Ontario, Canada.")
+        );
+    }
+    let key = friend(&mut w, "Alice B's Apartment");
+    let say = |w: &World, l: &str| {
+        geotag::describe(&w.lib, &key, None, true, Some(l)).unwrap();
+        told(w, 4, on).0
+    };
+    assert_eq!(
+        say(&w, " A  friend's "),
+        "A friend's / Toronto / Ontario / Canada"
+    );
+    assert_eq!(say(&w, ""), "Toronto / Ontario / Canada");
+    assert!(say(&w, "Alice's Home").starts_with("Alice's Home / "));
 }
 
 #[test]
@@ -834,10 +985,10 @@ fn a_spot_with_its_own_coordinates_puts_its_photos_there() {
     assert_eq!((tower.spots[0].at, tower.waiting), (Some(ROOF), 0));
 
     // Private: the spot's coordinates leave the sidecar too, and come back.
-    geotag::describe(&w.lib, &tower.key, None, true).unwrap();
+    geotag::describe(&w.lib, &tower.key, None, true, None).unwrap();
     assert_eq!(w.save().items, 2);
     assert_eq!((at(&w, 0), w.sidecar(0).gps), (Some(ROOF), None));
-    geotag::describe(&w.lib, &tower.key, None, false).unwrap();
+    geotag::describe(&w.lib, &tower.key, None, false, None).unwrap();
     assert_eq!(w.save().items, 2);
     assert!(w.sidecar(0).gps.is_some());
 

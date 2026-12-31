@@ -23,6 +23,7 @@ const place = (p: Partial<GeotagPlaceDto>): GeotagPlaceDto => ({
   name: "CN Tower",
   home: false,
   private: false,
+  called: "",
   address: null,
   all: 1,
   items: 1,

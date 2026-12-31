@@ -3300,3 +3300,9 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Version 0.22.0 everywhere, and its release notes: places listed by country and city, and a spot's own coordinates (ADR-108).
 - No schema change (still v26): 0.15.0 to 0.22.0 open the same library. No new dependency.
 - Fixed: in Edit… on a place, the box that gives the city's other places the new city too was ticked at first, so correcting one place moved them all. It is off until ticked.
+
+## Location in Flickr uploads (2026-12-31)
+
+- Asked for by the owner: the upload window has **Location as tags** and **Location in the description** (ADR-109). A public place gives its spot, name, city, province and country, and coordinates in the description. A private one gives only its city, province, country and what it is called, such as Home, which Edit… on the place can change.
+- Photos of private places are sent without the location their camera saved. Before, a photo from home whose camera saved a location went out with it.
+- On `feat/location-tags`, on top of `feat/spot-coordinates`, for the release after 0.22.0. No schema change, no new dependency.

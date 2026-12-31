@@ -665,7 +665,13 @@ export const api = {
   flickrOpen: (url: string) => invoke<void>("flickr_open", { url }),
   flickrPrepare: (
     selection: Selection,
-    opts: { camera: boolean; machine: boolean; parents: boolean },
+    opts: {
+      camera: boolean;
+      machine: boolean;
+      parents: boolean;
+      place: boolean;
+      placeText: boolean;
+    },
   ) => invoke<FlickrPrepareDto>("flickr_prepare", { selection, ...opts }),
   /** Upload these photos in the background; returns how many were queued. */
   flickrUpload: (items: FlickrRequestDto[], privacy: string) =>
@@ -768,8 +774,13 @@ export const api = {
   geotagService: (enabled: boolean, service: string) =>
     invoke<void>("geotag_service", { enabled, service }),
   geotagDecide: (decisions: GeotagDecisionDto[]) => invoke<void>("geotag_decide", { decisions }),
-  geotagDescribe: (key: string, address: string | null, isPrivate: boolean) =>
-    invoke<void>("geotag_describe", { key, address, private: isPrivate }),
+  /** `called`: what a private place is called on Flickr; null: as it is. */
+  geotagDescribe: (
+    key: string,
+    address: string | null,
+    isPrivate: boolean,
+    called: string | null,
+  ) => invoke<void>("geotag_describe", { key, address, private: isPrivate, called }),
   /** This address is right, though the place search does not know it (ADR-107). */
   geotagConfirm: (key: string, address: string, at: { lat: number; lon: number } | null) =>
     invoke<void>("geotag_confirm", { key, address, lat: at?.lat ?? null, lon: at?.lon ?? null }),

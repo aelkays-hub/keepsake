@@ -93,6 +93,11 @@ struct Kept {
     /// In a file of its own: a version from before it leaves it as it is.
     #[serde(skip)]
     points: SpotPoints,
+    /// By [`key`]: what a private place is called outside the library, where
+    /// it is not as [`called`] has it; empty: nothing. In a file of its own
+    /// too.
+    #[serde(skip)]
+    labels: BTreeMap<String, String>,
 }
 
 /// `spot-locations.json` (ADR-108).
@@ -123,6 +128,11 @@ impl SpotPoints {
 }
 
 impl Kept {
+    fn called(&self, key: &str, name: Option<&str>) -> String {
+        let own = self.labels.get(key).cloned();
+        own.unwrap_or_else(|| called(name))
+    }
+
     fn private(&self, key: &str, home: bool) -> bool {
         self.private.get(key).copied().unwrap_or(home)
     }
@@ -148,9 +158,14 @@ fn points_path(lib: &Library) -> PathBuf {
     lib.recipes_dir().join("spot-locations.json")
 }
 
+fn labels_path(lib: &Library) -> PathBuf {
+    lib.recipes_dir().join("place-labels.json")
+}
+
 fn load(lib: &Library) -> Result<Kept, LibraryError> {
     let mut kept: Kept = read(&path(lib))?;
     kept.points = read(&points_path(lib))?;
+    kept.labels = read(&labels_path(lib))?;
     Ok(kept)
 }
 
@@ -165,10 +180,13 @@ fn read<T: Default + serde::de::DeserializeOwned>(at: &Path) -> Result<T, Librar
 fn change(lib: &Library, f: impl FnOnce(&mut Kept)) -> Result<(), LibraryError> {
     let _one = FILE.lock().unwrap_or_else(|p| p.into_inner());
     let mut k = load(lib)?;
-    let points = k.points.clone();
+    let (points, labels) = (k.points.clone(), k.labels.clone());
     f(&mut k);
     if k.points != points {
         write_json_atomic(&points_path(lib), &k.points)?;
+    }
+    if k.labels != labels {
+        write_json_atomic(&labels_path(lib), &k.labels)?;
     }
     write_json_atomic(&path(lib), &k)
 }
@@ -198,6 +216,9 @@ pub struct Place {
     pub home: bool,
     /// Never looked up; its location and name stay in the library.
     pub private: bool,
+    /// What it is called outside the library while it is private; empty:
+    /// only its city is told.
+    pub called: String,
     /// What is looked for instead of its names.
     pub address: Option<String>,
     /// All its photos and videos.
@@ -469,6 +490,7 @@ pub fn overview(lib: &Library, cat: &Catalog) -> Result<Overview, LibraryError> 
                         name,
                     })
                     .collect(),
+                called: kept.called(&key, g.name.as_deref()),
                 address: g.address,
                 country: g.country,
                 city: g.city,
@@ -555,7 +577,8 @@ pub fn confirm(
 }
 
 /// Keep a place's address (none: its names are looked for) and whether it is
-/// private. With another address a public place is looked up anew: what was
+/// private; and with a `label`, what it is called outside the library while
+/// it is. With another address a public place is looked up anew: what was
 /// decided for the old one is forgotten. No photo's record changes until
 /// [`save`].
 pub fn describe(
@@ -563,6 +586,7 @@ pub fn describe(
     key: &str,
     address: Option<&str>,
     private: bool,
+    label: Option<&str>,
 ) -> Result<(), LibraryError> {
     let address = address.and_then(tidy);
     let home = is_home(&[Some(key)]);
@@ -577,6 +601,14 @@ pub fn describe(
             }
         }
         kept.set_private(key, home, private);
+        if let Some(l) = label {
+            let l = tidy(l).unwrap_or_default();
+            if l == called(key.split('|').nth(2)) {
+                kept.labels.remove(key);
+            } else {
+                kept.labels.insert(key.to_owned(), l);
+            }
+        }
     })
 }
 
@@ -670,6 +702,9 @@ pub fn rename(
                 if let Some(d) = kept.decisions.get(from).cloned() {
                     kept.decisions.entry(to_key.clone()).or_insert(d);
                 }
+                if let Some(l) = kept.labels.get(from).cloned() {
+                    kept.labels.entry(to_key.clone()).or_insert(l);
+                }
                 if let Some(s) = kept.spots.get(from).cloned() {
                     let there = kept.spots.entry(to_key.clone()).or_default();
                     *there = tidy_spots(there.iter().cloned().chain(s));
@@ -713,6 +748,7 @@ pub fn rename(
                 kept.decisions.remove(from);
                 kept.private.remove(from);
                 kept.spots.remove(from);
+                kept.labels.remove(from);
                 kept.points.at.remove(from);
             })?;
         }
@@ -842,30 +878,343 @@ fn edit(lib: &Library, cat: &mut Catalog, ids: &[AssetId], c: &Change, out: &mut
         .extend(failed.into_iter().map(|(id, e)| (id, e.to_string())));
 }
 
-/// `keywords` as they may leave the library: without the place of a photo
-/// whose place is private.
-pub fn shown(lib: &Library, keywords: Vec<AssetTag>) -> Result<Vec<AssetTag>, LibraryError> {
-    let is_place = |t: &AssetTag| {
-        t.path
-            .segments()
-            .first()
-            .is_some_and(|s| name_key(s) == name_key(PLACE_TAG))
+/// What a private place is called outside the library unless the user says
+/// otherwise: a home is "Home", or "Alice's Home" for "Alice B's Apartment",
+/// so no surname is told. Empty when it is not clearly someone's home: then
+/// only its city is told.
+fn called(name: Option<&str>) -> String {
+    let words: Vec<String> = name
+        .unwrap_or_default()
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+    let (Some(first), Some(last)) = (words.first(), words.last()) else {
+        return String::new();
     };
-    let of = |kind: &str| {
+    let last = last.to_lowercase();
+    let first_low = first.to_lowercase();
+    let is_dwelling = ["home", "house", "condo", "flat", "villa", "residence"]
+        .contains(&last.as_str())
+        || last.starts_with("apart")
+        || last.starts_with("appart");
+    if first_low == "home" {
+        return "Home".into();
+    }
+    if !is_dwelling || words.len() == 1 {
+        return String::new();
+    }
+    if ["my", "our", "the"].contains(&first_low.as_str()) {
+        return if last == "home" { "Home" } else { "" }.into();
+    }
+    let who = first.replace('\u{2019}', "'");
+    if who.ends_with("'s") || who.ends_with("s'") {
+        format!("{} Home", titled(&who))
+    } else {
+        format!("{}'s Home", titled(&who))
+    }
+}
+
+/// With its first letter large.
+fn titled(word: &str) -> String {
+    let mut c = word.chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
+}
+
+/// A country's names, and its provinces or states with their codes.
+type Regions = (
+    &'static [&'static str],
+    &'static [(&'static str, &'static str)],
+);
+
+/// The provinces and states that addresses are written with.
+const REGIONS: [Regions; 3] = [
+    (
+        &["canada"],
+        &[
+            ("Alberta", "AB"),
+            ("British Columbia", "BC"),
+            ("Manitoba", "MB"),
+            ("New Brunswick", "NB"),
+            ("Newfoundland and Labrador", "NL"),
+            ("Northwest Territories", "NT"),
+            ("Nova Scotia", "NS"),
+            ("Nunavut", "NU"),
+            ("Ontario", "ON"),
+            ("Prince Edward Island", "PE"),
+            ("Quebec", "QC"),
+            ("Saskatchewan", "SK"),
+            ("Yukon", "YT"),
+        ],
+    ),
+    (
+        &["united states", "united states of america", "usa", "us"],
+        &[
+            ("Alabama", "AL"),
+            ("Alaska", "AK"),
+            ("Arizona", "AZ"),
+            ("Arkansas", "AR"),
+            ("California", "CA"),
+            ("Colorado", "CO"),
+            ("Connecticut", "CT"),
+            ("Delaware", "DE"),
+            ("District of Columbia", "DC"),
+            ("Florida", "FL"),
+            ("Georgia", "GA"),
+            ("Hawaii", "HI"),
+            ("Idaho", "ID"),
+            ("Illinois", "IL"),
+            ("Indiana", "IN"),
+            ("Iowa", "IA"),
+            ("Kansas", "KS"),
+            ("Kentucky", "KY"),
+            ("Louisiana", "LA"),
+            ("Maine", "ME"),
+            ("Maryland", "MD"),
+            ("Massachusetts", "MA"),
+            ("Michigan", "MI"),
+            ("Minnesota", "MN"),
+            ("Mississippi", "MS"),
+            ("Missouri", "MO"),
+            ("Montana", "MT"),
+            ("Nebraska", "NE"),
+            ("Nevada", "NV"),
+            ("New Hampshire", "NH"),
+            ("New Jersey", "NJ"),
+            ("New Mexico", "NM"),
+            ("New York", "NY"),
+            ("North Carolina", "NC"),
+            ("North Dakota", "ND"),
+            ("Ohio", "OH"),
+            ("Oklahoma", "OK"),
+            ("Oregon", "OR"),
+            ("Pennsylvania", "PA"),
+            ("Rhode Island", "RI"),
+            ("South Carolina", "SC"),
+            ("South Dakota", "SD"),
+            ("Tennessee", "TN"),
+            ("Texas", "TX"),
+            ("Utah", "UT"),
+            ("Vermont", "VT"),
+            ("Virginia", "VA"),
+            ("Washington", "WA"),
+            ("West Virginia", "WV"),
+            ("Wisconsin", "WI"),
+            ("Wyoming", "WY"),
+        ],
+    ),
+    (
+        &["australia"],
+        &[
+            ("Australian Capital Territory", "ACT"),
+            ("New South Wales", "NSW"),
+            ("Northern Territory", "NT"),
+            ("Queensland", "QLD"),
+            ("South Australia", "SA"),
+            ("Tasmania", "TAS"),
+            ("Victoria", "VIC"),
+            ("Western Australia", "WA"),
+        ],
+    ),
+];
+
+/// The province or state of a city, from what the place search and the
+/// addresses of the places there say; `None` where they do not, or where
+/// addresses go without.
+fn region(kept: &Kept, country: Option<&str>, city: Option<&str>) -> Option<&'static str> {
+    let (country, city) = (name_key(country?), name_key(city?));
+    let known = REGIONS
+        .iter()
+        .find(|(names, _)| names.contains(&country.as_str()))?
+        .1;
+    let there = format!("{country}|{city}|");
+    // The last: a street or county can have a state's name too.
+    let named = |text: &str| {
+        text.rsplit(',').find_map(|part| {
+            let part = name_key(part).replace('\u{e9}', "e");
+            known.iter().find(|(n, _)| name_key(n) == part).map(|r| r.0)
+        })
+    };
+    // "ON" of "Toronto, ON M5V 3L9": in capitals, as codes are.
+    let coded = |text: &str| {
+        text.rsplit([',', ' '])
+            .find_map(|w| known.iter().find(|(_, c)| *c == w).map(|r| r.0))
+    };
+    let found = kept
+        .decisions
+        .iter()
+        .filter(|(k, _)| k.starts_with(&there))
+        .filter_map(|(_, d)| match d {
+            Decision::Use(s) => named(&s.label),
+            _ => None,
+        });
+    let typed = kept
+        .addresses
+        .iter()
+        .filter(|(k, _)| k.starts_with(&there))
+        .filter_map(|(_, a)| named(a).or_else(|| coded(a)));
+    let mut votes: BTreeMap<&'static str, usize> = BTreeMap::new();
+    for r in found.chain(typed) {
+        *votes.entry(r).or_default() += 1;
+    }
+    votes.into_iter().max_by_key(|(_, n)| *n).map(|(r, _)| r)
+}
+
+/// Where a photo was taken, as it may be told outside the library.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Told {
+    /// The place is private: nothing here says where in its city it is, and
+    /// a file sent must not either.
+    pub private: bool,
+    pub spot: Option<String>,
+    /// Of a private place: what it is called instead.
+    pub name: Option<String>,
+    pub city: Option<String>,
+    pub region: Option<String>,
+    pub country: Option<String>,
+    /// Never of a private place.
+    pub at: Option<(f64, f64)>,
+}
+
+fn is_place(t: &AssetTag) -> bool {
+    let s = t.path.segments();
+    s.first()
+        .is_some_and(|s| name_key(s) == name_key(PLACE_TAG))
+}
+
+/// Where `asset` was taken, from its `keywords`, as it may be told.
+pub fn told(
+    lib: &Library,
+    cat: &Catalog,
+    asset: AssetId,
+    keywords: &[AssetTag],
+) -> Result<Told, LibraryError> {
+    let all = |kind: &str| -> Vec<String> {
         keywords
             .iter()
             .filter(|t| t.source == TagSource::User && is_place(t))
             .filter(|t| t.path.segments().len() > 2)
             .filter(|t| name_key(&t.path.segments()[1]) == name_key(kind))
             .map(|t| t.path.segments()[2..].join("|"))
-            .max()
+            .collect()
     };
-    let [country, city, name] = PLACE_KINDS.map(of);
-    let at = [country.as_deref(), city.as_deref(), name.as_deref()];
-    if load(lib)?.private(&key(at[0], at[1], at[2]), is_home(&at)) {
-        return Ok(keywords.into_iter().filter(|t| !is_place(t)).collect());
+    let [countries, cities, names] = PLACE_KINDS.map(all);
+    let last = |v: &[String]| v.iter().max().cloned();
+    let (country, city, name) = (last(&countries), last(&cities), last(&names));
+    let kept = load(lib)?;
+    let k = key(country.as_deref(), city.as_deref(), name.as_deref());
+    // One private name is enough, should a photo have two.
+    let hidden = |n: Option<&str>| {
+        let k = key(country.as_deref(), city.as_deref(), n);
+        kept.private(&k, is_home(&[country.as_deref(), city.as_deref(), n]))
+    };
+    let private = hidden(name.as_deref()) || names.iter().any(|n| hidden(Some(n)));
+    let mut out = Told {
+        private,
+        region: region(&kept, country.as_deref(), city.as_deref()).map(str::to_owned),
+        city,
+        country,
+        ..Told::default()
+    };
+    if private {
+        out.name = Some(kept.called(&k, name.as_deref())).filter(|n| !n.is_empty());
+        return Ok(out);
     }
-    Ok(keywords)
+    let spot = last(&all(PLACE_SPOT));
+    let own = spot
+        .as_deref()
+        .and_then(|s| kept.points.at.get(&k)?.get(&name_key(s)).copied());
+    // Not the location the catalog has from a place name: it can be from
+    // before the photo got this place, and that one may be private.
+    let camera = cat.read(|tx| camera_only(tx, tx.assets().require(asset)?.gps))?;
+    let city_found = match (&out.city, &out.country) {
+        (Some(c), Some(l)) => kept.answers.get(&format!("{}, {}", c.trim(), l.trim())),
+        _ => None,
+    };
+    let of_city = |s: &Spot| city_found.into_iter().flatten().any(|f| f.label == s.label);
+    out.at = match (camera, own, kept.decisions.get(&k)) {
+        (Some(g), ..) => Some((g.lat, g.lon)),
+        (_, Some(p), _) => Some(p),
+        // Accepted at its city, for want of its own: not where it is.
+        (.., Some(Decision::Use(s))) if name.is_none() || !of_city(s) => Some((s.lat, s.lon)),
+        _ => None,
+    }
+    .filter(|_| out.city.is_some() || name.is_some());
+    (out.spot, out.name) = (spot, name);
+    Ok(out)
+}
+
+/// The parts of `text`, but for those that `later` say again:
+/// "Runway 06R, Mississauga" within Mississauga is "Runway 06R".
+fn without(text: &str, later: &[&Option<String>]) -> Option<String> {
+    let said: Vec<String> = later
+        .iter()
+        .filter_map(|v| v.as_deref())
+        .flat_map(|v| v.split(','))
+        .map(name_key)
+        .collect();
+    let left: Vec<&str> = text
+        .split(',')
+        .map(str::trim)
+        .filter(|p| !p.is_empty() && !said.contains(&name_key(p)))
+        .collect();
+    (!left.is_empty()).then(|| left.join(", "))
+}
+
+impl Told {
+    /// From the spot to the country, each thing said once.
+    fn steps(&self) -> [(&'static str, Option<String>); 5] {
+        let (n, c, r, l) = (&self.name, &self.city, &self.region, &self.country);
+        let step = |v: &Option<String>, later: &[&Option<String>]| {
+            v.as_deref().and_then(|v| without(v, later))
+        };
+        [
+            (PLACE_SPOT, step(&self.spot, &[n, c, r, l])),
+            (PLACE_KINDS[2], step(n, &[c, r, l])),
+            (PLACE_KINDS[1], step(c, &[r, l])),
+            ("Region", step(r, &[l])),
+            (PLACE_KINDS[0], step(l, &[])),
+        ]
+    }
+
+    /// `Taken at Runway 06R, Pearson Airport, Mississauga, Ontario, Canada
+    /// (43.65658, -79.62265).`; `None` with nothing to say.
+    pub fn sentence(&self) -> Option<String> {
+        let steps = self.steps();
+        let within = steps[0].1.is_some() || steps[1].1.is_some();
+        let at: Vec<String> = steps.into_iter().filter_map(|s| s.1).collect();
+        if at.is_empty() {
+            return None;
+        }
+        let point = self
+            .at
+            .filter(|_| !self.private)
+            .map(|(lat, lon)| format!(" ({lat:.5}, {lon:.5})"))
+            .unwrap_or_default();
+        let at = at.join(", ");
+        let how = if within { "at" } else { "in" };
+        Some(format!("Taken {how} {at}{point}."))
+    }
+
+    /// `keywords` with the place as it may be told in place of their own, or
+    /// without any when it is not `wanted`.
+    pub fn keywords(
+        &self,
+        keywords: Vec<AssetTag>,
+        wanted: bool,
+    ) -> Result<Vec<AssetTag>, CatalogError> {
+        let mut out: Vec<AssetTag> = keywords.into_iter().filter(|t| !is_place(t)).collect();
+        if wanted {
+            for (kind, v) in self.steps() {
+                if let Some(v) = v {
+                    let path = TagPath::new([PLACE_TAG, kind, &v.replace('|', " ")])?;
+                    out.push(AssetTag::user(path));
+                }
+            }
+        }
+        Ok(out)
+    }
 }
 
 /// When the next question may be asked.

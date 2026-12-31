@@ -107,17 +107,20 @@ impl Aircraft {
     }
 }
 
-/// The description to suggest: the sentence about the aircraft, then the
+/// The description to suggest: the sentence about the aircraft, the one
+/// about where it was taken ([`crate::geotag::Told::sentence`]), then the
 /// photo's comment (either alone when the other is empty).
-pub fn description(aircraft: &Aircraft, comment: &str) -> String {
-    [
-        aircraft.description().unwrap_or_default(),
-        comment.trim().to_owned(),
-    ]
-    .into_iter()
-    .filter(|s| !s.is_empty())
-    .collect::<Vec<_>>()
-    .join("\n\n")
+pub fn description(aircraft: &Aircraft, place: Option<String>, comment: &str) -> String {
+    let about = [aircraft.description(), place]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" ");
+    [about, comment.trim().to_owned()]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n")
 }
 
 #[cfg(test)]
@@ -197,11 +200,20 @@ mod tests {
     fn the_comment_follows_the_sentence() {
         let a = Aircraft::of(&kw(&["Aircraft|Registration|C-FDUY"]));
         assert_eq!(
-            description(&a, "  Evening light  "),
+            description(&a, None, "  Evening light  "),
             "Registration C-FDUY.\n\nEvening light"
         );
-        assert_eq!(description(&a, ""), "Registration C-FDUY.");
-        assert_eq!(description(&Aircraft::default(), "Hi"), "Hi");
-        assert_eq!(description(&Aircraft::default(), ""), "");
+        let at = Some("Taken in Toronto.".to_owned());
+        assert_eq!(
+            description(&a, at.clone(), "Hi"),
+            "Registration C-FDUY. Taken in Toronto.\n\nHi"
+        );
+        assert_eq!(
+            description(&Aircraft::default(), at, ""),
+            "Taken in Toronto."
+        );
+        assert_eq!(description(&a, None, ""), "Registration C-FDUY.");
+        assert_eq!(description(&Aircraft::default(), None, "Hi"), "Hi");
+        assert_eq!(description(&Aircraft::default(), None, ""), "");
     }
 }

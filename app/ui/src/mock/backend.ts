@@ -781,6 +781,7 @@ function mockPlaces(): GeotagPlaceDto[] {
     name,
     home,
     private: home,
+    called: home ? "Home" : "",
     address: null,
     all: items,
     items,
@@ -3395,6 +3396,7 @@ export function installMock(): void {
             }
             p.address = a.address as string | null;
             p.private = a.private as boolean;
+            if (a.called !== null) p.called = String(a.called);
           }
           return null;
         }
@@ -4249,7 +4251,27 @@ export function installMock(): void {
             items: ids.map((i) => {
               const id = `a${i}`;
               const it = all[i];
-              const kw = [...(st.keywords.get(i) ?? []), "Aircraft|Registration|C-FEJC"];
+              const its = [...(st.keywords.get(i) ?? []), "Aircraft|Registration|C-FEJC"];
+              // As geotag::told does: of home its city and "Home" only.
+              const at = (kind: string) =>
+                its.find((k) => k.startsWith(`Place|${kind}|`))?.split("|")[2];
+              const home = its.some((k) => k.startsWith("Place|") && /home/i.test(k));
+              const where: [string, string | undefined][] = [
+                ["Spot", home ? undefined : at("Spot")],
+                ["Name", home ? "Home" : at("Name")],
+                ["City", at("City")],
+                ["Region", at("City") === "Toronto" ? "Ontario" : undefined],
+                ["Country", at("Country")],
+              ];
+              const kw = its.filter((k) => !k.startsWith("Place|"));
+              if (a.place) for (const [kind, v] of where) if (v) kw.push(`Place|${kind}|${v}`);
+              const told = where.map(([, v]) => v).filter(Boolean);
+              const taken =
+                a.placeText && told.length > 0
+                  ? `Taken ${where[0][1] || where[1][1] ? "at" : "in"} ${told.join(", ")}${
+                      home ? "" : " (43.64257, -79.38706)"
+                    }.`
+                  : "";
               const tags: string[] = [];
               for (const k of kw) {
                 const segs = k.split("|");
@@ -4286,7 +4308,7 @@ export function installMock(): void {
                 name: `${id}.ARW`,
                 thumb: null,
                 title: reg ? (airline ? `${airline} - ${reg}` : reg) : id,
-                description,
+                description: [description, taken].filter(Boolean).join(" "),
                 tags: [...new Set(tags)],
                 video: it?.kind === "video",
                 uploads: st.flickr.uploads.get(id) ?? [],

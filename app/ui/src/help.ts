@@ -208,7 +208,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       "Places are listed by country, then city, then place. Type in Find a place to see only those with these words in their name, city, country, address or spots. Choose List by what to do next to see together the places to check, or those not found.",
       "Untick any place you do not want looked up, then click Look up. Only the names of the places, or their address if you gave one, are sent to OpenStreetMap, one at a time; it is free. Each place is looked up once and remembered.",
       "Click Edit… on a place to give it an address, which is looked for instead of its name, or to change its country, city or place name. A new name goes on every photo and video that has the place. A new city changes only that place; tick the box to change the city's other places too, such as when the city was misspelled.",
-      "In Edit…, choose Public or Private. A private place is never looked up online, its location stays in Keepsake and out of the sidecar files, and the place is left out of the tags suggested for Flickr. Places with “home” in them are private until you choose Public.",
+      "In Edit…, choose Public or Private. A private place is never looked up online, its location stays in Keepsake and out of the sidecar files, and on Flickr it is only its city and what you call it, such as Home or Alice's Home (Called on Flickr, in Edit…). Places with “home” in them are private until you choose Public.",
       "To put a private place on the map, click Coordinates… and paste its spot, then Save. A location the camera wrote inside a photo file stays in that file.",
       "Compare what was found with your own words. Show on map opens the spot in your browser. Click Accept if it is right, or Coordinates… to paste better ones from a map. No location leaves the place out.",
       "Click Save to give the photos their location. It goes in Keepsake's library and the sidecar files; your photo files are not changed, and a location saved by the camera is kept.",
@@ -425,6 +425,8 @@ export const HELP_TOPICS: HelpTopic[] = [
     steps: [
       "Sign in to Flickr in Settings → Flickr.",
       "Select photos, right-click → Upload to Flickr…, and choose who can see them.",
+      "Location as tags adds the spot, place name, city, province or state, and country. Location in the description says where the photo was taken, with coordinates. Untick either to leave it out; you can also change the text and tags of each photo.",
+      "A photo from a private place shows only its city, province and country, and what you call the place, such as Home. Its coordinates, spot and address are never sent, and a location your camera saved is taken out of the copy that goes to Flickr.",
       "For group suggestions, first open Tools → Report → Flickr → Groups and click Download my groups. Do it again now and then, as you add photos to groups.",
       "Then choose Public in the upload window. Under each photo are the groups it fits, with the tags that say so. Tick the ones you want, or pick Another group….",
       "Once a photo is uploaded, it goes in the groups you ticked. Some groups have an admin check it first. When a group takes no more for now, the window says so.",

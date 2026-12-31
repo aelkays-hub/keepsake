@@ -192,6 +192,8 @@ pub fn flickr_prepare(
     camera: bool,
     machine: bool,
     parents: bool,
+    place: bool,
+    place_text: bool,
 ) -> CmdResult<FlickrPrepareDto> {
     let mut ids: Vec<AssetId> = Vec::new();
     for id in crate::edit::resolve(&state, &selection)? {
@@ -206,6 +208,8 @@ pub fn flickr_prepare(
         camera,
         machine,
         parents,
+        place,
+        place_text,
     };
     let open = state.open()?;
     let mut items = Vec::new();

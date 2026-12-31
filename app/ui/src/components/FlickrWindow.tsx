@@ -44,12 +44,20 @@ interface Options {
   camera: boolean;
   machine: boolean;
   parents: boolean;
+  place: boolean;
+  placeText: boolean;
 }
 
 export function FlickrWindow() {
   const { s, dispatch } = useUi();
   const job = s.flickr;
-  const [opts, setOpts] = useState<Options>({ camera: true, machine: false, parents: false });
+  const [opts, setOpts] = useState<Options>({
+    camera: true,
+    machine: false,
+    parents: false,
+    place: true,
+    placeText: true,
+  });
   const [data, setData] = useState<FlickrPrepareDto | null>(null);
   const [privacy, setPrivacy] = useState<PrivacyId>(DEFAULT_PRIVACY);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
@@ -251,6 +259,24 @@ export function FlickrWindow() {
               ))}
             </fieldset>
             <div className="fl-options">
+              <label title="Spot, place name, city, province or state, and country. Of a private place only its city and what you call it, such as Home">
+                <input
+                  type="checkbox"
+                  checked={opts.place}
+                  onChange={(e) => setOpts({ ...opts, place: e.target.checked })}
+                  data-testid="fl-opt-place"
+                />{" "}
+                Location as tags
+              </label>
+              <label title="Where it was taken, with coordinates. A private place never shows its coordinates">
+                <input
+                  type="checkbox"
+                  checked={opts.placeText}
+                  onChange={(e) => setOpts({ ...opts, placeText: e.target.checked })}
+                  data-testid="fl-opt-place-text"
+                />{" "}
+                Location in the description
+              </label>
               <label>
                 <input
                   type="checkbox"
