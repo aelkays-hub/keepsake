@@ -62,7 +62,7 @@ pub use jobs::{Job, JobCounts, JobState, Jobs, NewJob, Priority};
 pub use labels::Labels;
 pub use meta::Meta;
 pub use name_tree::{NameTreeMonth, NameTreeNode, NameTreeYear};
-pub use place_report::{PlaceReport, PlaceRow, Places};
+pub use place_report::{PlaceReport, PlaceRow, PlacedItem, Places};
 pub use recipes::Recipes;
 pub use renditions::Renditions;
 pub use report::{DriveRow, LibraryReport, Report, ReportRow, UNKNOWN};

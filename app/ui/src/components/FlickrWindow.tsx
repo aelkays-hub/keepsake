@@ -3,12 +3,15 @@
 // family or private) and checks each photo's tags (its keywords, and its
 // camera and lens) before anything is sent. The uploads run in the
 // background, one photo at a time; this window shows how each went and
-// links to it on Flickr. A photo already uploaded says so and is not
+// links to it on Flickr. Public photos can go in the user's groups they
+// fit (ADR-105), when ticked. A photo already uploaded says so and is not
 // ticked.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { api, fileUrl } from "../api";
+import type { FlickrFitDto } from "../bindings/FlickrFitDto";
+import type { FlickrGroupDto } from "../bindings/FlickrGroupDto";
 import type { FlickrItemDto } from "../bindings/FlickrItemDto";
 import type { FlickrPrepareDto } from "../bindings/FlickrPrepareDto";
 import type { FlickrProgressDto } from "../bindings/FlickrProgressDto";
@@ -26,8 +29,16 @@ import {
   type TagEdits,
 } from "../flickr";
 import { useUi } from "../state";
+import { FlickrGroupPicker } from "./FlickrGroupPicker";
 
 const POLL_MS = 1500;
+const NONE: ReadonlySet<string> = new Set();
+const GROUP_STATE: Record<string, string> = {
+  waiting: "waiting…",
+  added: "added",
+  with_admin: "waiting for the group's admin",
+  refused: "not added",
+};
 
 interface Options {
   camera: boolean;
@@ -46,6 +57,9 @@ export function FlickrWindow() {
   const [titles, setTitles] = useState<Map<string, string>>(new Map());
   const [descriptions, setDescriptions] = useState<Map<string, string>>(new Map());
   const [forAll, setForAll] = useState("");
+  const [groups, setGroups] = useState<FlickrGroupDto[]>([]);
+  const [fits, setFits] = useState<Map<string, FlickrFitDto[]>>(new Map());
+  const [picked, setPicked] = useState<Map<string, Set<string>>>(new Map());
   const [sent, setSent] = useState<string[] | null>(null);
   const [progress, setProgress] = useState<FlickrProgressDto | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -64,6 +78,8 @@ export function FlickrWindow() {
     setProgress(null);
     setProblem(null);
     setForAll("");
+    setFits(new Map());
+    setPicked(new Map());
     setPrivacy(DEFAULT_PRIVACY);
     primed.current = false;
     if (job) box.current?.focus();
@@ -116,6 +132,34 @@ export function FlickrWindow() {
     (it: FlickrItemDto) => finalTags(it.tags, edits.get(it.id) ?? noEdits),
     [edits],
   );
+  // The user's groups, and which of them each photo fits as its title and
+  // tags are now. Asked a moment after the last change.
+  useEffect(() => {
+    if (!job) return;
+    let live = true;
+    api
+      .flickrGroups()
+      .then((r) => live && setGroups(r.groups))
+      .catch((e) => live && setProblem(String(e)));
+    return () => {
+      live = false;
+    };
+  }, [job]);
+  useEffect(() => {
+    const ask = items.filter((i) => !i.video);
+    if (sent || privacy !== "public" || groups.length === 0 || ask.length === 0) return;
+    let live = true;
+    const t = window.setTimeout(() => {
+      api
+        .flickrGroupsFor(ask.map((i) => ({ title: titles.get(i.id) ?? i.title, tags: tagsOf(i) })))
+        .then((r) => live && setFits(new Map(ask.map((i, n) => [i.id, r[n] ?? []]))))
+        .catch((e) => live && setProblem(String(e)));
+    }, 300);
+    return () => {
+      live = false;
+      window.clearTimeout(t);
+    };
+  }, [items, titles, tagsOf, groups, privacy, sent]);
   if (!job) return null;
   const status = data?.status;
   const ready = !!status?.hasApp && !!status?.signedIn;
@@ -130,6 +174,7 @@ export function FlickrWindow() {
       title: titles.get(i.id) ?? i.title,
       description: descriptions.get(i.id) ?? i.description,
       tags: tagsOf(i),
+      groups: privacy === "public" ? [...(picked.get(i.id) ?? [])] : [],
     }));
     api
       .flickrUpload(req, privacy)
@@ -234,6 +279,13 @@ export function FlickrWindow() {
                 Parent keywords too
               </label>
             </div>
+            {ready && (privacy !== "public" || groups.length === 0) && (
+              <p className="muted" data-testid="fl-groups-hint">
+                {privacy !== "public"
+                  ? "Choose Public to see which of your Flickr groups each photo fits."
+                  : "For group suggestions, first download your groups in Tools → Report → Flickr → Groups."}
+              </p>
+            )}
             <form
               className="row fl-for-all"
               onSubmit={(e) => {
@@ -365,6 +417,22 @@ export function FlickrWindow() {
                         {tags.length === 0 && <li className="muted">No tags</li>}
                       </ul>
                       {!locked && <AddTag onAdd={(t) => edit(it.id, (x) => addTags(x, t))} />}
+                      {!locked && privacy === "public" && fits.has(it.id) && (
+                        <FlickrGroupPicker
+                          groups={groups}
+                          fits={fits.get(it.id) ?? []}
+                          picked={picked.get(it.id) ?? NONE}
+                          onPick={(ids, on) =>
+                            setPicked((m) => {
+                              const n = new Set(m.get(it.id));
+                              for (const id of ids)
+                                if (on) n.add(id);
+                                else n.delete(id);
+                              return new Map(m).set(it.id, n);
+                            })
+                          }
+                        />
+                      )}
                     </>
                   )}
                   {pr && (
@@ -387,6 +455,16 @@ export function FlickrWindow() {
                         </>
                       )}
                     </p>
+                  )}
+                  {pr && pr.groups.length > 0 && pr.state !== "none" && (
+                    <ul className="fl-in-groups" data-testid="fl-in-groups">
+                      {pr.groups.map((g) => (
+                        <li key={g.name} className={g.state === "refused" ? "error" : ""}>
+                          {g.name}: {GROUP_STATE[g.state] ?? g.state}
+                          {g.why ? ` (${g.why})` : ""}
+                        </li>
+                      ))}
+                    </ul>
                   )}
                 </div>
               </li>

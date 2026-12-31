@@ -4,15 +4,19 @@
 //! uploads. The work is in `keepsake_core::flickr`; uploads run in the
 //! render service's Flickr worker.
 
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use keepsake_core::catalog::AssetId;
+use keepsake_core::flickr::groups::{self, Standing};
 use keepsake_core::flickr::{self, Account, App, Flickr, Pending, Privacy, Request, TagOptions};
 use keepsake_platform::secrets::{self, FLICKR_KEY, FLICKR_SECRET, FLICKR_SIGN_IN};
 use tauri::{AppHandle, State};
 
 use crate::api::{
-    FlickrAccountDto, FlickrAccountPhotoDto, FlickrDayDto, FlickrItemDto, FlickrMonthDto,
+    FlickrAccountDto, FlickrAccountPhotoDto, FlickrAskDto, FlickrDayDto, FlickrFitDto,
+    FlickrGroupDto, FlickrGroupsDto, FlickrInGroupDto, FlickrItemDto, FlickrMonthDto,
     FlickrPrepareDto, FlickrProgressDto, FlickrProgressItemDto, FlickrRequestDto, FlickrStatusDto,
     FlickrUploadDto, FlickrYearDto, Selection,
 };
@@ -208,7 +212,7 @@ pub fn flickr_prepare(
     {
         let cat = open.cat()?;
         for id in &ids {
-            let p = flickr::prepare(&cat, *id, opts).map_err(err)?;
+            let p = flickr::prepare(&open.lib, &cat, *id, opts).map_err(err)?;
             let (_, thumb) = crate::aircraft::photo_of(&cat, &open.cache, *id)?;
             items.push(FlickrItemDto {
                 id: id.to_string(),
@@ -248,15 +252,29 @@ pub fn flickr_upload(
     if app_keys().is_none() {
         return Err("Add your Flickr API key and secret in Settings → Flickr first.".into());
     }
-    if account().is_none() {
-        return Err("Sign in to Flickr in Settings → Flickr first.".into());
-    }
     if items.is_empty() {
         return Err("Tick the photos to upload first.".into());
     }
+    let acc = account().ok_or("Sign in to Flickr in Settings → Flickr first.")?;
+    let open = state.open()?;
+    let names: HashMap<String, String> = groups::load(&open.lib, &acc.nsid)
+        .map_err(err)?
+        .groups
+        .into_iter()
+        .map(|g| (g.id, g.name))
+        .collect();
     let mut requests = Vec::new();
+    let mut wanted = Vec::new();
     for it in &items {
         let asset: AssetId = convert::id(&it.id, "asset")?;
+        // A photo only some may see is not shown to a group.
+        let of = it
+            .groups
+            .iter()
+            .filter(|_| privacy == Privacy::Public)
+            .filter_map(|id| names.get(id).map(|n| (id.clone(), n.clone())))
+            .collect();
+        wanted.push((asset, of));
         requests.push(Request {
             asset,
             title: it.title.clone(),
@@ -264,7 +282,8 @@ pub fn flickr_upload(
             tags: it.tags.clone(),
         });
     }
-    let open = state.open()?;
+    // First: the worker may be done with a photo at once.
+    groups::want(&open.lib, &acc.nsid, wanted).map_err(err)?;
     let n = {
         let mut cat = open.writer()?;
         flickr::enqueue(&mut cat, &requests, privacy).map_err(err)?
@@ -283,6 +302,7 @@ pub fn flickr_upload_status(
     let ids = convert::ids(&ids)?;
     let open = state.open()?;
     let cat = open.cat()?;
+    let mut wanted = groups::wanted(&open.lib, &ids).map_err(err)?;
     let mut pending = 0;
     let mut items = Vec::new();
     for id in &ids {
@@ -294,7 +314,9 @@ pub fn flickr_upload_status(
             Up::Failed(e) => ("failed", None, Some(e)),
             Up::None => ("none", None, None),
         };
-        if matches!(st, "waiting" | "retrying" | "uploading") {
+        let of = wanted.remove(id).map(|w| w.groups).unwrap_or_default();
+        let going = of.iter().any(|g| g.standing == Standing::Waiting);
+        if matches!(st, "waiting" | "retrying" | "uploading") || (st == "done" && going) {
             pending += 1;
         }
         items.push(FlickrProgressItemDto {
@@ -302,6 +324,20 @@ pub fn flickr_upload_status(
             state: st.to_owned(),
             url,
             error,
+            groups: of
+                .into_iter()
+                .map(|g| FlickrInGroupDto {
+                    name: g.name,
+                    state: match g.standing {
+                        Standing::Waiting => "waiting",
+                        Standing::Added => "added",
+                        Standing::WithAdmin => "with_admin",
+                        Standing::Refused => "refused",
+                    }
+                    .to_owned(),
+                    why: g.why,
+                })
+                .collect(),
         });
     }
     Ok(FlickrProgressDto { pending, items })
@@ -312,9 +348,203 @@ pub fn flickr_upload_status(
 pub fn flickr_upload_stop(state: State<'_, AppState>, ids: Vec<String>) -> CmdResult<()> {
     let ids = convert::ids(&ids)?;
     let open = state.open()?;
+    groups::stop(&open.lib, &ids).map_err(err)?;
     let mut cat = open.writer()?;
     flickr::stop(&mut cat, &ids).map_err(err)?;
     Ok(())
+}
+
+/// How reading the groups stands.
+struct GroupsRead {
+    reading: bool,
+    done: u64,
+    total: u64,
+    error: Option<String>,
+}
+
+static GROUPS: Mutex<GroupsRead> = Mutex::new(GroupsRead {
+    reading: false,
+    done: 0,
+    total: 0,
+    error: None,
+});
+static GROUPS_STOP: AtomicBool = AtomicBool::new(false);
+
+fn groups_now() -> std::sync::MutexGuard<'static, GroupsRead> {
+    GROUPS.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// Report → Flickr → Groups (ADR-105): the user's groups as last read.
+#[tauri::command(async)]
+pub fn flickr_groups(state: State<'_, AppState>) -> CmdResult<FlickrGroupsDto> {
+    let acc = account();
+    let kept = match &acc {
+        Some(a) => groups::load(&state.open()?.lib, &a.nsid).map_err(err)?,
+        None => groups::Kept::default(),
+    };
+    let n = groups_now();
+    Ok(FlickrGroupsDto {
+        signed_in: acc.is_some(),
+        username: acc.map(|a| a.username),
+        reading: n.reading,
+        done: n.done,
+        total: n.total,
+        error: n.error.clone(),
+        read_at: kept
+            .groups
+            .iter()
+            .filter_map(|g| g.read_ms)
+            .min()
+            .and_then(chrono::DateTime::from_timestamp_millis)
+            .map(|t| {
+                t.with_timezone(&chrono::Local)
+                    .format("%Y-%m-%d %H:%M")
+                    .to_string()
+            }),
+        groups: kept
+            .groups
+            .into_iter()
+            .map(|g| FlickrGroupDto {
+                url: g.url(),
+                limit: groups::limit_text(&g),
+                room: g.room(),
+                yours: g.own.len() as u64,
+                read: g.read_ms.is_some(),
+                id: g.id,
+                name: g.name,
+                mine: g.mine,
+                invite_only: g.invite_only,
+                members: g.members,
+                photos: g.photos,
+                moderated: g.moderated,
+                problem: g.problem,
+            })
+            .collect(),
+    })
+}
+
+/// Read the groups from Flickr in the background (`again`: all of them,
+/// else those not read yet): follow with `flickr_groups`.
+#[tauri::command(async)]
+pub fn flickr_groups_read(state: State<'_, AppState>, again: bool) -> CmdResult<()> {
+    let app = app_keys().ok_or("Add your Flickr API key and secret in Settings → Flickr first.")?;
+    let acc = account().ok_or("Sign in to Flickr in Settings → Flickr first.")?;
+    let lib = state.open()?.lib.clone();
+    {
+        let mut n = groups_now();
+        if n.reading {
+            return Ok(());
+        }
+        *n = GroupsRead {
+            reading: true,
+            done: 0,
+            total: 0,
+            error: None,
+        };
+    }
+    GROUPS_STOP.store(false, Ordering::SeqCst);
+    let work = move || -> Result<(), flickr::FlickrError> {
+        let mut kept = groups::load(&lib, &acc.nsid)?;
+        let go = groups::Go {
+            every: groups::EVERY,
+            stop: &GROUPS_STOP,
+        };
+        let mut saved = Ok(());
+        let mut since = 0;
+        let read = groups::read(
+            &client(),
+            &app,
+            &acc,
+            &mut kept,
+            again,
+            &go,
+            &mut |done, kept| {
+                {
+                    let mut n = groups_now();
+                    (n.done, n.total) = (done as u64, kept.groups.len() as u64);
+                }
+                // The list at once, then every few groups.
+                if since % 10 == 0 && saved.is_ok() {
+                    saved = groups::save(&lib, kept);
+                }
+                since += 1;
+            },
+        );
+        // What was read stays, however it ended.
+        if !kept.groups.is_empty() || read.is_ok() {
+            groups::save(&lib, &kept)?;
+        }
+        read.map(drop)
+    };
+    let spawned = std::thread::Builder::new()
+        .name("flickr-groups".into())
+        .spawn(move || {
+            let r = work();
+            let mut n = groups_now();
+            n.reading = false;
+            if let Err(e) = r {
+                tracing::warn!("reading the Flickr groups: {e}");
+                n.error = Some(e.to_string());
+            }
+        });
+    if let Err(e) = spawned {
+        groups_now().reading = false;
+        return Err(err(e));
+    }
+    Ok(())
+}
+
+/// Stop reading: the groups read so far stay.
+#[tauri::command]
+pub fn flickr_groups_stop() {
+    GROUPS_STOP.store(true, Ordering::SeqCst);
+}
+
+/// Write the groups as CSV to `path` (from the save dialog).
+#[tauri::command(async)]
+pub fn flickr_groups_csv(state: State<'_, AppState>, path: String) -> CmdResult<String> {
+    let acc = account().ok_or("Sign in to Flickr in Settings → Flickr first.")?;
+    let mut out = std::path::PathBuf::from(path.trim());
+    if out.as_os_str().is_empty() {
+        return Err("Choose where to save the file.".into());
+    }
+    if out.extension().is_none() {
+        out.set_extension("csv");
+    }
+    let kept = groups::load(&state.open()?.lib, &acc.nsid).map_err(err)?;
+    groups::write_csv(&kept, &out).map_err(err)?;
+    Ok(out.to_string_lossy().into_owned())
+}
+
+/// The groups each photo of the upload window fits, best first. Worked out
+/// on this computer from what was read.
+#[tauri::command(async)]
+pub fn flickr_groups_for(
+    state: State<'_, AppState>,
+    photos: Vec<FlickrAskDto>,
+) -> CmdResult<Vec<Vec<FlickrFitDto>>> {
+    let Some(acc) = account() else {
+        return Ok(vec![Vec::new(); photos.len()]);
+    };
+    let kept = groups::load(&state.open()?.lib, &acc.nsid).map_err(err)?;
+    let photos: Vec<groups::Example> = photos
+        .into_iter()
+        .map(|p| groups::Example {
+            title: p.title,
+            tags: p.tags,
+        })
+        .collect();
+    Ok(groups::suggest(&kept, &photos)
+        .into_iter()
+        .map(|fits| {
+            fits.into_iter()
+                .map(|f| FlickrFitDto {
+                    group: kept.groups[f.group].id.clone(),
+                    why: f.why,
+                })
+                .collect()
+        })
+        .collect())
 }
 
 /// Report → Flickr: the account's photos, read from Flickr and kept in

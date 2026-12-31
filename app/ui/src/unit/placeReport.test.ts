@@ -18,7 +18,8 @@ const row = (
   photos: number,
   first: string | null = null,
   last: string | null = first,
-): PlaceReportRowDto => ({ country, city, name, photos, videos: 1, first, last });
+  spot: string | null = null,
+): PlaceReportRowDto => ({ country, city, name, spot, photos, videos: 1, first, last });
 
 const tree = placeTree([
   row("Canada", "Ottawa", null, 5, "2021-05-01"),
@@ -88,5 +89,22 @@ describe("the location report", () => {
 
   it("names the CSV file by the date", () => {
     expect(placeCsvName(new Date(2026, 11, 29))).toBe("Keepsake places 2026-12-29.csv");
+  });
+});
+
+describe("spots within a place", () => {
+  it("are under it, and open their photos", () => {
+    const [canada] = placeTree([
+      row("Canada", "Toronto", "Pearson", 2, null, null, "Car park"),
+      row("Canada", "Toronto", "Pearson", 3),
+      row("Canada", "Toronto", "CN Tower", 1),
+    ]);
+    const [pearson, tower] = canada.children[0].children;
+    expect([pearson.photos, tower.children]).toEqual([5, []]);
+    expect(labels(pearson.children)).toEqual(["Car park", "No spot"]);
+    const place = ["Place|Country|Canada", "Place|City|Toronto", "Place|Name|Pearson"];
+    expect(pearson.children[0].query).toEqual({ tags: [...place, "Place|Spot|Car park"] });
+    expect(pearson.children[1].query).toEqual({ tags: place, withoutTags: ["Place|Spot"] });
+    expect(placeCounts([canada])).toEqual([1, 1, 2]);
   });
 });

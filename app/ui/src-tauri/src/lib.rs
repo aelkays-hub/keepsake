@@ -19,6 +19,7 @@ mod flight_blanks;
 mod flight_match;
 mod folder_watch;
 mod folders;
+mod geotag;
 mod import;
 mod library_backup;
 mod maintenance;
@@ -311,6 +312,11 @@ pub fn run() {
             flickr::flickr_account_read,
             flickr::flickr_account,
             flickr::flickr_account_day,
+            flickr::flickr_groups,
+            flickr::flickr_groups_read,
+            flickr::flickr_groups_stop,
+            flickr::flickr_groups_csv,
+            flickr::flickr_groups_for,
             suggest::edit_suggestions,
             suggest::edit_suggestions_ask,
             suggest::edit_suggestions_stop,
@@ -348,6 +354,20 @@ pub fn run() {
             faces::faces_not_faces,
             faces::faces_dont_know,
             faces::faces_put_back,
+            geotag::geotag_list,
+            geotag::geotag_service,
+            geotag::geotag_decide,
+            geotag::geotag_describe,
+            geotag::geotag_confirm,
+            geotag::geotag_rename,
+            geotag::geotag_spots,
+            geotag::place_spots,
+            geotag::place_spot_add,
+            geotag::geotag_ask,
+            geotag::geotag_save,
+            geotag::geotag_status,
+            geotag::geotag_stop,
+            geotag::geotag_open,
             names::names_list,
             names::names_together,
             names::names_status,

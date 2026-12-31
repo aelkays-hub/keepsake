@@ -3,4 +3,8 @@
 /**
  * One photo to upload, as the user left it.
  */
-export type FlickrRequestDto = { id: string, title: string, description: string, tags: Array<string>, };
+export type FlickrRequestDto = { id: string, title: string, description: string, tags: Array<string>, 
+/**
+ * The groups to put it in once uploaded (public photos only).
+ */
+groups: Array<string>, };

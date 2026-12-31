@@ -3156,6 +3156,105 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 
 **Measured** in the finished video: what is behind the aircraft now speeds up evenly (12, 13, 14, 15, 16, 18 thousandths of the width each 1/30 s; before 12, 15, 13, 15, 18, 17).
 
-**Not solved:** a camera set to DRO or white balance bracketing saves each press several times. With whole seconds in the photos they look like a burst, and the video stands still, then jumps.
+**Not this:** a video that stands still, then jumps, is of copies (ADR-102).
 
 **Tests.** `a_steady_pace_stays_steady_whatever_the_rate`, `burst_tests.rs`.
+
+## ADR-102 — Bursts: a press saved three times is one photo, told by the pictures
+
+**Status**: Accepted (2026-12-30, product owner: one aircraft's video was "very shifty"; "Fix repeated copies").
+
+**Before.** With DRO or white balance bracketing a camera saves every press three times. ADR-082 counts those once when their times are the same to the thousandth of a second. Cameras that write whole seconds only (A7 III and older) can not be told that way: 12 files of 4 presses in 4 seconds were a burst of 3 a second, and its video stood still, then jumped.
+
+**Decision** (`presses` in `bursts/mod.rs`). Only for runs with whole seconds and a multiple of three photos in every second, what On-device AI keeps of each photo is compared. They are copies when the three of each press are at least 99.3% alike, and the next press at least 2.5 times further off. One of each three is kept, and what is then under 5 photos or 2 a second is no burst. No photo is read, changed or hidden.
+- The second rule keeps bursts of something that hardly moves, where every photo is as alike as the next.
+- Photos not looked at by On-device AI yet are left as they were.
+- The files say it for certain (Sony's `ShutterCount`, `ReleaseMode2`), but the catalog does not have it, and reading it means a schema change and every file again.
+
+**Measured** on a copy of the product owner's library: 15 of 1,006 bursts went, all from one day; the pictures themselves had shown the same 15 aircraft bursts to be copies. The other 991 are as they were. Finding them all takes 2.3 seconds (development build).
+
+**Tests.** `copies_of_a_press_are_told_by_their_pictures`, `a_run_of_copies_is_not_offered_as_a_burst`.
+
+## ADR-103 — Locations from place names, looked up at OpenStreetMap
+
+**Status**: Accepted (2026-12-30, product owner: "I am entering country, city place, can we use these 3 to find the long/lat and tag the photo? Photos that have a home in the place should be excluded"; "online map as long as it is free!"; "Yes, build it" once told the service's rules).
+
+**Decision** (`geotag.rs`, Tools → Place locations).
+- Each distinct place (ADR-092) is asked of OpenStreetMap's Nominatim once, as "name, city, country". A name that is not found is followed by its city, shown as such.
+- Nothing is saved until the user accepted the spot, or pasted coordinates. A place can be left without a location.
+- A place with "home" in its country, city or name, in any case, is never sent and never located (since ADR-104: private until the user says otherwise). The screen lists them. Any other place can be unticked first.
+- A camera's own location is never replaced. Items with a country alone are left out: a country is no spot.
+- A location given here is told from a camera's: its point is kept in the catalog (`library_meta`, no schema change) and the sidecar says `keepsake:LocationFrom="place name"`, so it survives a rebuild. The inspector says "(from the place)". Add route and the flight matching export go on using the camera's locations only.
+- Saving again gives new photos of an accepted place their location, moves those of a corrected place, and takes it off those of a place left out or called home since. The catalog is copied first.
+
+**The service's rules** ([usage policy](https://operations.osmfoundation.org/policies/nominatim/)) and how they are kept: at most one question a second (1.2 s after each answer, one thread for the whole program); a User-Agent naming the application (`Keepsake/<version>`, no address); every answer kept and never asked again; only on the user's click, no typing suggestions; "© OpenStreetMap contributors" on the screen; it can be turned off or changed for another address without a new version (`[places]` in `config.toml`, Place search settings). A refusal ends the run and nothing is sent for at least a minute, or as long as it asks. The data is under the ODbL.
+
+**What is sent**: the words of the places looked up, and nothing else. Show on map opens the spot on openstreetmap.org in the browser.
+
+**Not this**: a place list shipped with Keepsake (cities only, and large); paid map services; filling place names from locations.
+
+**Tests.** `geotag_tests.rs` (with a place search that is not on the internet), `geotag.test.ts`, `place-locations.spec.ts`.
+
+## ADR-104 — Places: an address, public or private, and renaming
+
+**Status**: Accepted (2026-12-31, product owner: "give me the ability to edit the address of a place and an option to make it public or private including the home address"; "also the ability to change a place name and appy it globably to anything using it").
+
+**Decision** (`geotag.rs`, Edit… in Tools → Place locations).
+- **Address.** A place can have one. It is asked of the place search instead of its names. With another address a public place is looked up anew and what was accepted before is forgotten. It is kept in the library's `recipes/place-locations.json` only, never as a keyword.
+- **Public or private.** A place with "home" in it is private until the user chooses Public; any other is public until the user chooses Private. This replaces ADR-103's rule that home never gets a location.
+- **What private means.** It is never sent to the place search. The user may paste its coordinates; they go in the catalog, not in the sidecars, which travel with the photos and which Camera Raw copies into the pictures it makes. None of its `Place|…` keywords is among the tags suggested for Flickr. Show on map is not offered, as it opens the spot on a web site.
+- **What it does not cover.** A location the camera wrote in the photo file: originals are never changed. The place's names stay in the sidecars, as any keyword.
+- **Renaming** changes the `Place|Country|…`, `Place|City|…` and `Place|Name|…` keywords on every item that has the place, also those with their camera's own location. When the country or city changes, the other places of the city can change with it. The address, spot and privacy go with the place. Renamed to a place that exists, the two are one, with that one's address and spot, and private if either was. The catalog is copied first. Stopped half way, the rest keep the old name and can be renamed again.
+- Items with a country alone, or their camera's location, are listed too, to be renamed.
+
+**How it is kept.** Which points are private is in the catalog (`library_meta`, no schema change). When a place changes from one to the other, its items wait for Save, which writes their sidecars again; a save cut short leaves them waiting. A catalog made anew from the sidecars has no private spots: the next Save gives them again from `place-locations.json`.
+
+**Tests.** `geotag_tests.rs`, `geotag.test.ts`, `place-locations.spec.ts`.
+
+## ADR-105 — Flickr groups: downloaded, and suggested at upload
+
+**Status**: Accepted (2026-12-31, product owner: "add tab to download the groups that I own or groups that I am member of. I want you then to have a smart way to figure out where a picture should be added to a group"; "this suggestion should be part of the upload functionality"; "I want suggestions only when I try to upload a photo"; "the photos that are already in the account that are in groups could be used to train you").
+
+**Decision** (`flickr/groups.rs`; Report → Flickr → Groups; the Upload to Flickr window).
+- **Download** on a click only: the list of groups, then for each its limits, the tags of its latest 500 photos, and the user's own photos in it with title and tags. Go on reads those a stop or an error left. Of other people's photos only how often each tag occurs is kept: no photo, no name, no id.
+- **Suggestions** are worked out on this computer, in the upload window only, for the photos in it. The user's photos already in a group are the examples; they count more the more there are, up to half, next to the tags of the group's latest photos and its name. A tag counts by how much it sets the group apart from the user's other groups and from their photos outside it, so a camera's or a general tag puts nothing in a group. Each suggestion shows the tags that made it. Photos already on the account get no suggestions.
+- **Adding.** Nothing is ticked beforehand. Only public photos go in groups. After the upload the worker puts the photo in the groups ticked, one request at a time. Flickr's answers are shown for each: added, waiting for the group's admin, or why not. A group that takes no more is not asked for the other photos. When Flickr is not reached, the photo waits and is tried again every two minutes, also after a restart. Stop ends it.
+
+**Flickr's rules**: at most 3,600 requests an hour for a key. Requests are 0.4 s apart, and 1.1 s apart after 2,500 in one download. A group takes three requests, more when the user has over 500 photos in it.
+
+**Kept** in the library: `recipes/flickr-groups.json` (for the account signed in) and `recipes/flickr-group-adds.json`. No schema change, no new dependency.
+
+**Not this**: a trained model (too few examples a group, and no reasons to show); looking at the pictures; removing photos from groups.
+
+**Tests.** `flickr/groups.rs`, `flickr_tests.rs::the_groups_are_read_kept_and_gone_on_with`, `flickr_tests.rs::an_uploaded_photo_goes_in_the_groups_ticked_for_it`, `flickr-groups.test.ts`, `flickr.spec.ts`.
+
+## ADR-106 — Spots within a place
+
+**Status**: Accepted (2026-12-31, product owner: "Pearson Airport I want to be able to split to multiple spotting locations … we add a set of locations for Pearson airport and add an extra tag that says where in Pearson airport, I like this better that actually splitting").
+
+**Decision** (`geotag.rs`; the inspector; Tools → Place locations → Spots…).
+- **The tag.** A photo may have one spot beside its country, city and place name: the keyword `Place|Spot|<name>`. The place itself stays one place. It is searched, kept in sidecars and rebuilt as any keyword.
+- **The list.** Each place has its own list of spots, in the library's `recipes/place-locations.json`. The inspector shows a Spot field once the photos have one place name, and offers that place's list only. A new name typed there joins the list. A spot in use is always listed.
+- **Spots…** adds, renames and removes. A new name goes on every photo and video of that place with the spot; another place's spot of the same name is not touched. Removing one takes it off its photos. The catalog is copied first when photos change.
+- A photo given another place name loses its spot, which was in the old place. A renamed place keeps its spots; two places that become one have the spots of both.
+- Report → Location shows the spots under their place, and the CSV has a Spot column.
+- A private place's spots are left out of the Flickr tags, as the rest of the place (ADR-104).
+
+**Not this**: coordinates for each spot (all photos of a place get the place's location); guessing the spot from a camera's location.
+
+No schema change, no new dependency.
+
+**Tests.** `geotag_tests.rs::a_place_has_spots_within_it_renamed_and_taken_off_on_its_photos_only`, `geotag.test.ts`, `places.test.ts`, `placeReport.test.ts`, `places.spec.ts`, `place-locations.spec.ts`.
+
+## ADR-107 — An address the user confirms
+
+**Status**: Accepted (2026-12-31, product owner: "for addresses that open maps can not find I want to be able to confirm the address myself").
+
+**Decision** (`geotag.rs` `confirm`; Tools → Place locations → Confirm address…).
+- Offered where the place search found nothing, or only the city. The user checks or types the address and says it is right. The place then leaves Not found for **Address confirmed by you**, and is not looked up again.
+- An address is no spot on a map: without coordinates its photos get no location. Coordinates can be given with it, or later, and then it is an accepted place like any other, with the address as its label.
+- The address is kept in `recipes/place-locations.json`, as other addresses (ADR-104): never in a keyword or sidecar, and nothing is sent. Undo takes the confirmation back and keeps the address.
+
+**Not this**: placing the photos at the city on their own (Accept does that when the user wants it); sending the address to another map service.
+
+**Tests.** `geotag_tests.rs::an_address_the_search_does_not_know_is_confirmed_by_the_user`, `geotag.test.ts`, `place-locations.spec.ts`.

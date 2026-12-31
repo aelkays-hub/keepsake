@@ -619,6 +619,112 @@ dto! {
         pub unnamed_faces: u64,
     }
 
+    /// A spot on the map (Tools → Place locations, ADR-103).
+    pub struct SpotDto {
+        pub lat: f64,
+        pub lon: f64,
+        pub label: String,
+    }
+
+    /// A place of the library whose camera gave no location.
+    pub struct GeotagPlaceDto {
+        pub key: String,
+        pub country: Option<String>,
+        pub city: Option<String>,
+        pub name: Option<String>,
+        /// "home" is in it: private unless the user said otherwise.
+        pub home: bool,
+        /// Never looked up; its location and name stay in the library.
+        pub private: bool,
+        /// Looked for instead of its names.
+        pub address: Option<String>,
+        /// All its photos and videos.
+        #[ts(type = "number")]
+        pub all: u64,
+        /// Those its spot is for: without a camera's location.
+        #[ts(type = "number")]
+        pub items: u64,
+        /// Those that have a location from here already.
+        #[ts(type = "number")]
+        pub located: u64,
+        /// Those that Save would change now.
+        #[ts(type = "number")]
+        pub waiting: u64,
+        /// What the search found, best first; `None`: not asked yet.
+        pub found: Option<Vec<SpotDto>>,
+        /// What it found of its city, when the name was not found.
+        pub city_found: Option<Vec<SpotDto>>,
+        /// The user wants no location for it.
+        pub skip: bool,
+        /// The user says its address is right, without a spot (ADR-107).
+        pub confirmed: bool,
+        /// The spot the user accepted.
+        pub spot: Option<SpotDto>,
+        /// The spots within it (ADR-106), by name.
+        pub spots: Vec<PlaceSpotDto>,
+    }
+
+    /// A spot within a place, and on how many photos and videos it is.
+    pub struct PlaceSpotDto {
+        pub name: String,
+        #[ts(type = "number")]
+        pub photos: u64,
+    }
+
+    /// A spot to keep: its name now (null: a new one) and the one it gets.
+    pub struct SpotNameDto {
+        pub was: Option<String>,
+        pub name: String,
+    }
+
+    pub struct GeotagDto {
+        pub places: Vec<GeotagPlaceDto>,
+        /// Items with a country alone.
+        #[ts(type = "number")]
+        pub country_only: u64,
+        /// Items with a place and their camera's own location.
+        #[ts(type = "number")]
+        pub camera: u64,
+        /// The place search may be asked, and its address.
+        pub enabled: bool,
+        pub service: String,
+        /// OpenStreetMap's own address.
+        pub own_service: String,
+    }
+
+    /// What the user says of a place: a spot, no location, or neither.
+    pub struct GeotagDecisionDto {
+        pub key: String,
+        pub spot: Option<SpotDto>,
+        pub skip: bool,
+    }
+
+    /// A place's new names, and whether the rest of its city gets the new
+    /// country and city too.
+    pub struct GeotagRenameDto {
+        pub key: String,
+        pub country: Option<String>,
+        pub city: Option<String>,
+        pub name: Option<String>,
+        pub whole_city: bool,
+    }
+
+    /// How asking, saving or renaming stands, or how the last one went.
+    pub struct GeotagStatusDto {
+        pub asking: bool,
+        pub saving: bool,
+        pub renaming: bool,
+        #[ts(type = "number")]
+        pub done: u64,
+        #[ts(type = "number")]
+        pub total: u64,
+        /// Items changed by the last save or rename.
+        #[ts(type = "number | null")]
+        pub saved: Option<u64>,
+        pub stopped: bool,
+        pub problem: Option<String>,
+    }
+
     /// Someone named (Tools → Names, ADR-097).
     pub struct NameDto {
         pub name: String,
@@ -1064,6 +1170,8 @@ dto! {
     pub struct GpsItem {
         pub lat: f64,
         pub lon: f64,
+        /// Given by the name of the place (ADR-103), not by the camera.
+        pub from_place: bool,
     }
 
     /// Which assets an edit applies to: explicit ids, and/or index ranges
@@ -1564,6 +1672,8 @@ dto! {
         pub country: Option<String>,
         pub city: Option<String>,
         pub name: Option<String>,
+        /// Where in the place (ADR-106).
+        pub spot: Option<String>,
         pub photos: u32,
         pub videos: u32,
         /// `YYYY-MM-DD`.
@@ -2233,6 +2343,74 @@ dto! {
         pub title: String,
         pub description: String,
         pub tags: Vec<String>,
+        /// The groups to put it in once uploaded (public photos only).
+        pub groups: Vec<String>,
+    }
+
+    /// One of the user's Flickr groups (ADR-105).
+    pub struct FlickrGroupDto {
+        pub id: String,
+        pub name: String,
+        /// Its page on Flickr.
+        pub url: String,
+        /// The user is an administrator of it.
+        pub mine: bool,
+        pub invite_only: bool,
+        #[ts(type = "number")]
+        pub members: u64,
+        /// Photos in it, everyone's and the user's.
+        #[ts(type = "number")]
+        pub photos: u64,
+        #[ts(type = "number")]
+        pub yours: u64,
+        /// An administrator looks at each photo first.
+        pub moderated: bool,
+        /// How many it takes: `3 a day` (null: no limit known).
+        pub limit: Option<String>,
+        /// How many more it took when it was read.
+        #[ts(type = "number | null")]
+        pub room: Option<i64>,
+        /// Its limits and photos are read, not only its name.
+        pub read: bool,
+        /// Why they could not be.
+        pub problem: Option<String>,
+    }
+
+    /// The user's groups, and how reading them stands.
+    pub struct FlickrGroupsDto {
+        pub signed_in: bool,
+        pub username: Option<String>,
+        pub reading: bool,
+        #[ts(type = "number")]
+        pub done: u64,
+        #[ts(type = "number")]
+        pub total: u64,
+        /// Why the last reading ended early.
+        pub error: Option<String>,
+        /// When the oldest was read, `YYYY-MM-DD HH:MM`.
+        pub read_at: Option<String>,
+        /// Those the user runs first, then by name.
+        pub groups: Vec<FlickrGroupDto>,
+    }
+
+    /// A photo in the upload window, to find its groups.
+    pub struct FlickrAskDto {
+        pub title: String,
+        pub tags: Vec<String>,
+    }
+
+    /// A group a photo fits, and the tags that say so.
+    pub struct FlickrFitDto {
+        pub group: String,
+        pub why: Vec<String>,
+    }
+
+    /// How putting a photo in a group stands.
+    pub struct FlickrInGroupDto {
+        pub name: String,
+        /// `waiting`, `added`, `with_admin` or `refused`.
+        pub state: String,
+        pub why: Option<String>,
     }
 
     /// Where one photo's upload stands.
@@ -2242,6 +2420,8 @@ dto! {
         pub state: String,
         /// The photo's Flickr page, when uploaded.
         pub url: Option<String>,
+        /// The groups ticked for it.
+        pub groups: Vec<FlickrInGroupDto>,
         /// Why it failed, or why the last try did.
         pub error: Option<String>,
     }

@@ -1882,6 +1882,83 @@ pre.licence-text {
   text-align: right;
   white-space: nowrap;
 }
+.screen.geotag-screen {
+  max-width: 1200px;
+}
+/* The buttons have their room first; an address, which can be very long,
+ * gets what is left, and never pushes them out of the box. */
+.geotag-screen .history td:first-child {
+  overflow-wrap: anywhere;
+}
+.geotag-screen .history td select {
+  width: 100%;
+}
+.history td.geotag-actions {
+  width: 1%;
+  padding-left: 24px;
+  text-align: right;
+  white-space: nowrap;
+}
+.geotag-screen .history td.num {
+  white-space: nowrap;
+}
+@media (max-width: 1200px) {
+  .history td.geotag-actions {
+    width: 45%;
+    white-space: normal;
+  }
+  .geotag-actions button {
+    margin: 2px 0;
+    white-space: nowrap;
+  }
+}
+.card label.geotag-tick {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.place-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 720px;
+  padding: 8px 0;
+}
+.place-spots {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.place-spots li {
+  display: grid;
+  grid-template-columns: 1fr 90px 90px;
+  align-items: center;
+  gap: 10px;
+}
+.place-editor .place-spots input {
+  margin-top: 0;
+}
+.place-editor-names {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.place-editor input[type="text"] {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 4px;
+}
+.place-editor p {
+  margin: 0;
+}
+.geotag-actions button + button {
+  margin-left: 8px;
+}
 .name-join {
   max-width: 460px;
   margin: 4px 0;
@@ -2979,6 +3056,40 @@ button.link {
 .flickr-report .fr-bar p {
   margin: 0;
   flex: 1;
+}
+.flickr-report .fg-filter {
+  gap: 12px;
+  margin: 8px 0;
+}
+.flickr-report .fg-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.flickr-report .fg-table th,
+.flickr-report .fg-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+.flickr-report .fg-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.flickr-window .fl-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.flickr-window .fl-groups p {
+  margin: 0;
+}
+.flickr-window .fl-in-groups {
+  margin: 4px 0 0;
+  padding-left: 18px;
 }
 .flickr-report .fr-tree,
 .flickr-report .fr-tree ul {

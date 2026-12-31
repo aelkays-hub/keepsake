@@ -10,6 +10,12 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 
 import type { AiAdviceDto } from "../bindings/AiAdviceDto";
 import type { Bucket } from "../bindings/Bucket";
+import type { GeotagDecisionDto } from "../bindings/GeotagDecisionDto";
+import type { GeotagDto } from "../bindings/GeotagDto";
+import type { GeotagPlaceDto } from "../bindings/GeotagPlaceDto";
+import type { GeotagRenameDto } from "../bindings/GeotagRenameDto";
+import type { SpotNameDto } from "../bindings/SpotNameDto";
+import type { GeotagStatusDto } from "../bindings/GeotagStatusDto";
 import type { NameTreeNode } from "../bindings/NameTreeNode";
 import type { SubjectGroupDto } from "../bindings/SubjectGroupDto";
 import type { RouteSuggestionDto } from "../bindings/RouteSuggestionDto";
@@ -133,6 +139,25 @@ const MOCK_NOTICES = (() => {
   );
 })();
 
+/** Flickr groups: one the user runs, one with a limit, one full, and one. */
+const MOCK_GROUPS = [
+  { id: "1@N00", name: "Aviation of Canada", mine: true, limit: null, room: null },
+  { id: "2@N00", name: "Air Canada", moderated: true, limit: "3 a day", room: 2 },
+  { id: "3@N00", name: "Birds of Ontario", inviteOnly: true, limit: "1 a week", room: 0 },
+  { id: "4@N00", name: "Trains", limit: null, room: null },
+].map((g, i) => ({
+  mine: false,
+  moderated: false,
+  inviteOnly: false,
+  url: `https://www.flickr.com/groups/${encodeURIComponent(g.id)}/`,
+  members: 1200 * (i + 1),
+  photos: 45000 * (i + 1),
+  yours: 12 * i,
+  read: true,
+  problem: null,
+  ...g,
+}));
+
 export interface MockState {
   items: number;
   /** Flight matching (ADR-075): an export in progress (polls left), and
@@ -155,6 +180,11 @@ export interface MockState {
     /** Report → Flickr: reads started, and looks since the last. */
     accountReads: number;
     accountPolls: number;
+    /** Groups: downloaded, and looks since a download started. */
+    groupsRead: boolean;
+    groupPolls: number | null;
+    /** The groups ticked for each photo. */
+    inGroups: Map<string, string[]>;
   };
   calls: { cmd: string; args: unknown }[];
   /** The items at positions `from..to` of the last view opened (tests). */
@@ -176,6 +206,16 @@ export interface MockState {
   keywords: Map<number, string[]>;
   /** Names (ADR-097): how many looks a change still takes, and how it went. */
   names: { left: number; names: number; photos: number; unfinished: number };
+  /** The spots listed within each place (ADR-106). */
+  placeSpots: Map<string, string[]>;
+  /** Place locations (ADR-103). */
+  geotag: {
+    dto: GeotagDto;
+    status: GeotagStatusDto;
+    /** Looks the running work still takes, and what it does at its end. */
+    left: number;
+    then: () => void;
+  };
   /** Photos with a face that has no name (the face tree; ADR-053). */
   unnamedFaces: Set<number>;
   /** Pictures of pictures: the answers (ADR-080). */
@@ -729,6 +769,39 @@ function mockSubjects(own: string[], ai: string[], face: boolean): string[] {
 }
 
 /** Each name's photos' days, as tree nodes (the UI sorts them). */
+/** A place to accept, one whose city alone is known, one unknown, home. */
+const placeKeyOf = (a: Record<string, unknown>) =>
+  [a.country, a.city, a.name].map((v) => String(v ?? "").toLowerCase()).join("|");
+
+function mockPlaces(): GeotagPlaceDto[] {
+  const place = (name: string, items: number, home = false): GeotagPlaceDto => ({
+    key: `canada|toronto|${name.toLowerCase()}`,
+    country: "Canada",
+    city: "Toronto",
+    name,
+    home,
+    private: home,
+    address: null,
+    all: items,
+    items,
+    located: 0,
+    waiting: 0,
+    found: null,
+    cityFound: null,
+    skip: false,
+    confirmed: false,
+    spot: null,
+    spots: name === "CN Tower" ? [{ name: "Lookout", photos: 4 }] : [],
+  });
+  return [
+    place("CN Tower", 12),
+    place("High Park", 5),
+    place("Nowhere Cafe", 3),
+    place("Old Mill", 1),
+    place("Our home", 40, true),
+  ];
+}
+
 function mockTreeOf(names: Map<string | null, (string | null)[]>): NameTreeNode[] {
   const nodes: NameTreeNode[] = [...names.entries()].map(([name, days]) => {
     const years = new Map<number | null, Map<number, number>>();
@@ -1240,6 +1313,9 @@ export function installMock(): void {
       fail: params.get("flickrFail"),
       accountReads: 0,
       accountPolls: 0,
+      groupsRead: params.get("flickrGroups") !== null,
+      groupPolls: null,
+      inGroups: new Map(),
     },
     calls: [],
     shown: () => [],
@@ -1264,6 +1340,29 @@ export function installMock(): void {
     ),
     unnamedFaces: new Set(),
     names: { left: 0, names: 0, photos: 0, unfinished: 0 },
+    placeSpots: new Map([["canada|toronto|pearson airport", ["Runway 23 end", "South car park"]]]),
+    geotag: {
+      dto: {
+        places: mockPlaces(),
+        countryOnly: 95,
+        camera: 47,
+        enabled: true,
+        service: "https://nominatim.openstreetmap.org/search",
+        ownService: "https://nominatim.openstreetmap.org/search",
+      },
+      status: {
+        asking: false,
+        saving: false,
+        renaming: false,
+        done: 0,
+        total: 0,
+        saved: null,
+        stopped: false,
+        problem: null,
+      },
+      left: 0,
+      then: () => undefined,
+    },
     prints: new Map(),
     undated: { phase: "idle", done: 0, moved: new Map() },
     primary: new Map(),
@@ -2806,15 +2905,17 @@ export function installMock(): void {
               return at ? at.slice(kind.length + 7) : null;
             };
             const [country, city, name] = [named("Country"), named("City"), named("Name")];
+            const spot = named("Spot");
             if (!country && !city && !name) {
               none += 1;
               continue;
             }
-            const key = JSON.stringify([country, city, name]);
+            const key = JSON.stringify([country, city, name, spot]);
             const r = rows.get(key) ?? {
               country,
               city,
               name,
+              spot,
               photos: 0,
               videos: 0,
               first: null,
@@ -3261,6 +3362,145 @@ export function installMock(): void {
               });
           }
           return null;
+        }
+        case "geotag_list":
+          return structuredClone(st.geotag.dto);
+        case "geotag_open":
+          return null;
+        case "geotag_service": {
+          if (!String(a.service).startsWith("https://"))
+            throw "the address of the place search starts with https://";
+          st.geotag.dto.enabled = a.enabled as boolean;
+          st.geotag.dto.service = String(a.service);
+          return null;
+        }
+        case "geotag_decide": {
+          for (const d of a.decisions as GeotagDecisionDto[]) {
+            const p = st.geotag.dto.places.find((x) => x.key === d.key);
+            if (!p) continue;
+            p.spot = d.spot;
+            p.skip = d.skip;
+            p.confirmed = false;
+            p.waiting = d.spot ? p.items : d.skip ? p.located : 0;
+          }
+          return null;
+        }
+        case "geotag_describe": {
+          const p = st.geotag.dto.places.find((x) => x.key === a.key);
+          if (p) {
+            if (p.address !== a.address && !a.private) {
+              p.found = p.cityFound = p.spot = null;
+              p.confirmed = false;
+              p.waiting = 0;
+            }
+            p.address = a.address as string | null;
+            p.private = a.private as boolean;
+          }
+          return null;
+        }
+        case "geotag_confirm": {
+          const p = st.geotag.dto.places.find((x) => x.key === a.key);
+          if (p) {
+            p.address = String(a.address);
+            p.skip = false;
+            p.confirmed = a.lat === null;
+            p.spot = p.confirmed
+              ? null
+              : { lat: Number(a.lat), lon: Number(a.lon), label: p.address };
+            p.waiting = p.spot ? p.items : p.located;
+          }
+          return null;
+        }
+        case "geotag_rename": {
+          const g = st.geotag;
+          const r = a.rename as GeotagRenameDto;
+          const its = g.dto.places.find((x) => x.key === r.key);
+          const all = g.dto.places.filter(
+            (x) => x === its || (r.wholeCity && x.country === its?.country && x.city === its.city),
+          );
+          const total = all.reduce((n, p) => n + p.all, 0);
+          g.status = { ...g.status, renaming: true, done: 0, total, saved: null };
+          g.left = 2;
+          g.then = () => {
+            for (const p of all) {
+              if (p === its) p.name = r.name;
+              p.country = r.country;
+              p.city = r.city;
+              p.key = [p.country, p.city, p.name].map((v) => (v ?? "").toLowerCase()).join("|");
+            }
+            g.status.saved = total;
+          };
+          return null;
+        }
+        case "geotag_spots": {
+          const g = st.geotag;
+          const p = g.dto.places.find((x) => x.key === a.key);
+          const to = a.spots as SpotNameDto[];
+          g.status = { ...g.status, renaming: true, done: 0, total: 1, saved: null };
+          g.left = 1;
+          g.then = () => {
+            if (!p) return;
+            const was = p.spots;
+            p.spots = to.map((s) => ({
+              name: s.name,
+              photos: was.find((w) => w.name === s.was)?.photos ?? 0,
+            }));
+            g.status.saved = was
+              .filter((w) => !to.some((s) => s.was === w.name && s.name === w.name))
+              .reduce((n, w) => n + w.photos, 0);
+          };
+          return null;
+        }
+        case "place_spots":
+          return st.placeSpots.get(placeKeyOf(a)) ?? [];
+        case "place_spot_add": {
+          const k = placeKeyOf(a);
+          st.placeSpots.set(k, [...(st.placeSpots.get(k) ?? []), String(a.spot)].sort());
+          return null;
+        }
+        case "geotag_ask": {
+          const g = st.geotag;
+          const keys = a.keys as string[];
+          g.status = { ...g.status, asking: true, done: 0, total: keys.length, saved: null };
+          g.left = 2;
+          g.then = () => {
+            for (const p of g.dto.places.filter((x) => keys.includes(x.key))) {
+              const spot = (label: string, lat = 43.642566) => ({ lat, lon: -79.387057, label });
+              p.found =
+                p.name === "CN Tower"
+                  ? [spot("CN Tower, Front Street, Toronto"), spot("CN Tower Road, Toronto", 43.7)]
+                  : p.name === "High Park"
+                    ? [spot("High Park, Toronto", 43.6465)]
+                    : [];
+              if (p.name === "Nowhere Cafe") p.cityFound = [spot("Toronto, Ontario, Canada")];
+            }
+          };
+          return null;
+        }
+        case "geotag_save": {
+          const g = st.geotag;
+          const total = g.dto.places.reduce((n, p) => n + p.waiting, 0);
+          g.status = { ...g.status, saving: true, done: 0, total, saved: null };
+          g.left = 2;
+          g.then = () => {
+            for (const p of g.dto.places) {
+              if (p.waiting > 0) p.located = p.spot ? p.items : 0;
+              p.waiting = 0;
+            }
+            g.status.saved = total;
+          };
+          return null;
+        }
+        case "geotag_stop":
+        case "geotag_status": {
+          const g = st.geotag;
+          const running = g.status.asking || g.status.saving || g.status.renaming;
+          if (running && (cmd === "geotag_stop" || g.left-- <= 0)) {
+            if (cmd === "geotag_stop") g.status.stopped = true;
+            else g.then();
+            g.status.asking = g.status.saving = g.status.renaming = false;
+          }
+          return { ...g.status };
         }
         case "names_list":
         case "names_together":
@@ -4124,9 +4364,45 @@ export function installMock(): void {
           };
           return byDay[String(a.date)] ?? [];
         }
+        case "flickr_groups_read":
+          st.flickr.groupPolls = 0;
+          return null;
+        case "flickr_groups_stop":
+          st.flickr.groupPolls = null;
+          return null;
+        case "flickr_groups_csv":
+          return String(a.path);
+        case "flickr_groups": {
+          // Downloading on the first look, done on the second.
+          const f = st.flickr;
+          if (f.groupPolls !== null && ++f.groupPolls >= 2) {
+            f.groupPolls = null;
+            f.groupsRead = true;
+          }
+          return {
+            signedIn: f.signedIn,
+            username: f.signedIn ? "keepsake-tester" : null,
+            reading: f.groupPolls !== null,
+            done: f.groupPolls === null ? 0 : 1,
+            total: f.groupPolls === null ? 0 : 4,
+            error: null,
+            readAt: f.groupsRead ? "2026-12-31 10:15" : null,
+            groups: f.groupsRead ? MOCK_GROUPS : [],
+          };
+        }
+        case "flickr_groups_for":
+          return ((a.photos as { tags: string[] }[]) ?? []).map((p) =>
+            p.tags.includes("C-FEJC")
+              ? [
+                  { group: "2@N00", why: ["aircanada", "cfejc"] },
+                  { group: "1@N00", why: ["aviation"] },
+                ]
+              : [],
+          );
         case "flickr_upload": {
           if (!st.flickr.signedIn) throw "Sign in to Flickr in Settings → Flickr first.";
-          const items = (a.items as { id: string }[]) ?? [];
+          const items = (a.items as { id: string; groups: string[] }[]) ?? [];
+          for (const it of items) st.flickr.inGroups.set(it.id, it.groups);
           for (const it of items)
             st.flickr.queue.set(it.id, { polls: 0, privacy: String(a.privacy) });
           return items.length;
@@ -4168,7 +4444,13 @@ export function installMock(): void {
             ]);
             return { id, state: "done", url, error: null };
           });
-          return { pending, items };
+          const named = (id: string, state: string) =>
+            (st.flickr.inGroups.get(id) ?? []).map((g) => ({
+              name: MOCK_GROUPS.find((x) => x.id === g)?.name ?? g,
+              state: state !== "done" ? "waiting" : g === "2@N00" ? "with_admin" : "added",
+              why: null,
+            }));
+          return { pending, items: items.map((x) => ({ ...x, groups: named(x.id, x.state) })) };
         }
         case "aircraft_route_fill": {
           const ids = [...new Set(resolve(a.selection as Selection))].map((i) => `a${i}`);

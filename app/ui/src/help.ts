@@ -73,6 +73,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       "Select one or more items. Press 1 to 5 for stars (0 clears), and 6 to 9 for the Red, Yellow, Green and Blue labels.",
       "Use the inspector (Ctrl+I shows or hides it) for comments and keywords. Every edit applies to the whole selection.",
       "Country, City and Place name in the inspector say where photos were taken. Select many photos to fill them in at once. Press Enter to save; empty a field to clear it. To find the photos again, pick the place under Tag in the search bar.",
+      "A big place, such as an airport, can have spots. With a Place name filled in, a Spot field shows under it: pick one from the place's list, or type a new one, which joins the list. When a photo gets another Place name, its spot is taken off.",
       "Edits are written to XMP sidecar files; the original file is never changed.",
     ],
   },
@@ -200,6 +201,24 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
   },
   {
+    id: "place-locations",
+    title: "Place locations: put photos on the map by their place name",
+    steps: [
+      "Give photos a Country, City and Place name in the inspector first. Then open Tools → Place locations.",
+      "Untick any place you do not want looked up, then click Look up. Only the names of the places, or their address if you gave one, are sent to OpenStreetMap, one at a time; it is free. Each place is looked up once and remembered.",
+      "Click Edit… on a place to give it an address, which is looked for instead of its name, or to change its country, city or place name. A new name goes on every photo and video that has the place. When you change the city, its other places can change with it.",
+      "In Edit…, choose Public or Private. A private place is never looked up online, its location stays in Keepsake and out of the sidecar files, and the place is left out of the tags suggested for Flickr. Places with “home” in them are private until you choose Public.",
+      "To put a private place on the map, click Coordinates… and paste its spot, then Save. A location the camera wrote inside a photo file stays in that file.",
+      "Compare what was found with your own words. Show on map opens the spot in your browser. Click Accept if it is right, or Coordinates… to paste better ones from a map. No location leaves the place out.",
+      "Click Save to give the photos their location. It goes in Keepsake's library and the sidecar files; your photo files are not changed, and a location saved by the camera is kept.",
+      "Added photos to a place later? Open the screen again and click Save. To take locations off again, click Take off on the place, then Save.",
+      "Is a place or address not found, but you know it is right? Click Confirm address…, check or type the address, and click This address is right. Add its coordinates too if you want its photos on the map.",
+      "Click the number of photos beside a place, or the name of a spot under it, to see those photos. Back to place locations returns to the same place.",
+      "Click Spots… on a place to list the spots within it, or to rename or remove one on all its photos.",
+      "Place search settings, at the bottom, turns the online search off or uses another one.",
+    ],
+  },
+  {
     id: "faces-split",
     title: "Names: split one name into several people",
     steps: [
@@ -265,6 +284,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       "Choose a Sound if you like: Airliner passing, Jet landing close by, Air show jet, Propeller airliner or Propeller plane, or My own sound… for a sound file or a video of yours. Listen plays a few seconds of it. It is an effect, not the sound of that plane. Its loudest moment is in the middle of each burst, and it runs forwards also in reverse.",
       "Click Make burst video and choose where to save it. Keepsake makes the pictures in between so that it runs smoothly.",
       "For several bursts in one video, tick them in the list. They show above it, oldest first: drag them into the order you want, then click Make one video of these. Speed, Size, Play in reverse and Sound are there too, and Hold it steady counts for all of them. Play in reverse turns the whole video around: the last burst plays first, each from its last photo to its first; the numbers show when each one plays.",
+      "A camera set to bracketing saves each press of the shutter three times. Those copies count as one photo, so a slow run of them is not listed as a burst.",
       "It uses every photo of the burst, also those marked not kept in Duplicates, and changes none of your choices there.",
     ],
   },
@@ -404,6 +424,9 @@ export const HELP_TOPICS: HelpTopic[] = [
     steps: [
       "Sign in to Flickr in Settings → Flickr.",
       "Select photos, right-click → Upload to Flickr…, and choose who can see them.",
+      "For group suggestions, first open Tools → Report → Flickr → Groups and click Download my groups. Do it again now and then, as you add photos to groups.",
+      "Then choose Public in the upload window. Under each photo are the groups it fits, with the tags that say so. Tick the ones you want, or pick Another group….",
+      "Once a photo is uploaded, it goes in the groups you ticked. Some groups have an admin check it first. When a group takes no more for now, the window says so.",
     ],
   },
   {
@@ -412,7 +435,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     steps: [
       "Open Tools → Report for photos, videos and disk space by year, month, day, camera, lens, file type or drive.",
       "Click a row's name to open its items. Export to CSV… saves every table to one file.",
-      "Location shows photos by country, city and place name. The arrow beside a country shows its cities; a name opens its photos.",
+      "Location shows photos by country, city and place name. The arrow beside a country shows its cities, then their places and spots; a name opens its photos.",
     ],
   },
 ];

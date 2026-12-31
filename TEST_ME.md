@@ -1,10 +1,88 @@
-# Manual Test Steps — Browse by subject, places, Aircraft videos, Sharper videos, Burst videos, Duplicates and bursts, Face video a photo a year or one year, The face video (you order the photos with no date by dragging), Edit suggestions and Send to Camera Raw for up to 10 photos, Flight matching review: a group's photos as a grid at Accept, Flight matching review: change the keywords before accepting, Flightradar24: a refused registration is not asked again, Flight matching review: Accept tags the photo; the date tree, Flight matching review: plain words, the photo beside the list, replace on accept, Flight matching: Show its day and back, Flight matching (export, import, review), Remove several AI tags at once, Read aircraft on one photo finds its flight, A RAW's later edits reach its JPG, Edited photos folders inside a library folder, Send to Camera Raw, Edited photos folders, An edited JPG shows up by itself, Upload to Flickr: aircraft title, description and the Keepsake tag, The Import button says why it is greyed out, Right-click menus stay inside the window, The photo menu acts on the photo right-clicked, Aircraft report: the Waiting for review tile, The grid fills the window after an empty view, Aircraft report By year: photos naming nothing, The face report, Add route: one accept for the same aircraft, Report grids follow tagging, Ask in plain English, Aircraft photos still to fill in, Read aircraft: a fin at two airlines, Show its day and Back to aircraft, Read aircraft with AI: the aircraft the photo is of, Read aircraft with AI: every marking and a search online, Read registration with AI: your hint, Read aircraft: a read with only a fin is not dismissed, Read aircraft: small and widely spaced letters, Greyed-out menu entries say why, Read registration with AI, Read aircraft: a fin with no airline read, A render run that ends on its own, Drop photos on the aircraft or face tree, Faster keyword edits, Read aircraft: a US registration with a letter read for a digit, Read aircraft: Chinese registrations with a letter between digits, The macOS DMG, The Mac app with its helpers, FFmpeg for macOS, Upgrading the Windows installer, Copyright and licence, Help and the version in Settings, The sidebar tree by face, The sidebar tree by aircraft, Read aircraft: the flag after a Canadian registration, Aircraft report: lines with no airline open, Read aircraft again for a folder, Read aircraft: a registration from the fin, Read aircraft: the fin table, Read aircraft: fin numbers read, Read aircraft: a big aircraft in a large photo, Read aircraft: a burst is one shot and a registration one letter off, Read aircraft: registrations missing a letter, Add route chooses OpenSky or Flightradar24 by date, Add route: one OpenSky question per aircraft, routes typed by hand, HTTPS through an antivirus, About and licences, Third-party notices, Upload to Flickr, Fill in route keywords, the flight report, OpenSky's limit, Add route's flight in or out not seen, National aircraft registers, Flightradar24 for new registrations, Look up aircraft on Flightradar24, Add route from Flightradar24, a code typed and a photo's time zone, Eastern clock, Ask again, Transponder codes from OpenSky's database, A photo asked about is read next, Add route, The aircraft's age, Aircraft report drill-down, Read aircraft shows what a picked photo read and Read again, Thumbnails that cannot be made are not tried again, Read aircraft reads only the text on the aircraft, Read aircraft lists only what can be accepted, Sortable report columns, Read aircraft: neighbours accepted, the list order, A month with fewer than 31 days, Aircraft report, Read aircraft: misread registrations, the same-shot slider, Tag with AI to the same shot, Read aircraft: online lookup, the same plane, its burst, Read aircraft: the review window, Read aircraft reads more of what is painted, The sidebar tree keeps its place, Edit suggestions, Read aircraft for a folder or dates, Read aircraft, Face matching tuned, Faces step 5 (People in the Inspector, faces in the viewer), Faces step 4 (names in the sidecars), Faces step 3 (Name and find), Faces step 2 (searching photos for faces), Faces step 1 (the face models), Which AI tagged it, Tag with AI to All, Tags in the search bar, Tag with AI (Claude, ChatGPT or Gemini), Helpers end with the app, On-device AI (tags and same-day duplicates), Selecting many items to edit, Faster thumbnails on a network drive, Report rows open their photos, A full cache keeps the thumbnails, Scan again one folder (right-click), Previous and next in the viewer, No "database is locked" during a backlog, Older video types in added folders, Start-up while the library opens, Library report, Background fingerprints for added folders, Adding a large folder (saved as it goes), Viewer information panel, Calendar without empty days, Faster zoom, Thumbnail sizes and the zoom slider, Automatic card import, Folder tree, All metadata, Calendar tree, Open in menu, Add a folder in place, and The photo menu acts on the photo right-clicked
+# Manual Test Steps — Spots within a place, Flickr groups, Place locations, Browse by subject, places, Aircraft videos, Sharper videos, Burst videos, Duplicates and bursts, Face video a photo a year or one year, The face video (you order the photos with no date by dragging), Edit suggestions and Send to Camera Raw for up to 10 photos, Flight matching review: a group's photos as a grid at Accept, Flight matching review: change the keywords before accepting, Flightradar24: a refused registration is not asked again, Flight matching review: Accept tags the photo; the date tree, Flight matching review: plain words, the photo beside the list, replace on accept, Flight matching: Show its day and back, Flight matching (export, import, review), Remove several AI tags at once, Read aircraft on one photo finds its flight, A RAW's later edits reach its JPG, Edited photos folders inside a library folder, Send to Camera Raw, Edited photos folders, An edited JPG shows up by itself, Upload to Flickr: aircraft title, description and the Keepsake tag, The Import button says why it is greyed out, Right-click menus stay inside the window, The photo menu acts on the photo right-clicked, Aircraft report: the Waiting for review tile, The grid fills the window after an empty view, Aircraft report By year: photos naming nothing, The face report, Add route: one accept for the same aircraft, Report grids follow tagging, Ask in plain English, Aircraft photos still to fill in, Read aircraft: a fin at two airlines, Show its day and Back to aircraft, Read aircraft with AI: the aircraft the photo is of, Read aircraft with AI: every marking and a search online, Read registration with AI: your hint, Read aircraft: a read with only a fin is not dismissed, Read aircraft: small and widely spaced letters, Greyed-out menu entries say why, Read registration with AI, Read aircraft: a fin with no airline read, A render run that ends on its own, Drop photos on the aircraft or face tree, Faster keyword edits, Read aircraft: a US registration with a letter read for a digit, Read aircraft: Chinese registrations with a letter between digits, The macOS DMG, The Mac app with its helpers, FFmpeg for macOS, Upgrading the Windows installer, Copyright and licence, Help and the version in Settings, The sidebar tree by face, The sidebar tree by aircraft, Read aircraft: the flag after a Canadian registration, Aircraft report: lines with no airline open, Read aircraft again for a folder, Read aircraft: a registration from the fin, Read aircraft: the fin table, Read aircraft: fin numbers read, Read aircraft: a big aircraft in a large photo, Read aircraft: a burst is one shot and a registration one letter off, Read aircraft: registrations missing a letter, Add route chooses OpenSky or Flightradar24 by date, Add route: one OpenSky question per aircraft, routes typed by hand, HTTPS through an antivirus, About and licences, Third-party notices, Upload to Flickr, Fill in route keywords, the flight report, OpenSky's limit, Add route's flight in or out not seen, National aircraft registers, Flightradar24 for new registrations, Look up aircraft on Flightradar24, Add route from Flightradar24, a code typed and a photo's time zone, Eastern clock, Ask again, Transponder codes from OpenSky's database, A photo asked about is read next, Add route, The aircraft's age, Aircraft report drill-down, Read aircraft shows what a picked photo read and Read again, Thumbnails that cannot be made are not tried again, Read aircraft reads only the text on the aircraft, Read aircraft lists only what can be accepted, Sortable report columns, Read aircraft: neighbours accepted, the list order, A month with fewer than 31 days, Aircraft report, Read aircraft: misread registrations, the same-shot slider, Tag with AI to the same shot, Read aircraft: online lookup, the same plane, its burst, Read aircraft: the review window, Read aircraft reads more of what is painted, The sidebar tree keeps its place, Edit suggestions, Read aircraft for a folder or dates, Read aircraft, Face matching tuned, Faces step 5 (People in the Inspector, faces in the viewer), Faces step 4 (names in the sidecars), Faces step 3 (Name and find), Faces step 2 (searching photos for faces), Faces step 1 (the face models), Which AI tagged it, Tag with AI to All, Tags in the search bar, Tag with AI (Claude, ChatGPT or Gemini), Helpers end with the app, On-device AI (tags and same-day duplicates), Selecting many items to edit, Faster thumbnails on a network drive, Report rows open their photos, A full cache keeps the thumbnails, Scan again one folder (right-click), Previous and next in the viewer, No "database is locked" during a backlog, Older video types in added folders, Start-up while the library opens, Library report, Background fingerprints for added folders, Adding a large folder (saved as it goes), Viewer information panel, Calendar without empty days, Faster zoom, Thumbnail sizes and the zoom slider, Automatic card import, Folder tree, All metadata, Calendar tree, Open in menu, Add a folder in place, and The photo menu acts on the photo right-clicked
 
 Test on **Windows 11** and **macOS 14+**. Paths below are Windows examples; on macOS use a folder such as `~/Pictures/2025`.
 
 Start the app from source (`cd app/ui; pnpm tauri dev`), or from `scripts\keepsake.bat` on Windows. **Close any running Keepsake first.**
 
 ---
+
+## Spots within a place
+
+Windows and macOS alike.
+
+1. Open **Tools → Place locations** and click **Spots…** on a place, such as an airport. Type a spot, press Enter, type another, and click **Save**.
+   - **Expected:** the place says **Spots:** and both names. It is still one place.
+2. In the grid, select a few photos of that place and look at the inspector.
+   - **Expected:** under Place name is **Spot**, which offers the two. Choose one and press Enter. The photos have the keyword `Place|Spot|…` beside their place.
+3. Type a new name in **Spot** on another photo of the place.
+   - **Expected:** it is offered from then on, for this place only.
+4. Open **Tools → Report → Location** and open the place's arrow.
+   - **Expected:** its spots with their counts, and **No spot** last. A name opens its photos.
+5. Back in **Spots…**, change the name of a used spot. The line below says how many photos change. Click **Save**.
+   - **Expected:** its photos have the new name. **Remove** and Save takes a spot off its photos.
+6. Give one of the photos another **Place name**.
+   - **Expected:** its spot is gone. The photo files themselves are not changed by any of this.
+
+---
+
+## Flickr groups
+
+Windows and macOS alike. Needs the internet, and Flickr signed in (Settings → Flickr).
+
+1. Open **Tools → Report → Flickr → Groups** and click **Download my groups**.
+   - **Expected:** it counts the groups, a second or two each. You can leave the screen and come back. Then your groups are listed, those you run first, with members, photos, yours in it, and limits.
+2. Click **Groups I run**, type in **Find a group**, and click a group's name.
+   - **Expected:** the list narrows, and the browser opens the group.
+3. Right-click a photo with tags → **Upload to Flickr…** and choose **Public**.
+   - **Expected:** under its tags, **Groups it fits** lists groups, each with the tags that say so. None is ticked. With **Private** chosen the list is gone.
+4. Remove a tag, or add one.
+   - **Expected:** the groups follow, a moment later.
+5. Tick one group you run, then **Upload**.
+   - **Expected:** when the photo is uploaded, the group is listed under it as **added**, and the photo is in it on Flickr. A group whose admin checks photos says **waiting for the group's admin**.
+
+---
+
+## Place locations: photos on the map by their place name
+
+Windows and macOS alike. Needs the internet, and photos with a Country, City and Place name whose camera saved no location.
+
+1. Open **Tools → Place locations**.
+   - **Expected:** your places are listed under **Not looked up yet**. Those with "home" in them are under **Private**, with nothing to tick. Those with only a country are under **Nothing to look up**. The line above says how many photos are left alone.
+2. Untick a place, then click **Look up**.
+   - **Expected:** it counts up, a little over a second a place. The unticked place stays under Not looked up yet. The others move to **Check what was found**, or to **Not found**.
+3. Click **Show on map** on one.
+   - **Expected:** your browser shows the spot on OpenStreetMap.
+4. Click **Accept** on one that is right. On another, click **Coordinates…** and paste a pair copied from a map. On a third, click **No location**.
+   - **Expected:** each moves to **Accepted** or **No location**. No photo has changed yet.
+5. Click **Save**.
+   - **Expected:** it counts the photos. In the inspector, a photo of an accepted place has a Location with "(from the place)" after it. A photo whose camera saved a location has the same one as before.
+6. Close Keepsake, open it and the screen again.
+   - **Expected:** everything found and accepted is still there, and nothing is looked up again.
+7. Click **Take off** on an accepted place, then **Save**.
+   - **Expected:** its photos have no Location any more.
+8. Open **Place search settings** and untick **Allow looking up places online**.
+   - **Expected:** Look up is greyed out. Tick it again.
+9. Click **Edit…** on a place, type an **Address** and click **Save**, then **Look up**.
+   - **Expected:** the address is under the place's name, and what is found is for the address.
+10. Click **Edit…** on your home, type its address and click **Save**. Then click **Coordinates…**, paste its spot and click **Use**, then **Save** at the top.
+    - **Expected:** home stays under **Private**, with no Show on map. Its photos have a Location in the inspector. Their `.xmp` files have no `exif:GPSLatitude`, and Upload to Flickr does not suggest its place as a tag.
+11. Click **Edit…** on your home and choose **Public**, then **Save**.
+    - **Expected:** it leaves **Private**. Choose Private again if you want it so.
+12. Click **Edit…** on a place, change its **Place name** and click **Save**.
+    - **Expected:** the line above Save says how many photos change. Afterwards the inspector and Report → Location show the new name on all of them.
+13. Click **Edit…** on a place in a city with several, and change the **City**.
+    - **Expected:** a tick box offers to change the city's other places too. Click **Cancel**: nothing changes.
+
+## Burst videos: copies of one press
+
+Windows and macOS alike. Needs photos taken with DRO or white balance bracketing by a camera that writes whole seconds only (such as an A7 III), already looked at by On-device AI.
+
+1. Open **Tools → Burst videos** and look for those photos.
+   - **Expected:** a run taken at about one press a second is not in the list. Quicker ones are, with a third of the photos.
+2. Look at the same photos in the library.
+   - **Expected:** all of them are still there.
+3. Open an ordinary burst.
+   - **Expected:** it has all its photos, as before.
 
 ## Burst videos: even steps
 
@@ -442,6 +520,11 @@ On **Windows** and **macOS**, with **Recognise faces** on (Settings → On-devic
     - **Expected:** no original photo was changed, moved or deleted; the video is a new file and does not appear in the library.
 
 On **macOS**, also check the save dialog and that the video plays in QuickTime Player.
+Confirming an address: under **Not found**, click **Confirm address…**, type the address and click **This address is right**.
+   - **Expected:** the place moves to **Address confirmed by you**, with the address. Its photos have no location. Do the same on another place with coordinates: it goes to **Accepted**, and **Save** gives its photos the location.
+
+Seeing the photos: click the number of photos beside a place, then **← Back to place locations**.
+   - **Expected:** the grid shows exactly those photos, and Back returns to the same place in the list.
 
 ---
 

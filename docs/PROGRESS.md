@@ -3252,3 +3252,31 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 - Reported by the owner: one burst video jittered. Photos were moved to the nearest video frame, so at 7, 8 or 9 photos a second some steps were shorter than others. Held steady, each photo is now at its exact time (ADR-101). On `feat/burst-timing`. No schema change, no new dependency.
 - Tried and dropped the same day: AI pictures in between (RIFE), and holding the plane as one stiff thing.
+
+## Bursts: copies of one press (2026-12-30)
+
+- Reported by the owner: one aircraft's burst video stood still, then jumped. The camera had saved every press three times (DRO bracketing), with whole seconds only. Such copies are now told by their pictures and count once (ADR-102): 15 of the owner's 1,006 bursts are no longer offered. On `feat/burst-copies`, on top of `feat/burst-timing`. No schema change, no new dependency.
+
+## Place locations (2026-12-30)
+
+- Asked for by the owner: locations on the map from the country, city and place names typed, except for home. Tools → Place locations looks each place up once at OpenStreetMap, on a click; the owner accepts, corrects or skips each; Save writes catalog and sidecars (ADR-103). On `feat/geotag`, on top of `feat/burst-copies`. No schema change, no new dependency.
+
+## Places: address, public or private, rename (2026-12-31)
+
+- Asked for by the owner. Edit… on a place in Tools → Place locations gives it an address, makes it public or private (home is private until changed), and renames it on every photo and video that has it, with the other places of its city if wanted (ADR-104). On `feat/geotag`. No schema change, no new dependency.
+
+## Flickr groups (2026-12-31)
+
+- Asked for by the owner. Report → Flickr → Groups downloads the groups they run or are a member of. The Upload to Flickr window then suggests groups for each public photo, learned from the owner's photos already in them, and puts the photo in those ticked once it is uploaded (ADR-105). On `feat/flickr-groups`, on top of `feat/geotag`. No schema change, no new dependency. Tried with a stand-in for Flickr, not with a real account.
+
+## Spots within a place (2026-12-31)
+
+- Asked for by the owner: Pearson Airport stays one place, and each photo can say where in it. A Spot field in the inspector offers the place's own list; Spots… in Tools → Place locations edits it; Report → Location counts them (ADR-106). On `feat/place-spots`, on top of `feat/flickr-groups`. No schema change, no new dependency.
+
+## Places: confirm an address (2026-12-31)
+
+- Asked for by the owner: an address OpenStreetMap does not know can be confirmed by the user, with or without coordinates (ADR-107). Also fixed: a long address pushed the buttons of Place locations out of their box. On `feat/confirm-address`, on top of `feat/place-spots`.
+
+## Places: see a place's photos (2026-12-31)
+
+- Asked for by the owner: in Tools → Place locations, the number of photos beside a place opens them, and so does a spot's name; Back to place locations returns to the same place, with what was unticked still unticked. On `feat/place-photos`, on top of `feat/confirm-address`.

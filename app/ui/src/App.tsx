@@ -18,6 +18,7 @@ import { BackupScreen } from "./components/BackupScreen";
 import { KnownFacesBanner } from "./components/KnownFacesBanner";
 import { MatchFacesScreen } from "./components/MatchFacesScreen";
 import { NamesScreen } from "./components/NamesScreen";
+import { PlaceLocationsScreen } from "./components/PlaceLocationsScreen";
 import { LibraryBackupBanner } from "./components/LibraryBackupBanner";
 import { CalendarView } from "./components/CalendarView";
 import { CrashBanner } from "./components/CrashBanner";
@@ -102,6 +103,22 @@ function Heading() {
         </button>
       </div>
     );
+  } else if (s.section.kind === "report" && s.section.places) {
+    // The photos of a place, or of a spot in it (ADR-106).
+    return (
+      <div className="heading-row">
+        <h1 className="heading" data-testid="heading">
+          {s.section.title}
+        </h1>
+        <button
+          onClick={() => dispatch({ t: "screen", screen: "place-locations" })}
+          title="Place locations, at the same place"
+          data-testid="places-back"
+        >
+          ← Back to place locations
+        </button>
+      </div>
+    );
   } else if (s.section.kind === "report" && s.section.names) {
     title = (
       <>
@@ -171,6 +188,12 @@ function Main() {
     return (
       <main className="main screen-main" aria-label="Split into people">
         <SplitFacesScreen key={s.splitName} name={s.splitName} />
+      </main>
+    );
+  if (s.screen === "place-locations")
+    return (
+      <main className="main screen-main" aria-label="Place locations">
+        <PlaceLocationsScreen />
       </main>
     );
   if (s.screen === "names")

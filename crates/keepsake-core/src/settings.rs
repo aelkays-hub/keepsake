@@ -356,6 +356,32 @@ pub struct Settings {
     pub ai: AiSettings,
     pub edited: EditedSettings,
     pub library_backup: LibraryBackupSettings,
+    pub places: PlacesSettings,
+}
+
+/// The place search of Tools → Place locations (ADR-103). It is only asked
+/// when the user clicks; here it can be turned off or changed for another
+/// that answers like Nominatim, with no new version of Keepsake.
+///
+/// ```toml
+/// [places]
+/// enabled = true
+/// service = 'https://nominatim.openstreetmap.org/search'
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PlacesSettings {
+    pub enabled: bool,
+    pub service: String,
+}
+
+impl Default for PlacesSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            service: crate::geotag::SERVICE.to_owned(),
+        }
+    }
 }
 
 /// Backups of the library alone, by themselves (ADR-088).

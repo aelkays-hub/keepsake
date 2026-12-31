@@ -1403,7 +1403,24 @@ impl RenderService {
         let Some(up) = self.flickr.as_deref() else {
             return Ok(());
         };
+        // Photos uploaded go in the groups ticked for them (ADR-105); when
+        // Flickr is not reached, again after a while.
+        let go = flickr::groups::Go {
+            every: flickr::groups::EVERY,
+            stop: cancel,
+        };
+        let mut groups_at = Some(Instant::now());
         while !cancel.load(Ordering::SeqCst) {
+            if groups_at.is_some_and(|t| t <= Instant::now()) {
+                groups_at = match flickr::groups::settle(&self.lib, up, &go) {
+                    Ok(true) => None,
+                    Ok(false) => Some(Instant::now()),
+                    Err(e) => {
+                        tracing::warn!("putting photos in Flickr groups: {e}");
+                        Some(Instant::now() + Duration::from_secs(120))
+                    }
+                };
+            }
             let claimed =
                 match cat.write(|t| t.jobs().claim(&[flickr::JOB_FLICKR_UPLOAD], now_ms())) {
                     Err(e) if e.is_busy() => {
@@ -1430,6 +1447,10 @@ impl RenderService {
             match result {
                 Ok(upload) => {
                     let now = now_ms();
+                    match flickr::groups::uploaded(&self.lib, job.asset_id, &upload.photo_id) {
+                        Ok(()) => groups_at = Some(Instant::now()),
+                        Err(e) => tracing::warn!("a photo's Flickr groups: {e}"),
+                    }
                     Self::write_busy(cat, cancel, |t| {
                         t.flickr().record(&upload)?;
                         t.jobs().complete(job.id, now)

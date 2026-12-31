@@ -110,6 +110,7 @@ fn full_sample() -> AssetXmp {
             lon: 151.215_297,
             alt_m: Some(-12.5),
         }),
+        gps_from_place: true,
         sequence: Some(SequenceRef {
             id: SequenceId::new_random(),
             kind: SequenceKind::Burst,

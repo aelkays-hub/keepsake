@@ -58,7 +58,7 @@ export function ViewerInfo({
       : (d.files.find((f) => f.role !== "raw_pair") ?? d.files[0]);
   const video = d.kind === "video";
   const gps = d.gps
-    ? `${d.gps.lat.toFixed(5)}, ${d.gps.lon.toFixed(5)}`
+    ? `${d.gps.lat.toFixed(5)}, ${d.gps.lon.toFixed(5)}${d.gps.fromPlace ? " (from the place)" : ""}`
     : tag(data, "GPSPosition", "GPSCoordinates");
   const facts: [string, string | null][] = [
     ["Date and time", when(d.captured)],

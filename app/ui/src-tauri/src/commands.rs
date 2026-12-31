@@ -380,6 +380,12 @@ pub fn details(state: State<'_, AppState>, id: String) -> CmdResult<Details> {
     let a = cat.read(|tx| tx.assets().require(a_id)).map_err(err)?;
     let files = cat.read(|tx| tx.files().for_asset(a_id)).map_err(err)?;
     let tags = cat.read(|tx| tx.tags().for_asset(a_id)).map_err(err)?;
+    let from_place = match a.gps {
+        Some(g) => cat
+            .read(|tx| keepsake_core::geotag::from_place(tx, g))
+            .map_err(err)?,
+        None => false,
+    };
     let derived_from = cat
         .read(|tx| tx.derivations().get(a_id))
         .map_err(err)?
@@ -463,6 +469,7 @@ pub fn details(state: State<'_, AppState>, id: String) -> CmdResult<Details> {
         gps: a.gps.map(|g| GpsItem {
             lat: g.lat,
             lon: g.lon,
+            from_place,
         }),
         event,
         derived_from,

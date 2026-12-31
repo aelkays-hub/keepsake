@@ -45,7 +45,7 @@ pub struct AccountPhoto {
 }
 
 /// A JSON number or a number in a string (Flickr gives both).
-fn num(v: &Value) -> Option<i64> {
+pub(super) fn num(v: &Value) -> Option<i64> {
     v.as_i64()
         .or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
 }

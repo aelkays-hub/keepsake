@@ -7,6 +7,10 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { FlightReportDto } from "./bindings/FlightReportDto";
 import type { PlaceReportDto } from "./bindings/PlaceReportDto";
 import type { RouteFillDto } from "./bindings/RouteFillDto";
+import type { FlickrAskDto } from "./bindings/FlickrAskDto";
+import type { FlickrFitDto } from "./bindings/FlickrFitDto";
+import type { FlickrGroupsDto } from "./bindings/FlickrGroupsDto";
+import type { SpotNameDto } from "./bindings/SpotNameDto";
 import type { FlickrPrepareDto } from "./bindings/FlickrPrepareDto";
 import type { FlickrProgressDto } from "./bindings/FlickrProgressDto";
 import type { FlickrRequestDto } from "./bindings/FlickrRequestDto";
@@ -32,6 +36,10 @@ import type { KnownFacesDto } from "./bindings/KnownFacesDto";
 import type { NameChangeDto } from "./bindings/NameChangeDto";
 import type { NameDto } from "./bindings/NameDto";
 import type { NameFacesDto } from "./bindings/NameFacesDto";
+import type { GeotagDecisionDto } from "./bindings/GeotagDecisionDto";
+import type { GeotagDto } from "./bindings/GeotagDto";
+import type { GeotagRenameDto } from "./bindings/GeotagRenameDto";
+import type { GeotagStatusDto } from "./bindings/GeotagStatusDto";
 import type { NamesStatusDto } from "./bindings/NamesStatusDto";
 import type { FacesStatus } from "./bindings/FacesStatus";
 import type { PersonDto } from "./bindings/PersonDto";
@@ -669,6 +677,15 @@ export const api = {
   flickrAccountRead: (again: boolean) => invoke<FlickrAccountDto>("flickr_account_read", { again }),
   /** Where reading the account stands; the tree by upload date once read. */
   flickrAccount: () => invoke<FlickrAccountDto>("flickr_account"),
+  /** Report → Flickr → Groups (ADR-105): the groups as last read. */
+  flickrGroups: () => invoke<FlickrGroupsDto>("flickr_groups"),
+  /** Read them from Flickr in the background (`again`: all of them). */
+  flickrGroupsRead: (again: boolean) => invoke<void>("flickr_groups_read", { again }),
+  flickrGroupsStop: () => invoke<void>("flickr_groups_stop"),
+  flickrGroupsCsv: (path: string) => invoke<string>("flickr_groups_csv", { path }),
+  /** The groups each of these photos fits, best first. */
+  flickrGroupsFor: (photos: FlickrAskDto[]) =>
+    invoke<FlickrFitDto[][]>("flickr_groups_for", { photos }),
   /** The photos uploaded to Flickr on a day (`2024-06-15`). */
   flickrAccountDay: (date: string) =>
     invoke<FlickrAccountPhotoDto[]>("flickr_account_day", { date }),
@@ -746,6 +763,31 @@ export const api = {
   facesSplit: (name: string, alikePct: number | null = null) =>
     invoke<FaceSplitDto>("faces_split", { name, alikePct }),
   /** "Not a face" on several faces; returns how many were hidden. */
+  /** Tools → Place locations (ADR-103). Only geotagAsk goes online. */
+  geotagList: () => invoke<GeotagDto>("geotag_list"),
+  geotagService: (enabled: boolean, service: string) =>
+    invoke<void>("geotag_service", { enabled, service }),
+  geotagDecide: (decisions: GeotagDecisionDto[]) => invoke<void>("geotag_decide", { decisions }),
+  geotagDescribe: (key: string, address: string | null, isPrivate: boolean) =>
+    invoke<void>("geotag_describe", { key, address, private: isPrivate }),
+  /** This address is right, though the place search does not know it (ADR-107). */
+  geotagConfirm: (key: string, address: string, at: { lat: number; lon: number } | null) =>
+    invoke<void>("geotag_confirm", { key, address, lat: at?.lat ?? null, lon: at?.lon ?? null }),
+  geotagRename: (rename: GeotagRenameDto) => invoke<void>("geotag_rename", { rename }),
+  /** Make these the spots within a place, on its photos too (ADR-106). */
+  geotagSpots: (key: string, spots: SpotNameDto[]) => invoke<void>("geotag_spots", { key, spots }),
+  /** The spots listed within a place, and one more. */
+  placeSpots: (country: string | null, city: string | null, name: string) =>
+    invoke<string[]>("place_spots", { country, city, name }),
+  placeSpotAdd: (country: string | null, city: string | null, name: string, spot: string) =>
+    invoke<void>("place_spot_add", { country, city, name, spot }),
+  geotagAsk: (keys: string[]) => invoke<void>("geotag_ask", { keys }),
+  geotagSave: () => invoke<void>("geotag_save"),
+  geotagStatus: () => invoke<GeotagStatusDto>("geotag_status"),
+  geotagStop: () => invoke<void>("geotag_stop"),
+  /** Show a spot on OpenStreetMap; with none, its copyright page. */
+  geotagOpen: (lat: number | null = null, lon: number | null = null) =>
+    invoke<void>("geotag_open", { lat, lon }),
   namesList: () => invoke<NameDto[]>("names_list"),
   namesTogether: (a: string, b: string) => invoke<number>("names_together", { a, b }),
   namesStatus: () => invoke<NamesStatusDto>("names_status"),

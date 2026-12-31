@@ -200,6 +200,12 @@ export function Sidebar() {
           screen: "names",
         },
         {
+          key: "place-locations",
+          label: "Place locations",
+          section: { kind: "all" },
+          screen: "place-locations",
+        },
+        {
           key: "bursts",
           label: "Burst videos",
           section: { kind: "all" },

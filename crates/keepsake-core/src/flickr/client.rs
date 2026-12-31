@@ -353,26 +353,70 @@ impl Flickr {
         method: &str,
         args: &[(&str, &str)],
     ) -> Result<Value, FlickrError> {
-        let mut extra = vec![
-            ("method", method),
-            ("format", "json"),
-            ("nojsoncallback", "1"),
-        ];
-        extra.extend_from_slice(args);
         let body = self.signed_get(
             REST_URL,
             app,
             Some((&account.token, &account.secret)),
-            &extra,
+            &Self::method(method, args),
         )?;
-        let v: Value = serde_json::from_str(&body)
+        Self::answer(&body)?.map_err(|(code, msg)| Self::coded(code, &msg))
+    }
+
+    /// A signed REST call that changes something (POST). An error code that
+    /// is the method's own is given back as it is, with Flickr's words.
+    pub(crate) fn post(
+        &self,
+        app: &App,
+        account: &Account,
+        method: &str,
+        args: &[(&str, &str)],
+    ) -> Result<Result<Value, (i64, String)>, FlickrError> {
+        let (ts, nonce) = (self.stamp)();
+        let token = Some((account.token.as_str(), account.secret.as_str()));
+        let mut p = oauth::oauth_params(&app.key, Some(&account.token), ts, &nonce);
+        p.extend(
+            Self::method(method, args)
+                .into_iter()
+                .map(|(k, v)| (k.to_owned(), v.to_owned())),
+        );
+        let sig = oauth::signature("POST", REST_URL, &p, &app.secret, &account.secret);
+        p.push(("oauth_signature".into(), sig));
+        let agent = user_agent();
+        let headers = [
+            ("User-Agent", agent.as_str()),
+            ("Content-Type", "application/x-www-form-urlencoded"),
+        ];
+        let (status, body) = self
+            .http
+            .post(REST_URL, &headers, oauth::query(&p).as_bytes())
+            .map_err(|e| FlickrError::Network(scrub(&e, app, token)))?;
+        Self::check_status(status, &body)?;
+        match Self::answer(&body)? {
+            Err((code, msg)) if code >= 95 => Err(Self::coded(code, &msg)),
+            other => Ok(other),
+        }
+    }
+
+    fn method<'a>(method: &'a str, args: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
+        let mut all = vec![
+            ("method", method),
+            ("format", "json"),
+            ("nojsoncallback", "1"),
+        ];
+        all.extend_from_slice(args);
+        all
+    }
+
+    /// Flickr's JSON; `stat: fail` gives the code and the message.
+    fn answer(body: &str) -> Result<Result<Value, (i64, String)>, FlickrError> {
+        let v: Value = serde_json::from_str(body)
             .map_err(|_| FlickrError::Unexpected("Flickr's answer was not JSON".into()))?;
         if v["stat"] == "ok" {
-            return Ok(v);
+            return Ok(Ok(v));
         }
         let code = v["code"].as_i64().unwrap_or(0);
         let msg = v["message"].as_str().unwrap_or("unknown error");
-        Err(Self::coded(code, msg))
+        Ok(Err((code, msg.to_owned())))
     }
 
     fn coded(code: i64, msg: &str) -> FlickrError {

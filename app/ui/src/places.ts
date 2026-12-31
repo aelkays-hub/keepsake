@@ -1,5 +1,6 @@
 // Where a photo was taken, as keywords (ADR-092): `Place|Country|Canada`,
-// `Place|City|Toronto`, `Place|Name|CN Tower`. A photo has one of each.
+// `Place|City|Toronto`, `Place|Name|CN Tower`. A photo has one of each, and
+// may have a spot within the place: `Place|Spot|Observation deck` (ADR-106).
 
 import type { SelectionSummary } from "./bindings/SelectionSummary";
 
@@ -8,7 +9,7 @@ export const PLACE_FIELDS = [
   { kind: "City", label: "City" },
   { kind: "Name", label: "Place name" },
 ] as const;
-export type PlaceKind = (typeof PLACE_FIELDS)[number]["kind"];
+export type PlaceKind = (typeof PLACE_FIELDS)[number]["kind"] | "Spot";
 
 const prefix = (kind: PlaceKind) => `Place|${kind}|`;
 
@@ -44,4 +45,13 @@ export function placeValue(
   return all
     ? { value: placeNames(kind, [on[0].keyword])[0], mixed: false }
     : { value: "", mixed: true };
+}
+
+/** What to remove when photos go to the place `keyword`: their other place
+ * names, and their spots, which were in those. */
+export function leavingPlace(keyword: string, on: string[]): string[] {
+  const same = (k: string) => k.toLowerCase() === keyword.toLowerCase();
+  const names = placeKeywords("Name", on);
+  if (names.length > 0 && names.every(same)) return [];
+  return [...names.filter((k) => !same(k)), ...placeKeywords("Spot", on)];
 }

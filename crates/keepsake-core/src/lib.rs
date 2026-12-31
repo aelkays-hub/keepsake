@@ -16,6 +16,7 @@ pub mod fingerprint;
 pub mod flickr;
 pub mod flights;
 pub mod folder_watch;
+pub mod geotag;
 pub mod grouping;
 pub mod history;
 pub mod ingest;

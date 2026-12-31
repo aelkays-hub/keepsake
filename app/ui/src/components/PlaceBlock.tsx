@@ -1,13 +1,15 @@
 // Country, city and place name in the inspector (ADR-092), for the whole
-// selection. Enter, or leaving the field, saves it; emptying it clears it.
+// selection, and the spot within the place (ADR-106) from the place's list. Enter, or leaving the field, saves it; emptying it clears it.
 // Give it a `key` of the selection: what is being typed must outlive the
 // refresh after another field was saved, but not a change of photos.
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
+import { api } from "../api";
 import type { SelectionSummary } from "../bindings/SelectionSummary";
 import type { useEdits } from "../edits";
 import {
+  leavingPlace,
   PLACE_FIELDS,
   placeKeyword,
   placeKeywords,
@@ -27,11 +29,49 @@ interface Props {
 }
 
 export function PlaceBlock(p: Props) {
+  const at = (kind: PlaceKind) => placeValue(kind, p.multi, p.own, p.summary);
+  const [country, city, name] = PLACE_FIELDS.map((f) => at(f.kind));
+  const one = !country.mixed && !city.mixed && name.value !== "";
+  const place = one ? JSON.stringify([country.value, city.value, name.value]) : null;
+  const [spots, setSpots] = useState<string[]>([]);
+  const load = useCallback(async () => {
+    const [country, city, name] = place ? (JSON.parse(place) as string[]) : [];
+    return name ? api.placeSpots(country || null, city || null, name) : [];
+  }, [place]);
+  useEffect(() => {
+    let live = true;
+    load()
+      .then((s) => live && setSpots(s))
+      .catch(console.error);
+    return () => {
+      live = false;
+    };
+  }, [load]);
+  // A spot typed here is in the place's list from then on.
+  const list = (spot: string) => {
+    if (!place) return;
+    api
+      .placeSpotAdd(country.value || null, city.value || null, name.value, spot)
+      .then(load)
+      .then(setSpots)
+      .catch(console.error);
+  };
+  const spot = at("Spot");
   return (
     <div className="block places" role="group" aria-label="Place">
       {PLACE_FIELDS.map((f) => (
         <PlaceField key={f.kind} kind={f.kind} label={f.label} {...p} />
       ))}
+      {(one || spot.value !== "" || spot.mixed) && (
+        <PlaceField
+          key={`Spot ${place ?? ""}`}
+          kind="Spot"
+          label="Spot"
+          {...p}
+          known={spots.map((s) => `Place|Spot|${s}`)}
+          onNew={list}
+        />
+      )}
     </div>
   );
 }
@@ -44,7 +84,8 @@ function PlaceField({
   summary,
   known,
   edits,
-}: Props & { kind: PlaceKind; label: string }) {
+  onNew,
+}: Props & { kind: PlaceKind; label: string; onNew?: (name: string) => void }) {
   const { value, mixed } = placeValue(kind, multi, own, summary);
   // Null until something is typed: the field shows what the photos have.
   const [typed, setTyped] = useState<string | null>(null);
@@ -52,12 +93,17 @@ function PlaceField({
   const save = () => {
     if (typed === null) return;
     setTyped(null);
+    const on = multi ? (summary?.keywords ?? []).map((k) => k.keyword) : own;
     const keyword = placeKeyword(kind, typed);
     if (keyword) {
-      if (mixed || typed.trim() !== value) edits.replaceKeywords([keyword]);
+      if (!mixed && typed.trim() === value) return;
+      const leave = kind === "Name" ? leavingPlace(keyword, on) : [];
+      if (placeKeywords("Spot", leave).length > 0) edits.keywords([keyword], leave);
+      else edits.replaceKeywords([keyword]);
+      if (!known.some((k) => k.toLowerCase() === keyword.toLowerCase()))
+        onNew?.(placeNames(kind, [keyword])[0]);
       return;
     }
-    const on = multi ? (summary?.keywords ?? []).map((k) => k.keyword) : own;
     const remove = placeKeywords(kind, on);
     if (remove.length > 0) edits.keywords([], remove);
   };

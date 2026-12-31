@@ -46,6 +46,13 @@ pub(crate) fn sidecar_target(
 /// The keyword under which named people are kept: `People|Sara` (ADR-040).
 pub const PEOPLE_TAG: &str = "People";
 
+/// The keyword under which places are kept: `Place|City|Toronto` (ADR-092).
+pub const PLACE_TAG: &str = "Place";
+/// Its kinds, of which an item has one each.
+pub const PLACE_KINDS: [&str; 3] = ["Country", "City", "Name"];
+/// And where in the place: `Place|Spot|South car park` (ADR-106).
+pub const PLACE_SPOT: &str = "Spot";
+
 /// Project an asset's catalog state onto the sidecar for one volume copy.
 pub(crate) fn project(
     tx: &WriteTx<'_>,
@@ -66,6 +73,11 @@ pub(crate) fn project(
     let event = match asset.event_id {
         Some(e) => tx.events().get(e)?,
         None => None,
+    };
+    // A private place's spot stays in the library (ADR-104).
+    let gps = match asset.gps {
+        Some(g) if crate::geotag::is_private(tx, g)? => None,
+        other => other,
     };
     Ok(AssetXmp {
         asset_id: Some(asset.id),
@@ -138,7 +150,11 @@ pub(crate) fn project(
             .collect(),
         capture_source: asset.capture_source,
         capture_confidence: asset.capture_confidence,
-        gps: asset.gps,
+        gps,
+        gps_from_place: match gps {
+            Some(g) => crate::geotag::from_place(tx, g)?,
+            None => false,
+        },
         sequence,
         derived_from: tx.derivations().get(asset.id)?.map(|d| d.source_name),
     })
@@ -455,10 +471,17 @@ pub enum Change {
         from: String,
         to: String,
     },
+    /// Where it was taken, as keywords (ADR-092, ADR-104): for each kind, by
+    /// its place in [`PLACE_KINDS`], after them [`PLACE_SPOT`], the new name
+    /// or none.
+    SetPlace(Vec<(usize, Option<String>)>),
     /// Move the capture time by this many seconds (items need one).
     ShiftCapture(i64),
     /// Set the time zone, minutes from UTC (items need a capture time).
     CaptureOffset(i16),
+    /// The location of the item's place (ADR-103), or none. A location its
+    /// camera gave is never changed.
+    PlaceLocation(Option<crate::catalog::GpsPoint>),
     /// Remove these on-device AI tags for good: each is taken off the items
     /// that carry it and is not given to them again. Keywords stay.
     RejectAiTags(Vec<TagPath>),
@@ -544,6 +567,31 @@ impl Change {
                 if after != before {
                     put_user_tags(tx, id, &after)?;
                 }
+                return Ok(true);
+            }
+            Change::PlaceLocation(to) => {
+                if crate::geotag::camera_only(tx, a.gps)?.is_none() {
+                    a.gps = *to;
+                }
+                // Also when it has it: the sidecar may not be as it should.
+                return Ok(true);
+            }
+            Change::SetPlace(set) => {
+                let key = crate::catalog::name_key;
+                let mut after = user_tags_of(tx, id)?;
+                for (kind, name) in set {
+                    let Some(kind) = PLACE_KINDS.iter().chain([&PLACE_SPOT]).nth(*kind) else {
+                        continue;
+                    };
+                    after.retain(|t| {
+                        let s = t.segments();
+                        s.len() < 3 || key(&s[0]) != key(PLACE_TAG) || key(&s[1]) != key(kind)
+                    });
+                    if let Some(name) = name {
+                        after.push(TagPath::new([PLACE_TAG, kind, name.as_str()])?);
+                    }
+                }
+                put_user_tags(tx, id, &after)?;
                 return Ok(true);
             }
             Change::RejectAiTags(paths) => return reject_ai_tags(tx, id, paths),
