@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { GeotagPlaceDto } from "../bindings/GeotagPlaceDto";
 import {
   askMinutes,
+  byCountry,
+  findsPlace,
   offered,
   placeTitle,
   readCoordinates,
@@ -35,6 +37,40 @@ const place = (p: Partial<GeotagPlaceDto>): GeotagPlaceDto => ({
 });
 
 describe("geotag", () => {
+  it("lists places by country, city and name, what is missing last", () => {
+    const at = (country: string | null, city: string | null, name: string | null) =>
+      place({ key: [country, city, name].join("|"), country, city, name });
+    const listed = byCountry([
+      at("Turkey", "Rize", "Bungalow"),
+      at(null, "Nowhere", "Hut"),
+      at("Canada", "Toronto", "Pier 10"),
+      at("canada", "Milton", "House"),
+      at("Canada", "Toronto", "Pier 9"),
+      at("Canada", null, null),
+      at("Canada", "toronto", null),
+    ]);
+    expect(
+      listed.map((c) => [c.country.toLowerCase(), c.places, c.cities.map((x) => x.city)]),
+    ).toEqual([
+      ["canada", 5, ["Milton", "toronto", ""]],
+      ["turkey", 1, ["Rize"]],
+      ["", 1, ["Nowhere"]],
+    ]);
+    expect(listed[0].cities[1].places.map((p) => p.name)).toEqual([null, "Pier 9", "Pier 10"]);
+  });
+
+  it("finds a place by any of its words, without accents", () => {
+    const p = place({
+      city: "Çamlıhemşin",
+      name: "Bungalow",
+      address: "12 Main St",
+      spots: [{ name: "Front steps", photos: 1 }],
+    });
+    for (const t of ["", " ", "camli bung", "CANADA", "main", "steps"])
+      expect(findsPlace(p, t), t).toBe(true);
+    expect(findsPlace(p, "bungalow rize")).toBe(false);
+  });
+
   it("reads coordinates as maps give them", () => {
     const at = { lat: 43.6426, lon: -79.3871 };
     for (const t of [

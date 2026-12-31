@@ -17,6 +17,59 @@ test.beforeEach(async ({ page }) => {
     .getByRole("button", { name: "Place locations", exact: true })
     .click();
   await expect(page.getByTestId("geotag-ask")).toHaveText("Look up 4 places");
+  await page.getByTestId("geotag-arrange").selectOption("stage");
+});
+
+test("listed by country, city and place, and one is found by typing", async ({ page }) => {
+  // Another country: it comes after Canada.
+  await row(page, "Old Mill").getByTestId("geotag-edit").click();
+  await page.getByTestId("geotag-edit-country").fill("Türkiye");
+  await page.getByTestId("geotag-edit-city").fill("Çamlıhemşin");
+  await page.getByTestId("geotag-whole-city").uncheck();
+  await page.getByTestId("geotag-edit-save").click();
+  await expect(row(page, "Old Mill, Çamlıhemşin")).toBeVisible();
+
+  await page.getByTestId("geotag-arrange").selectOption("country");
+  const countries = page.getByTestId("geotag-country");
+  await expect(countries).toHaveCount(2);
+  await expect(countries.nth(0)).toContainText("Canada");
+  await expect(countries.nth(1).getByTestId("geotag-city")).toHaveText("Çamlıhemşin");
+  await expect(countries.nth(1).getByTestId("geotag-row")).toHaveCount(1);
+  const names = await countries
+    .nth(0)
+    .locator("tr[data-key]")
+    .evaluateAll((rows) => rows.map((r) => (r as HTMLElement).dataset.key?.split("|")[2] ?? ""));
+  expect(names).toEqual([...names].sort());
+  expect(names).toContain("cn tower");
+  await expect(row(page, "Our home").getByTestId("geotag-stands")).toHaveText("Private");
+
+  await page.getByTestId("geotag-find").fill("camlihemsin mill");
+  await expect(page.getByTestId("geotag-row")).toHaveCount(1);
+  await expect(page.getByTestId("geotag-count")).toContainText("1 of ");
+  // Its photos, and back: listed and found as it was left.
+  await page.getByTestId("geotag-photos").click();
+  await page.getByTestId("places-back").click();
+  await expect(page.getByTestId("geotag-find")).toHaveValue("camlihemsin mill");
+  await expect(page.getByTestId("geotag-country")).toHaveCount(1);
+  await page.getByTestId("geotag-find").fill("");
+  for (const width of [900, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const outside = await page
+      .locator(".card")
+      .evaluateAll((cards) =>
+        cards.flatMap((c) =>
+          [...c.querySelectorAll("button, select, input")]
+            .filter((b) => b.getBoundingClientRect().right > c.getBoundingClientRect().right - 1)
+            .map((b) => b.getAttribute("data-testid")),
+        ),
+      );
+    expect(outside, `at ${width} pixels`).toEqual([]);
+  }
+
+  // All found by name can be accepted from here too.
+  await page.getByTestId("geotag-ask").click();
+  await page.getByTestId("geotag-accept-all").click();
+  await expect(row(page, "High Park").getByTestId("geotag-stands")).toHaveText("Accepted");
 });
 
 test("nothing is sent until asked, and private and unticked places never", async ({ page }) => {
@@ -189,6 +242,7 @@ test("every button stays inside its box, however long what was found is", async 
     .evaluate((o, text) => (o.textContent = text.replace(/[ ,]/g, "")), long);
   for (const width of [900, 1100, 1280, 1920]) {
     await page.setViewportSize({ width, height: 900 });
+    await page.getByTestId("geotag-find").scrollIntoViewIfNeeded();
     const outside = await page
       .locator(".card")
       .evaluateAll((cards) =>

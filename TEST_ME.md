@@ -47,30 +47,34 @@ Windows and macOS alike. Needs the internet, and Flickr signed in (Settings → 
 Windows and macOS alike. Needs the internet, and photos with a Country, City and Place name whose camera saved no location.
 
 1. Open **Tools → Place locations**.
+   - **Expected:** your places are listed by country, then city, then place name, each with how it stands (such as Accepted or Private) under its name.
+2. Type part of a place's name, city, address or spot in **Find a place**, without its accents.
+   - **Expected:** only the places with those words stay. Open one's photos and come back: the words are still there. Clear them, and all places are back.
+3. Choose **List by what to do next**.
    - **Expected:** your places are listed under **Not looked up yet**. Those with "home" in them are under **Private**, with nothing to tick. Those with only a country are under **Nothing to look up**. The line above says how many photos are left alone.
-2. Untick a place, then click **Look up**.
+4. Untick a place, then click **Look up**.
    - **Expected:** it counts up, a little over a second a place. The unticked place stays under Not looked up yet. The others move to **Check what was found**, or to **Not found**.
-3. Click **Show on map** on one.
+5. Click **Show on map** on one.
    - **Expected:** your browser shows the spot on OpenStreetMap.
-4. Click **Accept** on one that is right. On another, click **Coordinates…** and paste a pair copied from a map. On a third, click **No location**.
+6. Click **Accept** on one that is right. On another, click **Coordinates…** and paste a pair copied from a map. On a third, click **No location**.
    - **Expected:** each moves to **Accepted** or **No location**. No photo has changed yet.
-5. Click **Save**.
+7. Click **Save**.
    - **Expected:** it counts the photos. In the inspector, a photo of an accepted place has a Location with "(from the place)" after it. A photo whose camera saved a location has the same one as before.
-6. Close Keepsake, open it and the screen again.
+8. Close Keepsake, open it and the screen again.
    - **Expected:** everything found and accepted is still there, and nothing is looked up again.
-7. Click **Take off** on an accepted place, then **Save**.
+9. Click **Take off** on an accepted place, then **Save**.
    - **Expected:** its photos have no Location any more.
-8. Open **Place search settings** and untick **Allow looking up places online**.
+10. Open **Place search settings** and untick **Allow looking up places online**.
    - **Expected:** Look up is greyed out. Tick it again.
-9. Click **Edit…** on a place, type an **Address** and click **Save**, then **Look up**.
+11. Click **Edit…** on a place, type an **Address** and click **Save**, then **Look up**.
    - **Expected:** the address is under the place's name, and what is found is for the address.
-10. Click **Edit…** on your home, type its address and click **Save**. Then click **Coordinates…**, paste its spot and click **Use**, then **Save** at the top.
+12. Click **Edit…** on your home, type its address and click **Save**. Then click **Coordinates…**, paste its spot and click **Use**, then **Save** at the top.
     - **Expected:** home stays under **Private**, with no Show on map. Its photos have a Location in the inspector. Their `.xmp` files have no `exif:GPSLatitude`, and Upload to Flickr does not suggest its place as a tag.
-11. Click **Edit…** on your home and choose **Public**, then **Save**.
+13. Click **Edit…** on your home and choose **Public**, then **Save**.
     - **Expected:** it leaves **Private**. Choose Private again if you want it so.
-12. Click **Edit…** on a place, change its **Place name** and click **Save**.
+14. Click **Edit…** on a place, change its **Place name** and click **Save**.
     - **Expected:** the line above Save says how many photos change. Afterwards the inspector and Report → Location show the new name on all of them.
-13. Click **Edit…** on a place in a city with several, and change the **City**.
+15. Click **Edit…** on a place in a city with several, and change the **City**.
     - **Expected:** a tick box offers to change the city's other places too. Click **Cancel**: nothing changes.
 
 ## Burst videos: copies of one press

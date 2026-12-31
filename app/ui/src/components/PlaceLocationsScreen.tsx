@@ -24,6 +24,8 @@ import { PlaceEditor, type PlaceEdit } from "./PlaceEditor";
 import { PlaceSpotsEditor } from "./PlaceSpotsEditor";
 import {
   askMinutes,
+  byCountry,
+  findsPlace,
   offered,
   placeQuery,
   placeTitle,
@@ -40,6 +42,8 @@ const EVERY_MS = 500;
  * be sent, and the one whose photos were opened. */
 let lastUnticked: ReadonlySet<string> = new Set();
 let lastShown: string | null = null;
+let lastArranged: "country" | "stage" = "country";
+let lastFind = "";
 
 export function PlaceLocationsScreen() {
   const { dispatch } = useUi();
@@ -51,6 +55,14 @@ export function PlaceLocationsScreen() {
   useEffect(() => {
     lastUnticked = unticked;
   }, [unticked]);
+  /** Listed by country and city, or by what each place needs next. */
+  const [arranged, setArranged] = useState(lastArranged);
+  /** Only the places with these words. */
+  const [find, setFind] = useState(lastFind);
+  useEffect(() => {
+    lastArranged = arranged;
+    lastFind = find;
+  }, [arranged, find]);
   /** The place being edited, by key. */
   const [editing, setEditing] = useState<string | null>(null);
   /** The place whose spots are being edited, by key. */
@@ -118,9 +130,13 @@ export function PlaceLocationsScreen() {
     }
     return m;
   }, [data]);
+  const found = useMemo(
+    () => (data?.places ?? []).filter((p) => findsPlace(p, find)),
+    [data, find],
+  );
   const toAsk = (by.get("ask") ?? []).filter((p) => !unticked.has(p.key));
   const waiting = (data?.places ?? []).reduce((n, p) => n + p.waiting, 0);
-  const byName = (by.get("check") ?? []).filter((p) => !offered(p).byCity);
+  const byName = found.filter((p) => stageOf(p) === "check" && !offered(p).byCity);
 
   const run = (work: () => Promise<unknown>) => {
     setProblem(null);
@@ -161,6 +177,68 @@ export function PlaceLocationsScreen() {
       else s.add(key);
       return s;
     });
+
+  const placeRow = (p: GeotagPlaceDto, stage: Stage) =>
+    editing === p.key ? (
+      <tr key={`${p.key}#edit`} data-testid="geotag-row">
+        <td colSpan={3}>
+          <PlaceEditor
+            p={p}
+            places={data?.places ?? []}
+            busy={busy}
+            onSave={(e) => edit(p, e)}
+            onCancel={() => setEditing(null)}
+          />
+        </td>
+      </tr>
+    ) : spotting === p.key ? (
+      <tr key={`${p.key}#spots`} data-testid="geotag-row">
+        <td colSpan={3}>
+          <PlaceSpotsEditor
+            p={p}
+            busy={busy}
+            onSave={(s) => setSpots(p.key, s)}
+            onCancel={() => setSpotting(null)}
+          />
+        </td>
+      </tr>
+    ) : (
+      <PlaceRow
+        key={`${p.key}#${stage}`}
+        listed={arranged === "country"}
+        p={p}
+        stage={stage}
+        busy={busy}
+        ticked={!unticked.has(p.key)}
+        onTick={(on) => tick(p.key, on)}
+        onDecide={(spot, skip) => decide([{ key: p.key, spot, skip }])}
+        onConfirm={(address, at) => confirm(p.key, address, at)}
+        onOpen={(s) => run(() => api.geotagOpen(s.lat, s.lon))}
+        onShow={(spot) => show(p, spot)}
+        onEdit={() => {
+          setSpotting(null);
+          setEditing(p.key);
+        }}
+        onSpots={() => {
+          setEditing(null);
+          setSpotting(p.key);
+        }}
+      />
+    );
+  const acceptAll = byName.length > 1 && (
+    <p>
+      <button
+        onClick={() =>
+          decide(byName.map((p) => ({ key: p.key, spot: offered(p).spots[0], skip: false })))
+        }
+        disabled={busy}
+        title="Accepts the first answer of each place found by its name. You can still change each one before saving"
+        data-testid="geotag-accept-all"
+      >
+        Accept the {fmt.count(byName.length)} found by name
+      </button>
+    </p>
+  );
 
   return (
     <section
@@ -239,81 +317,63 @@ export function PlaceLocationsScreen() {
           </p>
         )}
       </div>
+      {data && data.places.length > 0 && (
+        <div className="card aircraft-tools geotag-find">
+          <input
+            type="search"
+            value={find}
+            placeholder="Find a place"
+            aria-label="Find a place by its name, city, country, address or spot"
+            onChange={(e) => setFind(e.target.value)}
+            data-testid="geotag-find"
+          />
+          <label>
+            List{" "}
+            <select
+              value={arranged}
+              onChange={(e) => setArranged(e.target.value as typeof arranged)}
+              data-testid="geotag-arrange"
+            >
+              <option value="country">by country and city</option>
+              <option value="stage">by what to do next</option>
+            </select>
+          </label>
+          <span className="muted" role="status" data-testid="geotag-count">
+            {find.trim() === ""
+              ? fmt.plural(data.places.length, "place")
+              : `${fmt.count(found.length)} of ${fmt.plural(data.places.length, "place")}`}
+          </span>
+          {arranged === "country" && acceptAll}
+        </div>
+      )}
+      {arranged === "country" &&
+        byCountry(found).map((c) => (
+          <div className="card" key={c.country} data-testid="geotag-country">
+            <h2>
+              {c.country || "No country"} ({fmt.count(c.places)})
+            </h2>
+            {c.cities.map(({ city, places }) => (
+              <div key={city}>
+                <h3 data-testid="geotag-city">{city || "No city"}</h3>
+                <table className="history report">
+                  <tbody>{places.map((p) => placeRow(p, stageOf(p)))}</tbody>
+                </table>
+              </div>
+            ))}
+          </div>
+        ))}
       {STAGES.map(({ stage, title, hint }) => {
-        const places = by.get(stage) ?? [];
-        if (places.length === 0) return null;
+        const places = found.filter((p) => stageOf(p) === stage);
+        if (arranged !== "stage" || places.length === 0) return null;
         return (
           <div className="card" key={stage} data-testid={`geotag-stage-${stage}`}>
             <h2>
               {title} ({fmt.count(places.length)})
             </h2>
             <p className="muted">{hint}</p>
-            {stage === "check" && byName.length > 1 && (
-              <p>
-                <button
-                  onClick={() =>
-                    decide(
-                      byName.map((p) => ({ key: p.key, spot: offered(p).spots[0], skip: false })),
-                    )
-                  }
-                  disabled={busy}
-                  title="Accepts the first answer of each place found by its name. You can still change each one before saving"
-                  data-testid="geotag-accept-all"
-                >
-                  Accept the {fmt.count(byName.length)} found by name
-                </button>
-              </p>
-            )}
+            {stage === "check" && acceptAll}
             <table className="history report">
-              <tbody>
-                {places.map((p) =>
-                  editing === p.key ? (
-                    <tr key={`${p.key}#edit`} data-testid="geotag-row">
-                      <td colSpan={3}>
-                        <PlaceEditor
-                          p={p}
-                          places={data?.places ?? []}
-                          busy={busy}
-                          onSave={(e) => edit(p, e)}
-                          onCancel={() => setEditing(null)}
-                        />
-                      </td>
-                    </tr>
-                  ) : spotting === p.key ? (
-                    <tr key={`${p.key}#spots`} data-testid="geotag-row">
-                      <td colSpan={3}>
-                        <PlaceSpotsEditor
-                          p={p}
-                          busy={busy}
-                          onSave={(s) => setSpots(p.key, s)}
-                          onCancel={() => setSpotting(null)}
-                        />
-                      </td>
-                    </tr>
-                  ) : (
-                    <PlaceRow
-                      key={`${p.key}#${stage}`}
-                      p={p}
-                      stage={stage}
-                      busy={busy}
-                      ticked={!unticked.has(p.key)}
-                      onTick={(on) => tick(p.key, on)}
-                      onDecide={(spot, skip) => decide([{ key: p.key, spot, skip }])}
-                      onConfirm={(address, at) => confirm(p.key, address, at)}
-                      onOpen={(s) => run(() => api.geotagOpen(s.lat, s.lon))}
-                      onShow={(spot) => show(p, spot)}
-                      onEdit={() => {
-                        setSpotting(null);
-                        setEditing(p.key);
-                      }}
-                      onSpots={() => {
-                        setEditing(null);
-                        setSpotting(p.key);
-                      }}
-                    />
-                  ),
-                )}
-              </tbody>
+              <tbody>{places.map((p) => placeRow(p, stage))}</tbody>
             </table>
           </div>
         );
@@ -347,6 +407,8 @@ export function PlaceLocationsScreen() {
 function PlaceRow(p: {
   p: GeotagPlaceDto;
   stage: Stage;
+  /** Under its country and city: its own name is enough, with how it stands. */
+  listed: boolean;
   busy: boolean;
   ticked: boolean;
   onTick: (on: boolean) => void;
@@ -360,6 +422,8 @@ function PlaceRow(p: {
 }) {
   const { stage, busy } = p;
   const title = placeTitle(p.p);
+  const called = p.listed ? (p.p.name ?? p.p.city ?? title) : title;
+  const stands = STAGES.find((s) => s.stage === stage);
   const { spots, byCity } = offered(p.p);
   const [at, setAt] = useState(0);
   /** Null while no coordinates are being typed. */
@@ -396,13 +460,20 @@ function PlaceRow(p: {
             <input
               type="checkbox"
               checked={p.ticked}
+              aria-label={title}
+              title="Untick to not send it to the place search"
               disabled={busy}
               onChange={(e) => p.onTick(e.target.checked)}
             />{" "}
-            {title}
+            {called}
           </label>
         ) : (
-          <strong>{title}</strong>
+          <strong>{called}</strong>
+        )}
+        {p.listed && stands && (
+          <div className="muted" title={stands.hint} data-testid="geotag-stands">
+            {stands.title}
+          </div>
         )}
         {p.p.address && (
           <div className="muted" data-testid="geotag-own-address">

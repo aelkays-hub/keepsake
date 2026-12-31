@@ -66,6 +66,63 @@ export function placeTitle(p: Pick<GeotagPlaceDto, "name" | "city" | "country">)
   return [p.name, p.city, p.country].filter((v) => v).join(", ");
 }
 
+/** The places of a country, by city. */
+export interface CountryPlaces {
+  /** Empty: they say no country. */
+  country: string;
+  places: number;
+  cities: { city: string; places: GeotagPlaceDto[] }[];
+}
+
+/** By name, whatever the capitals; one that is missing comes last. */
+const byWord = (a: string, b: string) =>
+  a === "" || b === ""
+    ? Number(a === "") - Number(b === "")
+    : a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
+
+/** By country, then city, then place name. */
+export function byCountry(places: GeotagPlaceDto[]): CountryPlaces[] {
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const sorted = [...places].sort(
+    (a, b) =>
+      byWord(a.country ?? "", b.country ?? "") ||
+      byWord(a.city ?? "", b.city ?? "") ||
+      // The city itself comes before the places in it.
+      Number(a.name !== null) - Number(b.name !== null) ||
+      byWord(a.name ?? "", b.name ?? ""),
+  );
+  const out: CountryPlaces[] = [];
+  for (const p of sorted) {
+    let c = out[out.length - 1];
+    if (!c || !same(c.country, p.country ?? "")) {
+      c = { country: p.country ?? "", places: 0, cities: [] };
+      out.push(c);
+    }
+    let city = c.cities[c.cities.length - 1];
+    if (!city || !same(city.city, p.city ?? "")) {
+      city = { city: p.city ?? "", places: [] };
+      c.cities.push(city);
+    }
+    city.places.push(p);
+    c.places += 1;
+  }
+  return out;
+}
+
+/** Without capitals and accents, so "camlihemsin" finds "Çamlıhemşin". */
+const plain = (s: string) =>
+  s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/ı/g, "i");
+
+/** Whether every word typed is in the place's names, address or spots. */
+export function findsPlace(p: GeotagPlaceDto, typed: string): boolean {
+  const all = plain(
+    [p.name, p.city, p.country, p.address, ...p.spots.map((s) => s.name)].join(" "),
+  );
+  return plain(typed)
+    .split(/\s+/)
+    .every((w) => all.includes(w));
+}
+
 /** What a place is called, as typed. */
 export interface PlaceNames {
   country: string;

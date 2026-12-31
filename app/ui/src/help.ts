@@ -205,6 +205,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: "Place locations: put photos on the map by their place name",
     steps: [
       "Give photos a Country, City and Place name in the inspector first. Then open Tools → Place locations.",
+      "Places are listed by country, then city, then place. Type in Find a place to see only those with these words in their name, city, country, address or spots. Choose List by what to do next to see together the places to check, or those not found.",
       "Untick any place you do not want looked up, then click Look up. Only the names of the places, or their address if you gave one, are sent to OpenStreetMap, one at a time; it is free. Each place is looked up once and remembered.",
       "Click Edit… on a place to give it an address, which is looked for instead of its name, or to change its country, city or place name. A new name goes on every photo and video that has the place. When you change the city, its other places can change with it.",
       "In Edit…, choose Public or Private. A private place is never looked up online, its location stays in Keepsake and out of the sidecar files, and the place is left out of the tags suggested for Flickr. Places with “home” in them are private until you choose Public.",

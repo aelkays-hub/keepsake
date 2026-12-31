@@ -1912,6 +1912,34 @@ pre.licence-text {
     white-space: nowrap;
   }
 }
+.card.geotag-find {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+}
+.geotag-find label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.geotag-find input[type="search"] {
+  flex: 1 1 220px;
+  max-width: 360px;
+}
+.geotag-find p {
+  margin: 0;
+}
+.geotag-screen .card h3 {
+  margin: 16px 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
 .card label.geotag-tick {
   display: flex;
   flex-direction: row;
