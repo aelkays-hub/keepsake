@@ -18,12 +18,14 @@ import type { GeotagStatusDto } from "../bindings/GeotagStatusDto";
 import type { SpotDto } from "../bindings/SpotDto";
 import type { SpotNameDto } from "../bindings/SpotNameDto";
 import * as fmt from "../format";
+import { useUi } from "../state";
 import { ConfirmAddress } from "./ConfirmAddress";
 import { PlaceEditor, type PlaceEdit } from "./PlaceEditor";
 import { PlaceSpotsEditor } from "./PlaceSpotsEditor";
 import {
   askMinutes,
   offered,
+  placeQuery,
   placeTitle,
   readCoordinates,
   type Stage,
@@ -34,12 +36,21 @@ import {
 /** How often running work is asked about (ms). */
 const EVERY_MS = 500;
 
+/** As it was left, for coming back from a place's photos: the places not to
+ * be sent, and the one whose photos were opened. */
+let lastUnticked: ReadonlySet<string> = new Set();
+let lastShown: string | null = null;
+
 export function PlaceLocationsScreen() {
+  const { dispatch } = useUi();
   const [data, setData] = useState<GeotagDto | null>(null);
   const [status, setStatus] = useState<GeotagStatusDto | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   /** Places not to be sent, by key. */
-  const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
+  const [unticked, setUnticked] = useState(lastUnticked);
+  useEffect(() => {
+    lastUnticked = unticked;
+  }, [unticked]);
   /** The place being edited, by key. */
   const [editing, setEditing] = useState<string | null>(null);
   /** The place whose spots are being edited, by key. */
@@ -80,6 +91,23 @@ export function PlaceLocationsScreen() {
       live.current = false;
     };
   }, [load, watch]);
+
+  const show = (p: GeotagPlaceDto, spot?: string) => {
+    lastShown = p.key;
+    const title = spot ? `${spot}, ${placeTitle(p)}` : placeTitle(p);
+    dispatch({
+      t: "open",
+      section: { kind: "report", title, places: true, query: placeQuery(p, spot) },
+    });
+  };
+  // Back from a place's photos: at that place.
+  const list = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!data || lastShown === null) return;
+    const rows = list.current?.querySelectorAll<HTMLElement>("tr[data-key]") ?? [];
+    [...rows].find((r) => r.dataset.key === lastShown)?.scrollIntoView({ block: "center" });
+    lastShown = null;
+  }, [data]);
 
   const busy = status !== null && (status.asking || status.saving || status.renaming);
   const by = useMemo(() => {
@@ -138,6 +166,7 @@ export function PlaceLocationsScreen() {
     <section
       className="screen geotag-screen"
       aria-label="Place locations"
+      ref={list}
       data-testid="geotag-screen"
     >
       <h1 className="heading">Place locations</h1>
@@ -272,6 +301,7 @@ export function PlaceLocationsScreen() {
                       onDecide={(spot, skip) => decide([{ key: p.key, spot, skip }])}
                       onConfirm={(address, at) => confirm(p.key, address, at)}
                       onOpen={(s) => run(() => api.geotagOpen(s.lat, s.lon))}
+                      onShow={(spot) => show(p, spot)}
                       onEdit={() => {
                         setSpotting(null);
                         setEditing(p.key);
@@ -323,6 +353,8 @@ function PlaceRow(p: {
   onDecide: (spot: SpotDto | null, skip: boolean) => void;
   onConfirm: (address: string, at: { lat: number; lon: number } | null) => void;
   onOpen: (spot: SpotDto) => void;
+  /** Its photos, or those of a spot in it. */
+  onShow: (spot?: string) => void;
   onEdit: () => void;
   onSpots: () => void;
 }) {
@@ -357,7 +389,7 @@ function PlaceRow(p: {
       </tr>
     );
   return (
-    <tr data-testid="geotag-row">
+    <tr data-testid="geotag-row" data-key={p.p.key}>
       <td>
         {stage === "ask" ? (
           <label className="geotag-tick">
@@ -379,7 +411,24 @@ function PlaceRow(p: {
         )}
         {p.p.spots.length > 0 && (
           <div className="muted" data-testid="geotag-spots-list">
-            Spots: {p.p.spots.map((s) => s.name).join(", ")}
+            Spots:{" "}
+            {p.p.spots.map((s, i) => (
+              <span key={s.name}>
+                {i > 0 && ", "}
+                {s.photos > 0 ? (
+                  <button
+                    className="link"
+                    onClick={() => p.onShow(s.name)}
+                    title={`Show its ${fmt.plural(s.photos, "photo")}`}
+                    data-testid="geotag-spot-photos"
+                  >
+                    {s.name}
+                  </button>
+                ) : (
+                  s.name
+                )}
+              </span>
+            ))}
           </div>
         )}
         {stage === "check" && spots.length > 1 ? (
@@ -431,7 +480,16 @@ function PlaceRow(p: {
           </div>
         )}
       </td>
-      <td className="num">{fmt.plural(p.p.all, "photo")}</td>
+      <td className="num">
+        <button
+          className="link"
+          onClick={() => p.onShow()}
+          title={`Show the photos of ${title}`}
+          data-testid="geotag-photos"
+        >
+          {fmt.plural(p.p.all, "photo")}
+        </button>
+      </td>
       <td className="geotag-actions">
         {spot && stage !== "private" && (
           <button className="link" onClick={() => p.onOpen(spot)} data-testid="geotag-map">

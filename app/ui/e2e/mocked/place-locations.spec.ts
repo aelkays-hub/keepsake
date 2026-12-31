@@ -238,3 +238,20 @@ test("an address the search does not know is confirmed by the user", async ({ pa
   await confirmed.getByTestId("geotag-undo").click();
   await expect(page.getByTestId("geotag-stage-missing")).toContainText("Old Mill");
 });
+
+test("a place and its spots open their photos, and back again", async ({ page }) => {
+  await page.getByLabel("Old Mill, Toronto, Canada").uncheck();
+  await row(page, "CN Tower").getByTestId("geotag-photos").click();
+  await expect(page.getByTestId("heading")).toHaveText("CN Tower, Toronto, Canada");
+  const tags = ["Place|Country|Canada", "Place|City|Toronto", "Place|Name|CN Tower"];
+  const asked = async () => JSON.stringify(await calls(page, "view_open"));
+  await expect.poll(asked).toContain(JSON.stringify(tags));
+  await page.getByTestId("places-back").click();
+  await expect(row(page, "CN Tower")).toBeInViewport();
+  // What was unticked stays so: it is not to be sent.
+  await expect(page.getByLabel("Old Mill, Toronto, Canada")).not.toBeChecked();
+  await expect(page.getByTestId("geotag-ask")).toHaveText("Look up 3 places");
+  await row(page, "CN Tower").getByTestId("geotag-spot-photos").click();
+  await expect(page.getByTestId("heading")).toHaveText("Lookout, CN Tower, Toronto, Canada");
+  await expect.poll(asked).toContain(JSON.stringify([...tags, "Place|Spot|Lookout"]));
+});

@@ -152,3 +152,23 @@ export function spotChanges(
     joins: new Set(spots.map((s) => s.name.toLowerCase())).size < spots.length,
   };
 }
+
+/** Finds the photos of a place, or of one spot in it: exactly those counted
+ * for it, so without the ones that say more than it does. */
+export function placeQuery(
+  p: Pick<GeotagPlaceDto, "country" | "city" | "name">,
+  spot?: string,
+): { tags: string[]; withoutTags: string[] } {
+  const is = [
+    ["Place|Country", p.country],
+    ["Place|City", p.city],
+    ["Place|Name", p.name],
+  ] as const;
+  return {
+    tags: [
+      ...is.flatMap(([kind, v]) => (v ? [`${kind}|${v}`] : [])),
+      ...(spot ? [`Place|Spot|${spot}`] : []),
+    ],
+    withoutTags: is.flatMap(([kind, v]) => (v ? [] : [kind])),
+  };
+}

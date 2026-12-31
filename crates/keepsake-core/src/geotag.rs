@@ -255,8 +255,10 @@ fn groups(lib: &Library, cat: &Catalog) -> Result<Groups, LibraryError> {
             }
         });
         if let Some(s) = spot {
-            let e = g.spots.entry(name_key(&s));
-            e.or_insert_with(|| (s, Vec::new())).1.push(id);
+            // Spelled as on the photos, so its name finds them.
+            let e = g.spots.entry(name_key(&s)).or_default();
+            e.0 = s;
+            e.1.push(id);
         }
         if gps.is_some_and(|g| !is_one_of(&points, g)) {
             g.camera.push(id);

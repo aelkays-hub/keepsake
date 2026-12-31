@@ -103,6 +103,22 @@ function Heading() {
         </button>
       </div>
     );
+  } else if (s.section.kind === "report" && s.section.places) {
+    // The photos of a place, or of a spot in it (ADR-106).
+    return (
+      <div className="heading-row">
+        <h1 className="heading" data-testid="heading">
+          {s.section.title}
+        </h1>
+        <button
+          onClick={() => dispatch({ t: "screen", screen: "place-locations" })}
+          title="Place locations, at the same place"
+          data-testid="places-back"
+        >
+          ← Back to place locations
+        </button>
+      </div>
+    );
   } else if (s.section.kind === "report" && s.section.names) {
     title = (
       <>

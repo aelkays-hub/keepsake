@@ -647,6 +647,11 @@ fn a_place_has_spots_within_it_renamed_and_taken_off_on_its_photos_only() {
         listed(&w, "CN Tower"),
         [("Front steps".to_owned(), 0), ("Lookout".to_owned(), 2)]
     );
+    // Listed with other capitals than the photos have: the photos' spelling
+    // is shown, as the link to them needs it.
+    let cafe = w.named("Nowhere Cafe").key;
+    geotag::add_spot(&w.lib, &cafe, "LOOKOUT").unwrap();
+    assert_eq!(listed(&w, "Nowhere Cafe"), [("Lookout".to_owned(), 1)]);
 
     let set = |w: &mut World, key: &str, to: &[(Option<&str>, &str)], stop| {
         let to: Vec<_> = to

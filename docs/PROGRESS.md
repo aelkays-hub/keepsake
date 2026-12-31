@@ -3276,3 +3276,7 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 ## Places: confirm an address (2026-12-31)
 
 - Asked for by the owner: an address OpenStreetMap does not know can be confirmed by the user, with or without coordinates (ADR-107). Also fixed: a long address pushed the buttons of Place locations out of their box. On `feat/confirm-address`, on top of `feat/place-spots`.
+
+## Places: see a place's photos (2026-12-31)
+
+- Asked for by the owner: in Tools → Place locations, the number of photos beside a place opens them, and so does a spot's name; Back to place locations returns to the same place, with what was unticked still unticked. On `feat/place-photos`, on top of `feat/confirm-address`.

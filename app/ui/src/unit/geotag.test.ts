@@ -9,6 +9,7 @@ import {
   renaming,
   stageOf,
   spotChanges,
+  placeQuery,
 } from "../geotag";
 
 const spot = { lat: 1, lon: 2, label: "there" };
@@ -109,6 +110,19 @@ describe("the spots within a place", () => {
     expect(spotChanges(now, [lines[0], { ...lines[1], name: "car park" }])).toMatchObject({
       photos: 7,
       joins: true,
+    });
+  });
+});
+
+describe("the photos of a place", () => {
+  it("are those of its names, without the ones that say more", () => {
+    const at = { country: "Canada", city: "Toronto", name: "Pearson" };
+    const tags = ["Place|Country|Canada", "Place|City|Toronto", "Place|Name|Pearson"];
+    expect(placeQuery(at)).toEqual({ tags, withoutTags: [] });
+    expect(placeQuery(at, "Car park").tags).toEqual([...tags, "Place|Spot|Car park"]);
+    expect(placeQuery({ ...at, city: null, name: null })).toEqual({
+      tags: tags.slice(0, 1),
+      withoutTags: ["Place|City", "Place|Name"],
     });
   });
 });
