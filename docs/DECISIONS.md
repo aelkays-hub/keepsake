@@ -3210,3 +3210,20 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 **How it is kept.** Which points are private is in the catalog (`library_meta`, no schema change). When a place changes from one to the other, its items wait for Save, which writes their sidecars again; a save cut short leaves them waiting. A catalog made anew from the sidecars has no private spots: the next Save gives them again from `place-locations.json`.
 
 **Tests.** `geotag_tests.rs`, `geotag.test.ts`, `place-locations.spec.ts`.
+
+## ADR-105 — Flickr groups: downloaded, and suggested at upload
+
+**Status**: Accepted (2026-12-31, product owner: "add tab to download the groups that I own or groups that I am member of. I want you then to have a smart way to figure out where a picture should be added to a group"; "this suggestion should be part of the upload functionality"; "I want suggestions only when I try to upload a photo"; "the photos that are already in the account that are in groups could be used to train you").
+
+**Decision** (`flickr/groups.rs`; Report → Flickr → Groups; the Upload to Flickr window).
+- **Download** on a click only: the list of groups, then for each its limits, the tags of its latest 500 photos, and the user's own photos in it with title and tags. Go on reads those a stop or an error left. Of other people's photos only how often each tag occurs is kept: no photo, no name, no id.
+- **Suggestions** are worked out on this computer, in the upload window only, for the photos in it. The user's photos already in a group are the examples; they count more the more there are, up to half, next to the tags of the group's latest photos and its name. A tag counts by how much it sets the group apart from the user's other groups and from their photos outside it, so a camera's or a general tag puts nothing in a group. Each suggestion shows the tags that made it. Photos already on the account get no suggestions.
+- **Adding.** Nothing is ticked beforehand. Only public photos go in groups. After the upload the worker puts the photo in the groups ticked, one request at a time. Flickr's answers are shown for each: added, waiting for the group's admin, or why not. A group that takes no more is not asked for the other photos. When Flickr is not reached, the photo waits and is tried again every two minutes, also after a restart. Stop ends it.
+
+**Flickr's rules**: at most 3,600 requests an hour for a key. Requests are 0.4 s apart, and 1.1 s apart after 2,500 in one download. A group takes three requests, more when the user has over 500 photos in it.
+
+**Kept** in the library: `recipes/flickr-groups.json` (for the account signed in) and `recipes/flickr-group-adds.json`. No schema change, no new dependency.
+
+**Not this**: a trained model (too few examples a group, and no reasons to show); looking at the pictures; removing photos from groups.
+
+**Tests.** `flickr/groups.rs`, `flickr_tests.rs::the_groups_are_read_kept_and_gone_on_with`, `flickr_tests.rs::an_uploaded_photo_goes_in_the_groups_ticked_for_it`, `flickr-groups.test.ts`, `flickr.spec.ts`.

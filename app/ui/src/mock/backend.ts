@@ -138,6 +138,25 @@ const MOCK_NOTICES = (() => {
   );
 })();
 
+/** Flickr groups: one the user runs, one with a limit, one full, and one. */
+const MOCK_GROUPS = [
+  { id: "1@N00", name: "Aviation of Canada", mine: true, limit: null, room: null },
+  { id: "2@N00", name: "Air Canada", moderated: true, limit: "3 a day", room: 2 },
+  { id: "3@N00", name: "Birds of Ontario", inviteOnly: true, limit: "1 a week", room: 0 },
+  { id: "4@N00", name: "Trains", limit: null, room: null },
+].map((g, i) => ({
+  mine: false,
+  moderated: false,
+  inviteOnly: false,
+  url: `https://www.flickr.com/groups/${encodeURIComponent(g.id)}/`,
+  members: 1200 * (i + 1),
+  photos: 45000 * (i + 1),
+  yours: 12 * i,
+  read: true,
+  problem: null,
+  ...g,
+}));
+
 export interface MockState {
   items: number;
   /** Flight matching (ADR-075): an export in progress (polls left), and
@@ -160,6 +179,11 @@ export interface MockState {
     /** Report → Flickr: reads started, and looks since the last. */
     accountReads: number;
     accountPolls: number;
+    /** Groups: downloaded, and looks since a download started. */
+    groupsRead: boolean;
+    groupPolls: number | null;
+    /** The groups ticked for each photo. */
+    inGroups: Map<string, string[]>;
   };
   calls: { cmd: string; args: unknown }[];
   /** The items at positions `from..to` of the last view opened (tests). */
@@ -1281,6 +1305,9 @@ export function installMock(): void {
       fail: params.get("flickrFail"),
       accountReads: 0,
       accountPolls: 0,
+      groupsRead: params.get("flickrGroups") !== null,
+      groupPolls: null,
+      inGroups: new Map(),
     },
     calls: [],
     shown: () => [],
@@ -4285,9 +4312,45 @@ export function installMock(): void {
           };
           return byDay[String(a.date)] ?? [];
         }
+        case "flickr_groups_read":
+          st.flickr.groupPolls = 0;
+          return null;
+        case "flickr_groups_stop":
+          st.flickr.groupPolls = null;
+          return null;
+        case "flickr_groups_csv":
+          return String(a.path);
+        case "flickr_groups": {
+          // Downloading on the first look, done on the second.
+          const f = st.flickr;
+          if (f.groupPolls !== null && ++f.groupPolls >= 2) {
+            f.groupPolls = null;
+            f.groupsRead = true;
+          }
+          return {
+            signedIn: f.signedIn,
+            username: f.signedIn ? "keepsake-tester" : null,
+            reading: f.groupPolls !== null,
+            done: f.groupPolls === null ? 0 : 1,
+            total: f.groupPolls === null ? 0 : 4,
+            error: null,
+            readAt: f.groupsRead ? "2026-12-31 10:15" : null,
+            groups: f.groupsRead ? MOCK_GROUPS : [],
+          };
+        }
+        case "flickr_groups_for":
+          return ((a.photos as { tags: string[] }[]) ?? []).map((p) =>
+            p.tags.includes("C-FEJC")
+              ? [
+                  { group: "2@N00", why: ["aircanada", "cfejc"] },
+                  { group: "1@N00", why: ["aviation"] },
+                ]
+              : [],
+          );
         case "flickr_upload": {
           if (!st.flickr.signedIn) throw "Sign in to Flickr in Settings → Flickr first.";
-          const items = (a.items as { id: string }[]) ?? [];
+          const items = (a.items as { id: string; groups: string[] }[]) ?? [];
+          for (const it of items) st.flickr.inGroups.set(it.id, it.groups);
           for (const it of items)
             st.flickr.queue.set(it.id, { polls: 0, privacy: String(a.privacy) });
           return items.length;
@@ -4329,7 +4392,13 @@ export function installMock(): void {
             ]);
             return { id, state: "done", url, error: null };
           });
-          return { pending, items };
+          const named = (id: string, state: string) =>
+            (st.flickr.inGroups.get(id) ?? []).map((g) => ({
+              name: MOCK_GROUPS.find((x) => x.id === g)?.name ?? g,
+              state: state !== "done" ? "waiting" : g === "2@N00" ? "with_admin" : "added",
+              why: null,
+            }));
+          return { pending, items: items.map((x) => ({ ...x, groups: named(x.id, x.state) })) };
         }
         case "aircraft_route_fill": {
           const ids = [...new Set(resolve(a.selection as Selection))].map((i) => `a${i}`);

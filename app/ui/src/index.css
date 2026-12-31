@@ -3016,6 +3016,40 @@ button.link {
   margin: 0;
   flex: 1;
 }
+.flickr-report .fg-filter {
+  gap: 12px;
+  margin: 8px 0;
+}
+.flickr-report .fg-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.flickr-report .fg-table th,
+.flickr-report .fg-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+.flickr-report .fg-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.flickr-window .fl-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.flickr-window .fl-groups p {
+  margin: 0;
+}
+.flickr-window .fl-in-groups {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
 .flickr-report .fr-tree,
 .flickr-report .fr-tree ul {
   list-style: none;

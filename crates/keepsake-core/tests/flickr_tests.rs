@@ -586,3 +586,221 @@ fn reading_the_account_says_when_to_sign_in_again() {
     .is_err());
     assert!(http.sent().is_empty());
 }
+
+/// The answers for one group: its limits, its latest photos, the user's.
+fn group_answers(theirs: &[&str], mine: &[(&str, &str)]) -> Vec<Result<(u16, String), String>> {
+    let photo = |id: &str, owner: &str, tags: &str| serde_json::json!({"id": id, "owner": owner, "title": "", "tags": tags});
+    let others: Vec<_> = theirs
+        .iter()
+        .enumerate()
+        .map(|(i, t)| photo(&format!("9{i}"), "someone@N01", t))
+        .collect();
+    let own: Vec<_> = mine
+        .iter()
+        .map(|(id, t)| photo(id, "12345678@N00", t))
+        .collect();
+    let list = |p: Vec<serde_json::Value>| serde_json::json!({"stat": "ok", "photos": {"page": 1, "pages": 1, "photo": p}});
+    vec![
+        Ok((
+            200,
+            r#"{"stat":"ok","group":{"ispoolmoderated":1,"throttle":{"count":"3","mode":"day","remaining":"2"},"restrictions":{"photos_ok":1}}}"#
+                .into(),
+        )),
+        // The user's own among the latest are counted apart.
+        Ok((200, list([others, own.clone()].concat()).to_string())),
+        Ok((200, list(own).to_string())),
+    ]
+}
+
+const GROUPS: &str = r#"{"stat":"ok","groups":{"group":[
+    {"nsid":"2@N00","name":"Trains","admin":0,"invitation_only":0,"members":"50","pool_count":"900"},
+    {"nsid":"1@N00","name":"Air Canada","admin":1,"invitation_only":1,"members":"7","pool_count":"3"}]}}"#;
+
+#[test]
+fn the_groups_are_read_kept_and_gone_on_with() {
+    use keepsake_core::flickr::groups::{self, Go, Kept};
+    let w = World::new(&[]);
+    let stop = AtomicBool::new(false);
+    let go = Go {
+        every: std::time::Duration::ZERO,
+        stop: &stop,
+    };
+    let mut answers = vec![Ok((200, GROUPS.to_owned()))];
+    answers.extend(group_answers(
+        &["aircanada yyz a:b=c", "aircanada yyz", "aircanada once"],
+        &[("501", "aircanada cfejc")],
+    ));
+    // Flickr is not reached for the second group.
+    answers.push(Err("offline".into()));
+    let http = FakeFlickr::new(answers);
+    let f = Flickr::new(http.clone()).with_stamp(fixed_stamp());
+    let mut kept = Kept {
+        nsid: account().nsid,
+        ..Kept::default()
+    };
+    let mut seen = Vec::new();
+    let r = groups::read(
+        &f,
+        &app(),
+        &account(),
+        &mut kept,
+        false,
+        &go,
+        &mut |n, _| seen.push(n),
+    );
+    assert!(r.is_err());
+    assert_eq!(seen, [0, 1]);
+    let g = &kept.groups[0];
+    assert_eq!(
+        (g.name.as_str(), g.mine, g.invite_only),
+        ("Air Canada", true, true)
+    );
+    assert_eq!(
+        (g.members, g.photos, g.sampled, g.moderated),
+        (7, 3, 3, true)
+    );
+    assert_eq!(g.tags, [("aircanada".into(), 3), ("yyz".into(), 2)].into());
+    assert_eq!(
+        (g.room(), groups::limit_text(g).as_deref()),
+        (Some(2), Some("3 a day"))
+    );
+    assert_eq!(kept.examples["501"].tags, ["aircanada", "cfejc"]);
+    let sent = http.sent();
+    assert!(sent[0].url.contains("user_id=12345678%40N00"));
+    assert!(sent[3].url.contains("user_id=12345678%40N00") && !sent[2].url.contains("user_id"));
+    groups::save(&w.lib, &kept).unwrap();
+    assert!(groups::load(&w.lib, "other@N00").unwrap().groups.is_empty());
+
+    // Going on asks only for the one not read; a refusal is said.
+    let mut kept = groups::load(&w.lib, &account().nsid).unwrap();
+    let http = FakeFlickr::new(vec![
+        Ok((200, GROUPS.to_owned())),
+        Ok((
+            200,
+            r#"{"stat":"fail","code":1,"message":"Group not found"}"#.into(),
+        )),
+    ]);
+    let f = Flickr::new(http.clone()).with_stamp(fixed_stamp());
+    let stopped = groups::read(
+        &f,
+        &app(),
+        &account(),
+        &mut kept,
+        false,
+        &go,
+        &mut |_, _| {},
+    );
+    assert!(!stopped.unwrap());
+    assert_eq!(http.sent().len(), 2);
+    assert!(kept.groups[1]
+        .problem
+        .as_deref()
+        .unwrap()
+        .contains("Group not found"));
+    assert!(kept.groups[0].read_ms.is_some() && kept.examples.contains_key("501"));
+    let csv = groups::to_csv(&kept);
+    assert!(
+        csv.contains(
+            "Air Canada,admin,7,3,1,3 a day,2,yes,yes,https://www.flickr.com/groups/1%40N00/\r\n"
+        ),
+        "{csv}"
+    );
+
+    stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    let http = FakeFlickr::new(vec![]);
+    let f = Flickr::new(http.clone());
+    assert!(groups::read(&f, &app(), &account(), &mut kept, true, &go, &mut |_, _| {}).unwrap());
+    assert!(http.sent().is_empty());
+}
+
+#[test]
+fn an_uploaded_photo_goes_in_the_groups_ticked_for_it() {
+    use keepsake_core::flickr::groups::{self, Go, Standing};
+    let mut w = World::new(&["a.JPG", "b.JPG"]);
+    let ids = [w.asset("a.JPG"), w.asset("b.JPG")];
+    let before = std::fs::read(w.media.join("a.JPG")).unwrap();
+    let requests = ids.map(|asset| Request {
+        asset,
+        title: "T".into(),
+        description: String::new(),
+        tags: vec![],
+    });
+    let to = |ids: &[&str]| -> Vec<(String, String)> {
+        ids.iter()
+            .map(|i| ((*i).into(), format!("Group {i}")))
+            .collect()
+    };
+    let nsid = account().nsid;
+    groups::want(
+        &w.lib,
+        &nsid,
+        vec![(ids[0], to(&["1@N00", "2@N00", "3@N00"])), (ids[1], vec![])],
+    )
+    .unwrap();
+    flickr::enqueue(&mut w.cat, &requests, Privacy::Public).unwrap();
+    let said = |code: u32| {
+        Ok((
+            200,
+            format!(r#"{{"stat":"fail","code":{code},"message":"No"}}"#),
+        ))
+    };
+    let http = FakeFlickr::new(vec![
+        Ok((200, OK_UPLOAD.into())),
+        Ok((200, r#"{"stat":"ok"}"#.into())),
+        said(6),
+        said(5),
+        Ok((200, OK_UPLOAD.replace("0001", "0002"))),
+    ]);
+    w.run(uploader(http.clone(), true));
+    let sent = http.sent();
+    assert_eq!(sent.len(), 5, "the photo with no group ticked goes in none");
+    let body = String::from_utf8(sent[1].body.clone()).unwrap();
+    assert_eq!(sent[1].url, client::REST_URL);
+    for part in [
+        "method=flickr.groups.pools.add",
+        "photo_id=53300000001",
+        "group_id=1%40N00",
+        "oauth_signature=",
+    ] {
+        assert!(body.contains(part), "{body}");
+    }
+    assert!(!body.contains("token-secret") && !body.contains("app-secret"));
+    let of = |w: &World| -> Vec<(Standing, Option<String>)> {
+        let all = groups::wanted(&w.lib, &ids).unwrap();
+        assert!(!all.contains_key(&ids[1]));
+        all[&ids[0]]
+            .groups
+            .iter()
+            .map(|g| (g.standing, g.why.clone()))
+            .collect()
+    };
+    let g = of(&w);
+    assert_eq!(
+        [g[0].0, g[1].0, g[2].0],
+        [Standing::Added, Standing::WithAdmin, Standing::Refused]
+    );
+    assert!(g[2].1.as_deref().unwrap().contains("limit"));
+    assert_eq!(std::fs::read(w.media.join("a.JPG")).unwrap(), before);
+
+    // Not reached: waiting, with why, and done the next time. Stop ends it.
+    let stop = AtomicBool::new(false);
+    let go = Go {
+        every: std::time::Duration::ZERO,
+        stop: &stop,
+    };
+    groups::want(&w.lib, &nsid, vec![(ids[0], to(&["1@N00", "2@N00"]))]).unwrap();
+    let nothing = uploader(FakeFlickr::new(vec![]), true);
+    assert!(
+        groups::settle(&w.lib, &nothing, &go).unwrap(),
+        "not uploaded yet"
+    );
+    groups::uploaded(&w.lib, ids[0], "77").unwrap();
+    assert!(groups::settle(&w.lib, &nothing, &go).is_err());
+    assert!(matches!(&of(&w)[0], (Standing::Waiting, Some(_))));
+    let http = FakeFlickr::new(vec![said(3), Err("offline".into())]);
+    assert!(groups::settle(&w.lib, &uploader(http, true), &go).is_err());
+    assert_eq!(of(&w)[0].0, Standing::Added, "it was in it already");
+    groups::stop(&w.lib, &ids).unwrap();
+    assert_eq!(of(&w)[1], (Standing::Refused, Some("Stopped".into())));
+    assert!(groups::settle(&w.lib, &nothing, &go).unwrap());
+}

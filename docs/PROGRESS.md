@@ -3264,3 +3264,7 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 ## Places: address, public or private, rename (2026-12-31)
 
 - Asked for by the owner. Edit… on a place in Tools → Place locations gives it an address, makes it public or private (home is private until changed), and renames it on every photo and video that has it, with the other places of its city if wanted (ADR-104). On `feat/geotag`. No schema change, no new dependency.
+
+## Flickr groups (2026-12-31)
+
+- Asked for by the owner. Report → Flickr → Groups downloads the groups they run or are a member of. The Upload to Flickr window then suggests groups for each public photo, learned from the owner's photos already in them, and puts the photo in those ticked once it is uploaded (ADR-105). On `feat/flickr-groups`, on top of `feat/geotag`. No schema change, no new dependency. Tried with a stand-in for Flickr, not with a real account.

@@ -19,6 +19,7 @@
 
 pub mod account;
 pub mod client;
+pub mod groups;
 pub mod oauth;
 pub mod tags;
 pub mod text;

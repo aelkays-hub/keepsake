@@ -3,7 +3,7 @@
 // tree by upload date: year › month › day with counts, the newest open
 // first. A day shows Flickr's thumbnails, each opening its Flickr page;
 // those uploaded with Keepsake are marked. Read on the first open after
-// start and on Refresh; kept in memory only.
+// start and on Refresh; kept in memory only. Groups (ADR-105) is beside it.
 
 import { useCallback, useEffect, useState } from "react";
 
@@ -13,6 +13,7 @@ import type { FlickrAccountPhotoDto } from "../bindings/FlickrAccountPhotoDto";
 import { dayName, monthName, newestOpen, privacyLabel } from "../flickr";
 import * as fmt from "../format";
 import { useUi } from "../state";
+import { FlickrGroupsView } from "./FlickrGroupsView";
 
 const POLL_MS = 1000;
 
@@ -23,6 +24,7 @@ export function FlickrReportView() {
   const [openKeys, setOpenKeys] = useState<Set<string> | null>(null);
   const [days, setDays] = useState<Map<string, FlickrAccountPhotoDto[]>>(new Map());
   const [tick, setTick] = useState(0);
+  const [tab, setTab] = useState<"uploads" | "groups">("uploads");
 
   const read = useCallback((again: boolean) => {
     setProblem(null);
@@ -118,8 +120,34 @@ export function FlickrReportView() {
         </p>
       </div>
     );
+  const tabs = (
+    <div className="segmented" role="group" aria-label="On Flickr">
+      <button
+        aria-pressed={tab === "uploads"}
+        onClick={() => setTab("uploads")}
+        data-testid="fr-tab-uploads"
+      >
+        By upload date
+      </button>
+      <button
+        aria-pressed={tab === "groups"}
+        onClick={() => setTab("groups")}
+        data-testid="fr-tab-groups"
+      >
+        Groups
+      </button>
+    </div>
+  );
+  if (tab === "groups")
+    return (
+      <div className="flickr-report" data-testid="flickr-report">
+        {tabs}
+        <FlickrGroupsView />
+      </div>
+    );
   return (
     <div className="flickr-report" data-testid="flickr-report">
+      {tabs}
       <div className="fr-bar">
         <p role="status" data-testid="flickr-report-status">
           {acc.reading

@@ -269,3 +269,80 @@ test("Report → Flickr: not signed in, it says so", async ({ page }) => {
   await expect(screen.getByTestId("flickr-report-signed-out")).toContainText("Sign in to Flickr");
   expect(await calls(page, "flickr_account_read")).toEqual([]);
 });
+
+test("Report → Flickr → Groups: downloaded on a click, listed, filtered and exported", async ({
+  page,
+}) => {
+  await open(page, "&flickr=signed");
+  await page.getByTestId("sidebar").getByRole("button", { name: "Report", exact: true }).click();
+  await page.getByTestId("report-kind-flickr").click();
+  await page.getByTestId("fr-tab-groups").click();
+  const view = page.getByTestId("flickr-groups");
+  await expect(view.getByTestId("fg-status")).toHaveText("Your groups are not downloaded yet.");
+  expect(await calls(page, "flickr_groups_read")).toEqual([]);
+  await view.getByTestId("fg-download").click();
+  await expect(view.getByTestId("fg-status")).toContainText("Downloading your groups… 1 of 4");
+  await expect(view.getByTestId("fg-status")).toHaveText("4 groups, downloaded 2026-12-31 10:15.");
+  const rows = view.getByTestId("fg-row");
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(1)).toContainText("3 a day (2 left)");
+  await expect(rows.nth(2)).toContainText("1 a week (none left)");
+  await view.getByTestId("fg-mine").click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("You run it");
+  await view.getByTestId("fg-all").click();
+  await view.getByTestId("fg-find").fill("birds");
+  await expect(rows).toHaveCount(1);
+  await rows.getByRole("button", { name: "Birds of Ontario" }).click();
+  expect(await calls(page, "flickr_open")).toEqual([
+    { url: "https://www.flickr.com/groups/3%40N00/" },
+  ]);
+  await page.getByTestId("fr-tab-uploads").click();
+  await expect(page.getByTestId("flickr-tree")).toBeVisible();
+});
+
+test("Upload: groups are suggested for a public photo, and only ticked ones get it", async ({
+  page,
+}) => {
+  await open(page, "&flickr=signed&flickrGroups=1");
+  const win = await uploadWindow(page);
+  // Private: no group.
+  await expect(win.getByTestId("fl-groups-hint")).toContainText("Choose Public");
+  await expect(win.getByTestId("fl-groups")).toHaveCount(0);
+  await win.getByTestId("fl-privacy-public").check();
+  const groups = win.getByTestId("fl-groups");
+  const row = groups.getByTestId("fl-group");
+  await expect(row).toHaveCount(2);
+  await expect(row.first()).toContainText("Air Canada aircanada, cfejc · 2 left (3 a day)");
+  for (const b of await row.getByRole("checkbox").all()) await expect(b).not.toBeChecked();
+  await groups.getByTestId("fl-groups-all").click();
+  await row.nth(1).getByRole("checkbox").uncheck();
+  const other = groups.getByTestId("fl-group-other");
+  await expect(other.locator("option", { hasText: "Birds of Ontario" })).toBeDisabled();
+  await other.selectOption({ label: "Trains" });
+  await expect(row).toHaveCount(3);
+  // Unticked, a group it does not fit goes back to the list.
+  await row.nth(2).getByRole("checkbox").click();
+  await expect(row).toHaveCount(2);
+  // The groups follow the tags.
+  await win.getByRole("button", { name: "Remove tag C-FEJC" }).click();
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Air Canada");
+  await win.getByTestId("fl-upload").click();
+  const sent = (await calls(page, "flickr_upload")) as { items: { groups: string[] }[] }[];
+  expect(sent[0].items[0].groups).toEqual(["2@N00"]);
+  await expect(win.getByTestId("fl-in-groups")).toContainText(
+    "Air Canada: waiting for the group's admin",
+  );
+});
+
+test("Upload: groups ticked are not sent once the photo is private again", async ({ page }) => {
+  await open(page, "&flickr=signed&flickrGroups=1");
+  const win = await uploadWindow(page);
+  await win.getByTestId("fl-privacy-public").check();
+  await win.getByTestId("fl-group").first().getByRole("checkbox").check();
+  await win.getByTestId("fl-privacy-private").check();
+  await win.getByTestId("fl-upload").click();
+  const sent = (await calls(page, "flickr_upload")) as { items: { groups: string[] }[] }[];
+  expect(sent[0].items[0].groups).toEqual([]);
+});

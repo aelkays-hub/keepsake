@@ -7,6 +7,9 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { FlightReportDto } from "./bindings/FlightReportDto";
 import type { PlaceReportDto } from "./bindings/PlaceReportDto";
 import type { RouteFillDto } from "./bindings/RouteFillDto";
+import type { FlickrAskDto } from "./bindings/FlickrAskDto";
+import type { FlickrFitDto } from "./bindings/FlickrFitDto";
+import type { FlickrGroupsDto } from "./bindings/FlickrGroupsDto";
 import type { FlickrPrepareDto } from "./bindings/FlickrPrepareDto";
 import type { FlickrProgressDto } from "./bindings/FlickrProgressDto";
 import type { FlickrRequestDto } from "./bindings/FlickrRequestDto";
@@ -673,6 +676,15 @@ export const api = {
   flickrAccountRead: (again: boolean) => invoke<FlickrAccountDto>("flickr_account_read", { again }),
   /** Where reading the account stands; the tree by upload date once read. */
   flickrAccount: () => invoke<FlickrAccountDto>("flickr_account"),
+  /** Report → Flickr → Groups (ADR-105): the groups as last read. */
+  flickrGroups: () => invoke<FlickrGroupsDto>("flickr_groups"),
+  /** Read them from Flickr in the background (`again`: all of them). */
+  flickrGroupsRead: (again: boolean) => invoke<void>("flickr_groups_read", { again }),
+  flickrGroupsStop: () => invoke<void>("flickr_groups_stop"),
+  flickrGroupsCsv: (path: string) => invoke<string>("flickr_groups_csv", { path }),
+  /** The groups each of these photos fits, best first. */
+  flickrGroupsFor: (photos: FlickrAskDto[]) =>
+    invoke<FlickrFitDto[][]>("flickr_groups_for", { photos }),
   /** The photos uploaded to Flickr on a day (`2024-06-15`). */
   flickrAccountDay: (date: string) =>
     invoke<FlickrAccountPhotoDto[]>("flickr_account_day", { date }),

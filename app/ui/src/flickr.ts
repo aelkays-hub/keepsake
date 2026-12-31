@@ -2,6 +2,9 @@
 // goes with as the user adjusts them in the window. Pure helpers, tested
 // in src/unit.
 
+import type { FlickrFitDto } from "./bindings/FlickrFitDto";
+import type { FlickrGroupDto } from "./bindings/FlickrGroupDto";
+
 /** Who may see the uploaded photos, as Flickr offers it. */
 export const PRIVACY = [
   { id: "public", label: "Public", hint: "Anyone can see them" },
@@ -83,6 +86,38 @@ export function removeTag(e: TagEdits, tag: string): TagEdits {
 /** A Flickr machine tag (`aircraft:registration=C-FEJC`). */
 export function isMachineTag(t: string): boolean {
   return /^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*=.+/.test(t);
+}
+
+/** The groups to show for a photo: those it fits, best first, then any other
+ * the user picked; and the rest, to pick from. */
+export function groupRows(
+  groups: FlickrGroupDto[],
+  fits: FlickrFitDto[],
+  picked: ReadonlySet<string>,
+): { rows: { group: FlickrGroupDto; why: string[]; fits: boolean }[]; others: FlickrGroupDto[] } {
+  const by = new Map(groups.map((g) => [g.id, g]));
+  const rows = fits.flatMap((f) => {
+    const group = by.get(f.group);
+    return group ? [{ group, why: f.why, fits: true }] : [];
+  });
+  const has = new Set(rows.map((r) => r.group.id));
+  const rest = groups.filter((g) => !has.has(g.id));
+  return {
+    rows: [
+      ...rows,
+      ...rest
+        .filter((g) => picked.has(g.id))
+        .map((group) => ({ group, why: [] as string[], fits: false })),
+    ],
+    others: rest.filter((g) => !picked.has(g.id)),
+  };
+}
+
+/** What a group will do with a photo: `2 left (3 a day)`. */
+export function groupNote(g: FlickrGroupDto): string {
+  const left =
+    g.limit && g.room !== null ? `${g.room === 0 ? "none" : g.room} left (${g.limit})` : g.limit;
+  return [left, g.moderated && "an admin checks it first"].filter(Boolean).join(" · ");
 }
 
 /** The tree's keys open at first: the newest year, its newest month and

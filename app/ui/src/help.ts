@@ -420,6 +420,9 @@ export const HELP_TOPICS: HelpTopic[] = [
     steps: [
       "Sign in to Flickr in Settings → Flickr.",
       "Select photos, right-click → Upload to Flickr…, and choose who can see them.",
+      "For group suggestions, first open Tools → Report → Flickr → Groups and click Download my groups. Do it again now and then, as you add photos to groups.",
+      "Then choose Public in the upload window. Under each photo are the groups it fits, with the tags that say so. Tick the ones you want, or pick Another group….",
+      "Once a photo is uploaded, it goes in the groups you ticked. Some groups have an admin check it first. When a group takes no more for now, the window says so.",
     ],
   },
   {

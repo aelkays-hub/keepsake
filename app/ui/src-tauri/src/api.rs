@@ -2324,6 +2324,74 @@ dto! {
         pub title: String,
         pub description: String,
         pub tags: Vec<String>,
+        /// The groups to put it in once uploaded (public photos only).
+        pub groups: Vec<String>,
+    }
+
+    /// One of the user's Flickr groups (ADR-105).
+    pub struct FlickrGroupDto {
+        pub id: String,
+        pub name: String,
+        /// Its page on Flickr.
+        pub url: String,
+        /// The user is an administrator of it.
+        pub mine: bool,
+        pub invite_only: bool,
+        #[ts(type = "number")]
+        pub members: u64,
+        /// Photos in it, everyone's and the user's.
+        #[ts(type = "number")]
+        pub photos: u64,
+        #[ts(type = "number")]
+        pub yours: u64,
+        /// An administrator looks at each photo first.
+        pub moderated: bool,
+        /// How many it takes: `3 a day` (null: no limit known).
+        pub limit: Option<String>,
+        /// How many more it took when it was read.
+        #[ts(type = "number | null")]
+        pub room: Option<i64>,
+        /// Its limits and photos are read, not only its name.
+        pub read: bool,
+        /// Why they could not be.
+        pub problem: Option<String>,
+    }
+
+    /// The user's groups, and how reading them stands.
+    pub struct FlickrGroupsDto {
+        pub signed_in: bool,
+        pub username: Option<String>,
+        pub reading: bool,
+        #[ts(type = "number")]
+        pub done: u64,
+        #[ts(type = "number")]
+        pub total: u64,
+        /// Why the last reading ended early.
+        pub error: Option<String>,
+        /// When the oldest was read, `YYYY-MM-DD HH:MM`.
+        pub read_at: Option<String>,
+        /// Those the user runs first, then by name.
+        pub groups: Vec<FlickrGroupDto>,
+    }
+
+    /// A photo in the upload window, to find its groups.
+    pub struct FlickrAskDto {
+        pub title: String,
+        pub tags: Vec<String>,
+    }
+
+    /// A group a photo fits, and the tags that say so.
+    pub struct FlickrFitDto {
+        pub group: String,
+        pub why: Vec<String>,
+    }
+
+    /// How putting a photo in a group stands.
+    pub struct FlickrInGroupDto {
+        pub name: String,
+        /// `waiting`, `added`, `with_admin` or `refused`.
+        pub state: String,
+        pub why: Option<String>,
     }
 
     /// Where one photo's upload stands.
@@ -2333,6 +2401,8 @@ dto! {
         pub state: String,
         /// The photo's Flickr page, when uploaded.
         pub url: Option<String>,
+        /// The groups ticked for it.
+        pub groups: Vec<FlickrInGroupDto>,
         /// Why it failed, or why the last try did.
         pub error: Option<String>,
     }
