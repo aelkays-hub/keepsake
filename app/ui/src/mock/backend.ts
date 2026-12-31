@@ -1995,6 +1995,8 @@ export function installMock(): void {
           const set =
             cmd === "faces_tag_person" ? [`People|${String(a.name)}`] : (a.keywords as string[]);
           const kind = (k: string) => k.split("|").slice(0, -1).join("|").toLowerCase();
+          const bad = set.find((k) => k.includes("/"));
+          if (bad) throw new Error(`invalid data: tag segment "${bad}" contains '|' or '/'`);
           const ids = resolve(a.selection as Selection);
           const write = () => {
             for (const i of ids) {

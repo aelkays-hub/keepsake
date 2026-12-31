@@ -3312,3 +3312,4 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Reported by the owner: a picked spot did not stay in its box, and a wrong one could not be changed. The boxes used the browser's own list, which offers only names that match what the box already has, and the box went blank until every photo was saved.
 - Country, City, Place name and Spot now have the app's own list (`PickField`): a click shows every name, picking one saves it, and the box shows it from then on.
 - Checked in the real app on Windows with a throwaway library. On `feat/location-tags`; macOS through CI.
+- The spot that would not save had a `/` in its name (Runway 23/5): no keyword can have one, and the refusal was not shown. A `/` in a place or spot is a `-` now, also in the lists and coordinates kept before, and a refused save says why under its box. The slash is not allowed instead because 0.22.0 could not read a library with such a keyword.

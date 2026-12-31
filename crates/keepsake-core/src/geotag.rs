@@ -166,7 +166,23 @@ fn load(lib: &Library) -> Result<Kept, LibraryError> {
     let mut kept: Kept = read(&path(lib))?;
     kept.points = read(&points_path(lib))?;
     kept.labels = read(&labels_path(lib))?;
+    // Spots listed with a `/` before it became a `-`.
+    for of in kept.spots.values_mut() {
+        *of = tidy_spots(std::mem::take(of));
+    }
+    for of in kept.points.at.values_mut() {
+        *of = std::mem::take(of)
+            .into_iter()
+            .map(|(name, p)| (plain(&name), p))
+            .collect();
+    }
     Ok(kept)
+}
+
+/// `name` as a keyword can have it: no `|`, and `Runway 23/5` is
+/// `Runway 23-5`, as in the names of aircraft.
+fn plain(name: &str) -> String {
+    name.replace('|', " ").replace('/', "-")
 }
 
 fn read<T: Default + serde::de::DeserializeOwned>(at: &Path) -> Result<T, LibraryError> {
@@ -644,7 +660,7 @@ pub fn rename(
     stop: &AtomicBool,
 ) -> Result<Saved, LibraryError> {
     // A `|` would start another step of the keyword.
-    let clean = |v: &Option<String>| v.as_deref().and_then(|v| tidy(&v.replace('|', " ")));
+    let clean = |v: &Option<String>| v.as_deref().and_then(|v| tidy(&plain(v)));
     let (country, city, name) = (clean(&r.country), clean(&r.city), clean(&r.name));
     if country.is_none() && city.is_none() && name.is_none() {
         return Err(LibraryError::Invalid(
@@ -756,11 +772,11 @@ pub fn rename(
     Ok(out)
 }
 
-/// Names of spots as they are kept: one line each, no `|`, each once.
+/// Names of spots as they are kept: one line each, no `|` or `/`, each once.
 fn tidy_spots(names: impl IntoIterator<Item = String>) -> Vec<String> {
     let mut out: BTreeMap<String, String> = BTreeMap::new();
     for n in names {
-        if let Some(n) = tidy(&n.replace('|', " ")) {
+        if let Some(n) = tidy(&plain(&n)) {
             out.entry(name_key(&n)).or_insert(n);
         }
     }
@@ -1208,7 +1224,7 @@ impl Told {
         if wanted {
             for (kind, v) in self.steps() {
                 if let Some(v) = v {
-                    let path = TagPath::new([PLACE_TAG, kind, &v.replace('|', " ")])?;
+                    let path = TagPath::new([PLACE_TAG, kind, &plain(&v)])?;
                     out.push(AssetTag::user(path));
                 }
             }

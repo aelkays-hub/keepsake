@@ -1014,3 +1014,59 @@ fn a_spot_with_its_own_coordinates_puts_its_photos_there() {
     assert_eq!(at(&w, 0), None);
     assert_eq!(w.photos(), before);
 }
+
+#[test]
+fn a_spot_with_a_slash_is_listed_with_a_dash_and_keeps_its_coordinates() {
+    let mut w = world();
+    let key = w.named("CN Tower").key;
+    // As an earlier version kept them.
+    let file = |n: &str| w.lib.recipes_dir().join(n);
+    geotag::add_spot(&w.lib, &key, "Deck").unwrap();
+    let kept = std::fs::read_to_string(file("place-locations.json")).unwrap();
+    assert!(kept.contains("\"Deck\""));
+    std::fs::write(
+        file("place-locations.json"),
+        kept.replace("\"Deck\"", "\"Runway 23/5, Gate\""),
+    )
+    .unwrap();
+    let at = serde_json::json!({
+        "at": { key.as_str(): { "runway 23/5, gate": [43.7, -79.4] } },
+        "given": [[43.7, -79.4]],
+    });
+    std::fs::write(file("spot-locations.json"), at.to_string()).unwrap();
+
+    const NAME: &str = "Runway 23-5, Gate";
+    assert_eq!(geotag::spots(&w.lib, &key).unwrap(), [NAME]);
+    geotag::add_spot(&w.lib, &key, "Runway 23/5, Gate").unwrap();
+    assert_eq!(geotag::spots(&w.lib, &key).unwrap(), [NAME]);
+
+    // Every listed spot can be given to a photo, which is then put there.
+    let id = w.ids[0];
+    let to = Change::ReplaceKind(vec![TagPath::new(["Place", "Spot", NAME]).unwrap()]);
+    assert!(MetadataService::new(&w.lib, &mut w.cat)
+        .edit_many(&[id], &to)
+        .is_empty());
+    assert_eq!(w.named("CN Tower").spots[0].at, Some((43.7, -79.4)));
+    w.save();
+    assert_eq!(w.gps(0).map(|g| (g.lat, g.lon)), Some((43.7, -79.4)));
+
+    // Typed with a slash in the list of spots.
+    let to = [geotag::SpotName {
+        was: Some(NAME.into()),
+        name: "Runway 24L/R".into(),
+        at: None,
+    }];
+    let backup = w.tmp.path().join("spots.db");
+    let stop = AtomicBool::new(false);
+    let done = geotag::set_spots(
+        &w.lib,
+        &mut w.cat,
+        &backup,
+        &key,
+        &to,
+        &mut |_, _| {},
+        &stop,
+    );
+    assert!(done.unwrap().failed.is_empty());
+    assert_eq!(w.named("CN Tower").spots[0].name, "Runway 24L-R");
+}

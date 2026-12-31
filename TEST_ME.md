@@ -29,7 +29,7 @@ Windows and macOS alike.
    - **Expected:** the place says **Spots:** and both names. It is still one place.
 2. In the grid, select a few photos of that place and look at the inspector.
    - **Expected:** under Place name is **Spot**, which offers the two. Click the box and pick one: it is saved and stays in the box. The photos have the keyword `Place|Spot|…` beside their place.
-3. Type a new name in **Spot** on another photo of the place.
+3. Type a new name in **Spot** on another photo of the place. One with a slash, such as Runway 23/5, is kept as Runway 23-5.
    - **Expected:** it is offered from then on, for this place only.
    - Then click the box again and pick another. **Expected:** the list has every spot of the place, and the new one takes the old one's place. Try it with more than 50 photos selected too: the box keeps the name while they are saved.
 4. Open **Tools → Report → Location** and open the place's arrow.

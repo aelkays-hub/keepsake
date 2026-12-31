@@ -132,7 +132,7 @@ export interface PlaceNames {
 
 /** A name as it is kept: one line, no `|`; null when nothing is typed. */
 export function tidyName(typed: string): string | null {
-  return typed.replace(/\|/g, " ").replace(/\s+/g, " ").trim() || null;
+  return typed.replace(/\|/g, " ").replace(/\//g, "-").replace(/\s+/g, " ").trim() || null;
 }
 
 /** What saving these names for `p` does to `places`. */

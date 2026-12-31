@@ -132,6 +132,14 @@ test("a wrong spot is changed by picking another", async ({ page }) => {
   await field(page, "Spot").press("ArrowDown");
   await field(page, "Spot").press("Enter");
   await expect(field(page, "Spot")).toHaveValue(wrong);
+  // A slash becomes a dash: no keyword has one.
+  await field(page, "Spot").fill("Runway 24L/R");
+  await field(page, "Spot").press("Enter");
+  await expect.poll(() => spotsOf(page, 3)).toEqual(Array(3).fill("Place|Spot|Runway 24L-R"));
+  await expect(field(page, "Spot")).toHaveValue("Runway 24L-R");
+  await field(page, "Spot").fill(wrong);
+  await field(page, "Spot").press("Enter");
+  await expect(field(page, "Spot")).toHaveValue(wrong);
   // Still there on coming back.
   await tile(page, 5).click();
   await tile(page, 0).click();
