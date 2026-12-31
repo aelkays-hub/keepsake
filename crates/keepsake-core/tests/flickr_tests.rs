@@ -846,3 +846,112 @@ fn a_photo_of_a_private_place_is_sent_without_its_location() {
         assert_eq!(std::fs::read(w.media.join(f)).unwrap(), b);
     }
 }
+
+#[test]
+fn an_uploaded_photo_goes_on_the_map_and_one_of_a_private_place_never() {
+    use keepsake_core::flickr::groups::Go;
+    use keepsake_core::flickr::map::{self, Standing};
+    use keepsake_core::geotag::{self, Decision, Spot};
+    let mut w = World::new(&["park.JPG", "home.JPG", "lost.JPG"]);
+    let [park, home, lost] = ["park.JPG", "home.JPG", "lost.JPG"].map(|f| w.asset(f));
+    w.tag(park, "Place|Name|High Park");
+    w.tag(home, "Place|Name|Home");
+    w.tag(lost, "Place|Name|Somewhere");
+    let at = |lat: f64| {
+        let label = "x".to_owned();
+        let lon = -79.4637;
+        Some(Decision::Use(Spot { lat, lon, label }))
+    };
+    let key = |n: &str| geotag::key(None, None, Some(n));
+    geotag::decide(
+        &w.lib,
+        vec![(key("High Park"), at(43.64651234)), (key("Home"), at(43.1))],
+    )
+    .unwrap();
+    let ids = [park, home, lost];
+    let requests = ids.map(|asset| Request {
+        asset,
+        title: "x".into(),
+        description: String::new(),
+        tags: Vec::new(),
+    });
+    let nsid = account().nsid;
+    let ok = || Ok((200, r#"{"stat":"ok"}"#.to_owned()));
+    let up = |n: &str| Ok((200, OK_UPLOAD.replace("0001", n)));
+
+    // Only the one with a place that may be told.
+    map::want(&w.lib, &w.cat, &nsid, &ids, true).unwrap();
+    flickr::enqueue(&mut w.cat, &requests, Privacy::Public).unwrap();
+    let http = FakeFlickr::new(vec![up("0001"), ok(), up("0002"), up("0003")]);
+    w.run(uploader(http.clone(), true));
+    let sent = http.sent();
+    assert_eq!(sent.len(), 4);
+    let maps = |sent: &[Sent]| -> Vec<String> {
+        sent.iter()
+            .filter(|s| s.url == client::REST_URL)
+            .map(|s| String::from_utf8(s.body.clone()).unwrap())
+            .collect()
+    };
+    let said = maps(&sent);
+    assert_eq!(said.len(), 1);
+    for part in [
+        "method=flickr.photos.geo.setLocation",
+        "photo_id=5330000000",
+        "lat=43.646512",
+        "lon=-79.463700",
+        "oauth_signature=",
+    ] {
+        assert!(said[0].contains(part), "{}", said[0]);
+    }
+    let pins = map::wanted(&w.lib, &ids).unwrap();
+    assert_eq!((pins.len(), pins[&park].standing), (1, Standing::Shown));
+    let now = |w: &World| map::of_uploads(&w.lib, &w.cat, &nsid).unwrap();
+    let n = now(&w);
+    assert_eq!((n.ready.len(), n.shown, n.private, n.unknown), (0, 1, 1, 1));
+
+    // Its place corrected: it can be moved, by hand only.
+    geotag::decide(&w.lib, vec![(key("High Park"), at(43.65))]).unwrap();
+    assert_eq!((now(&w).ready.len(), now(&w).shown), (1, 0));
+    let stop = AtomicBool::new(false);
+    let go = Go {
+        every: std::time::Duration::ZERO,
+        stop: &stop,
+    };
+    let settle = |w: &World, http: &Arc<FakeFlickr>| {
+        map::settle(&w.lib, &w.cat, &uploader(http.clone(), true), &go)
+    };
+    assert_eq!(map::add_uploads(&w.lib, &w.cat, &nsid).unwrap(), 1);
+    // Not reached: waiting. Then Flickr wants its setting made first.
+    assert!(settle(&w, &FakeFlickr::new(vec![])).is_err());
+    assert_eq!(now(&w).waiting, 1);
+    let unset = r#"{"stat":"fail","code":7,"message":"User has not configured default viewing settings for location data."}"#;
+    let http = FakeFlickr::new(vec![Ok((200, unset.into()))]);
+    assert!(settle(&w, &http).unwrap());
+    let n = now(&w);
+    assert!(n.setting && n.why.is_some());
+    assert_eq!((n.ready.len(), n.waiting), (1, 0));
+    map::add_uploads(&w.lib, &w.cat, &nsid).unwrap();
+    let http = FakeFlickr::new(vec![ok()]);
+    assert!(settle(&w, &http).unwrap());
+    assert!(maps(&http.sent())[0].contains("lat=43.650000"));
+    let n = now(&w);
+    assert_eq!((n.ready.len(), n.shown, n.setting), (0, 1, false));
+
+    // Made private before it was sent: it is not.
+    geotag::decide(&w.lib, vec![(key("High Park"), at(43.66))]).unwrap();
+    map::add_uploads(&w.lib, &w.cat, &nsid).unwrap();
+    geotag::describe(&w.lib, &key("High Park"), None, true, None).unwrap();
+    let http = FakeFlickr::new(vec![]);
+    assert!(settle(&w, &http).unwrap());
+    assert!(http.sent().is_empty());
+    assert_eq!(now(&w).private, 2);
+
+    // Uploaded again with the option off, and Stop.
+    geotag::describe(&w.lib, &key("High Park"), None, false, None).unwrap();
+    map::add_uploads(&w.lib, &w.cat, &nsid).unwrap();
+    map::stop(&w.lib, Some(&ids)).unwrap();
+    let pin = map::wanted(&w.lib, &ids).unwrap().remove(&park).unwrap();
+    assert_eq!(pin.why.as_deref(), Some("Stopped"));
+    map::want(&w.lib, &w.cat, &nsid, &ids, false).unwrap();
+    assert!(map::wanted(&w.lib, &ids).unwrap().is_empty());
+}

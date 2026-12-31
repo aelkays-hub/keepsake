@@ -139,6 +139,7 @@ const MOCK_NOTICES = (() => {
   );
 })();
 
+const MAP_UNSET = "Flickr first asks you to choose who can see where your photos were taken";
 /** Flickr groups: one the user runs, one with a limit, one full, and one. */
 const MOCK_GROUPS = [
   { id: "1@N00", name: "Aviation of Canada", mine: true, limit: null, room: null },
@@ -185,6 +186,9 @@ export interface MockState {
     groupPolls: number | null;
     /** The groups ticked for each photo. */
     inGroups: Map<string, string[]>;
+    /** Flickr's map: `?flickrMap=unset` (its setting is not made yet);
+     * photos to go on it, those uploaded before, and looks since. */
+    map: { unset: boolean; asked: Set<string>; ready: number; shown: number; waiting: number };
   };
   calls: { cmd: string; args: unknown }[];
   /** The items at positions `from..to` of the last view opened (tests). */
@@ -1317,6 +1321,13 @@ export function installMock(): void {
       groupsRead: params.get("flickrGroups") !== null,
       groupPolls: null,
       inGroups: new Map(),
+      map: {
+        unset: params.get("flickrMap") === "unset",
+        asked: new Set(),
+        ready: 60,
+        shown: 1,
+        waiting: 0,
+      },
     },
     calls: [],
     shown: () => [],
@@ -4331,6 +4342,7 @@ export function installMock(): void {
                 description: [description, taken].filter(Boolean).join(" "),
                 tags: [...new Set(tags)],
                 video: it?.kind === "video",
+                onMap: home ? "private" : at("City") ? "yes" : "unknown",
                 uploads: st.flickr.uploads.get(id) ?? [],
               };
             }),
@@ -4412,6 +4424,39 @@ export function installMock(): void {
           };
           return byDay[String(a.date)] ?? [];
         }
+        case "flickr_map": {
+          // Added on the second look.
+          const m = st.flickr.map;
+          const waiting = m.waiting;
+          if (waiting > 0) {
+            if (m.unset) m.ready += waiting;
+            else m.shown += waiting;
+            m.waiting = 0;
+          }
+          const why = m.unset && waiting === 0 && m.asked.has("uploads") ? MAP_UNSET : null;
+          return {
+            ready: m.ready - (m.unset ? waiting : 0),
+            shown: m.shown - (m.unset ? 0 : waiting),
+            waiting,
+            private: 3,
+            unknown: 2,
+            why,
+            setting: why !== null,
+          };
+        }
+        case "flickr_map_add": {
+          const m = st.flickr.map;
+          m.asked.add("uploads");
+          [m.waiting, m.ready] = [m.ready, 0];
+          return m.waiting;
+        }
+        case "flickr_map_stop": {
+          const m = st.flickr.map;
+          [m.ready, m.waiting] = [m.ready + m.waiting, 0];
+          return null;
+        }
+        case "flickr_map_setting":
+          return null;
         case "flickr_groups_read":
           st.flickr.groupPolls = 0;
           return null;
@@ -4451,6 +4496,12 @@ export function installMock(): void {
           if (!st.flickr.signedIn) throw "Sign in to Flickr in Settings → Flickr first.";
           const items = (a.items as { id: string; groups: string[] }[]) ?? [];
           for (const it of items) st.flickr.inGroups.set(it.id, it.groups);
+          for (const it of items) {
+            const city = st.keywords
+              .get(Number(it.id.slice(1)))
+              ?.some((k) => /^Place.City/.test(k));
+            if (a.onMap && city) st.flickr.map.asked.add(it.id);
+          }
           for (const it of items)
             st.flickr.queue.set(it.id, { polls: 0, privacy: String(a.privacy) });
           return items.length;
@@ -4498,7 +4549,22 @@ export function installMock(): void {
               state: state !== "done" ? "waiting" : g === "2@N00" ? "with_admin" : "added",
               why: null,
             }));
-          return { pending, items: items.map((x) => ({ ...x, groups: named(x.id, x.state) })) };
+          const map = (id: string, state: string) =>
+            !st.flickr.map.asked.has(id)
+              ? null
+              : state !== "done"
+                ? { state: "waiting", why: null, setting: false }
+                : st.flickr.map.unset
+                  ? { state: "refused", why: MAP_UNSET, setting: true }
+                  : { state: "shown", why: null, setting: false };
+          return {
+            pending,
+            items: items.map((x) => ({
+              ...x,
+              groups: named(x.id, x.state),
+              map: map(x.id, x.state),
+            })),
+          };
         }
         case "aircraft_route_fill": {
           const ids = [...new Set(resolve(a.selection as Selection))].map((i) => `a${i}`);

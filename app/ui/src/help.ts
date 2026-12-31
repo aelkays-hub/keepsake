@@ -426,6 +426,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       "Sign in to Flickr in Settings → Flickr.",
       "Select photos, right-click → Upload to Flickr…, and choose who can see them.",
       "Location as tags adds the spot, place name, city, province or state, and country. Location in the description says where the photo was taken, with coordinates. Untick either to leave it out; you can also change the text and tags of each photo.",
+      "Show on Flickr's map puts the photo at its coordinates on the map of its Flickr page. Photos of a private place, or without coordinates, are left out. Flickr first asks you to choose who can see your locations. For photos uploaded earlier, use Put photos on the map in Tools → Report → Flickr.",
       "A photo from a private place shows only its city, province and country, and what you call the place, such as Home. Its coordinates, spot and address are never sent, and a location your camera saved is taken out of the copy that goes to Flickr.",
       "For group suggestions, first open Tools → Report → Flickr → Groups and click Download my groups. Do it again now and then, as you add photos to groups.",
       "Then choose Public in the upload window. Under each photo are the groups it fits, with the tags that say so. Tick the ones you want, or pick Another group….",

@@ -154,7 +154,7 @@ pub fn load(lib: &Library, nsid: &str) -> Result<Kept, LibraryError> {
     })
 }
 
-fn read_json<T: Default + serde::de::DeserializeOwned>(
+pub(super) fn read_json<T: Default + serde::de::DeserializeOwned>(
     path: &std::path::Path,
 ) -> Result<T, LibraryError> {
     match std::fs::read(path) {
@@ -239,7 +239,7 @@ fn content(v: &Value) -> &Value {
 }
 
 /// Asks Flickr one thing at a time.
-struct Asker<'a> {
+pub(super) struct Asker<'a> {
     client: &'a Flickr,
     app: &'a App,
     account: &'a Account,
@@ -251,7 +251,7 @@ struct Asker<'a> {
 
 impl Asker<'_> {
     /// Until the next question may be asked; `false` when stopped.
-    fn wait(&mut self) -> bool {
+    pub(super) fn wait(&mut self) -> bool {
         while let Some(left) = self
             .next
             .and_then(|t| t.checked_duration_since(Instant::now()))
@@ -265,7 +265,7 @@ impl Asker<'_> {
         !self.stop.load(Ordering::Relaxed)
     }
 
-    fn asked(&mut self) {
+    pub(super) fn asked(&mut self) {
         self.asked += 1;
         let gap = if self.asked > MANY && !self.every.is_zero() {
             THEN
@@ -292,7 +292,12 @@ pub struct Go<'a> {
     pub stop: &'a AtomicBool,
 }
 
-fn asker<'a>(client: &'a Flickr, app: &'a App, account: &'a Account, go: &Go<'a>) -> Asker<'a> {
+pub(super) fn asker<'a>(
+    client: &'a Flickr,
+    app: &'a App,
+    account: &'a Account,
+    go: &Go<'a>,
+) -> Asker<'a> {
     Asker {
         client,
         app,

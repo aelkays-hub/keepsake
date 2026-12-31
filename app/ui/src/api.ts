@@ -11,6 +11,7 @@ import type { FlickrAskDto } from "./bindings/FlickrAskDto";
 import type { FlickrFitDto } from "./bindings/FlickrFitDto";
 import type { FlickrGroupsDto } from "./bindings/FlickrGroupsDto";
 import type { SpotNameDto } from "./bindings/SpotNameDto";
+import type { FlickrMapDto } from "./bindings/FlickrMapDto";
 import type { FlickrPrepareDto } from "./bindings/FlickrPrepareDto";
 import type { FlickrProgressDto } from "./bindings/FlickrProgressDto";
 import type { FlickrRequestDto } from "./bindings/FlickrRequestDto";
@@ -674,8 +675,8 @@ export const api = {
     },
   ) => invoke<FlickrPrepareDto>("flickr_prepare", { selection, ...opts }),
   /** Upload these photos in the background; returns how many were queued. */
-  flickrUpload: (items: FlickrRequestDto[], privacy: string) =>
-    invoke<number>("flickr_upload", { items, privacy }),
+  flickrUpload: (items: FlickrRequestDto[], privacy: string, onMap: boolean) =>
+    invoke<number>("flickr_upload", { items, privacy, onMap }),
   flickrUploadStatus: (ids: string[]) => invoke<FlickrProgressDto>("flickr_upload_status", { ids }),
   flickrUploadStop: (ids: string[]) => invoke<void>("flickr_upload_stop", { ids }),
   /** Report → Flickr: read the account from Flickr in the background
@@ -683,6 +684,13 @@ export const api = {
   flickrAccountRead: (again: boolean) => invoke<FlickrAccountDto>("flickr_account_read", { again }),
   /** Where reading the account stands; the tree by upload date once read. */
   flickrAccount: () => invoke<FlickrAccountDto>("flickr_account"),
+  /** Report → Flickr (ADR-110): the photos uploaded and Flickr's map. */
+  flickrMap: () => invoke<FlickrMapDto>("flickr_map"),
+  /** Put those that can be on it, in the background. */
+  flickrMapAdd: () => invoke<number>("flickr_map_add"),
+  flickrMapStop: () => invoke<void>("flickr_map_stop"),
+  /** Flickr's page to choose who sees locations. */
+  flickrMapSetting: () => invoke<void>("flickr_map_setting"),
   /** Report → Flickr → Groups (ADR-105): the groups as last read. */
   flickrGroups: () => invoke<FlickrGroupsDto>("flickr_groups"),
   /** Read them from Flickr in the background (`again`: all of them). */

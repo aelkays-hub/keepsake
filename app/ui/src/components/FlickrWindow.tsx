@@ -30,6 +30,7 @@ import {
 } from "../flickr";
 import { useUi } from "../state";
 import { FlickrGroupPicker } from "./FlickrGroupPicker";
+import { FlickrMapSetting } from "./FlickrMapBar";
 
 const POLL_MS = 1500;
 const NONE: ReadonlySet<string> = new Set();
@@ -37,6 +38,12 @@ const GROUP_STATE: Record<string, string> = {
   waiting: "waiting…",
   added: "added",
   with_admin: "waiting for the group's admin",
+  refused: "not added",
+};
+
+const MAP_STATE: Record<string, string> = {
+  waiting: "waiting…",
+  shown: "added",
   refused: "not added",
 };
 
@@ -58,6 +65,7 @@ export function FlickrWindow() {
     place: true,
     placeText: true,
   });
+  const [onMap, setOnMap] = useState(true);
   const [data, setData] = useState<FlickrPrepareDto | null>(null);
   const [privacy, setPrivacy] = useState<PrivacyId>(DEFAULT_PRIVACY);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
@@ -185,7 +193,7 @@ export function FlickrWindow() {
       groups: privacy === "public" ? [...(picked.get(i.id) ?? [])] : [],
     }));
     api
-      .flickrUpload(req, privacy)
+      .flickrUpload(req, privacy, onMap)
       .then(() => setSent(req.map((r) => r.id)))
       .catch((e) => setProblem(String(e)));
   };
@@ -276,6 +284,15 @@ export function FlickrWindow() {
                   data-testid="fl-opt-place-text"
                 />{" "}
                 Location in the description
+              </label>
+              <label title="Its page on Flickr shows a map with where it was taken. A private place is never put there. Who sees it is your own setting on Flickr">
+                <input
+                  type="checkbox"
+                  checked={onMap}
+                  onChange={(e) => setOnMap(e.target.checked)}
+                  data-testid="fl-opt-map"
+                />{" "}
+                Show on Flickr&apos;s map
               </label>
               <label>
                 <input
@@ -461,6 +478,15 @@ export function FlickrWindow() {
                       )}
                     </>
                   )}
+                  {!locked && !it.video && onMap && it.onMap !== "yes" && (
+                    <p className="muted" data-testid="fl-not-on-map">
+                      Not put on Flickr&apos;s map:{" "}
+                      {it.onMap === "private"
+                        ? "taken at a private place"
+                        : "no coordinates for where it was taken"}
+                      .
+                    </p>
+                  )}
                   {pr && (
                     <p data-testid="fl-item-state" className={pr.state === "failed" ? "error" : ""}>
                       {pr.state === "waiting" && "Waiting…"}
@@ -478,6 +504,21 @@ export function FlickrWindow() {
                           >
                             Open on Flickr
                           </button>
+                        </>
+                      )}
+                    </p>
+                  )}
+                  {pr?.map && pr.state !== "none" && (
+                    <p
+                      className={pr.map.state === "refused" ? "error" : ""}
+                      data-testid="fl-item-map"
+                    >
+                      Flickr&apos;s map: {MAP_STATE[pr.map.state] ?? pr.map.state}
+                      {pr.map.why ? ` (${pr.map.why})` : ""}{" "}
+                      {pr.map.setting && (
+                        <>
+                          <FlickrMapSetting onProblem={setProblem} />, then add it in Tools → Report
+                          → Flickr.
                         </>
                       )}
                     </p>

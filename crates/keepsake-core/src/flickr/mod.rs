@@ -20,6 +20,7 @@
 pub mod account;
 pub mod client;
 pub mod groups;
+pub mod map;
 pub mod no_location;
 pub mod oauth;
 pub mod tags;
@@ -120,7 +121,7 @@ pub fn file_name(cat: &Catalog, asset: AssetId) -> Result<Option<String>, Catalo
 }
 
 /// What the upload window offers for one photo.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Prepared {
     pub asset: AssetId,
     pub name: String,
@@ -133,6 +134,8 @@ pub struct Prepared {
     pub description: String,
     pub tags: Vec<String>,
     pub video: bool,
+    /// Where it can go on Flickr's map.
+    pub on_map: map::Spot,
     /// Its uploads so far, newest first.
     pub uploads: Vec<FlickrUpload>,
 }
@@ -150,6 +153,7 @@ pub fn prepare(
     let keywords = cat.read(|tx| tx.tags().for_asset(asset))?;
     let told = crate::geotag::told(lib, cat, asset, &keywords)?;
     let keywords = told.keywords(keywords, opts.place)?;
+    let on_map = map::Spot::of(&told);
     let place = told.sentence().filter(|_| opts.place_text);
     let name = file_name(cat, asset)?.unwrap_or_default();
     let aircraft = text::Aircraft::of(&keywords);
@@ -165,6 +169,7 @@ pub fn prepare(
         description: text::description(&aircraft, place, a.comment.as_deref().unwrap_or_default()),
         tags: tags::suggested(&a, &keywords, opts),
         video: a.media_kind == MediaKind::Video,
+        on_map,
         uploads: cat.read(|tx| tx.flickr().uploads(asset))?,
         name,
     })

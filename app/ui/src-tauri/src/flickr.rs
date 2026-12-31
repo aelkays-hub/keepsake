@@ -10,15 +10,16 @@ use std::sync::{Arc, Mutex};
 
 use keepsake_core::catalog::AssetId;
 use keepsake_core::flickr::groups::{self, Standing};
+use keepsake_core::flickr::map;
 use keepsake_core::flickr::{self, Account, App, Flickr, Pending, Privacy, Request, TagOptions};
 use keepsake_platform::secrets::{self, FLICKR_KEY, FLICKR_SECRET, FLICKR_SIGN_IN};
 use tauri::{AppHandle, State};
 
 use crate::api::{
     FlickrAccountDto, FlickrAccountPhotoDto, FlickrAskDto, FlickrDayDto, FlickrFitDto,
-    FlickrGroupDto, FlickrGroupsDto, FlickrInGroupDto, FlickrItemDto, FlickrMonthDto,
-    FlickrPrepareDto, FlickrProgressDto, FlickrProgressItemDto, FlickrRequestDto, FlickrStatusDto,
-    FlickrUploadDto, FlickrYearDto, Selection,
+    FlickrGroupDto, FlickrGroupsDto, FlickrInGroupDto, FlickrItemDto, FlickrMapDto, FlickrMonthDto,
+    FlickrOnMapDto, FlickrPrepareDto, FlickrProgressDto, FlickrProgressItemDto, FlickrRequestDto,
+    FlickrStatusDto, FlickrUploadDto, FlickrYearDto, Selection,
 };
 use crate::convert;
 use crate::state::{err, AppState, CmdResult};
@@ -226,6 +227,12 @@ pub fn flickr_prepare(
                 description: p.description,
                 tags: p.tags,
                 video: p.video,
+                on_map: match p.on_map {
+                    map::Spot::At(..) => "yes",
+                    map::Spot::Private => "private",
+                    map::Spot::Unknown => "unknown",
+                }
+                .to_owned(),
                 uploads: p
                     .uploads
                     .into_iter()
@@ -244,13 +251,15 @@ pub fn flickr_prepare(
     })
 }
 
-/// Upload these photos (in the background), visible to `privacy`.
+/// Upload these photos (in the background), visible to `privacy`, and put
+/// them on Flickr's map when `on_map` (never those of a private place).
 #[tauri::command(async)]
 pub fn flickr_upload(
     app: AppHandle,
     state: State<'_, AppState>,
     items: Vec<FlickrRequestDto>,
     privacy: String,
+    on_map: bool,
 ) -> CmdResult<u64> {
     let privacy = Privacy::parse(&privacy).ok_or("Choose who may see the photos.")?;
     if app_keys().is_none() {
@@ -290,6 +299,8 @@ pub fn flickr_upload(
     groups::want(&open.lib, &acc.nsid, wanted).map_err(err)?;
     let n = {
         let mut cat = open.writer()?;
+        let ids: Vec<AssetId> = requests.iter().map(|r| r.asset).collect();
+        map::want(&open.lib, &cat, &acc.nsid, &ids, on_map).map_err(err)?;
         flickr::enqueue(&mut cat, &requests, privacy).map_err(err)?
     };
     crate::render::start_service(&app)?;
@@ -307,6 +318,7 @@ pub fn flickr_upload_status(
     let open = state.open()?;
     let cat = open.cat()?;
     let mut wanted = groups::wanted(&open.lib, &ids).map_err(err)?;
+    let mut pins = map::wanted(&open.lib, &ids).map_err(err)?;
     let mut pending = 0;
     let mut items = Vec::new();
     for id in &ids {
@@ -319,7 +331,11 @@ pub fn flickr_upload_status(
             Up::None => ("none", None, None),
         };
         let of = wanted.remove(id).map(|w| w.groups).unwrap_or_default();
-        let going = of.iter().any(|g| g.standing == Standing::Waiting);
+        let pin = pins.remove(id);
+        let going = of.iter().any(|g| g.standing == Standing::Waiting)
+            || pin
+                .as_ref()
+                .is_some_and(|p| p.standing == map::Standing::Waiting);
         if matches!(st, "waiting" | "retrying" | "uploading") || (st == "done" && going) {
             pending += 1;
         }
@@ -328,6 +344,16 @@ pub fn flickr_upload_status(
             state: st.to_owned(),
             url,
             error,
+            map: pin.map(|p| FlickrOnMapDto {
+                state: match p.standing {
+                    map::Standing::Waiting => "waiting",
+                    map::Standing::Shown => "shown",
+                    map::Standing::Refused => "refused",
+                }
+                .to_owned(),
+                why: p.why,
+                setting: p.setting,
+            }),
             groups: of
                 .into_iter()
                 .map(|g| FlickrInGroupDto {
@@ -353,9 +379,55 @@ pub fn flickr_upload_stop(state: State<'_, AppState>, ids: Vec<String>) -> CmdRe
     let ids = convert::ids(&ids)?;
     let open = state.open()?;
     groups::stop(&open.lib, &ids).map_err(err)?;
+    map::stop(&open.lib, Some(&ids)).map_err(err)?;
     let mut cat = open.writer()?;
     flickr::stop(&mut cat, &ids).map_err(err)?;
     Ok(())
+}
+
+/// Report → Flickr (ADR-110): the photos uploaded with Keepsake and Flickr's
+/// map.
+#[tauri::command(async)]
+pub fn flickr_map(state: State<'_, AppState>) -> CmdResult<FlickrMapDto> {
+    let acc = account().ok_or("Sign in to Flickr in Settings → Flickr first.")?;
+    let open = state.open()?;
+    let cat = open.cat()?;
+    let m = map::of_uploads(&open.lib, &cat, &acc.nsid).map_err(err)?;
+    Ok(FlickrMapDto {
+        ready: m.ready.len() as u64,
+        shown: m.shown,
+        waiting: m.waiting,
+        private: m.private,
+        unknown: m.unknown,
+        why: m.why,
+        setting: m.setting,
+    })
+}
+
+/// Put those that are ready on the map, in the background: follow with
+/// `flickr_map`.
+#[tauri::command(async)]
+pub fn flickr_map_add(app: AppHandle, state: State<'_, AppState>) -> CmdResult<u64> {
+    let acc = account().ok_or("Sign in to Flickr in Settings → Flickr first.")?;
+    let open = state.open()?;
+    let n = {
+        let cat = open.cat()?;
+        map::add_uploads(&open.lib, &cat, &acc.nsid).map_err(err)?
+    };
+    crate::render::start_service(&app)?;
+    Ok(n)
+}
+
+/// Stop: those on the map already stay there.
+#[tauri::command(async)]
+pub fn flickr_map_stop(state: State<'_, AppState>) -> CmdResult<()> {
+    map::stop(&state.open()?.lib, None).map_err(err)
+}
+
+/// Flickr's page where the user says who sees locations.
+#[tauri::command(async)]
+pub fn flickr_map_setting() -> CmdResult<()> {
+    keepsake_core::external::open_url(map::SETTING_URL).map_err(err)
 }
 
 /// How reading the groups stands.

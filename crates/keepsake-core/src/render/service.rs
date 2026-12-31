@@ -1403,20 +1403,25 @@ impl RenderService {
         let Some(up) = self.flickr.as_deref() else {
             return Ok(());
         };
-        // Photos uploaded go in the groups ticked for them (ADR-105); when
-        // Flickr is not reached, again after a while.
+        // Photos uploaded go in the groups ticked for them (ADR-105) and on
+        // the map (ADR-110); when Flickr is not reached, again after a while.
         let go = flickr::groups::Go {
             every: flickr::groups::EVERY,
             stop: cancel,
         };
-        let mut groups_at = Some(Instant::now());
+        let mut then_at = Some(Instant::now());
         while !cancel.load(Ordering::SeqCst) {
-            if groups_at.is_some_and(|t| t <= Instant::now()) {
-                groups_at = match flickr::groups::settle(&self.lib, up, &go) {
-                    Ok(true) => None,
-                    Ok(false) => Some(Instant::now()),
-                    Err(e) => {
-                        tracing::warn!("putting photos in Flickr groups: {e}");
+            if flickr::map::asked() {
+                then_at = Some(Instant::now());
+            }
+            if then_at.is_some_and(|t| t <= Instant::now()) {
+                let on_map = flickr::map::settle(&self.lib, cat, up, &go);
+                let in_groups = flickr::groups::settle(&self.lib, up, &go);
+                then_at = match (on_map, in_groups) {
+                    (Ok(true), Ok(true)) => None,
+                    (Ok(_), Ok(_)) => Some(Instant::now()),
+                    (Err(e), _) | (_, Err(e)) => {
+                        tracing::warn!("a photo's Flickr map location or groups: {e}");
                         Some(Instant::now() + Duration::from_secs(120))
                     }
                 };
@@ -1447,9 +1452,11 @@ impl RenderService {
             match result {
                 Ok(upload) => {
                     let now = now_ms();
-                    match flickr::groups::uploaded(&self.lib, job.asset_id, &upload.photo_id) {
-                        Ok(()) => groups_at = Some(Instant::now()),
-                        Err(e) => tracing::warn!("a photo's Flickr groups: {e}"),
+                    let (asset, photo) = (job.asset_id, upload.photo_id.as_str());
+                    let on_map = flickr::map::uploaded(&self.lib, asset, photo);
+                    match on_map.and(flickr::groups::uploaded(&self.lib, asset, photo)) {
+                        Ok(()) => then_at = Some(Instant::now()),
+                        Err(e) => tracing::warn!("a photo's Flickr map location or groups: {e}"),
                     }
                     Self::write_busy(cat, cancel, |t| {
                         t.flickr().record(&upload)?;

@@ -3292,6 +3292,23 @@ No schema change, no new dependency.
 
 **How it is kept.** What private places are called, where the user changed it, is in `recipes/place-labels.json`: a file of its own, so an older version does not drop it. No schema change, no new dependency.
 
-**Not this**: putting the photo on Flickr's map; changing photos already uploaded; photos with no place name, which are sent as before.
+**Not this**: putting the photo on Flickr's map (since then ADR-110); changing the text of photos already uploaded; photos with no place name, which are sent as before.
 
 **Tests.** `geotag_tests.rs::an_upload_tells_where_and_of_a_private_place_only_its_city_and_what_it_is_called`, `flickr_tests.rs::a_photo_of_a_private_place_is_sent_without_its_location`, `no_location.rs`, `flickr.spec.ts`, `place-locations.spec.ts`.
+
+## ADR-110 — Uploaded photos on Flickr's map
+
+**Status**: Accepted (2026-12-31, product owner: "programmatically add the coordinates to show on the flicker page map, right now it just has the coordinates in the description"; "Yes, build it").
+
+**Decision** (`flickr/map.rs`; the Upload to Flickr window; Report → Flickr).
+- After an upload, `flickr.photos.geo.setLocation` gives the photo its coordinates (accuracy 16, street). The `write` permission uploads have is enough. Writing them into the file instead would depend on the account's setting to import them, and could not reach photos uploaded before.
+- **Show on Flickr's map** in the window, ticked at first. **Put photos on the map** in Report → Flickr does the same for photos uploaded with Keepsake before, on a click only, and moves those whose place was corrected since.
+- The coordinates are those the description gives (ADR-109), looked up when they are sent. A photo of a **private place** has none and never goes there, also when the place became private while it waited.
+- **Who sees them** is the account's own setting on Flickr. Keepsake does not change it; until the user has made it Flickr refuses, and Keepsake says so with a link.
+- When Flickr is not reached the location is tried again; the photo is not uploaded twice.
+
+**How it is kept.** `recipes/flickr-map.json`: by photo, how it stands and where Flickr has it. No schema change, no new dependency.
+
+**Not this**: taking a photo off the map when its place becomes private later (it is done on Flickr); photos not uploaded with Keepsake; photos with no place name.
+
+**Tests.** `flickr_tests.rs::an_uploaded_photo_goes_on_the_map_and_one_of_a_private_place_never`, `flickr.spec.ts`. Not tried on a real account: the method and its errors are from Flickr's published SDK.

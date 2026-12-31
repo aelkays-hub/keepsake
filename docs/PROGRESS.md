@@ -3313,3 +3313,7 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Country, City, Place name and Spot now have the app's own list (`PickField`): a click shows every name, picking one saves it, and the box shows it from then on.
 - Checked in the real app on Windows with a throwaway library. On `feat/location-tags`; macOS through CI.
 - The spot that would not save had a `/` in its name (Runway 23/5): no keyword can have one, and the refusal was not shown. A `/` in a place or spot is a `-` now, also in the lists and coordinates kept before, and a refused save says why under its box. The slash is not allowed instead because 0.22.0 could not read a library with such a keyword.
+
+## Flickr's map (2026-12-31)
+
+- Uploaded photos go on Flickr's map at the spot's or place's coordinates (ADR-110): **Show on Flickr's map** in the upload window, and **Put photos on the map** in Report → Flickr for those uploaded before. Never those of a private place. Not tried on a real Flickr account yet.
