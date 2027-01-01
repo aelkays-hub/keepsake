@@ -3311,4 +3311,4 @@ No schema change, no new dependency.
 
 **Not this**: taking a photo off the map when its place becomes private later (it is done on Flickr); photos not uploaded with Keepsake; photos with no place name.
 
-**Tests.** `flickr_tests.rs::an_uploaded_photo_goes_on_the_map_and_one_of_a_private_place_never`, `flickr.spec.ts`. Not tried on a real account: the method and its errors are from Flickr's published SDK.
+**Tests.** `flickr_tests.rs::an_uploaded_photo_goes_on_the_map_and_one_of_a_private_place_never`, `flickr.spec.ts`. Tried by the owner on a real account; the method and its errors are from Flickr's published SDK.
