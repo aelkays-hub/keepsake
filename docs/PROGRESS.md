@@ -3316,4 +3316,9 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 
 ## Flickr's map (2026-12-31)
 
-- Uploaded photos go on Flickr's map at the spot's or place's coordinates (ADR-110): **Show on Flickr's map** in the upload window, and **Put photos on the map** in Report → Flickr for those uploaded before. Never those of a private place. Not tried on a real Flickr account yet.
+- Uploaded photos go on Flickr's map at the spot's or place's coordinates (ADR-110): **Show on Flickr's map** in the upload window, and **Put photos on the map** in Report → Flickr for those uploaded before. Never those of a private place. Tried by the owner on a real account: the map was right.
+
+## Version 0.23.0 (2026-12-31)
+
+- Version 0.23.0 everywhere, and its release notes: location in Flickr uploads and on Flickr's map (ADR-109, ADR-110), and the place and spot drop-downs.
+- No schema change (still v26): 0.15.0 to 0.23.0 open the same library. No new dependency.

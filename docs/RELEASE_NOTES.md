@@ -1,3 +1,27 @@
+# Keepsake 0.23.0
+
+Version 0.23.0 tells Flickr where your photos were taken, and keeps private places private. It has everything in 0.22.0. No schema change: 0.15.0 to 0.23.0 open the same library.
+
+## New in 0.23.0
+
+The Upload to Flickr window has three new options, ticked at first. Untick any you do not want.
+
+- **Location as tags** adds the spot, place name, city, province or state, and country.
+- **Location in the description** says where the photo was taken, with coordinates.
+- **Show on Flickr's map** puts the photo on the map of its Flickr page. Flickr first asks you to choose who can see your locations. For photos you uploaded with Keepsake before, use **Put photos on the map** in Tools → Report → Flickr.
+
+**Private places.** A photo from a private place shows only its city, province and country, and what you call the place, such as Home. To change what it is called, use **Edit…** in Tools → Place locations. Its coordinates, spot and address are not sent, and it is never put on the map.
+
+## Fixed in 0.23.0
+
+- **Location your camera saved:** it is taken out of the copy of a private place's photo that goes to Flickr. Earlier versions sent it. Your original is not changed.
+- **Country, City, Place name and Spot** are simple drop-downs: pick a name and it is saved and stays in the box. Before, a picked spot could disappear, and a wrong one was hard to change.
+- **A slash in a place or spot name**, such as Runway 23/5, is saved as a dash. Before, the name was refused without saying so. Any name that cannot be saved now says why.
+
+If you make a place private after its photos are on Flickr's map, take them off the map on Flickr: Keepsake does not do that.
+
+Original photos and videos are never changed.
+
 # Keepsake 0.22.0
 
 Version 0.22.0 makes your places easier to find, and puts photos at the exact spot within a place. It has everything in 0.21.0. No schema change: 0.15.0 to 0.22.0 open the same library.
