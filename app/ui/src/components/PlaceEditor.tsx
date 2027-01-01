@@ -12,6 +12,8 @@ import { PLACE_FIELDS } from "../places";
 export interface PlaceEdit {
   address: string | null;
   private: boolean;
+  /** What it is called on Flickr while private; null: as it was. */
+  called: string | null;
   /** Null: its names stay. */
   rename: Omit<GeotagRenameDto, "key"> | null;
 }
@@ -31,6 +33,7 @@ export function PlaceEditor(p: {
   });
   const [address, setAddress] = useState(p.p.address ?? "");
   const [hidden, setHidden] = useState(p.p.private);
+  const [called, setCalled] = useState(p.p.called);
   /** Off at first: a place put in the wrong city must not take the others
    * of that city along. */
   const [wholeCity, setWholeCity] = useState(false);
@@ -42,6 +45,7 @@ export function PlaceEditor(p: {
     p.onSave({
       address: address.replace(/\s+/g, " ").trim() || null,
       private: hidden,
+      called: hidden && tidyName(called) !== p.p.called ? (tidyName(called) ?? "") : null,
       rename: to.changed
         ? {
             country: tidyName(names.country),
@@ -115,6 +119,18 @@ export function PlaceEditor(p: {
           Private: its address and location stay in Keepsake
         </label>
       </div>
+      {hidden && (
+        <label>
+          Called on Flickr
+          <input
+            type="text"
+            value={called}
+            placeholder="Nothing: only its city and country are told"
+            onChange={(e) => setCalled(e.target.value)}
+            data-testid="geotag-edit-called"
+          />
+        </label>
+      )}
       {to.sameCity.length > 0 && (
         <label className="geotag-tick">
           <input

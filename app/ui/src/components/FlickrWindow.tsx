@@ -30,6 +30,7 @@ import {
 } from "../flickr";
 import { useUi } from "../state";
 import { FlickrGroupPicker } from "./FlickrGroupPicker";
+import { FlickrMapSetting } from "./FlickrMapBar";
 
 const POLL_MS = 1500;
 const NONE: ReadonlySet<string> = new Set();
@@ -40,16 +41,31 @@ const GROUP_STATE: Record<string, string> = {
   refused: "not added",
 };
 
+const MAP_STATE: Record<string, string> = {
+  waiting: "waiting…",
+  shown: "added",
+  refused: "not added",
+};
+
 interface Options {
   camera: boolean;
   machine: boolean;
   parents: boolean;
+  place: boolean;
+  placeText: boolean;
 }
 
 export function FlickrWindow() {
   const { s, dispatch } = useUi();
   const job = s.flickr;
-  const [opts, setOpts] = useState<Options>({ camera: true, machine: false, parents: false });
+  const [opts, setOpts] = useState<Options>({
+    camera: true,
+    machine: false,
+    parents: false,
+    place: true,
+    placeText: true,
+  });
+  const [onMap, setOnMap] = useState(true);
   const [data, setData] = useState<FlickrPrepareDto | null>(null);
   const [privacy, setPrivacy] = useState<PrivacyId>(DEFAULT_PRIVACY);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
@@ -177,7 +193,7 @@ export function FlickrWindow() {
       groups: privacy === "public" ? [...(picked.get(i.id) ?? [])] : [],
     }));
     api
-      .flickrUpload(req, privacy)
+      .flickrUpload(req, privacy, onMap)
       .then(() => setSent(req.map((r) => r.id)))
       .catch((e) => setProblem(String(e)));
   };
@@ -251,6 +267,33 @@ export function FlickrWindow() {
               ))}
             </fieldset>
             <div className="fl-options">
+              <label title="Spot, place name, city, province or state, and country. Of a private place only its city and what you call it, such as Home">
+                <input
+                  type="checkbox"
+                  checked={opts.place}
+                  onChange={(e) => setOpts({ ...opts, place: e.target.checked })}
+                  data-testid="fl-opt-place"
+                />{" "}
+                Location as tags
+              </label>
+              <label title="Where it was taken, with coordinates. A private place never shows its coordinates">
+                <input
+                  type="checkbox"
+                  checked={opts.placeText}
+                  onChange={(e) => setOpts({ ...opts, placeText: e.target.checked })}
+                  data-testid="fl-opt-place-text"
+                />{" "}
+                Location in the description
+              </label>
+              <label title="Its page on Flickr shows a map with where it was taken. A private place is never put there. Who sees it is your own setting on Flickr">
+                <input
+                  type="checkbox"
+                  checked={onMap}
+                  onChange={(e) => setOnMap(e.target.checked)}
+                  data-testid="fl-opt-map"
+                />{" "}
+                Show on Flickr&apos;s map
+              </label>
               <label>
                 <input
                   type="checkbox"
@@ -435,6 +478,15 @@ export function FlickrWindow() {
                       )}
                     </>
                   )}
+                  {!locked && !it.video && onMap && it.onMap !== "yes" && (
+                    <p className="muted" data-testid="fl-not-on-map">
+                      Not put on Flickr&apos;s map:{" "}
+                      {it.onMap === "private"
+                        ? "taken at a private place"
+                        : "no coordinates for where it was taken"}
+                      .
+                    </p>
+                  )}
                   {pr && (
                     <p data-testid="fl-item-state" className={pr.state === "failed" ? "error" : ""}>
                       {pr.state === "waiting" && "Waiting…"}
@@ -452,6 +504,21 @@ export function FlickrWindow() {
                           >
                             Open on Flickr
                           </button>
+                        </>
+                      )}
+                    </p>
+                  )}
+                  {pr?.map && pr.state !== "none" && (
+                    <p
+                      className={pr.map.state === "refused" ? "error" : ""}
+                      data-testid="fl-item-map"
+                    >
+                      Flickr&apos;s map: {MAP_STATE[pr.map.state] ?? pr.map.state}
+                      {pr.map.why ? ` (${pr.map.why})` : ""}{" "}
+                      {pr.map.setting && (
+                        <>
+                          <FlickrMapSetting onProblem={setProblem} />, then add it in Tools → Report
+                          → Flickr.
                         </>
                       )}
                     </p>

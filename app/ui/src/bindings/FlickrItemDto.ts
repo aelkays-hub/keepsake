@@ -14,6 +14,11 @@ tags: Array<string>,
  */
 video: boolean, 
 /**
+ * Where it can go on Flickr's map: `yes`, `private` (never) or
+ * `unknown` (no coordinates).
+ */
+onMap: string, 
+/**
  * Its uploads so far, newest first.
  */
 uploads: Array<FlickrUploadDto>, };

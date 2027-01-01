@@ -346,3 +346,101 @@ test("Upload: groups ticked are not sent once the photo is private again", async
   const sent = (await calls(page, "flickr_upload")) as { items: { groups: string[] }[] }[];
   expect(sent[0].items[0].groups).toEqual([]);
 });
+
+test("Upload: where it was taken goes in the tags and description, and home only as Home", async ({
+  page,
+}) => {
+  await open(page, "&flickr=signed");
+  let win = await uploadWindow(page);
+  await win.getByTestId("fl-close").click();
+  // Give that photo a place.
+  await page.keyboard.press("Escape");
+  const inspector = page.getByTestId("inspector");
+  const place = async (name: string, value: string) => {
+    await inspector.getByLabel(name, { exact: true }).fill(value);
+    await inspector.getByLabel(name, { exact: true }).press("Enter");
+  };
+  const again = async () => {
+    win = await uploadWindow(page);
+    return win.getByTestId("fl-item").first();
+  };
+  await page.locator('[data-testid="tile"][aria-selected="true"]').first().click();
+  if (!(await inspector.isVisible())) await page.keyboard.press("Control+i");
+  await place("Country", "Canada");
+  await place("City", "Toronto");
+  await place("Place name", "CN Tower");
+
+  let item = await again();
+  const text = () => item.getByTestId("fl-item-description");
+  const tags = () => item.getByTestId("fl-tags");
+  await expect(text()).toHaveValue(
+    "Registration C-FEJC. Taken at CN Tower, Toronto, Ontario, Canada (43.64257, -79.38706).",
+  );
+  for (const t of ["CN Tower", "Toronto", "Ontario", "Canada"])
+    await expect(tags()).toContainText(t);
+  // Each can be left out.
+  await win.getByTestId("fl-opt-place").uncheck();
+  await expect(tags()).not.toContainText("Toronto");
+  await expect(text()).toHaveValue(/Taken at CN Tower/);
+  await win.getByTestId("fl-opt-place-text").uncheck();
+  await expect(text()).toHaveValue("Registration C-FEJC.");
+  // It can go on the map.
+  await expect(win.getByTestId("fl-opt-map")).toBeChecked();
+  await expect(item.getByTestId("fl-not-on-map")).toHaveCount(0);
+  await win.getByTestId("fl-close").click();
+
+  await place("Place name", "Our Home");
+  item = await again();
+  // The window keeps what was chosen last.
+  await win.getByTestId("fl-opt-place").check();
+  await win.getByTestId("fl-opt-place-text").check();
+  await expect(text()).toHaveValue("Registration C-FEJC. Taken at Home, Toronto, Ontario, Canada.");
+  await expect(tags()).toContainText("Home");
+  await expect(tags()).not.toContainText("Our Home");
+  await expect(item.getByTestId("fl-not-on-map")).toContainText("private place");
+});
+
+for (const unset of [false, true])
+  test(`Upload: the photo goes on Flickr's map${unset ? ", once its setting is made" : ""}`, async ({
+    page,
+  }) => {
+    await open(page, `&flickr=signed${unset ? "&flickrMap=unset" : ""}`);
+    let win = await uploadWindow(page);
+    // No place: said before it is sent.
+    await expect(win.getByTestId("fl-not-on-map").first()).toContainText("no coordinates");
+    await win.getByTestId("fl-opt-map").uncheck();
+    await expect(win.getByTestId("fl-not-on-map")).toHaveCount(0);
+    await win.getByTestId("fl-close").click();
+    await page.keyboard.press("Escape");
+    const inspector = page.getByTestId("inspector");
+    await page.locator('[data-testid="tile"][aria-selected="true"]').first().click();
+    if (!(await inspector.isVisible())) await page.keyboard.press("Control+i");
+    await inspector.getByLabel("City", { exact: true }).fill("Toronto");
+    await inspector.getByLabel("City", { exact: true }).press("Enter");
+
+    win = await uploadWindow(page);
+    await win.getByTestId("fl-opt-map").check();
+    await win.getByTestId("fl-upload").click();
+    const state = win.getByTestId("fl-item-map").first();
+    await expect(state).toContainText(unset ? "not added" : "Flickr's map: added");
+    const sent = (await calls(page, "flickr_upload")) as { onMap: boolean }[];
+    expect(sent[0].onMap).toBe(true);
+    await expect(state.getByTestId("fl-map-setting")).toHaveCount(unset ? 1 : 0);
+    if (unset) {
+      await state.getByTestId("fl-map-setting").click();
+      expect(await calls(page, "flickr_map_setting")).toHaveLength(1);
+    }
+  });
+
+test("Report → Flickr: photos uploaded before go on the map on a click", async ({ page }) => {
+  await open(page, "&flickr=signed");
+  await page.getByTestId("sidebar").getByRole("button", { name: "Report", exact: true }).click();
+  await page.getByTestId("report-kind-flickr").click();
+  const map = page.getByTestId("fl-map");
+  const status = map.getByTestId("fl-map-status");
+  await expect(status).toContainText("60 can be added or moved, 3 at a private place");
+  expect(await calls(page, "flickr_map_add")).toHaveLength(0);
+  await map.getByRole("button", { name: "Put 60 photos on the map" }).click();
+  await expect(status).toContainText("61 on the map");
+  await expect(map.getByTestId("fl-map-add")).toHaveCount(0);
+});

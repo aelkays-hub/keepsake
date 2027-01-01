@@ -122,7 +122,12 @@ test("a place gets an address, and home a spot that stays here", async ({ page }
     "Address: 21 Old Mill Rd, Toronto",
   );
   expect(await calls(page, "geotag_describe")).toEqual([
-    { key: "canada|toronto|old mill", address: "21 Old Mill Rd, Toronto", private: false },
+    {
+      key: "canada|toronto|old mill",
+      address: "21 Old Mill Rd, Toronto",
+      private: false,
+      called: null,
+    },
   ]);
   expect(await calls(page, "geotag_rename")).toHaveLength(0);
 
@@ -142,9 +147,16 @@ test("a place gets an address, and home a spot that stays here", async ({ page }
   await page.getByTestId("geotag-edit-save").click();
   await expect(page.getByTestId("geotag-ask")).toHaveText("Look up 5 places");
   await row(page, "High Park").getByTestId("geotag-edit").click();
+  await expect(page.getByTestId("geotag-edit-called")).toHaveCount(0);
   await page.getByTestId("geotag-private").check();
+  // What it is called on Flickr instead of its name.
+  await page.getByTestId("geotag-edit-called").fill("A  friend's Home");
   await page.getByTestId("geotag-edit-save").click();
   await expect(home).toContainText("High Park");
+  expect((await calls(page, "geotag_describe")).at(-1)).toMatchObject({
+    private: true,
+    called: "A friend's Home",
+  });
   await expect(page.getByTestId("geotag-ask")).toHaveText("Look up 4 places");
 });
 

@@ -213,7 +213,7 @@ Builds on MVP. Adds lossless video tools and basic image adjustments.
 - Sony face and highlight markers imported from XML sidecar.
 
 ### Export
-- **Flickr export**: OAuth 1.0a with the user's own API key; batch upload on the job queue; public, friends, family or private for each upload; title and tags from metadata (keywords flattened, optional machine tags, camera and lens); each upload kept in the catalog (ADR-046). Album mapping pending.
+- **Flickr export**: OAuth 1.0a with the user's own API key; batch upload on the job queue; public, friends, family or private for each upload; title and tags from metadata (keywords flattened, optional machine tags, camera and lens); where it was taken in the tags and description, as two options, with only the city and a name such as Home for a private place, whose photos are sent without the camera's location (ADR-109); each upload kept in the catalog (ADR-046). Album mapping pending.
 - **Flickr groups** (ADR-105): Report → Flickr → Groups downloads the groups the user runs or is a member of, with their limits, and exports them to CSV. The upload window suggests groups for each public photo, from the user's photos already in them, the groups' tags and names, with the tags that say so. Only ticked groups get the photo, after its upload.
 
 ### Additional import

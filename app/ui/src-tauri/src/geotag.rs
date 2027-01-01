@@ -68,6 +68,7 @@ pub fn geotag_list(state: State<'_, AppState>) -> CmdResult<GeotagDto> {
                 name: p.name,
                 home: p.home,
                 private: p.private,
+                called: p.called,
                 address: p.address,
                 all: p.all,
                 items: p.items,
@@ -135,7 +136,8 @@ pub fn geotag_decide(
     geotag::decide(&lib, said).map_err(err)
 }
 
-/// Keep a place's address and whether it is private. No photo's record
+/// Keep a place's address, whether it is private, and what it is called on
+/// Flickr while it is. No photo's record
 /// changes yet.
 #[tauri::command(async)]
 pub fn geotag_describe(
@@ -143,12 +145,13 @@ pub fn geotag_describe(
     key: String,
     address: Option<String>,
     private: bool,
+    called: Option<String>,
 ) -> CmdResult<()> {
     let lib = state.open()?.lib.clone();
     if busy(&now()) {
         return Err(BUSY.into());
     }
-    geotag::describe(&lib, &key, address.as_deref(), private).map_err(err)
+    geotag::describe(&lib, &key, address.as_deref(), private, called.as_deref()).map_err(err)
 }
 
 /// The user's word for a place's address, and its coordinates if they have

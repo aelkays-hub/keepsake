@@ -14,6 +14,7 @@ import { dayName, monthName, newestOpen, privacyLabel } from "../flickr";
 import * as fmt from "../format";
 import { useUi } from "../state";
 import { FlickrGroupsView } from "./FlickrGroupsView";
+import { FlickrMapBar } from "./FlickrMapBar";
 
 const POLL_MS = 1000;
 
@@ -167,6 +168,7 @@ export function FlickrReportView() {
           Refresh from Flickr
         </button>
       </div>
+      <FlickrMapBar />
       {(problem ?? acc.error) && (
         <p className="error" role="alert" data-testid="flickr-report-problem">
           {problem ?? acc.error}

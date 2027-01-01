@@ -26,8 +26,9 @@ export function placeNames(kind: PlaceKind, keywords: string[]): string[] {
 
 /** The keyword for what was typed; null when that is nothing. */
 export function placeKeyword(kind: PlaceKind, typed: string): string | null {
-  // A `|` would start another step of the keyword.
-  const name = typed.replace(/\|/g, " ").replace(/\s+/g, " ").trim();
+  // A `|` would start another step of the keyword, and a keyword cannot have
+  // a `/`: Runway 23/5 is Runway 23-5.
+  const name = typed.replace(/\|/g, " ").replace(/\//g, "-").replace(/\s+/g, " ").trim();
   return name ? prefix(kind) + name : null;
 }
 

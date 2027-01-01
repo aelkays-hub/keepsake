@@ -15,6 +15,8 @@ describe("country, city and place name", () => {
     expect(placeKeyword("Name", "CN  Tower")).toBe("Place|Name|CN Tower");
     // A bar would start another step.
     expect(placeKeyword("City", "a|b")).toBe("Place|City|a b");
+    // No keyword has a slash.
+    expect(placeKeyword("Spot", "Runway 23/5, Gate")).toBe("Place|Spot|Runway 23-5, Gate");
     expect(placeKeyword("City", "  ")).toBeNull();
   });
 

@@ -3202,7 +3202,7 @@ CC0 asks for no credit; it is given in the third-party notices all the same. No 
 **Decision** (`geotag.rs`, Edit… in Tools → Place locations).
 - **Address.** A place can have one. It is asked of the place search instead of its names. With another address a public place is looked up anew and what was accepted before is forgotten. It is kept in the library's `recipes/place-locations.json` only, never as a keyword.
 - **Public or private.** A place with "home" in it is private until the user chooses Public; any other is public until the user chooses Private. This replaces ADR-103's rule that home never gets a location.
-- **What private means.** It is never sent to the place search. The user may paste its coordinates; they go in the catalog, not in the sidecars, which travel with the photos and which Camera Raw copies into the pictures it makes. None of its `Place|…` keywords is among the tags suggested for Flickr. Show on map is not offered, as it opens the spot on a web site.
+- **What private means.** It is never sent to the place search. The user may paste its coordinates; they go in the catalog, not in the sidecars, which travel with the photos and which Camera Raw copies into the pictures it makes. None of its `Place|…` keywords is among the tags suggested for Flickr (since ADR-109: only its city, and what it is called). Show on map is not offered, as it opens the spot on a web site.
 - **What it does not cover.** A location the camera wrote in the photo file: originals are never changed. The place's names stay in the sidecars, as any keyword.
 - **Renaming** changes the `Place|Country|…`, `Place|City|…` and `Place|Name|…` keywords on every item that has the place, also those with their camera's own location. When the country or city changes, the other places of the city can change with it. That is off until ticked (since 0.22.0: it was ticked at first, and correcting one place's city moved all the others). The address, spot and privacy go with the place. Renamed to a place that exists, the two are one, with that one's address and spot, and private if either was. The catalog is copied first. Stopped half way, the rest keep the old name and can be renamed again.
 - Items with a country alone, or their camera's location, are listed too, to be renamed.
@@ -3276,3 +3276,39 @@ No schema change, no new dependency.
 No schema change, no new dependency.
 
 **Tests.** `geotag_tests.rs::a_spot_with_its_own_coordinates_puts_its_photos_there`, `geotag.test.ts`, `place-locations.spec.ts`.
+
+## ADR-109 — Where a photo was taken, on Flickr
+
+**Status**: Accepted (2026-12-31, product owner: "add the option to include the location as tags, and in the description where it makes sense, for private addresses these can say Home … an airplane picture taken from my home, should not include any tags for location other than [its city, province and country] and Home. While an airplane picture taken at another spotting location can include a description of the flight and where it is taken plus the geo coordinates"; "add these as an option in the flickr upload screen").
+
+**Decision** (`geotag.rs` `told`; `flickr/no_location.rs`; the Upload to Flickr window).
+- Two options, ticked at first: **Location as tags** and **Location in the description**. The window shows the result for each photo, to be changed, before anything is sent.
+- **Tags**: the spot, place name, city, province or state, and country, each said once.
+- **Description**: after the sentence about the aircraft, "Taken at Runway 23, Pearson Airport, Mississauga, Ontario, Canada (43.67672, -79.63058)."
+- **A private place** (ADR-104) gives its city, province and country, and what it is called: no name, spot, address or coordinates. What it is called is the user's to say (Edit… → Called on Flickr). Until then a home is "Home", or "Alice's Home" for "Alice B's Apartment", so no surname is told, and a place that is not clearly someone's home is not called anything. This replaces ADR-104's rule that none of a private place's keywords is suggested.
+- **The file.** A photo of a private place is sent without the location its camera wrote: the GPS data, and the XMP and IPTC blocks naming an exact location, are taken out of the copy in memory. The rest is sent as it is, and the original is not touched. Where Keepsake cannot tell or take it out, the photo is refused, with the reason.
+- **Coordinates** are the camera's, or the spot's or place's as accepted. Not the location the catalog has from a place name, which can be from before the photo got its present place, home included; nor those of the city, for a place accepted at its city because it was not found itself.
+- **Province or state** for Canada, the United States and Australia, where addresses have one: learned from what was found for, or typed as the address of, the city's places. A city with neither goes without.
+
+**How it is kept.** What private places are called, where the user changed it, is in `recipes/place-labels.json`: a file of its own, so an older version does not drop it. No schema change, no new dependency.
+
+**Not this**: putting the photo on Flickr's map (since then ADR-110); changing the text of photos already uploaded; photos with no place name, which are sent as before.
+
+**Tests.** `geotag_tests.rs::an_upload_tells_where_and_of_a_private_place_only_its_city_and_what_it_is_called`, `flickr_tests.rs::a_photo_of_a_private_place_is_sent_without_its_location`, `no_location.rs`, `flickr.spec.ts`, `place-locations.spec.ts`.
+
+## ADR-110 — Uploaded photos on Flickr's map
+
+**Status**: Accepted (2026-12-31, product owner: "programmatically add the coordinates to show on the flicker page map, right now it just has the coordinates in the description"; "Yes, build it").
+
+**Decision** (`flickr/map.rs`; the Upload to Flickr window; Report → Flickr).
+- After an upload, `flickr.photos.geo.setLocation` gives the photo its coordinates (accuracy 16, street). The `write` permission uploads have is enough. Writing them into the file instead would depend on the account's setting to import them, and could not reach photos uploaded before.
+- **Show on Flickr's map** in the window, ticked at first. **Put photos on the map** in Report → Flickr does the same for photos uploaded with Keepsake before, on a click only, and moves those whose place was corrected since.
+- The coordinates are those the description gives (ADR-109), looked up when they are sent. A photo of a **private place** has none and never goes there, also when the place became private while it waited.
+- **Who sees them** is the account's own setting on Flickr. Keepsake does not change it; until the user has made it Flickr refuses, and Keepsake says so with a link.
+- When Flickr is not reached the location is tried again; the photo is not uploaded twice.
+
+**How it is kept.** `recipes/flickr-map.json`: by photo, how it stands and where Flickr has it. No schema change, no new dependency.
+
+**Not this**: taking a photo off the map when its place becomes private later (it is done on Flickr); photos not uploaded with Keepsake; photos with no place name.
+
+**Tests.** `flickr_tests.rs::an_uploaded_photo_goes_on_the_map_and_one_of_a_private_place_never`, `flickr.spec.ts`. Not tried on a real account: the method and its errors are from Flickr's published SDK.

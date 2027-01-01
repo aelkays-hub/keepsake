@@ -636,6 +636,8 @@ dto! {
         pub home: bool,
         /// Never looked up; its location and name stay in the library.
         pub private: bool,
+        /// What it is called on Flickr while it is private; empty: nothing.
+        pub called: String,
         /// Looked for instead of its names.
         pub address: Option<String>,
         /// All its photos and videos.
@@ -2333,6 +2335,9 @@ dto! {
         pub tags: Vec<String>,
         /// Videos are not uploaded.
         pub video: bool,
+        /// Where it can go on Flickr's map: `yes`, `private` (never) or
+        /// `unknown` (no coordinates).
+        pub on_map: String,
         /// Its uploads so far, newest first.
         pub uploads: Vec<FlickrUploadDto>,
     }
@@ -2419,6 +2424,34 @@ dto! {
         pub why: Option<String>,
     }
 
+    /// How putting a photo on Flickr's map stands (ADR-110).
+    pub struct FlickrOnMapDto {
+        /// `waiting`, `shown` or `refused`.
+        pub state: String,
+        pub why: Option<String>,
+        /// The user has to say on Flickr who sees locations first.
+        pub setting: bool,
+    }
+
+    /// The photos uploaded with Keepsake, and Flickr's map.
+    pub struct FlickrMapDto {
+        /// Not there, or not where their place is now.
+        #[ts(type = "number")]
+        pub ready: u64,
+        #[ts(type = "number")]
+        pub shown: u64,
+        #[ts(type = "number")]
+        pub waiting: u64,
+        /// At a private place: they stay off it.
+        #[ts(type = "number")]
+        pub private: u64,
+        /// With no coordinates.
+        #[ts(type = "number")]
+        pub unknown: u64,
+        pub why: Option<String>,
+        pub setting: bool,
+    }
+
     /// Where one photo's upload stands.
     pub struct FlickrProgressItemDto {
         pub id: String,
@@ -2428,6 +2461,8 @@ dto! {
         pub url: Option<String>,
         /// The groups ticked for it.
         pub groups: Vec<FlickrInGroupDto>,
+        /// When it was to go on Flickr's map.
+        pub map: Option<FlickrOnMapDto>,
         /// Why it failed, or why the last try did.
         pub error: Option<String>,
     }

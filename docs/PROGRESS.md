@@ -3300,3 +3300,20 @@ Same branch (`fix/flight-show-day`). Reported: the review's messages were "not i
 - Version 0.22.0 everywhere, and its release notes: places listed by country and city, and a spot's own coordinates (ADR-108).
 - No schema change (still v26): 0.15.0 to 0.22.0 open the same library. No new dependency.
 - Fixed: in Edit… on a place, the box that gives the city's other places the new city too was ticked at first, so correcting one place moved them all. It is off until ticked.
+
+## Location in Flickr uploads (2026-12-31)
+
+- Asked for by the owner: the upload window has **Location as tags** and **Location in the description** (ADR-109). A public place gives its spot, name, city, province and country, and coordinates in the description. A private one gives only its city, province, country and what it is called, such as Home, which Edit… on the place can change.
+- Photos of private places are sent without the location their camera saved. Before, a photo from home whose camera saved a location went out with it.
+- On `feat/location-tags`, on top of `feat/spot-coordinates`, for the release after 0.22.0. No schema change, no new dependency.
+
+## Place and spot boxes: a simple drop-down (2026-12-31)
+
+- Reported by the owner: a picked spot did not stay in its box, and a wrong one could not be changed. The boxes used the browser's own list, which offers only names that match what the box already has, and the box went blank until every photo was saved.
+- Country, City, Place name and Spot now have the app's own list (`PickField`): a click shows every name, picking one saves it, and the box shows it from then on.
+- Checked in the real app on Windows with a throwaway library. On `feat/location-tags`; macOS through CI.
+- The spot that would not save had a `/` in its name (Runway 23/5): no keyword can have one, and the refusal was not shown. A `/` in a place or spot is a `-` now, also in the lists and coordinates kept before, and a refused save says why under its box. The slash is not allowed instead because 0.22.0 could not read a library with such a keyword.
+
+## Flickr's map (2026-12-31)
+
+- Uploaded photos go on Flickr's map at the spot's or place's coordinates (ADR-110): **Show on Flickr's map** in the upload window, and **Put photos on the map** in Report → Flickr for those uploaded before. Never those of a private place. Not tried on a real Flickr account yet.
